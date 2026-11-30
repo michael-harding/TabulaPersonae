@@ -809,7 +809,7 @@ describe("SidebarMenu account", () => {
     const user = await openMenu()
 
     expect(screen.queryByRole("button", { name: "Sign Out" })).not.toBeInTheDocument()
-    await user.click(await screen.findByRole("button", { name: "Back to Login" }))
+    await chooseFromSidebar(user, "Back to Login")
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(localStorage.getItem("dnd-skip-auth")).toBeNull()
@@ -824,7 +824,7 @@ describe("SidebarMenu account", () => {
     localStorage.setItem("dnd-skip-auth", "true")
     const user = await openMenu()
 
-    await user.click(await screen.findByRole("button", { name: "Back to Login" }))
+    await chooseFromSidebar(user, "Back to Login")
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(localStorage.getItem("dnd-skip-auth")).toBeNull()

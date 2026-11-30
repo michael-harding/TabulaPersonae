@@ -35,7 +35,7 @@ import CharacterSheet from "@/routes/CharacterSheet"
 
 import { cleanup, cleanupPortals, render, screen, fireEvent, waitFor, within, finishDrawerClosing, finishModalClosing } from "../test-utils"
 import { createMockAuth, createTestUser } from "../mocks/auth"
-import { mockNavigate } from "../mocks/router"
+import { leaveTo, mockNavigate } from "../mocks/router"
 import { mockStorageManager } from "../mocks/storage-manager"
 import { mockToast } from "../mocks/toast"
 
@@ -762,6 +762,85 @@ describe("CharacterSheet unsaved changes", () => {
       fireEvent.click(screen.getByRole("tab", { name: /combat/i }))
       expect(screen.getByRole("tab", { name: /combat/i })).toHaveAttribute("data-selected")
       expect(unsavedDialog()).not.toBeInTheDocument()
+    })
+  })
+
+  describe("leaving the sheet", () => {
+    it("holds back a navigation off the sheet while asking, and makes it once the changes are saved", async () => {
+      await changeStrength(18)
+      expect(leaveTo("/")).toBe(false)
+      await screen.findByTestId("unsaved-changes-dialog")
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      answer("save")
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledExactlyOnceWith("/"))
+      expect(savedCharacter().abilityScores.strength).toBe(18)
+    })
+
+    it("stays on the sheet with the changes still in the form, on Cancel", async () => {
+      await changeStrength(18)
+      leaveTo("/settings/tabs")
+      await screen.findByTestId("unsaved-changes-dialog")
+
+      answer("cancel")
+      await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(screen.getByTestId("strength-score-input")).toHaveValue(18)
+    })
+
+    it("lets a navigation go without asking when nothing has unsaved changes", async () => {
+      await renderAndLoad()
+      fireEvent.click(screen.getByTestId("ability-scores-module-edit"))
+      expect(leaveTo("/")).toBe(true)
+      expect(unsavedDialog()).not.toBeInTheDocument()
+    })
+
+    it("has the browser ask before the page is reloaded or closed with unsaved changes", async () => {
+      await changeStrength(18)
+      const unload = new Event("beforeunload", { cancelable: true })
+      window.dispatchEvent(unload)
+      expect(unload.defaultPrevented).toBe(true)
+    })
+
+    describe("from the sidebar menu", () => {
+      // Both reload the page. window.location.reload is non-configurable in jsdom: replaced for these.
+      const reload = vi.fn()
+      const realLocation = window.location
+      beforeAll(() => Object.defineProperty(window, "location", { value: { ...realLocation, reload }, configurable: true, writable: true }))
+      afterAll(() => Object.defineProperty(window, "location", { value: realLocation, configurable: true, writable: true }))
+      beforeEach(() => reload.mockReset())
+
+      async function chooseFromMenu(name: string) {
+        fireEvent.click(screen.getByTestId("sidebar-menu-trigger"))
+        fireEvent.click(await screen.findByRole("button", { name }))
+        finishDrawerClosing(screen.getByTestId("sidebar-menu"))
+        await screen.findByTestId("unsaved-changes-dialog")
+      }
+
+      it("asks before signing out, and stays signed in on Cancel", async () => {
+        const logout = vi.fn().mockResolvedValue(undefined)
+        mockUseAuth.mockReturnValue(createMockAuth({ user: () => testUser, logout }))
+        await changeStrength(18)
+        await chooseFromMenu("Sign Out")
+
+        answer("cancel")
+        await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+        expect(logout).not.toHaveBeenCalled()
+        expect(screen.getByTestId("strength-score-input")).toHaveValue(18)
+      })
+
+      it("asks before going back to the login page, and goes once the changes are discarded", async () => {
+        const logout = vi.fn().mockResolvedValue(undefined)
+        mockUseAuth.mockReturnValue(createMockAuth({ skipAuth: () => true, logout }))
+        await changeStrength(18)
+        await chooseFromMenu("Back to Login")
+        expect(logout).not.toHaveBeenCalled()
+
+        answer("discard")
+        await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+        expect(logout).toHaveBeenCalledOnce()
+        expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+      })
     })
   })
 })

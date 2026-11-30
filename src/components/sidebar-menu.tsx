@@ -22,6 +22,7 @@ import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger
 import { SharingSection, SheetSettingsSection } from "@/components/sheet-settings"
 import { theme, setTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth-context"
+import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { hasUnsyncedChanges } from "@/lib/firebase-storage"
 import { hasLocalDataAwaitingUpload } from "@/lib/local-user-data"
 import { useToast } from "@/hooks/use-toast"
@@ -256,19 +257,24 @@ export function SidebarMenu(props: SidebarMenuProps) {
     }
   }
 
+  // Both reload the page, which would lose the sheet's unsaved edits: the sheet asks about those
+  // first (see useUnsavedChanges), once the menu has closed
+  const unsavedChanges = useUnsavedChanges()
+
   // Signing out removes all of the user's data from this device, which would silently discard
   // anything the account has not received yet, so that case asks first.
-  const handleSignOut = () => closeThen(async () => {
+  const handleSignOut = () => closeThen(() => unsavedChanges.confirm(async () => {
     if (hasLocalDataAwaitingUpload() || await hasUnsyncedChanges()) {
       showSignOutDialog("unsynced")
     } else {
       await signOutNow()
     }
-  })
+  }))
 
-  const handleBackToLogin = async () => {
+  const handleBackToLogin = () => closeThen(() => unsavedChanges.confirm(backToLogin))
+
+  const backToLogin = async () => {
     localStorage.removeItem("dnd-skip-auth")
-    setIsOpen(false)
     try {
       await logout()
     } catch {

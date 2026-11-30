@@ -146,3 +146,78 @@ describe("createUnsavedChangesGuard with a field still being typed in", () => {
     dispose()
   })
 })
+
+// For a navigation already under way, which goes on unless held back
+describe("createUnsavedChangesGuard askIfChanged", () => {
+  it("does not ask, or run what waits, when nothing has unsaved changes", () => {
+    const { guard, dispose } = setup(makeSource())
+    const proceed = vi.fn()
+    expect(guard.askIfChanged(proceed)).toBe(false)
+    expect(proceed).not.toHaveBeenCalled()
+    expect(guard.isAsking()).toBe(false)
+    dispose()
+  })
+
+  it("asks when something has unsaved changes, and runs what waits once they are saved", () => {
+    const { guard, dispose } = setup(makeSource({ hasChanges: () => true }))
+    const proceed = vi.fn()
+    expect(guard.askIfChanged(proceed)).toBe(true)
+    expect(guard.isAsking()).toBe(true)
+    guard.answer("save")
+    guard.finish()
+    expect(proceed).toHaveBeenCalledOnce()
+    dispose()
+  })
+
+  // e.g. the browser's Back pressed while the dialog is open: held back, the first question stands
+  it("holds back a second step while asking, keeping the first one waiting", () => {
+    const { guard, dispose } = setup(makeSource({ hasChanges: () => true }))
+    const first = vi.fn()
+    const second = vi.fn()
+    guard.askIfChanged(first)
+    expect(guard.askIfChanged(second)).toBe(true)
+    guard.answer("discard")
+    guard.finish()
+    expect(first).toHaveBeenCalledOnce()
+    expect(second).not.toHaveBeenCalled()
+    dispose()
+  })
+})
+
+describe("createUnsavedChangesGuard on leaving the page", () => {
+  const unload = () => {
+    const event = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(event)
+    return event
+  }
+
+  it("has the browser ask before the page is left with unsaved changes", () => {
+    const { dispose } = setup(makeSource({ hasChanges: () => true }))
+    expect(unload().defaultPrevented).toBe(true)
+    dispose()
+  })
+
+  it("lets the page go without asking when nothing has unsaved changes", () => {
+    const { dispose } = setup(makeSource())
+    expect(unload().defaultPrevented).toBe(false)
+    dispose()
+  })
+
+  it("counts a number still being typed", () => {
+    const input = document.createElement("input")
+    document.body.append(input)
+    let changed = false
+    input.addEventListener("blur", () => { changed = true })
+    input.focus()
+    const { dispose } = setup(makeSource({ hasChanges: () => changed }))
+    expect(unload().defaultPrevented).toBe(true)
+    input.remove()
+    dispose()
+  })
+
+  it("stops once the sheet has gone", () => {
+    const { dispose } = setup(makeSource({ hasChanges: () => true }))
+    dispose()
+    expect(unload().defaultPrevented).toBe(false)
+  })
+})

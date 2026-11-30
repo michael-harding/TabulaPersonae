@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createEffect, onCleanup, Show, For } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { useParams, useNavigate } from "@solidjs/router"
+import { useParams, useNavigate, useBeforeLeave } from "@solidjs/router"
 import Scroll from "lucide-solid/icons/scroll"
 import Sunrise from "lucide-solid/icons/sunrise"
 import FlameKindling from "lucide-solid/icons/flame-kindling"
@@ -47,9 +47,15 @@ export default function CharacterSheet() {
   const [characters, setCharacters] = createSignal<Character[]>([])
   const [isLoading, setIsLoading] = createSignal(true)
   const [isRestOpen, setIsRestOpen] = createSignal(false)
-  // Leaving a tab unmounts its modules, and a rest changes the character under their edit forms:
-  // both wait until the player has saved or discarded the tab's unsaved changes
+  // Leaving a tab or the sheet unmounts its modules, and a rest changes the character under their
+  // edit forms: all of these wait until the player has saved or discarded the tab's unsaved changes
   const unsavedChanges = createUnsavedChangesGuard()
+  // Every way off the sheet within the app: links, the Configure tabs button, opening an imported
+  // character, the browser's Back and Forward. Held back while the player is asked, then made again.
+  useBeforeLeave((event) => {
+    if (event.defaultPrevented) return
+    if (unsavedChanges.askIfChanged(() => event.retry(true))) event.preventDefault()
+  })
 
   useDocumentTitle(() => charStore.data?.name)
 

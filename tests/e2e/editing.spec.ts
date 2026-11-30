@@ -403,8 +403,9 @@ test.describe("Character tab", () => {
   }
 })
 
-// Leaving a tab unmounts its modules, so the sheet asks what to do with their unsaved changes first
-test.describe("Unsaved changes on leaving a tab", () => {
+// Leaving a tab or the sheet unmounts its modules, so the sheet asks what to do with their unsaved
+// changes first
+test.describe("Unsaved changes on leaving a tab or the sheet", () => {
   const unsavedDialog = (page: Page) => page.getByRole("dialog", { name: "Unsaved Changes" })
 
   // Typed straight into a number field and then a tab clicked: the field has the number in its
@@ -448,5 +449,50 @@ test.describe("Unsaved changes on leaving a tab", () => {
     await expect(unsavedDialog(page)).toBeHidden()
     await expect(page.getByRole("tab", { name: "Character" })).toHaveAttribute("aria-selected", "true")
     await expect(page.getByLabel("Additional Notes")).toHaveValue("Owes the ferryman two silver.")
+  })
+
+  test("leaving the sheet by a link asks first, and goes once the changes are discarded", async ({ page }) => {
+    await open(page, "Character")
+    await edit(page, "character-notes-module")
+    await page.getByLabel("Additional Notes").fill("Owes the ferryman two silver.")
+    const sidebar = await openSidebar(page)
+    await sidebar.locator('[data-test="sidebar-all-characters-link"]').click()
+    await expect(unsavedDialog(page)).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/character/${id}$`))
+
+    await unsavedDialog(page).getByRole("button", { name: "Discard Changes" }).click()
+    await expect(page).toHaveURL(/\/$/)
+    expect((await storedCharacter(page, id)).notes).toBe(testCharacter.notes)
+  })
+
+  test("the browser's Forward asks first, and goes once the changes are saved", async ({ page }) => {
+    await open(page)
+    await page.locator('[data-test="configure-tabs-button"]').click()
+    await expect(page).toHaveURL(/\/settings\/tabs$/)
+    await page.goBack()
+    await edit(page, "ability-scores-module")
+    await page.locator('[data-test="wisdom-score-input"]').fill("18")
+
+    await page.evaluate(() => history.forward())
+    await expect(unsavedDialog(page)).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/character/${id}$`))
+
+    await unsavedDialog(page).getByRole("button", { name: "Save Changes" }).click()
+    await expect(page).toHaveURL(/\/settings\/tabs$/)
+    expect((await storedCharacter(page, id)).abilityScores.wisdom).toBe(18)
+  })
+
+  // The browser allows only its own prompt here, which can't offer to save
+  test("closing the page has the browser ask first, and staying keeps the changes", async ({ page }) => {
+    await open(page)
+    await edit(page, "ability-scores-module")
+    await page.locator('[data-test="wisdom-score-input"]').fill("18")
+    const dialog = page.waitForEvent("dialog")
+    await page.close({ runBeforeUnload: true })
+    const prompt = await dialog
+    expect(prompt.type()).toBe("beforeunload")
+    // Staying keeps the page, and the form, as they were
+    await prompt.dismiss()
+    await expect(page.locator('[data-test="wisdom-score-input"]')).toHaveValue("18")
   })
 })
