@@ -1,5 +1,5 @@
-import type { AbilityScores, AttackSaveFields, Character, Equipment, Feature, ItemSpellGrant, SenseType, Spell, SpellSlotLevel } from "./character-types"
-import { ABILITY_ABBREVIATIONS, ABILITY_KEYS, calculateEquippedAC, clampCharacterLevel, EXHAUSTION, getActiveFeatureEffects, getEffectiveMovementSpeeds, getEffectiveSenses, givesSpellSlots, hasChargesTracking, inferFeatureType, makeSizeTrait, makeSpellcastingFeature, normalizeDamageTypes, parseHitDiceSize, safeFeatures, SENSE_TYPES, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME } from "./character-utils"
+import type { AttackSaveFields, Character, Equipment, Feature, ItemSpellGrant, SenseType, Spell, SpellSlotLevel } from "./character-types"
+import { ABILITY_KEYS, calculateEquippedAC, clampCharacterLevel, EXHAUSTION, getActiveFeatureEffects, getEffectiveMovementSpeeds, getEffectiveSenses, givesSpellSlots, hasChargesTracking, inferFeatureType, makeSizeTrait, makeSpellcastingFeature, normalizeDamageTypes, parseHitDiceSize, parseTypedSave, safeFeatures, SENSE_TYPES, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME } from "./character-utils"
 import { ensureRequiredFeatures, FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
 // Exported for the legacy-character test fixtures, which must leave out exactly these keys
@@ -225,26 +225,6 @@ function backfillEquipmentUses(equipment: Equipment[]): Equipment[] | undefined 
 
 /** A feature or custom action as stored before its attack roll and save were calculated. */
 type EntryWithTypedAttack = AttackSaveFields & { highlights?: string; attackSave?: unknown }
-
-const SAVE_ABILITY_NAMES: Record<string, keyof AbilityScores> = Object.fromEntries(ABILITY_KEYS.flatMap((ability) => [
-  [ability, ability],
-  [ABILITY_ABBREVIATIONS[ability].toLowerCase(), ability],
-]))
-const SAVE_ABILITY = `(${Object.keys(SAVE_ABILITY_NAMES).join("|")})`
-const SAVE_WORDS = String.raw`(?:\s+(?:save|saving\s+throw))?`
-// "DEX save DC 13", "Dexterity saving throw, DC 13", "DEX DC 13"
-const ABILITY_THEN_DC = new RegExp(String.raw`^${SAVE_ABILITY}${SAVE_WORDS}[\s,;:-]*DC\s*(\d+)$`, "i")
-// "DC 13 DEX save", "DC 13 Dexterity"
-const DC_THEN_ABILITY = new RegExp(String.raw`^DC\s*(\d+)\s+${SAVE_ABILITY}${SAVE_WORDS}$`, "i")
-
-/** The save a typed Attack/Save names: an ability and a DC and nothing else, or null. */
-function parseTypedSave(text: string): { saveAbility: keyof AbilityScores; saveDC: number } | null {
-  const abilityFirst = ABILITY_THEN_DC.exec(text)
-  if (abilityFirst) return { saveAbility: SAVE_ABILITY_NAMES[abilityFirst[1].toLowerCase()], saveDC: Number(abilityFirst[2]) }
-  const dcFirst = DC_THEN_ABILITY.exec(text)
-  if (dcFirst) return { saveAbility: SAVE_ABILITY_NAMES[dcFirst[2].toLowerCase()], saveDC: Number(dcFirst[1]) }
-  return null
-}
 
 /**
  * Features and custom actions had an attack bonus typed in by hand, where 0 meant no attack roll,

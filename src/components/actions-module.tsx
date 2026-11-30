@@ -8,7 +8,7 @@ import Sparkles from "lucide-solid/icons/sparkles"
 import Backpack from "lucide-solid/icons/backpack"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
-import type { AttackSaveFields as AttackSaveData, Character, ActionKind, ActionType, ActionSectionKey, ActionSectionLayout, Attack, Equipment, Feature, Spell, SpellSlotLevel, OtherAction } from "@/lib/character-types"
+import type { AttackSaveFields as AttackSaveData, Character, ActionKind, ActionType, ActionSectionKey, ActionSectionLayout, Attack, Equipment, Feature, Spell, SpellSlotLevel } from "@/lib/character-types"
 import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, effectiveMaxUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustainedSpell, withSpellActivated, withSpellEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
@@ -246,10 +246,20 @@ type ActionSection = 'actions' | 'bonus-actions' | 'reactions' | 'other'
 
 
 // The fields this module's edit form shows (see useModuleEdit for how Save writes them): edit mode
-// is where the cards of each section are reordered and set aside under "More".
-type ActionsDraft = Pick<Character, 'actionLayout'>
+// is where the cards of each section are reordered and set aside under "More", and where custom
+// actions are added, so Cancel discards the ones added since the last save.
+type ActionsDraft = Pick<Character, 'actionLayout' | CustomActionField>
 
-const toDraft = (character: Character): ActionsDraft => ({ actionLayout: character.actionLayout })
+/** The character's lists of the custom actions this module's own form edits. */
+type CustomActionField = 'attacks' | 'bonusActions' | 'reactions' | 'otherActions'
+
+const toDraft = (character: Character): ActionsDraft => ({
+  actionLayout: character.actionLayout,
+  attacks: character.attacks,
+  bonusActions: character.bonusActions,
+  reactions: character.reactions,
+  otherActions: character.otherActions,
+})
 
 /** A card of an Actions section: its layout key, its name, what it shows, and how it's drawn. */
 interface SectionEntry {
@@ -574,66 +584,36 @@ export function ActionsModule(props: ActionsModuleProps) {
     highlights: data.highlights.trim() || undefined,
   } as const)
 
-  const handleSaveAction = (data: ActionFormData) => {
-    const editing = editingAttack()
-    if (editing) {
-      props.onUpdate({ ...props.character, attacks: (props.character.attacks || []).map(a => a.id === editing.id ? { ...a, ...normalizeActionForm(data) } : a) })
+  // In edit mode a custom action is added to the form, so Save writes it and Cancel discards it.
+  // Outside it, where a card's Edit button opens the form (a card being edited can't be opened), the
+  // change is saved at once, as a spell's, feature's or item's card saves its own form.
+  // (A reaction's form always fills in its trigger, so every list holds what the form saves.)
+  const updateCustomActions = (field: CustomActionField, update: (list: Attack[]) => Attack[]) => {
+    if (edit.isEditing()) {
+      edit.setDraft((draft) => ({ ...draft, [field]: update(draft[field] ?? []) }))
     } else {
-      props.onUpdate({ ...props.character, attacks: [...(props.character.attacks || []), { id: crypto.randomUUID(), ...normalizeActionForm(data) }] })
+      props.onUpdate({ ...props.character, [field]: update(props.character[field] ?? []) })
     }
-    closeActionModal()
   }
-  const handleDeleteAttack = () => {
-    const id = editingAttack()?.id
-    if (!id) return
-    props.onUpdate({ ...props.character, attacks: (props.character.attacks || []).filter((a) => a.id !== id) })
-    closeActionModal()
+  /** Saves the form of a custom action: the one being edited, or a new one. */
+  const saveCustomAction = (field: CustomActionField, editing: Attack | null, data: ActionFormData) => {
+    const fields = normalizeActionForm(data)
+    updateCustomActions(field, (list) => editing
+      ? list.map((action) => (action.id === editing.id ? { ...action, ...fields } : action))
+      : [...list, { id: crypto.randomUUID(), ...fields }])
   }
-  const handleSaveBonusAction = (data: ActionFormData) => {
-    const editing = editingBonusAction()
-    if (editing) {
-      props.onUpdate({ ...props.character, bonusActions: (props.character.bonusActions || []).map(b => b.id === editing.id ? { ...b, ...normalizeActionForm(data) } : b) })
-    } else {
-      props.onUpdate({ ...props.character, bonusActions: [...(props.character.bonusActions || []), { id: crypto.randomUUID(), ...normalizeActionForm(data) }] })
-    }
-    closeBonusActionModal()
+  const deleteCustomAction = (field: CustomActionField, id: string | undefined) => {
+    if (id) updateCustomActions(field, (list) => list.filter((action) => action.id !== id))
   }
-  const handleDeleteBonusAction = () => {
-    const id = editingBonusAction()?.id
-    if (!id) return
-    props.onUpdate({ ...props.character, bonusActions: (props.character.bonusActions || []).filter((b) => b.id !== id) })
-    closeBonusActionModal()
-  }
-  const handleSaveReaction = (data: ActionFormData) => {
-    const editing = editingReaction()
-    if (editing) {
-      props.onUpdate({ ...props.character, reactions: (props.character.reactions || []).map(r => r.id === editing.id ? { ...r, ...normalizeActionForm(data) } : r) })
-    } else {
-      props.onUpdate({ ...props.character, reactions: [...(props.character.reactions || []), { id: crypto.randomUUID(), ...normalizeActionForm(data) }] })
-    }
-    closeReactionModal()
-  }
-  const handleDeleteReaction = () => {
-    const id = editingReaction()?.id
-    if (!id) return
-    props.onUpdate({ ...props.character, reactions: (props.character.reactions || []).filter((r) => r.id !== id) })
-    closeReactionModal()
-  }
-  const handleSaveOther = (data: ActionFormData) => {
-    const editing = editingOther()
-    if (editing) {
-      props.onUpdate({ ...props.character, otherActions: (props.character.otherActions || []).map(o => o.id === editing.id ? { ...o, ...normalizeActionForm(data) } : o) })
-    } else {
-      props.onUpdate({ ...props.character, otherActions: [...(props.character.otherActions || []), { id: crypto.randomUUID(), ...normalizeActionForm(data) } as OtherAction] })
-    }
-    closeOtherModal()
-  }
-  const handleDeleteOther = () => {
-    const id = editingOther()?.id
-    if (!id) return
-    props.onUpdate({ ...props.character, otherActions: (props.character.otherActions || []).filter((o) => o.id !== id) })
-    closeOtherModal()
-  }
+
+  const handleSaveAction = (data: ActionFormData) => { saveCustomAction('attacks', editingAttack(), data); closeActionModal() }
+  const handleDeleteAttack = () => { deleteCustomAction('attacks', editingAttack()?.id); closeActionModal() }
+  const handleSaveBonusAction = (data: ActionFormData) => { saveCustomAction('bonusActions', editingBonusAction(), data); closeBonusActionModal() }
+  const handleDeleteBonusAction = () => { deleteCustomAction('bonusActions', editingBonusAction()?.id); closeBonusActionModal() }
+  const handleSaveReaction = (data: ActionFormData) => { saveCustomAction('reactions', editingReaction(), data); closeReactionModal() }
+  const handleDeleteReaction = () => { deleteCustomAction('reactions', editingReaction()?.id); closeReactionModal() }
+  const handleSaveOther = (data: ActionFormData) => { saveCustomAction('otherActions', editingOther(), data); closeOtherModal() }
+  const handleDeleteOther = () => { deleteCustomAction('otherActions', editingOther()?.id); closeOtherModal() }
   const handleOtherUsesChange = (id: string, v: number) => {
     props.onUpdate({ ...props.character, otherActions: (props.character.otherActions || []).map(o => o.id === id ? { ...o, uses: v } : o) })
   }
@@ -874,24 +854,24 @@ export function ActionsModule(props: ActionsModuleProps) {
     ...featureEntries(featuresByKind().actions),
     // An equipped weapon used as an action already has its weapon card
     ...itemEntries(equipmentByKind().actions.filter((item) => !equippedWeaponAttacks().some((w) => w.itemId === item.id))),
-    ...customEntries(props.character.attacks || [], "attack", handleAttackUsesChange, openEditAction),
+    ...customEntries(edit.merged().attacks || [], "attack", handleAttackUsesChange, openEditAction),
   ])
   const bonusActionEntries = createMemo((): SectionEntry[] => [
     ...spellEntries(bonusActionSpells(), 'bonus'),
     ...featureEntries(featuresByKind().bonuses),
     ...itemEntries(equipmentByKind().bonuses),
-    ...customEntries(props.character.bonusActions || [], "bonus", handleBonusActionUsesChange, openEditBonusAction),
+    ...customEntries(edit.merged().bonusActions || [], "bonus", handleBonusActionUsesChange, openEditBonusAction),
   ])
   const reactionEntries = createMemo((): SectionEntry[] => [
     ...spellEntries(reactionSpells(), 'reaction'),
     ...featureEntries(featuresByKind().reactions),
     ...itemEntries(equipmentByKind().reactions),
-    ...customEntries(props.character.reactions || [], "reaction", handleReactionUsesChange, openEditReaction),
+    ...customEntries(edit.merged().reactions || [], "reaction", handleReactionUsesChange, openEditReaction),
   ])
   const otherEntries = createMemo((): SectionEntry[] => [
     ...featureEntries(featuresByKind().others),
     ...itemEntries(equipmentByKind().others),
-    ...customEntries(props.character.otherActions || [], "other", handleOtherUsesChange, openEditOther),
+    ...customEntries(edit.merged().otherActions || [], "other", handleOtherUsesChange, openEditOther),
   ])
 
   const sectionBody = (section: ActionSectionKey, entries: () => SectionEntry[], moreTitle: string, emptyText: string) => (

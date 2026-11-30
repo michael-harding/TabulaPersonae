@@ -109,6 +109,30 @@ export const ABILITY_ABBREVIATIONS: Record<keyof AbilityScores, string> = {
   strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA",
 }
 
+const SAVE_ABILITY_NAMES: Record<string, keyof AbilityScores> = Object.fromEntries(ABILITY_KEYS.flatMap((ability) => [
+  [ability, ability],
+  [ABILITY_ABBREVIATIONS[ability].toLowerCase(), ability],
+]))
+const SAVE_ABILITY = `(${Object.keys(SAVE_ABILITY_NAMES).join("|")})`
+const SAVE_WORDS = String.raw`(?:\s+(?:save|saving\s+throw))?`
+// "DEX save DC 13", "Dexterity saving throw, DC 13", "DEX DC 13"
+const ABILITY_THEN_DC = new RegExp(String.raw`^${SAVE_ABILITY}${SAVE_WORDS}[\s,;:-]*DC\s*(\d+)$`, "i")
+// "DC 13 DEX save", "DC 13 Dexterity"
+const DC_THEN_ABILITY = new RegExp(String.raw`^DC\s*(\d+)\s+${SAVE_ABILITY}${SAVE_WORDS}$`, "i")
+
+/**
+ * The save typed text names, "DEX save DC 13" or "DC 13 Dexterity": an ability and a DC and
+ * nothing else, or null. Text with anything more ("half on a success") or less (no ability) is
+ * not one a save can hold without guessing.
+ */
+export function parseTypedSave(text: string): { saveAbility: keyof AbilityScores; saveDC: number } | null {
+  const abilityFirst = ABILITY_THEN_DC.exec(text)
+  if (abilityFirst) return { saveAbility: SAVE_ABILITY_NAMES[abilityFirst[1].toLowerCase()], saveDC: Number(abilityFirst[2]) }
+  const dcFirst = DC_THEN_ABILITY.exec(text)
+  if (dcFirst) return { saveAbility: SAVE_ABILITY_NAMES[dcFirst[2].toLowerCase()], saveDC: Number(dcFirst[1]) }
+  return null
+}
+
 /** Title-case ability abbreviations for prose/tooltip breakdowns (e.g. "+2 (Dex)"), as opposed to the all-caps ABILITY_ABBREVIATIONS used for stat-block headers. */
 export const ABILITY_TITLE_CASE: Record<keyof AbilityScores, string> = {
   strength: "Str", dexterity: "Dex", constitution: "Con", intelligence: "Int", wisdom: "Wis", charisma: "Cha",

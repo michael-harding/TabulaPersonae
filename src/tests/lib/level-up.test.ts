@@ -180,6 +180,23 @@ describe("getLevelUpSummary", () => {
     expect(manual(summary, "attack-bonus-b1")).toBeUndefined()
   })
 
+  // Regression: an Attack/Save the migration couldn't make a save of moved to Highlights, and its DC
+  // was no longer called out
+  it("calls out a DC typed into a feature's or custom action's highlights when the proficiency bonus changes", () => {
+    const character = makeCharacter({
+      level: 4,
+      attacks: [{ id: "a1", name: "Breath Weapon", type: "attack", description: "", highlights: "DC 13" }],
+      feats: [makeFeature({ id: "f1", name: "Poisoner", source: "feat", highlights: "Coats a weapon.\nConstitution saving throw DC 14 (half on a success)" })],
+      classFeatures: [makeFeature({ id: "f2", name: "Rage", highlights: "Advantage on STR checks" })],
+    })
+    const summary = summarize(character, { level: 5 })
+    expect(manual(summary, "typed-dc-a1")).toMatchObject({ label: "Breath Weapon Highlights", value: "DC 13", reason: "Entered by hand" })
+    // Only the lines with a DC
+    expect(manual(summary, "typed-dc-f1")).toMatchObject({ label: "Poisoner Highlights", value: "Constitution saving throw DC 14 (half on a success)" })
+    expect(manual(summary, "typed-dc-f2")).toBeUndefined()
+    expect(summarize(character, { level: 4 }).manualValues).toEqual([])
+  })
+
   it("doesn't call out custom attack bonuses when the proficiency bonus stays", () => {
     const character = makeCharacter({ level: 2, attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "custom", attackBonus: 5 }] })
     expect(summarize(character, { level: 3 }).manualValues).toEqual([])

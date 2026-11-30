@@ -269,9 +269,10 @@ function LevelUpForm(props: LevelUpFormProps) {
             <ul class="space-y-1">
               <For each={summary().manualValues}>
                 {(value) => (
-                  <li data-test={`level-up-manual-${value.id}`} class="flex items-center justify-between gap-4 text-sm">
-                    <span>{value.label}</span>
-                    <span class="whitespace-nowrap text-muted-foreground">{value.reason}: {value.value}</span>
+                  <li data-test={`level-up-manual-${value.id}`} class="flex items-baseline justify-between gap-4 text-sm">
+                    {/* Both sides wrap: a value can be a line of typed text ("DEX save DC 13, half on a success") */}
+                    <span class="min-w-0 [overflow-wrap:anywhere]">{value.label}</span>
+                    <span class="min-w-0 text-right text-muted-foreground [overflow-wrap:anywhere]">{value.reason}: {value.value}</span>
                   </li>
                 )}
               </For>

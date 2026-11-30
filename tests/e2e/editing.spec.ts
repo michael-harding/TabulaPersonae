@@ -138,6 +138,8 @@ test.describe("Combat tab", () => {
     await dialog.getByLabel("Action Name").fill("Shove")
     await dialog.getByRole("button", { name: /^(add|save)/i }).click()
     await expect(dialog).toBeHidden()
+    // An action added in edit mode is saved with the module
+    await page.locator('[data-test="actions-module-save"]').click()
 
     await reload(page)
     const shove = (await storedCharacter(page, id)).attacks.find((a) => a.name === "Shove")

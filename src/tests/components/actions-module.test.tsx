@@ -65,6 +65,11 @@ function clickAdd(name: RegExp) {
   fireEvent.click(screen.getByRole("button", { name }))
 }
 
+/** Saves the module's edit form, which a custom action added in edit mode is saved with. */
+function saveModule() {
+  fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+}
+
 describe("ActionsModule", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -120,6 +125,7 @@ describe("ActionsModule", () => {
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/other name/i), { target: { value: "Sneak Attack" } })
       fireEvent.click(within(modal).getByRole("button", { name: /add other/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           otherActions: expect.arrayContaining([expect.objectContaining({ name: "Sneak Attack" })]),
@@ -250,6 +256,33 @@ describe("ActionsModule", () => {
       expect(screen.getByRole("button", { name: /^edit$/i })).toBeInTheDocument()
     })
 
+    it("saves a custom action added in edit mode only when the module is saved", () => {
+      const onUpdate = vi.fn()
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      clickAdd(/add action/i)
+      const modal = screen.getByRole("dialog")
+      fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Shove" } })
+      fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      expect(onUpdate).not.toHaveBeenCalled()
+      // Shown while editing, before it's saved
+      expect(screen.getByText("Shove")).toBeInTheDocument()
+      saveModule()
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ attacks: [expect.objectContaining({ name: "Shove" })] }))
+    })
+
+    it("discards a custom action added in edit mode when Cancel is clicked", () => {
+      const onUpdate = vi.fn()
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      clickAdd(/add bonus action/i)
+      const modal = screen.getByRole("dialog")
+      fireEvent.input(within(modal).getByLabelText(/^bonus action name$/i), { target: { value: "Shove" } })
+      fireEvent.click(within(modal).getByRole("button", { name: /^add bonus action$/i }))
+      // The module's Cancel, not the closing form's
+      fireEvent.click(screen.getByTestId("actions-module-cancel"))
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(screen.queryByText("Shove")).not.toBeInTheDocument()
+    })
+
     it("leaves edit mode when Cancel is clicked", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
@@ -367,6 +400,7 @@ describe("ActionsModule", () => {
       fireEvent.click(within(modal).getByRole("combobox", { name: "Save DC" }))
       fireEvent.click(within(modal).getByRole("option", { name: "Spell Save DC" }))
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       const saved = onUpdate.mock.calls[0][0].attacks[0]
       expect(saved).toMatchObject({ name: "Breath Weapon", type: "Ability", saveAbility: "dexterity", saveDCAbility: "spellcasting" })
       expect(saved.attackProficient).toBeUndefined()
@@ -393,6 +427,7 @@ describe("ActionsModule", () => {
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Lay on Hands" } })
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([
@@ -463,6 +498,7 @@ describe("ActionsModule", () => {
         target: { value: "Second Wind" },
       })
       fireEvent.click(within(modal).getByRole("button", { name: /^add bonus action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           bonusActions: expect.arrayContaining([expect.objectContaining({ name: "Second Wind" })]),
@@ -529,6 +565,7 @@ describe("ActionsModule", () => {
       fireEvent.input(within(modal).getByLabelText(/^trigger$/i), { target: { value: "When hit" } })
       expect(within(modal).queryByTestId("field-error-action-trigger")).not.toBeInTheDocument()
       fireEvent.click(within(modal).getByRole("button", { name: /^add reaction$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
         reactions: expect.arrayContaining([expect.objectContaining({ name: "Shield", trigger: "When hit" })]),
       }))
@@ -552,6 +589,7 @@ describe("ActionsModule", () => {
         target: { value: "When targeted by an attack" },
       })
       fireEvent.click(within(modal).getByRole("button", { name: /^add reaction$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           reactions: expect.arrayContaining([
@@ -1064,6 +1102,7 @@ describe("ActionsModule", () => {
       fireEvent.input(typeInput, { target: { value: "Bardic Resource" } })
       fireEvent.blur(typeInput)
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([expect.objectContaining({ type: "Bardic Resource" })]),
@@ -1081,6 +1120,7 @@ describe("ActionsModule", () => {
       fireEvent.focus(typeInput)
       fireEvent.click(within(modal).getByRole("option", { name: "Ability" }))
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([expect.objectContaining({ type: "Ability" })]),
@@ -1106,6 +1146,7 @@ describe("ActionsModule", () => {
       fireEvent.input(damageTypeInput, { target: { value: "Void" } })
       fireEvent.blur(damageTypeInput)
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([expect.objectContaining({ damageType: "Void" })]),
@@ -1129,6 +1170,7 @@ describe("ActionsModule", () => {
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Strike" } })
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([
@@ -1870,6 +1912,7 @@ describe("ActionsModule", () => {
       fireEvent.input(within(modal).getByLabelText("Highlights"), { target: { value: "Heal *yourself*" } })
       fireEvent.input(within(modal).getByLabelText("Gain"), { target: { value: "1d10" } })
       fireEvent.click(within(modal).getByRole("button", { name: /add bonus action/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
         bonusActions: [expect.objectContaining({ name: "Second Wind", highlights: "Heal *yourself*", gain: "1d10", gainRecurring: undefined })],
       }))

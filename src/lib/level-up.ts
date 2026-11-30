@@ -354,7 +354,7 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
 }
 
 /** The custom actions and features that can make an attack roll or call for a save. */
-function actionEntries(character: Character): (AttackSaveFields & Pick<Feature, "id" | "name">)[] {
+function actionEntries(character: Character): (AttackSaveFields & Pick<Feature, "id" | "name" | "highlights">)[] {
   return [
     ...(character.attacks ?? []),
     ...(character.bonusActions ?? []),
@@ -364,9 +364,17 @@ function actionEntries(character: Character): (AttackSaveFields & Pick<Feature, 
   ]
 }
 
+// A DC typed into text ("DEX save DC 13, half on a success"), as opposed to one worked out from a formula
+const TYPED_DC = /\bDC\s*\d+/i
+
+/** The lines of an entry's highlights that name a typed DC. */
+const typedDCLines = (highlights: string | undefined) =>
+  (highlights ?? "").split("\n").map((line) => line.trim()).filter((line) => TYPED_DC.test(line))
+
 /**
- * Actions and features with a custom attack bonus or save DC: they don't follow the proficiency bonus,
- * so they need updating when it changes.
+ * Actions and features with a custom attack bonus or save DC, or a DC typed into their highlights
+ * (where an Attack/Save that no save could hold was moved, and a PDF's weapon save that names no
+ * ability is kept): they don't follow the proficiency bonus, so they need updating when it changes.
  */
 function handEnteredAttacks(character: Character): LevelUpManualValue[] {
   const values: LevelUpManualValue[] = []
@@ -378,6 +386,10 @@ function handEnteredAttacks(character: Character): LevelUpManualValue[] {
     const save = entry.saveDCAbility === "custom" ? getEntrySave(character, entry) : null
     if (save) {
       values.push({ id: `save-dc-${entry.id}`, label: `${entry.name} Save DC`, value: `${save.label} DC ${save.dc}`, reason: "Entered by hand" })
+    }
+    const typedDCs = typedDCLines(entry.highlights)
+    if (typedDCs.length > 0) {
+      values.push({ id: `typed-dc-${entry.id}`, label: `${entry.name} Highlights`, value: typedDCs.join("; "), reason: "Entered by hand" })
     }
   }
   return values
