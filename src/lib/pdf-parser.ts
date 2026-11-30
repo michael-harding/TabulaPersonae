@@ -492,11 +492,13 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     if (!wpnName) continue
     const { damage, damageType } = parseDamageTypeField(f(slot.dmg))
     const notesText = f(slot.notes)
+    // The sheet's typed bonus is kept as entered, +0 included; a blank one makes no attack roll
+    const typedBonus = f(slot.atk)?.trim()
     attacks.push({
       id: crypto.randomUUID(),
       name: wpnName,
       type: "attack",
-      attackBonus: parseIntField(f(slot.atk)),
+      ...(typedBonus ? { attackRoll: true, attackAbility: "custom" as const, attackBonus: parseIntField(typedBonus) } : {}),
       damage,
       damageType,
       description: notesText,

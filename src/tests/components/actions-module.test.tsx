@@ -21,6 +21,8 @@ function makeAttack(overrides: Partial<Attack> = {}): Attack {
     id: "atk-1",
     name: "Longsword",
     type: "attack",
+    attackRoll: true,
+    attackAbility: "custom",
     attackBonus: 5,
     damage: "1d8+3",
     damageType: "slashing",
@@ -257,6 +259,43 @@ describe("ActionsModule", () => {
     })
   })
 
+  describe("feature and custom action attack and save badges", () => {
+    const fighter = (overrides: Partial<Character> = {}) => makeCharacter({
+      level: 5, proficiencyBonus: 3, useCalculatedProficiencyBonus: false,
+      abilityScores: { ...createDefaultCharacter().abilityScores, strength: 16, constitution: 14 },
+      ...overrides,
+    })
+    const trigger = (testId: string) => screen.getByTestId(testId).closest('[data-sem="tooltip-trigger"]')!
+
+    it("calculates a feature's attack bonus from its ability, explained in a tooltip", async () => {
+      const feature: Feature = { id: "ft-1", name: "Unarmed Strike", description: "", source: "class-feature", actionKind: "action", attackRoll: true, attackAbility: "strength" }
+      render(() => <ActionsModule character={fighter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("action-card-feature-ft-1-attack-badge")).toHaveTextContent("Attack+6")
+      fireEvent.focus(trigger("action-card-feature-ft-1-attack-badge"))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Str) + 3 (Prof)"))
+    })
+
+    it("calculates a feature's save DC, explained in a tooltip", async () => {
+      const feature: Feature = { id: "ft-1", name: "Breath Weapon", description: "", source: "species-trait", actionKind: "action", saveAbility: "dexterity", saveDCAbility: "constitution" }
+      render(() => <ActionsModule character={fighter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("action-card-feature-ft-1-attack-save-badge")).toHaveTextContent("DEX SaveDC 13")
+      fireEvent.focus(trigger("action-card-feature-ft-1-attack-save-badge"))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 2 (Con)"))
+    })
+
+    it("shows a custom action's +0 attack bonus as entered, with a Custom tooltip", async () => {
+      render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackBonus: 0 })] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("action-card-attack-atk-1-attack-badge")).toHaveTextContent("Attack+0")
+      fireEvent.focus(trigger("action-card-attack-atk-1-attack-badge"))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom"))
+    })
+
+    it("shows no attack badge on a custom action without an attack roll", () => {
+      render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackRoll: undefined, attackAbility: undefined, attackBonus: undefined })] })} onUpdate={vi.fn()} />)
+      expect(screen.queryByTestId("action-card-attack-atk-1-attack-badge")).not.toBeInTheDocument()
+    })
+  })
+
   describe("Add Action modal", () => {
     it("opens the Add Custom Action modal when Add Action is clicked", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
@@ -288,6 +327,47 @@ describe("ActionsModule", () => {
       const modal = screen.getByRole("dialog")
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
       expect(onUpdate).not.toHaveBeenCalled()
+    })
+
+    it("groups the attack roll, the saving throw, and the uses with what recharges them", () => {
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      const modal = screen.getByRole("dialog")
+      expect(within(within(modal).getByRole("group", { name: "Attack Roll" })).getByRole("checkbox", { name: "Has attack roll" })).toBeInTheDocument()
+      expect(within(within(modal).getByRole("group", { name: "Saving Throw" })).getByRole("combobox", { name: "Saving Throw" })).toBeInTheDocument()
+      const usesGroup = within(modal).getByRole("group", { name: "Uses" })
+      for (const name of ["Uses Spent", "Max Uses (0 = unlimited)"]) expect(within(usesGroup).getByLabelText(name)).toBeInTheDocument()
+      expect(within(usesGroup).getByText("Recharge On", { selector: "label" })).toBeInTheDocument()
+    })
+
+    it("offers an attack roll and a save on an action of any type", () => {
+      const onUpdate = vi.fn()
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      const modal = screen.getByRole("dialog")
+      fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Breath Weapon" } })
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Saving Throw" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Dexterity" }))
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Save DC" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Spell Save DC" }))
+      fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      const saved = onUpdate.mock.calls[0][0].attacks[0]
+      expect(saved).toMatchObject({ name: "Breath Weapon", type: "Ability", saveAbility: "dexterity", saveDCAbility: "spellcasting" })
+      expect(saved.attackProficient).toBeUndefined()
+      expect(saved.attackRoll).toBeUndefined()
+      expect(saved.saveDC).toBeUndefined()
+    })
+
+    it("pre-fills a custom action's attack roll when editing", async () => {
+      render(() => <ActionsModule character={makeCharacter({ attacks: [makeAttack({ attackAbility: "dexterity", attackProficient: false, attackBonus: undefined })] })} onUpdate={vi.fn()} />)
+      // Edit is in the card's expanded view
+      fireEvent.click(screen.getByRole("button", { name: "Longsword" }))
+      fireEvent.click(screen.getByRole("button", { name: /edit longsword/i }))
+      finishClosing(screen.getByRole("dialog", { name: "Longsword" }))
+      const modal = await screen.findByRole("dialog", { name: "Edit Action" })
+      expect(within(modal).getByRole("checkbox", { name: "Has attack roll" })).toBeChecked()
+      expect(within(modal).getByRole("combobox", { name: "Attack Ability" })).toHaveTextContent("Dexterity")
+      expect(within(modal).getByRole("checkbox", { name: "Proficient" })).not.toBeChecked()
     })
 
     it("calls onUpdate with the new action (including UUID) on valid submit", () => {
@@ -1725,7 +1805,7 @@ describe("ActionsModule", () => {
     }
     const feature: Feature = {
       id: "ft-1", name: "Breath Weapon", description: "", source: "species-trait", actionKind: "action",
-      attackSave: "DEX save DC 13", damage: "2d6", damageType: "Fire", highlights: "15 ft cone",
+      saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13, damage: "2d6", damageType: "Fire", highlights: "15 ft cone",
     }
 
     it("shows a spell's damage type, recurring damage and highlights", () => {
@@ -1754,7 +1834,8 @@ describe("ActionsModule", () => {
     it("shows a feature's attack/save, damage and highlights", () => {
       render(() => <ActionsModule character={makeCharacter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)
       const card = screen.getByTestId("action-card-feature-ft-1")
-      expect(within(card).getByText(/DEX save DC 13/)).toBeInTheDocument()
+      expect(within(card).getByTestId("action-card-feature-ft-1-attack-save-badge")).toHaveTextContent("DEX Save")
+      expect(within(card).getByTestId("action-card-feature-ft-1-attack-save-badge")).toHaveTextContent("DC 13")
       expect(within(card).getByTestId("action-card-feature-ft-1-damage-badge")).toHaveTextContent("Fire")
       expect(within(card).getByText("15 ft cone")).toBeInTheDocument()
     })

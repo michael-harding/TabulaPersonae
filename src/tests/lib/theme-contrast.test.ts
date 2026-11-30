@@ -48,6 +48,8 @@ const textPairs: [foreground: string, background: string][] = [
   ["muted-foreground", "card"],
   ["muted-foreground", "popover"],
   ["muted-foreground", "well"],
+  ["foreground", "tint"],
+  ["muted-foreground", "tint"],
   ["primary", "background"],
   ["primary", "card"],
   ["primary", "popover"],
@@ -57,11 +59,12 @@ const textPairs: [foreground: string, background: string][] = [
   ["destructive-foreground", "destructive"],
   ["destructive-text", "background"],
   ["destructive-text", "card"],
+  ["destructive-text", "tint"],
 ]
 
 // Input borders and the focus ring must stand out from every surface they are drawn on
 const nonTextTokens = ["input", "ring"]
-const surfaces = ["background", "card", "popover"]
+const surfaces = ["background", "card", "popover", "tint"]
 
 describe.each(palettes)("$name contrast", (palette) => {
   it.each(textPairs)(`%s on %s meets ${TEXT}:1`, (foreground, background) => {

@@ -44,6 +44,7 @@ const config: Config = {
           text: "var(--destructive-text)",
         },
         well: "var(--well)",
+        tint: "var(--tint)",
         border: "var(--border)",
         input: "var(--input)",
         ring: "var(--ring)",

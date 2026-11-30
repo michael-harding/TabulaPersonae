@@ -1,5 +1,5 @@
 // A character's sheet background replaces the theme's page colour on its sheet, and the surfaces
-// laid over it (cards, popovers, wells, hover shades, borders) become shades of it. It also picks
+// laid over it (cards, popovers, wells, tints, hover shades, borders) become shades of it. It also picks
 // the sheet's text: a light background is shown with the light theme's text colours and a dark one
 // with the dark theme's, whatever theme the player has chosen, since the theme's own text would
 // not be readable on a background of the other kind.
@@ -26,7 +26,7 @@ export const SHEET_BACKGROUND_PRESETS: readonly SheetBackgroundPreset[] = [
 ]
 
 /** The surface tokens of globals.css that a sheet background sets */
-export const BACKGROUND_SURFACES = ["background", "card", "popover", "well", "accent", "border"] as const
+export const BACKGROUND_SURFACES = ["background", "card", "popover", "well", "tint", "accent", "border"] as const
 export type BackgroundSurface = (typeof BACKGROUND_SURFACES)[number]
 
 /**
@@ -34,8 +34,8 @@ export type BackgroundSurface = (typeof BACKGROUND_SURFACES)[number]
  * for each theme: light surfaces step darker, dark ones lighter. A unit test keeps them in step.
  */
 export const SURFACE_OFFSETS: Record<Tone, Record<BackgroundSurface, number>> = {
-  light: { background: 0, card: -0.02, popover: 0, well: -0.05, accent: -0.1, border: -0.1 },
-  dark: { background: 0, card: 0.1, popover: 0, well: 0.12, accent: 0.15, border: 0.3 },
+  light: { background: 0, card: -0.02, popover: 0, well: -0.05, tint: -0.02, accent: -0.1, border: -0.1 },
+  dark: { background: 0, card: 0.1, popover: 0, well: 0.12, tint: 0.055, accent: 0.15, border: 0.3 },
 }
 
 /** Light for a background that dark text stands out on more than light text does, else dark. */

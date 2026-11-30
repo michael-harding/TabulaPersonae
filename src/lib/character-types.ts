@@ -30,6 +30,30 @@ export interface GainFields {
   gainRecurring?: boolean
 }
 
+/**
+ * Where an attack bonus or save DC comes from: the character's spell attack bonus or spell save DC,
+ * an ability score (plus the proficiency bonus), or a number typed in, which is used as entered.
+ */
+export type AttackSource = 'spellcasting' | keyof AbilityScores | 'custom'
+
+/** An action's attack roll and the saving throw it calls for, each calculated from its source. */
+export interface AttackSaveFields {
+  /** Whether it makes an attack roll; absent means none (so an attack bonus of +0 can be stored). */
+  attackRoll?: boolean
+  /** Where the attack bonus comes from; absent means 'strength' (the form's default). */
+  attackAbility?: AttackSource
+  /** For an ability score attackAbility: whether the proficiency bonus is added; absent means it is. */
+  attackProficient?: boolean
+  /** For a 'custom' attackAbility: the whole attack bonus, as entered. Nothing is added to it. */
+  attackBonus?: number
+  /** The saving throw the target makes; absent means it calls for none. */
+  saveAbility?: keyof AbilityScores
+  /** Where the save DC comes from; absent means 'constitution'. An ability score gives 8 + Prof + its modifier. */
+  saveDCAbility?: AttackSource
+  /** For a 'custom' saveDCAbility: the DC, as entered. */
+  saveDC?: number
+}
+
 export interface UseableEntry extends CharacterEntry {
   uses?: number
   maxUses?: number
@@ -281,14 +305,11 @@ export type FeatureTypeValue =
 /** How a feature's max uses are counted; absent means 'flat'. */
 export type MaxUsesMode = 'flat' | 'per-level' | 'proficiency-bonus'
 
-export interface Feature extends UseableEntry, DamageFields, GainFields {
+export interface Feature extends UseableEntry, DamageFields, GainFields, AttackSaveFields {
   source: FeatureKind
   actionKind?: ActionKind
   type?: ActionType
   range?: string
-  attackBonus?: number
-  /** e.g. "DEX save DC 13", for a feature that calls for a save rather than an attack roll. */
-  attackSave?: string
   level?: number
   // 'per-level' means maxUses is ignored and the effective cap is maxUsesPerLevel * character.level
   // — same "rate × current total level" math as FeatureEffects.hpBonusPerLevel, computed fresh at
@@ -312,9 +333,8 @@ export interface Feature extends UseableEntry, DamageFields, GainFields {
   spellCastsSpent?: Record<string, number>
 }
 
-interface ActionBase extends UseableEntry, DamageFields, GainFields {
+interface ActionBase extends UseableEntry, DamageFields, GainFields, AttackSaveFields {
   type: ActionType
-  attackBonus?: number
   range?: string
   trigger?: string
 }

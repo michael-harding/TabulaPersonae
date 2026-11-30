@@ -1,4 +1,4 @@
-import type { AbilityScores, ActionKind, Character, Equipment, ItemModifiers, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
+import type { AbilityScores, ActionKind, AttackSaveFields, Character, Equipment, ItemModifiers, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
 import { rollMany, parseDiceString, type DieSize } from "./dice"
 import { FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
@@ -1193,6 +1193,61 @@ export function getEffectiveSpellSaveDCTooltip(character: Character): string {
 /** The tooltip of getEffectiveSpellAttackBonus: its breakdown, or "Custom" for a custom value. */
 export function getEffectiveSpellAttackTooltip(character: Character): string {
   return isCalculated(character, "spellAttackBonus") ? getSpellAttackBreakdown(character) : "Custom"
+}
+
+/** An action's calculated attack bonus or save DC, with the tooltip breakdown of how it's calculated. */
+export interface EntryAttack {
+  bonus: number
+  tooltip: string
+}
+
+export interface EntrySave {
+  /** The badge's label, e.g. "DEX Save". */
+  label: string
+  dc: number
+  tooltip: string
+}
+
+/**
+ * The attack bonus of a feature or custom action that makes an attack roll, null for one that doesn't:
+ * the character's spell attack bonus, an ability modifier plus the proficiency bonus when proficient,
+ * or the bonus as entered for a custom one.
+ */
+export function getEntryAttack(character: Character, entry: AttackSaveFields): EntryAttack | null {
+  if (!entry.attackRoll) return null
+  const source = entry.attackAbility ?? "strength"
+  if (source === "custom") return { bonus: entry.attackBonus ?? 0, tooltip: "Custom" }
+  if (source === "spellcasting") {
+    return { bonus: getEffectiveSpellAttackBonus(character), tooltip: getEffectiveSpellAttackTooltip(character) }
+  }
+  const abilityMod = getAbilityModifier(getEffectiveAbilityScore(character, source))
+  const proficient = entry.attackProficient ?? true
+  const profBonus = proficient ? getEffectiveProficiencyBonus(character) : 0
+  return {
+    bonus: abilityMod + profBonus,
+    tooltip: `${formatLeadingTerm(abilityMod, ABILITY_TITLE_CASE[source])}${proficient ? formatTerm(profBonus, "Prof") : ""}`,
+  }
+}
+
+/**
+ * The saving throw a feature or custom action calls for, null for none: its DC is the character's
+ * spell save DC, 8 + the proficiency bonus + an ability modifier, or the DC as entered for a custom one.
+ */
+export function getEntrySave(character: Character, entry: AttackSaveFields): EntrySave | null {
+  if (!entry.saveAbility) return null
+  const label = `${ABILITY_ABBREVIATIONS[entry.saveAbility]} Save`
+  const source = entry.saveDCAbility ?? "constitution"
+  if (source === "custom") return { label, dc: entry.saveDC ?? 0, tooltip: "Custom" }
+  if (source === "spellcasting") {
+    return { label, dc: getEffectiveSpellSaveDC(character), tooltip: getEffectiveSpellSaveDCTooltip(character) }
+  }
+  const abilityMod = getAbilityModifier(getEffectiveAbilityScore(character, source))
+  const profBonus = getEffectiveProficiencyBonus(character)
+  return {
+    label,
+    dc: 8 + profBonus + abilityMod,
+    tooltip: `8${formatTerm(profBonus, "Prof")}${formatTerm(abilityMod, ABILITY_TITLE_CASE[source])}`,
+  }
 }
 
 /** A passive score as the sheet calculates it: 10 + the skill's modifier, with any feature-granted proficiency. */

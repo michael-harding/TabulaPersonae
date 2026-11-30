@@ -8,14 +8,15 @@ import Sparkles from "lucide-solid/icons/sparkles"
 import Backpack from "lucide-solid/icons/backpack"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
-import type { Character, ActionKind, ActionType, ActionSectionKey, ActionSectionLayout, Attack, Equipment, Feature, Spell, SpellSlotLevel, OtherAction } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, effectiveMaxUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustainedSpell, withSpellActivated, withSpellEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus } from "@/lib/character-utils"
+import type { AttackSaveFields as AttackSaveData, Character, ActionKind, ActionType, ActionSectionKey, ActionSectionLayout, Attack, Equipment, Feature, Spell, SpellSlotLevel, OtherAction } from "@/lib/character-types"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, effectiveMaxUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustainedSpell, withSpellActivated, withSpellEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
 import { Input } from "@/components/ui/input"
 import { NumericInput } from "@/components/ui/numeric-input"
+import { GroupBox } from "@/components/ui/group-box"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
@@ -32,7 +33,7 @@ import { actionCardKey, earlierPosition, laterPosition, moveCard, resolveLayout,
 import { SpellEditModal } from "@/components/spell-edit-modal"
 import { FeatureEditModal } from "@/components/features-module"
 import { EquipmentItemModal, RARITY_OPTIONS } from "@/components/equipment-item-modal"
-import { DamageFields, GainFields } from "@/components/effect-fields"
+import { AttackSaveFields, attackSaveFromForm, attackSaveToForm, DamageFields, GainFields, type AttackSaveValues } from "@/components/effect-fields"
 import { useReadOnly } from "@/lib/read-only-context"
 import { cn, HOVER_ACCENT } from "@/lib/utils"
 
@@ -59,10 +60,9 @@ export const ACTION_TYPE_LABEL: Record<string, string> = {
 }
 
 
-interface ActionFormData {
+interface ActionFormData extends AttackSaveValues {
   name: string
   type: string
-  attackBonus: number
   damage: string
   damageType: string
   damageRecurring: boolean
@@ -80,7 +80,7 @@ interface ActionFormData {
 
 interface ActionFormProps {
   kind: ActionKind
-  initialData?: Partial<ActionFormData>
+  initialData?: Partial<Attack>
   onSubmit: (data: ActionFormData) => void
   onDelete?: () => void
   onCancel: () => void
@@ -94,7 +94,7 @@ function ActionForm(props: ActionFormProps) {
   const [formData, setFormData] = createSignal<ActionFormData>({
     name: props.initialData?.name ?? "",
     type: props.initialData?.type ?? "Ability",
-    attackBonus: props.initialData?.attackBonus ?? 0,
+    ...attackSaveToForm(props.initialData ?? {}),
     damage: props.initialData?.damage ?? "",
     damageType: props.initialData?.damageType ?? "Slashing",
     damageRecurring: props.initialData?.damageRecurring ?? false,
@@ -145,14 +145,9 @@ function ActionForm(props: ActionFormProps) {
         </div>
       </Show>
 
+      <AttackSaveFields idPrefix="action" value={formData()} onChange={(patch) => setFormData(p => ({ ...p, ...patch }))} />
+
       <Show when={formData().type.toLowerCase() === "attack"}>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <Label for="action-attack-bonus">Attack Bonus</Label>
-            <NumericInput id="action-attack-bonus" value={formData().attackBonus}
-              onChange={(v) => setFormData(p => ({ ...p, attackBonus: v }))} placeholder="+5" />
-          </div>
-        </div>
         <DamageFields idPrefix="action" value={formData()} onChange={(patch) => setFormData(p => ({ ...p, ...patch }))} placeholder="e.g. 1d8+3" />
       </Show>
 
@@ -165,26 +160,28 @@ function ActionForm(props: ActionFormProps) {
           placeholder="5 ft, 30 ft, Touch, Self" />
       </div>
 
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <Label for="action-uses">Uses Spent</Label>
-          <NumericInput id="action-uses" min={0} value={formData().uses}
-            onChange={(v) => setFormData(p => ({ ...p, uses: v }))} />
+      <GroupBox aria-label="Uses" data-test="action-uses-group">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <Label for="action-uses">Uses Spent</Label>
+            <NumericInput id="action-uses" min={0} value={formData().uses}
+              onChange={(v) => setFormData(p => ({ ...p, uses: v }))} />
+          </div>
+          <div>
+            <Label for="action-max-uses">Max Uses (0 = unlimited)</Label>
+            <NumericInput id="action-max-uses" min={0} value={formData().maxUses}
+              onChange={(v) => setFormData(p => ({ ...p, maxUses: v, uses: 0 }))} />
+          </div>
         </div>
-        <div>
-          <Label for="action-max-uses">Max Uses (0 = unlimited)</Label>
-          <NumericInput id="action-max-uses" min={0} value={formData().maxUses}
-            onChange={(v) => setFormData(p => ({ ...p, maxUses: v, uses: 0 }))} />
-        </div>
-      </div>
 
-      <div>
-        <Label for="action-recharge">Recharge On</Label>
-        <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData(p => ({ ...p, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
-          <SelectTrigger id="action-recharge"><SelectValue placeholder="None" /></SelectTrigger>
-          <SelectContent />
-        </Select>
-      </div>
+        <div>
+          <Label for="action-recharge">Recharge On</Label>
+          <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData(p => ({ ...p, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
+            <SelectTrigger id="action-recharge"><SelectValue placeholder="None" /></SelectTrigger>
+            <SelectContent />
+          </Select>
+        </div>
+      </GroupBox>
 
       <div>
         <Label for="action-highlights">Highlights</Label>
@@ -247,7 +244,6 @@ function createSpellAccessors(
 
 type ActionSection = 'actions' | 'bonus-actions' | 'reactions' | 'other'
 
-type StoredAction = ActionFormData & { id: string }
 
 // The fields this module's edit form shows (see useModuleEdit for how Save writes them): edit mode
 // is where the cards of each section are reordered and set aside under "More".
@@ -425,25 +421,25 @@ export function ActionsModule(props: ActionsModuleProps) {
   const [isReactionModalOpen, setIsReactionModalOpen] = createSignal(false)
   const [isOtherModalOpen, setIsOtherModalOpen] = createSignal(false)
 
-  const [editingAttack, setEditingAttack] = createSignal<StoredAction | null>(null)
-  const [editingBonusAction, setEditingBonusAction] = createSignal<StoredAction | null>(null)
-  const [editingReaction, setEditingReaction] = createSignal<StoredAction | null>(null)
-  const [editingOther, setEditingOther] = createSignal<StoredAction | null>(null)
+  const [editingAttack, setEditingAttack] = createSignal<Attack | null>(null)
+  const [editingBonusAction, setEditingBonusAction] = createSignal<Attack | null>(null)
+  const [editingReaction, setEditingReaction] = createSignal<Attack | null>(null)
+  const [editingOther, setEditingOther] = createSignal<Attack | null>(null)
 
   const openAddAction = () => { setEditingAttack(null); setIsActionModalOpen(true) }
-  const openEditAction = (item: StoredAction) => { setEditingAttack(item); setIsActionModalOpen(true) }
+  const openEditAction = (item: Attack) => { setEditingAttack(item); setIsActionModalOpen(true) }
   const closeActionModal = () => { setIsActionModalOpen(false); setEditingAttack(null) }
 
   const openAddBonusAction = () => { setEditingBonusAction(null); setIsBonusActionModalOpen(true) }
-  const openEditBonusAction = (item: StoredAction) => { setEditingBonusAction(item); setIsBonusActionModalOpen(true) }
+  const openEditBonusAction = (item: Attack) => { setEditingBonusAction(item); setIsBonusActionModalOpen(true) }
   const closeBonusActionModal = () => { setIsBonusActionModalOpen(false); setEditingBonusAction(null) }
 
   const openAddReaction = () => { setEditingReaction(null); setIsReactionModalOpen(true) }
-  const openEditReaction = (item: StoredAction) => { setEditingReaction(item); setIsReactionModalOpen(true) }
+  const openEditReaction = (item: Attack) => { setEditingReaction(item); setIsReactionModalOpen(true) }
   const closeReactionModal = () => { setIsReactionModalOpen(false); setEditingReaction(null) }
 
   const openAddOther = () => { setEditingOther(null); setIsOtherModalOpen(true) }
-  const openEditOther = (item: StoredAction) => { setEditingOther(item); setIsOtherModalOpen(true) }
+  const openEditOther = (item: Attack) => { setEditingOther(item); setIsOtherModalOpen(true) }
   const closeOtherModal = () => { setIsOtherModalOpen(false); setEditingOther(null) }
   // The spell, feature or item an action card's Edit button opened, edited in its own module's form
   const [editingSpell, setEditingSpell] = createSignal<Spell | null>(null)
@@ -569,6 +565,7 @@ export function ActionsModule(props: ActionsModuleProps) {
   // Blank optional fields are omitted rather than stored as "" or false
   const normalizeActionForm = (data: ActionFormData) => ({
     ...data,
+    ...attackSaveFromForm(data),
     rechargeOn: data.rechargeOn || undefined,
     damageRecurring: (!!data.damage.trim() && data.damageRecurring) || undefined,
     gain: data.gain || undefined,
@@ -715,6 +712,19 @@ export function ActionsModule(props: ActionsModuleProps) {
     )
   }
 
+  // The attack and save badges of a feature or custom action, calculated from their sources
+  const attackSaveBadges = (entry: AttackSaveData) => {
+    const attack = getEntryAttack(props.character, entry)
+    const save = getEntrySave(props.character, entry)
+    return {
+      attackBonus: attack?.bonus,
+      attackBonusTooltip: attack?.tooltip,
+      attackSave: save?.label,
+      attackSaveDC: save?.dc,
+      attackSaveTooltip: save?.tooltip,
+    }
+  }
+
   const renderFeature = (feature: Feature, reorder?: ActionCardReorder) => (
     <ActionCard
       data-test={`action-card-feature-${feature.id}`}
@@ -722,8 +732,7 @@ export function ActionsModule(props: ActionsModuleProps) {
       badgeLabel={FEATURE_KIND_LABELS[feature.source] ?? feature.source}
       atLevel={feature.level}
       range={feature.range}
-      attackBonus={feature.attackBonus}
-      attackSave={feature.attackSave}
+      {...attackSaveBadges(feature)}
       damage={feature.damage}
       damageType={feature.damageType}
       damageRecurring={feature.damageRecurring}
@@ -781,7 +790,7 @@ export function ActionsModule(props: ActionsModuleProps) {
       name={action.name}
       badgeLabel={ACTION_TYPE_LABEL[action.type] ?? action.type}
       trigger={action.trigger}
-      attackBonus={action.attackBonus}
+      {...attackSaveBadges(action)}
       range={action.range}
       damage={action.damage}
       damageType={action.damageType}
@@ -851,12 +860,12 @@ export function ActionsModule(props: ActionsModuleProps) {
     features.map((feature) => ({ key: actionCardKey('feature', feature.id), name: feature.name, value: feature, render: (r) => renderFeature(feature, r) }))
   const itemEntries = (items: Equipment[]): SectionEntry[] =>
     items.map((item) => ({ key: actionCardKey('item', item.id), name: item.name, value: item, render: (r) => renderEquipmentAction(item, r) }))
-  const customEntries = (actions: Attack[], hookKind: string, onUsesChange: (id: string, v: number) => void, onEdit: (action: StoredAction) => void): SectionEntry[] =>
+  const customEntries = (actions: Attack[], hookKind: string, onUsesChange: (id: string, v: number) => void, onEdit: (action: Attack) => void): SectionEntry[] =>
     actions.map((action) => ({
       key: actionCardKey('custom', action.id),
       name: action.name,
       value: action,
-      render: (r) => renderCustomAction(action, hookKind, (v) => onUsesChange(action.id, v), () => onEdit(action as StoredAction), r),
+      render: (r) => renderCustomAction(action, hookKind, (v) => onUsesChange(action.id, v), () => onEdit(action), r),
     }))
 
   const actionEntries = createMemo((): SectionEntry[] => [

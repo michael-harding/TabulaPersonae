@@ -345,7 +345,7 @@ describe("pdf-parser", () => {
         })
         expect(result.attacks).toHaveLength(1)
         expect(result.attacks![0].name).toBe("Longsword")
-        expect(result.attacks![0].attackBonus).toBe(4)
+        expect(result.attacks![0]).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 4 })
         expect(result.attacks![0].damage).toBe("1d8+2")
         expect(result.attacks![0].damageType).toBe("Slashing")
         expect(result.attacks![0].type).toBe("attack")
@@ -358,6 +358,15 @@ describe("pdf-parser", () => {
         })
         expect(result.attacks).toHaveLength(1)
         expect(result.attacks![0].name).toBe("Handaxe")
+      })
+      it("keeps a typed +0 attack bonus as an attack roll", () => {
+        const result = mapFieldsToCharacter({ "Wpn Name": "Club", "Wpn1 AtkBonus": "+0" })
+        expect(result.attacks![0]).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 0 })
+      })
+      it("makes no attack roll for a blank attack bonus", () => {
+        const result = mapFieldsToCharacter({ "Wpn Name": "Net", "Wpn1 AtkBonus": "" })
+        expect(result.attacks![0]).not.toHaveProperty("attackRoll")
+        expect(result.attacks![0]).not.toHaveProperty("attackBonus")
       })
       it("skips blank weapon name slots", () => {
         const result = mapFieldsToCharacter({

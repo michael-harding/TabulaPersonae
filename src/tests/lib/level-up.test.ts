@@ -166,23 +166,35 @@ describe("getLevelUpSummary", () => {
     expect(manual(summary, "max-hp")).toMatchObject({ value: "30" })
   })
 
-  it("calls out hand-entered attack bonuses and DCs when the proficiency bonus changes", () => {
+  it("calls out custom attack bonuses and DCs when the proficiency bonus changes", () => {
     const character = makeCharacter({
       level: 4,
-      attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackBonus: 5 }],
-      bonusActions: [{ id: "b1", name: "Shove", type: "ability", description: "", attackBonus: 0 }],
-      feats: [makeFeature({ id: "breath", name: "Breath Weapon", source: "feat", attackSave: "DEX save DC 13" })],
+      attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "custom", attackBonus: 5 }],
+      bonusActions: [{ id: "b1", name: "Shove", type: "ability", description: "", attackRoll: true, attackAbility: "strength" }],
+      feats: [makeFeature({ id: "breath", name: "Breath Weapon", source: "feat", saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })],
     })
     const summary = summarize(character, { level: 5 })
     expect(manual(summary, "attack-bonus-a1")).toMatchObject({ label: "Bite Attack Bonus", value: "+5" })
-    expect(manual(summary, "attack-save-breath")).toMatchObject({ label: "Breath Weapon Save", value: "DEX save DC 13" })
-    // 0 means no attack roll
+    expect(manual(summary, "save-dc-breath")).toMatchObject({ label: "Breath Weapon Save DC", value: "DEX Save DC 13" })
+    // A calculated attack follows the proficiency bonus by itself
     expect(manual(summary, "attack-bonus-b1")).toBeUndefined()
   })
 
-  it("doesn't call out hand-entered attack bonuses when the proficiency bonus stays", () => {
-    const character = makeCharacter({ level: 2, attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackBonus: 5 }] })
+  it("doesn't call out custom attack bonuses when the proficiency bonus stays", () => {
+    const character = makeCharacter({ level: 2, attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "custom", attackBonus: 5 }] })
     expect(summarize(character, { level: 3 }).manualValues).toEqual([])
+  })
+
+  it("lists the calculated attack bonuses and save DCs of features and custom actions that change", () => {
+    const character = makeCharacter({
+      level: 4,
+      abilityScores: { strength: 16, dexterity: 10, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 },
+      bonusActions: [{ id: "b1", name: "Shove", type: "ability", description: "", attackRoll: true, attackAbility: "strength" }],
+      feats: [makeFeature({ id: "breath", name: "Breath Weapon", source: "feat", saveAbility: "dexterity", saveDCAbility: "constitution" })],
+    })
+    const summary = summarize(character, { level: 5 })
+    expect(change(summary, "attack-bonus-b1")).toMatchObject({ label: "Shove Attack Bonus", before: "+5", after: "+6" })
+    expect(change(summary, "save-dc-breath")).toMatchObject({ label: "Breath Weapon Save DC", before: "12", after: "13" })
   })
 
   it("lists the features gaining something in the levels gained", () => {

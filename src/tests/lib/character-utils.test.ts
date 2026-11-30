@@ -10,6 +10,8 @@ import {
   getEffectiveSpellAttackBonus,
   getEffectiveSpellSaveDCTooltip,
   getEffectiveSpellAttackTooltip,
+  getEntryAttack,
+  getEntrySave,
   spellSaveLabel,
   computeSpellModifier,
   formatModifier,
@@ -328,6 +330,51 @@ describe("Character Utils", () => {
       expect(getEffectiveSpellAttackBonus(character)).toBe(9)
       expect(getEffectiveSpellSaveDCTooltip(character)).toBe("Custom")
       expect(getEffectiveSpellAttackTooltip(character)).toBe("Custom")
+    })
+  })
+
+  describe("getEntryAttack and getEntrySave", () => {
+    function makeFighter(overrides: Partial<Character> = {}): Character {
+      const character = { ...createDefaultCharacter(), level: 5, proficiencyBonus: 3, useCalculatedProficiencyBonus: false, ...overrides }
+      character.abilityScores = { ...character.abilityScores, strength: 16, dexterity: 12, constitution: 14 }
+      return character
+    }
+
+    it("makes no attack roll and calls for no save when neither is set", () => {
+      expect(getEntryAttack(makeFighter(), {})).toBeNull()
+      expect(getEntryAttack(makeFighter(), { attackAbility: "custom", attackBonus: 5 })).toBeNull()
+      expect(getEntrySave(makeFighter(), {})).toBeNull()
+      expect(getEntrySave(makeFighter(), { saveDCAbility: "custom", saveDC: 13 })).toBeNull()
+    })
+
+    it("adds an ability modifier and the proficiency bonus, Strength when no ability is stored", () => {
+      expect(getEntryAttack(makeFighter(), { attackRoll: true })).toEqual({ bonus: 6, tooltip: "+3 (Str) + 3 (Prof)" })
+      expect(getEntryAttack(makeFighter(), { attackRoll: true, attackAbility: "dexterity" })).toEqual({ bonus: 4, tooltip: "+1 (Dex) + 3 (Prof)" })
+    })
+
+    it("leaves the proficiency bonus out when not proficient, so +0 is possible", () => {
+      const character = makeFighter()
+      character.abilityScores.wisdom = 10
+      expect(getEntryAttack(character, { attackRoll: true, attackAbility: "wisdom", attackProficient: false })).toEqual({ bonus: 0, tooltip: "+0 (Wis)" })
+    })
+
+    it("uses the character's spell attack bonus and save DC, custom ones included", () => {
+      const caster = makeFighter({ classFeatures: [makeFeature({ name: "Spellcasting", levelEffects: [{ level: 1, effects: { spellcastingAbility: "constitution" } }] })] })
+      expect(getEntryAttack(caster, { attackRoll: true, attackAbility: "spellcasting" })).toEqual({ bonus: 5, tooltip: "+2 (Con) + 3 (Prof)" })
+      expect(getEntrySave(caster, { saveAbility: "wisdom", saveDCAbility: "spellcasting" })).toEqual({ label: "WIS Save", dc: 13, tooltip: "8 + 3 (Prof) + 2 (Con)" })
+      const custom = { ...caster, useCalculatedSpellAttackBonus: false, spellAttackBonus: 9, useCalculatedSpellSaveDC: false, spellSaveDC: 17 }
+      expect(getEntryAttack(custom, { attackRoll: true, attackAbility: "spellcasting" })).toEqual({ bonus: 9, tooltip: "Custom" })
+      expect(getEntrySave(custom, { saveAbility: "wisdom", saveDCAbility: "spellcasting" })).toEqual({ label: "WIS Save", dc: 17, tooltip: "Custom" })
+    })
+
+    it("uses a custom attack bonus and DC as entered, with a Custom tooltip", () => {
+      expect(getEntryAttack(makeFighter(), { attackRoll: true, attackAbility: "custom", attackBonus: 0 })).toEqual({ bonus: 0, tooltip: "Custom" })
+      expect(getEntrySave(makeFighter(), { saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })).toEqual({ label: "DEX Save", dc: 13, tooltip: "Custom" })
+    })
+
+    it("calculates a save DC as 8 + Prof + an ability modifier, Constitution when no ability is stored", () => {
+      expect(getEntrySave(makeFighter(), { saveAbility: "dexterity" })).toEqual({ label: "DEX Save", dc: 13, tooltip: "8 + 3 (Prof) + 2 (Con)" })
+      expect(getEntrySave(makeFighter(), { saveAbility: "strength", saveDCAbility: "strength" })).toEqual({ label: "STR Save", dc: 14, tooltip: "8 + 3 (Prof) + 3 (Str)" })
     })
   })
 
