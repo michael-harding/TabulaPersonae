@@ -4,6 +4,7 @@ import ArrowBigUpDash from "lucide-solid/icons/arrow-big-up-dash"
 
 import type { Character } from "@/lib/character-types"
 import { applyLevelChange, MAX_CHARACTER_LEVEL } from "@/lib/character-utils"
+import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { EditableModule } from "@/components/editable-module"
 import { LevelUpModal } from "@/components/level-up-modal"
@@ -65,11 +66,14 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
     edit.setDraft((prev) => ({ ...prev, [field]: value }))
   }
 
+  const unsavedChanges = useUnsavedChanges()
   const [levelUpOpen, setLevelUpOpen] = createSignal(false)
+  // The level up is worked out from the character as saved, so the tab's unsaved changes come first
+  const openLevelUp = () => unsavedChanges.confirm(() => setLevelUpOpen(true))
   // The level up is saved at once; the form shows the new level, keeping the rest of what's in it
   const handleLevelUp = (updated: Character) => {
     props.onUpdate(updated)
-    updateField("level", updated.level)
+    edit.showSaved({ level: updated.level })
   }
 
   return (
@@ -101,7 +105,7 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
                     variant="outline"
                     class="h-11 gap-1"
                     disabled={(props.character.level ?? 1) >= MAX_CHARACTER_LEVEL}
-                    onClick={() => setLevelUpOpen(true)}
+                    onClick={openLevelUp}
                   >
                     <ArrowBigUpDash aria-hidden="true" />
                     Level Up

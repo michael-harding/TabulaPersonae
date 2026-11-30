@@ -33,7 +33,7 @@ import { sheetColorShades } from "@/lib/sheet-color"
 import { setSheetTone } from "@/lib/theme"
 import CharacterSheet from "@/routes/CharacterSheet"
 
-import { cleanup, cleanupPortals, render, screen, fireEvent, waitFor, within, finishDrawerClosing } from "../test-utils"
+import { cleanup, cleanupPortals, render, screen, fireEvent, waitFor, within, finishDrawerClosing, finishModalClosing } from "../test-utils"
 import { createMockAuth, createTestUser } from "../mocks/auth"
 import { mockNavigate } from "../mocks/router"
 import { mockStorageManager } from "../mocks/storage-manager"
@@ -600,5 +600,168 @@ describe("CharacterSheet cloud sync status", () => {
 
     expect(unsubscribe).toHaveBeenCalledOnce()
     expect(setSyncState).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe("CharacterSheet unsaved changes", () => {
+  const savedCharacter = (): Character => mockStorageManager.saveCharacter.mock.calls.at(-1)![0]
+  const unsavedDialog = () => screen.queryByTestId("unsaved-changes-dialog")
+  // The sheet's store takes the loaded character as its own and changes it in place, so each test
+  // loads a copy: a save in one must not show up in the next
+  beforeEach(() => mockStorageManager.getCharacters.mockResolvedValue([structuredClone(testCharacter)]))
+
+  /** Opens Ability Scores (on the Combat tab) for editing and changes Strength in its form. */
+  async function changeStrength(score: number) {
+    await renderAndLoad()
+    fireEvent.click(screen.getByTestId("ability-scores-module-edit"))
+    // Still focused, as when the player goes straight from typing to a tab: the field puts the
+    // number into its form only when it loses focus
+    const input = screen.getByTestId("strength-score-input")
+    input.focus()
+    fireEvent.input(input, { target: { value: String(score) } })
+  }
+
+  /** Answers the dialog, and lets it finish closing, which is when what waited on it goes ahead. */
+  function answer(choice: "save" | "discard" | "cancel") {
+    const dialog = screen.getByTestId("unsaved-changes-dialog")
+    fireEvent.click(within(dialog).getByTestId(`unsaved-changes-${choice}`))
+    finishModalClosing(dialog)
+  }
+
+  it("asks before leaving a tab with unsaved changes, and stays on it meanwhile", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+
+    const dialog = await screen.findByRole("dialog", { name: "Unsaved Changes" })
+    expect(within(dialog).getByRole("button", { name: "Save Changes" })).toBeInTheDocument()
+    expect(within(dialog).getByRole("button", { name: "Discard Changes" })).toBeInTheDocument()
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument()
+    // Behind the dialog, hidden from assistive tech while it is open
+    expect(screen.getByRole("tab", { name: /combat/i, hidden: true })).toHaveAttribute("data-selected")
+    const results = await axe(dialog)
+    expect(results.violations).toHaveLength(0)
+  })
+
+  it("saves the tab's changes, then goes to the other tab, on Save", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+    await screen.findByTestId("unsaved-changes-dialog")
+
+    answer("save")
+    await waitFor(() => expect(screen.getByRole("tab", { name: /spells/i })).toHaveAttribute("data-selected"))
+    expect(savedCharacter().abilityScores.strength).toBe(18)
+  })
+
+  it("throws the tab's changes away, then goes to the other tab, on Discard", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+    await screen.findByTestId("unsaved-changes-dialog")
+
+    answer("discard")
+    await waitFor(() => expect(screen.getByRole("tab", { name: /spells/i })).toHaveAttribute("data-selected"))
+    expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+
+    // Back on the tab, the module shows the stored score, not editing
+    fireEvent.click(screen.getByRole("tab", { name: /combat/i }))
+    await waitFor(() => expect(screen.getByTestId("strength-score-value")).toHaveTextContent("10"))
+  })
+
+  it("stays on the tab with the changes still in the form, on Cancel", async () => {
+    await changeStrength(18)
+    const spellsTab = screen.getByRole("tab", { name: /spells/i })
+    fireEvent.click(spellsTab)
+    await screen.findByTestId("unsaved-changes-dialog")
+
+    answer("cancel")
+    await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+    expect(screen.getByRole("tab", { name: /combat/i })).toHaveAttribute("data-selected")
+    expect(screen.getByTestId("strength-score-input")).toHaveValue(18)
+    expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+  })
+
+  it("treats closing the dialog any other way as Cancel", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+    const dialog = await screen.findByTestId("unsaved-changes-dialog")
+
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    finishModalClosing(dialog)
+    await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+    expect(screen.getByRole("tab", { name: /combat/i })).toHaveAttribute("data-selected")
+    expect(screen.getByTestId("strength-score-input")).toHaveValue(18)
+  })
+
+  it("leaves the tab without asking when a module is open for editing but nothing in it changed", async () => {
+    await renderAndLoad()
+    fireEvent.click(screen.getByTestId("ability-scores-module-edit"))
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+
+    expect(screen.getByRole("tab", { name: /spells/i })).toHaveAttribute("data-selected")
+    expect(unsavedDialog()).not.toBeInTheDocument()
+  })
+
+  it("asks before opening the rest dialog, and opens it once the changes are saved", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByTestId("take-a-rest-button"))
+    await screen.findByTestId("unsaved-changes-dialog")
+    expect(screen.queryByTestId("rest-confirm-button")).not.toBeInTheDocument()
+
+    answer("save")
+    expect(await screen.findByTestId("rest-confirm-button")).toBeInTheDocument()
+    expect(savedCharacter().abilityScores.strength).toBe(18)
+  })
+
+  it("does not open the rest dialog on Cancel", async () => {
+    await changeStrength(18)
+    const restButton = screen.getByTestId("take-a-rest-button")
+    restButton.focus()
+    fireEvent.click(restButton)
+    await screen.findByTestId("unsaved-changes-dialog")
+
+    answer("cancel")
+    await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+    expect(screen.queryByTestId("rest-confirm-button")).not.toBeInTheDocument()
+    expect(restButton).toHaveFocus()
+  })
+
+  describe("Level Up", () => {
+    async function editCharacterInfo() {
+      mockStorageManager.getCharacters.mockResolvedValue([{ ...structuredClone(testCharacter), level: 3 }])
+      await renderAndLoad()
+      fireEvent.click(screen.getByRole("tab", { name: /character/i }))
+      fireEvent.click(await screen.findByTestId("character-basic-info-module-edit"))
+    }
+
+    it("asks before opening the Level Up dialog, and opens it once the changes are discarded", async () => {
+      await editCharacterInfo()
+      fireEvent.input(screen.getByLabelText(/character name/i), { target: { value: "Strider" } })
+      fireEvent.click(screen.getByTestId("level-up-button"))
+      await screen.findByTestId("unsaved-changes-dialog")
+      expect(screen.queryByTestId("level-up-modal")).not.toBeInTheDocument()
+
+      answer("discard")
+      expect(await screen.findByTestId("level-up-modal")).toBeInTheDocument()
+      expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+    })
+
+    it("opens the Level Up dialog without asking when the form has no unsaved changes", async () => {
+      await editCharacterInfo()
+      fireEvent.click(screen.getByTestId("level-up-button"))
+      expect(await screen.findByTestId("level-up-modal")).toBeInTheDocument()
+      expect(unsavedDialog()).not.toBeInTheDocument()
+    })
+
+    // The level up is saved at once; the new level it puts in the open form is not an unsaved change
+    it("leaves the tab without asking after a level up", async () => {
+      await editCharacterInfo()
+      fireEvent.click(screen.getByTestId("level-up-button"))
+      fireEvent.click(await screen.findByTestId("level-up-confirm-button"))
+      await waitFor(() => expect(savedCharacter().level).toBe(4))
+      finishModalClosing(screen.getByTestId("level-up-modal"))
+
+      fireEvent.click(screen.getByRole("tab", { name: /combat/i }))
+      expect(screen.getByRole("tab", { name: /combat/i })).toHaveAttribute("data-selected")
+      expect(unsavedDialog()).not.toBeInTheDocument()
+    })
   })
 })

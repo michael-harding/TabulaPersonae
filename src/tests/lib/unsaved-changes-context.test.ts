@@ -1,0 +1,148 @@
+import { createRoot } from "solid-js"
+
+import { createUnsavedChangesGuard, useUnsavedChanges, type UnsavedChangesSource } from "@/lib/unsaved-changes-context"
+
+function makeSource(overrides: Partial<UnsavedChangesSource> = {}): UnsavedChangesSource {
+  return { hasChanges: () => false, save: vi.fn(), discard: vi.fn(), ...overrides }
+}
+
+function setup(...sources: UnsavedChangesSource[]) {
+  let dispose = () => {}
+  const guard = createRoot((d) => {
+    dispose = d
+    const created = createUnsavedChangesGuard()
+    sources.forEach((source) => created.register(source))
+    return created
+  })
+  return { guard, dispose }
+}
+
+describe("createUnsavedChangesGuard", () => {
+  it("goes ahead at once, without asking, when nothing has unsaved changes", () => {
+    const { guard, dispose } = setup(makeSource(), makeSource())
+    const proceed = vi.fn()
+    guard.confirm(proceed)
+    expect(proceed).toHaveBeenCalledOnce()
+    expect(guard.isAsking()).toBe(false)
+    dispose()
+  })
+
+  it("asks first, and waits for the answer, when something has unsaved changes", () => {
+    const { guard, dispose } = setup(makeSource({ hasChanges: () => true }))
+    const proceed = vi.fn()
+    guard.confirm(proceed)
+    expect(guard.isAsking()).toBe(true)
+    expect(proceed).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it.each([
+    ["save", "save"],
+    ["discard", "discard"],
+  ] as const)("on %s, does it to each source with changes, then goes ahead once the question has gone", (choice, method) => {
+    const changed = makeSource({ hasChanges: () => true })
+    const unchanged = makeSource()
+    const { guard, dispose } = setup(changed, unchanged)
+    const proceed = vi.fn()
+    guard.confirm(proceed)
+
+    guard.answer(choice)
+    expect(changed[method]).toHaveBeenCalledOnce()
+    expect(unchanged[method]).not.toHaveBeenCalled()
+    expect(guard.isAsking()).toBe(false)
+    // The dialog asking has not gone yet: a dialog opened now would have focus taken from it
+    expect(proceed).not.toHaveBeenCalled()
+
+    guard.finish()
+    expect(proceed).toHaveBeenCalledOnce()
+    dispose()
+  })
+
+  it("on cancel, leaves the changes be and does not go ahead", () => {
+    const changed = makeSource({ hasChanges: () => true })
+    const { guard, dispose } = setup(changed)
+    const proceed = vi.fn()
+    guard.confirm(proceed)
+
+    guard.answer("cancel")
+    guard.finish()
+    expect(changed.save).not.toHaveBeenCalled()
+    expect(changed.discard).not.toHaveBeenCalled()
+    expect(proceed).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it("goes ahead only once, however often the question is finished", () => {
+    const { guard, dispose } = setup(makeSource({ hasChanges: () => true }))
+    const proceed = vi.fn()
+    guard.confirm(proceed)
+    guard.answer("discard")
+    guard.finish()
+    guard.finish()
+    expect(proceed).toHaveBeenCalledOnce()
+    dispose()
+  })
+
+  it("gives focus back to where it was when the player was asked, before going ahead", () => {
+    const button = document.createElement("button")
+    document.body.append(button)
+    button.focus()
+    const { guard, dispose } = setup(makeSource({ hasChanges: () => true }))
+    let focusedOnProceed: Element | null = null
+    guard.confirm(() => { focusedOnProceed = document.activeElement })
+
+    button.blur()
+    guard.answer("save")
+    guard.finish()
+    expect(focusedOnProceed).toBe(button)
+    button.remove()
+    dispose()
+  })
+
+  it("stops asking a source once the component that registered it is gone", () => {
+    const guard = createRoot(() => createUnsavedChangesGuard())
+    const source = makeSource({ hasChanges: () => true })
+    const disposeModule = createRoot((d) => { guard.register(source); return d })
+
+    disposeModule()
+    const proceed = vi.fn()
+    guard.confirm(proceed)
+    expect(proceed).toHaveBeenCalledOnce()
+    expect(guard.isAsking()).toBe(false)
+  })
+})
+
+describe("useUnsavedChanges", () => {
+  // The public sheet, or a module rendered on its own, has no guard: nothing is held back
+  it("goes ahead at once off a character sheet", () => {
+    const guard = createRoot(() => useUnsavedChanges())
+    guard.register(makeSource({ hasChanges: () => true }))
+    const proceed = vi.fn()
+    guard.confirm(proceed)
+    expect(proceed).toHaveBeenCalledOnce()
+    expect(guard.isAsking()).toBe(false)
+  })
+})
+
+describe("createUnsavedChangesGuard with a field still being typed in", () => {
+  // NumericInput puts the number into its form on blur, and a mouse selects a tab on pointer down
+  it("has the focused field let go of what was typed before checking for changes", () => {
+    const input = document.createElement("input")
+    document.body.append(input)
+    let changed = false
+    input.addEventListener("blur", () => { changed = true })
+    input.focus()
+    const { guard, dispose } = setup(makeSource({ hasChanges: () => changed }))
+    const proceed = vi.fn()
+
+    guard.confirm(proceed)
+    expect(guard.isAsking()).toBe(true)
+    expect(proceed).not.toHaveBeenCalled()
+
+    guard.answer("cancel")
+    guard.finish()
+    expect(input).toHaveFocus()
+    input.remove()
+    dispose()
+  })
+})

@@ -1,5 +1,6 @@
 import { type Page, type TestInfo } from "@playwright/test"
 
+import { leaveTabWithUnsavedChanges } from "../popup-cases"
 import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
 import { blockFirestore, createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
@@ -174,6 +175,15 @@ export const SCENES: Scene[] = [
       await page.locator('[data-test="character-basic-info-module-edit"]').click()
       await page.locator('[data-test="level-up-button"]').click()
       await expect(page.getByRole("dialog", { name: "Level Up" })).toBeVisible()
+    },
+  },
+  {
+    name: "unsaved changes dialog",
+    within: DIALOG,
+    open: async (page) => {
+      await openGuestSheet(page, "Combat")
+      await leaveTabWithUnsavedChanges(page)
+      await expect(page.getByRole("dialog", { name: "Unsaved Changes" })).toBeVisible()
     },
   },
   {

@@ -18,10 +18,12 @@ import { notifyIfFailed, saveImportedCharacters } from "@/lib/save-feedback"
 import { useSyncState } from "@/lib/sync-context"
 import { useTabConfig } from "@/lib/tab-config-context"
 import { MODULE_REGISTRY } from "@/lib/module-registry"
+import { createUnsavedChangesGuard, UnsavedChangesProvider } from "@/lib/unsaved-changes-context"
 import { Tooltip } from "@/components/ui/tooltip"
 import { RestModal } from "@/components/rest-modal"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { StatsBar } from "@/components/stats-bar"
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { TabsRoot, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 
@@ -45,6 +47,9 @@ export default function CharacterSheet() {
   const [characters, setCharacters] = createSignal<Character[]>([])
   const [isLoading, setIsLoading] = createSignal(true)
   const [isRestOpen, setIsRestOpen] = createSignal(false)
+  // Leaving a tab unmounts its modules, and a rest changes the character under their edit forms:
+  // both wait until the player has saved or discarded the tab's unsaved changes
+  const unsavedChanges = createUnsavedChangesGuard()
 
   useDocumentTitle(() => charStore.data?.name)
 
@@ -129,104 +134,107 @@ export default function CharacterSheet() {
     >
       <Show when={charStore.data}>
         {(getChar) => (
-          <div data-sem="character-sheet-route" class="bg-background">
-            <StatsBar
-              character={getChar()}
-              menu={
-                <SidebarMenu
-                  characters={characters()}
-                  onImport={handleImport}
-                  currentCharacter={charStore.data ?? undefined}
-                  onUpdateCharacter={updateCharacter}
-                  hideThemeToggle
-                />
-              }
-            />
+          <UnsavedChangesProvider value={unsavedChanges}>
+            <div data-sem="character-sheet-route" class="bg-background">
+              <StatsBar
+                character={getChar()}
+                menu={
+                  <SidebarMenu
+                    characters={characters()}
+                    onImport={handleImport}
+                    currentCharacter={charStore.data ?? undefined}
+                    onUpdateCharacter={updateCharacter}
+                    hideThemeToggle
+                  />
+                }
+              />
 
-            <header class="border-b bg-card">
-              <div class="max-w-7xl mx-auto px-4 py-4">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-4">
-                    <Scroll class="h-8 w-8 text-primary" aria-hidden="true" />
-                    <div class="flex items-center gap-3">
-                      <div>
-                        <h1 class="text-2xl font-bold text-foreground">{getChar().name || "Unnamed Character"}</h1>
-                        <p class="text-sm text-muted-foreground">
-                          Level {getChar().level} {getChar().race} {getChar().class}
-                        </p>
+              <header class="border-b bg-card">
+                <div class="max-w-7xl mx-auto px-4 py-4">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-4">
+                      <Scroll class="h-8 w-8 text-primary" aria-hidden="true" />
+                      <div class="flex items-center gap-3">
+                        <div>
+                          <h1 class="text-2xl font-bold text-foreground">{getChar().name || "Unnamed Character"}</h1>
+                          <p class="text-sm text-muted-foreground">
+                            Level {getChar().level} {getChar().race} {getChar().class}
+                          </p>
+                        </div>
+                        <Tooltip content="Toggle Heroic Inspiration">
+                          <button
+                            type="button"
+                            aria-label="Toggle Heroic Inspiration"
+                            aria-pressed={!!getChar().heroicInspiration}
+                            onClick={() => updateCharacter({ ...getChar(), heroicInspiration: !getChar().heroicInspiration })}
+                            class={`ml-2 transition-colors ${getChar().heroicInspiration ? "text-yellow-400" : "text-muted-foreground hover:text-yellow-400"}`}
+                            style={{ background: "none", border: "none", padding: "0", cursor: "pointer" }}
+                            data-test="toggle-heroic-inspiration"
+                          >
+                            <Sunrise class={`h-11 w-11 ${getChar().heroicInspiration ? "fill-yellow-400" : "fill-none"}`} stroke-width={2} aria-hidden="true" />
+                          </button>
+                        </Tooltip>
+                        <Tooltip content="Take a Rest">
+                          <button
+                            type="button"
+                            aria-label="Take a Rest"
+                            onClick={() => unsavedChanges.confirm(() => setIsRestOpen(true))}
+                            class="ml-2 text-muted-foreground hover:text-orange-400 transition-colors"
+                            style={{ background: "none", border: "none", padding: "0", cursor: "pointer" }}
+                            data-test="take-a-rest-button"
+                          >
+                            <FlameKindling class="h-11 w-11" stroke-width={2} aria-hidden="true" />
+                          </button>
+                        </Tooltip>
                       </div>
-                      <Tooltip content="Toggle Heroic Inspiration">
-                        <button
-                          type="button"
-                          aria-label="Toggle Heroic Inspiration"
-                          aria-pressed={!!getChar().heroicInspiration}
-                          onClick={() => updateCharacter({ ...getChar(), heroicInspiration: !getChar().heroicInspiration })}
-                          class={`ml-2 transition-colors ${getChar().heroicInspiration ? "text-yellow-400" : "text-muted-foreground hover:text-yellow-400"}`}
-                          style={{ background: "none", border: "none", padding: "0", cursor: "pointer" }}
-                          data-test="toggle-heroic-inspiration"
-                        >
-                          <Sunrise class={`h-11 w-11 ${getChar().heroicInspiration ? "fill-yellow-400" : "fill-none"}`} stroke-width={2} aria-hidden="true" />
-                        </button>
-                      </Tooltip>
-                      <Tooltip content="Take a Rest">
-                        <button
-                          type="button"
-                          aria-label="Take a Rest"
-                          onClick={() => setIsRestOpen(true)}
-                          class="ml-2 text-muted-foreground hover:text-orange-400 transition-colors"
-                          style={{ background: "none", border: "none", padding: "0", cursor: "pointer" }}
-                          data-test="take-a-rest-button"
-                        >
-                          <FlameKindling class="h-11 w-11" stroke-width={2} aria-hidden="true" />
-                        </button>
-                      </Tooltip>
                     </div>
                   </div>
                 </div>
+              </header>
+
+              <div class="max-w-7xl mx-auto px-1 pb-4">
+                <TabsRoot value={activeTab()} onChange={(tab) => unsavedChanges.confirm(() => _setActiveTab(tab))}>
+                  <div class="flex items-center border-b border-border">
+                    <TabsList class="border-b-0 flex-1">
+                      <For each={tabConfig().tabs}>
+                        {(tab) => <TabsTrigger value={tab.id} data-test={`tab-trigger-${tab.id}`}>{tab.label}</TabsTrigger>}
+                      </For>
+                    </TabsList>
+                    <Tooltip content="Configure Tabs">
+                      <button
+                        type="button"
+                        aria-label="Configure tabs"
+                        onClick={() => navigate('/settings/tabs')}
+                        class={cn(TOUCH_TARGET_BOX, "text-muted-foreground hover:text-foreground transition-colors")}
+                        data-test="configure-tabs-button"
+                      >
+                        <Settings class="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </Tooltip>
+                  </div>
+                  <For each={tabConfig().tabs}>
+                    {(tab) => (
+                      <TabsContent value={tab.id}>
+                        <div class="space-y-6">
+                          <For each={tab.modules}>
+                            {(moduleId) => MODULE_REGISTRY[moduleId]?.render({ character: getChar(), onUpdate: updateCharacter })}
+                          </For>
+                        </div>
+                      </TabsContent>
+                    )}
+                  </For>
+                </TabsRoot>
               </div>
-            </header>
 
-            <div class="max-w-7xl mx-auto px-1 pb-4">
-              <TabsRoot value={activeTab()} onChange={_setActiveTab}>
-                <div class="flex items-center border-b border-border">
-                  <TabsList class="border-b-0 flex-1">
-                    <For each={tabConfig().tabs}>
-                      {(tab) => <TabsTrigger value={tab.id} data-test={`tab-trigger-${tab.id}`}>{tab.label}</TabsTrigger>}
-                    </For>
-                  </TabsList>
-                  <Tooltip content="Configure Tabs">
-                    <button
-                      type="button"
-                      aria-label="Configure tabs"
-                      onClick={() => navigate('/settings/tabs')}
-                      class={cn(TOUCH_TARGET_BOX, "text-muted-foreground hover:text-foreground transition-colors")}
-                      data-test="configure-tabs-button"
-                    >
-                      <Settings class="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </Tooltip>
-                </div>
-                <For each={tabConfig().tabs}>
-                  {(tab) => (
-                    <TabsContent value={tab.id}>
-                      <div class="space-y-6">
-                        <For each={tab.modules}>
-                          {(moduleId) => MODULE_REGISTRY[moduleId]?.render({ character: getChar(), onUpdate: updateCharacter })}
-                        </For>
-                      </div>
-                    </TabsContent>
-                  )}
-                </For>
-              </TabsRoot>
+              <RestModal
+                character={getChar()}
+                open={isRestOpen()}
+                onOpenChange={setIsRestOpen}
+                onRest={updateCharacter}
+              />
+              <UnsavedChangesDialog />
             </div>
-
-            <RestModal
-              character={getChar()}
-              open={isRestOpen()}
-              onOpenChange={setIsRestOpen}
-              onRest={updateCharacter}
-            />
-          </div>
+          </UnsavedChangesProvider>
         )}
       </Show>
     </Show>
