@@ -132,6 +132,15 @@ describe("SidebarMenu import modal", () => {
     expect(screen.getByText(/Choose JSON File/i)).toBeInTheDocument()
     expect(screen.getByText(/Choose PDF File/i)).toBeInTheDocument()
   })
+
+  it("import modal says PDF import is a best effort", async () => {
+    const user = await openMenu()
+    await chooseFromSidebar(user, "Import Character")
+    await waitFor(() => screen.getByRole("dialog"))
+    expect(screen.getByTestId("import-pdf-notice")).toHaveTextContent(
+      "PDF import is a best effort and may not accurately interpret character sheet details.",
+    )
+  })
 })
 
 describe("SidebarMenu export download", () => {

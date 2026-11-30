@@ -375,6 +375,9 @@ export function SidebarMenu(props: SidebarMenuProps) {
                 <span class="text-xs uppercase text-muted-foreground">Or import from PDF</span>
                 <span class="flex-1 border-t" />
               </div>
+              <p data-test="import-pdf-notice" class="text-sm text-muted-foreground">
+                PDF import is a best effort and may not accurately interpret character sheet details.
+              </p>
               <input
                 ref={pdfInputRef}
                 type="file"
