@@ -132,6 +132,7 @@ test.describe("Combat tab", () => {
 
   test("adding, renaming and deleting an action", async ({ page }) => {
     await open(page)
+    await page.locator('[data-test="actions-module-edit"]').click()
     await page.locator('[data-test="add-action-button"]').click()
     const dialog = page.getByRole("dialog")
     await dialog.getByLabel("Action Name").fill("Shove")

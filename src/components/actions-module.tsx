@@ -934,7 +934,7 @@ export function ActionsModule(props: ActionsModuleProps) {
               <Chip variant="secondary">{actionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
-            <Show when={!isReadOnly}>
+            <Show when={!isReadOnly && edit.isEditing()}>
               <Button data-test="add-action-button" variant="outline" size="sm" class="gap-1 h-7 ml-2" onClick={openAddAction}>
                 <Plus class="h-3 w-3" aria-hidden="true" />
                 Add Action
@@ -955,7 +955,7 @@ export function ActionsModule(props: ActionsModuleProps) {
               <Chip variant="secondary">{bonusActionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
-            <Show when={!isReadOnly}>
+            <Show when={!isReadOnly && edit.isEditing()}>
               <Button data-test="add-bonus-action-button" variant="outline" size="sm" class="gap-1 h-7 ml-2" onClick={openAddBonusAction}>
                 <Plus class="h-3 w-3" aria-hidden="true" />
                 Add Bonus Action
@@ -976,7 +976,7 @@ export function ActionsModule(props: ActionsModuleProps) {
               <Chip variant="secondary">{reactionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
-            <Show when={!isReadOnly}>
+            <Show when={!isReadOnly && edit.isEditing()}>
               <Button data-test="add-reaction-button" variant="outline" size="sm" class="gap-1 h-7 ml-2" onClick={openAddReaction}>
                 <Plus class="h-3 w-3" aria-hidden="true" />
                 Add Reaction
@@ -997,7 +997,7 @@ export function ActionsModule(props: ActionsModuleProps) {
               <Chip variant="secondary">{otherEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
-            <Show when={!isReadOnly}>
+            <Show when={!isReadOnly && edit.isEditing()}>
               <Button data-test="add-other-button" variant="outline" size="sm" class="gap-1 h-7 ml-2" onClick={openAddOther}>
                 <Plus class="h-3 w-3" aria-hidden="true" />
                 Add Other

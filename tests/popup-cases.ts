@@ -17,6 +17,12 @@ async function openFeatureType(page: Page) {
   await dialog(page).locator('[data-test="feature-type-select"]').click()
 }
 
+/** Opens a section's add form: the Actions module shows its Add buttons only in edit mode. */
+async function addAction(page: Page, dataTest: string) {
+  await click(page, "actions-module-edit")
+  await click(page, dataTest)
+}
+
 async function openLevelUp(page: Page) {
   await click(page, "character-basic-info-module-edit")
   await click(page, "level-up-button")
@@ -37,19 +43,19 @@ export interface ModalCase {
 }
 
 export const MODALS: ModalCase[] = [
-  { name: "action-add", tab: "Combat", open: (page) => click(page, "add-action-button") },
-  { name: "bonus-action-add", tab: "Combat", open: (page) => click(page, "add-bonus-action-button"), coveredBy: "action-add" },
-  { name: "reaction-add", tab: "Combat", open: (page) => click(page, "add-reaction-button") },
+  { name: "action-add", tab: "Combat", open: (page) => addAction(page, "add-action-button") },
+  { name: "bonus-action-add", tab: "Combat", open: (page) => addAction(page, "add-bonus-action-button"), coveredBy: "action-add" },
+  { name: "reaction-add", tab: "Combat", open: (page) => addAction(page, "add-reaction-button") },
   // The form validation state every add/edit form shares (src/components/ui/form-validation.tsx):
   // the error summary and field messages after Add is pressed with the required fields empty.
   {
     name: "reaction-add-errors", tab: "Combat", open: async (page) => {
-      await click(page, "add-reaction-button")
+      await addAction(page, "add-reaction-button")
       await dialog(page).locator('[data-test="action-form-submit"]').click()
       await expect(dialog(page).locator('[data-test="form-error-summary"]')).toBeVisible()
     },
   },
-  { name: "other-add", tab: "Combat", open: (page) => click(page, "add-other-button"), coveredBy: "action-add" },
+  { name: "other-add", tab: "Combat", open: (page) => addAction(page, "add-other-button"), coveredBy: "action-add" },
   {
     // Edit is in the card's expanded view
     name: "action-edit", tab: "Combat", open: async (page) => {
