@@ -11,12 +11,18 @@ describe("GroupBox", () => {
     expect(group).toContainElement(screen.getByRole("textbox", { name: "Attack Bonus" }))
   })
 
-  it("is tinted and ruled above and below with rounded ends, with no side borders or padding", () => {
+  it("is tinted and ruled above and below with rounded ends, with no side borders", () => {
     render(() => <GroupBox data-test="group" />)
     const group = screen.getByTestId("group")
     expect(group).toHaveClass("border-y", "rounded-lg", "py-2", "bg-tint")
-    const sideClasses = [...group.classList].filter((c) => /^(border|border-[lrx](-.+)?|p-.+|px-.+|pl-.+|pr-.+)$/.test(c))
-    expect(sideClasses).toEqual([])
+    const sideBorders = [...group.classList].filter((c) => /^(border|border-[lrx](-.+)?)$/.test(c))
+    expect(sideBorders).toEqual([])
+  })
+
+  it("pads its sides by 2px and takes it back with a negative margin, so the fields line up with the form", () => {
+    render(() => <GroupBox data-test="group" />)
+    const group = screen.getByTestId("group")
+    expect(group).toHaveClass("px-0.5", "-mx-0.5")
   })
 
   it("forwards a custom class and DOM attributes", () => {
