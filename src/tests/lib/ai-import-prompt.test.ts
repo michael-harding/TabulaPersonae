@@ -1,0 +1,135 @@
+import { AI_IMPORT_PROMPT } from "@/lib/ai-import-prompt"
+import { reconcileImportedCharacter } from "@/lib/character-import-reconciliation"
+import { migrateCharacter } from "@/lib/character-migrations"
+import { createDefaultCharacter, type Character } from "@/lib/character-types"
+import {
+  getEffectiveHitDiceSize,
+  getEffectiveSize,
+  getEffectiveSpellcastingAbility,
+  getEffectiveValue,
+  getEquippedWeaponAttacks,
+  getSpellSlots,
+  isCalculated,
+} from "@/lib/character-utils"
+import { REQUIRED_FEATURE_TYPES } from "@/lib/required-features"
+
+/** The prompt's ```json blocks, in order, with each "<random UUID>" filled in as the chatbot is asked to. */
+function jsonBlocks(): unknown[] {
+  return [...AI_IMPORT_PROMPT.matchAll(/```json\n([\s\S]*?)\n```/g)].map(([, block]) =>
+    JSON.parse(block.replaceAll('"<random UUID>"', () => JSON.stringify(crypto.randomUUID()))),
+  )
+}
+
+/** What the Import dialog's JSON import does to a single character (see sidebar-menu.tsx). */
+const importCharacter = (raw: unknown): Character => reconcileImportedCharacter(migrateCharacter(raw))
+
+describe("AI_IMPORT_PROMPT", () => {
+  it("has only valid JSON in its code blocks", () => {
+    // template, spell slots, spells, equipment, features, other actions
+    expect(jsonBlocks()).toHaveLength(6)
+  })
+
+  it("has a template with every field a new character has, apart from the calculated ones", () => {
+    const [template] = jsonBlocks() as [Record<string, unknown>]
+    // Left out on purpose: the calculated/custom toggles, which import infers from the sheet's
+    // values, slots spent (spellSlots carries them), and the spell DC and attack bonus, which only
+    // a spellcaster is asked to add.
+    const leftOut = (key: string) => key.startsWith("useCalculated") || ["spentSpellSlots", "spellSaveDC", "spellAttackBonus"].includes(key)
+    const missing = Object.keys(createDefaultCharacter()).filter((key) => !leftOut(key) && !(key in template))
+    expect(missing).toEqual([])
+  })
+
+  it("imports the template unchanged without error", () => {
+    const [template] = jsonBlocks()
+    const imported = importCharacter(template)
+    expect(getEffectiveHitDiceSize(imported)).toBe(8)
+    expect(REQUIRED_FEATURE_TYPES.every((type) =>
+      [...(imported.classFeatures ?? []), ...(imported.speciesTraits ?? [])].some((f) => f.featureType === type),
+    )).toBe(true)
+  })
+
+  describe("a character filled in as the prompt asks", () => {
+    function filledIn(): Character {
+      const [template, spellSlots, spells, equipment, features, attacks] = jsonBlocks() as [Record<string, unknown>, ...unknown[][]]
+      const raw = {
+        ...template,
+        name: "Thorin",
+        class: "Fighter",
+        level: 5,
+        size: "Small",
+        abilityScores: { strength: 16, dexterity: 12, constitution: 14, intelligence: 10, wisdom: 10, charisma: 8 },
+        // Chain mail, as the sheet's AC
+        armorClass: 16,
+        proficiencyBonus: 3,
+        initiative: 1,
+        // 10 + 2 at level 1, then 4 × (6 + 2)
+        hitPoints: { current: 30, maximum: 44, temporary: 0 },
+        hitDice: "5d10",
+        speed: 25,
+        senses: { darkvision: 60, blindsight: 0, tremorsense: 0, truesight: 0 },
+        spellcastingAbility: "intelligence",
+        // 8 + 3 + 0
+        spellSaveDC: 11,
+        spellAttackBonus: 3,
+        spellSlots,
+        spells,
+        equipment,
+        // The examples are all one kind of list here; each keeps its own source
+        classFeatures: features,
+        attacks,
+      }
+      return importCharacter(JSON.parse(JSON.stringify(raw)))
+    }
+
+    it("gets its hit die, spellcasting ability and spell slots from features made on import", () => {
+      const imported = filledIn()
+      expect(getEffectiveHitDiceSize(imported)).toBe(10)
+      expect(getEffectiveSpellcastingAbility(imported)).toBe("intelligence")
+      const slots = getSpellSlots(imported)
+      expect(slots[1]).toEqual({ total: 4, used: 1 })
+      expect(slots[2]).toEqual({ total: 2, used: 0 })
+    })
+
+    it("gets its size from a species trait made on import", () => {
+      expect(getEffectiveSize(filledIn()).size).toBe("Small")
+    })
+
+    it("keeps none of the fields import has carried over", () => {
+      const imported = filledIn()
+      expect(imported).not.toHaveProperty("size")
+      expect(imported).not.toHaveProperty("spellSlots")
+    })
+
+    it("treats the sheet's numbers that match the calculation as calculated", () => {
+      const imported = filledIn()
+      for (const key of ["armorClass", "maximumHp", "proficiencyBonus", "initiative", "spellSaveDC", "spellAttackBonus"] as const) {
+        expect(isCalculated(imported, key), key).toBe(true)
+      }
+      expect(getEffectiveValue(imported, "armorClass")).toBe(16)
+      expect(getEffectiveValue(imported, "maximumHp")).toBe(44)
+    })
+
+    it("shows the sheet's speed and senses, which no feature grants", () => {
+      const imported = filledIn()
+      expect(getEffectiveValue(imported, "speed")).toBe(25)
+      expect(imported.useCalculatedSenses?.darkvision).toBe(false)
+      expect(imported.senses?.darkvision).toBe(60)
+    })
+
+    it("makes an attack from an equipped weapon, with the bonus calculated", () => {
+      const [longsword] = getEquippedWeaponAttacks(filledIn())
+      expect(longsword).toMatchObject({ name: "Longsword", attackBonus: 6, damage: "1d8+3" })
+    })
+
+    it("turns a feature's typed save into a save with that DC", () => {
+      const breath = filledIn().classFeatures?.find((f) => f.name === "Breath Weapon")
+      expect(breath).toMatchObject({ featureType: "Action", saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })
+      expect(breath).not.toHaveProperty("attackSave")
+    })
+
+    it("keeps an action's typed attack bonus as a custom one", () => {
+      const [strike] = filledIn().attacks
+      expect(strike).toMatchObject({ name: "Unarmed Strike", attackRoll: true, attackAbility: "custom", attackBonus: 5 })
+    })
+  })
+})

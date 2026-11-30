@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { DRAWER_TOGGLE } from "@/components/ui/drawer"
+import { AI_IMPORT_PROMPT } from "@/lib/ai-import-prompt"
 import { useAuth } from "@/lib/auth-context"
 import { hasUnsyncedChanges } from "@/lib/firebase-storage"
 import { createDefaultCharacter } from "@/lib/character-types"
@@ -140,6 +141,52 @@ describe("SidebarMenu import modal", () => {
     expect(screen.getByTestId("import-pdf-notice")).toHaveTextContent(
       "PDF import is a best effort and may not accurately interpret character sheet details.",
     )
+  })
+})
+
+describe("SidebarMenu import with an AI chatbot", () => {
+  async function openImportModal() {
+    const user = await openMenu()
+    await chooseFromSidebar(user, "Import Character")
+    await waitFor(() => screen.getByRole("dialog"))
+    return user
+  }
+
+  it("says how to use the prompt and that the result needs checking", async () => {
+    await openImportModal()
+    expect(screen.getByTestId("import-ai-notice")).toHaveTextContent(/copy this prompt into an AI chatbot that accepts photos/)
+    expect(screen.getByTestId("import-ai-notice")).toHaveTextContent(/check the character after importing it/)
+  })
+
+  it("copies the prompt to the clipboard and says so", async () => {
+    const user = await openImportModal()
+    // userEvent.setup() gives navigator a clipboard of its own, so this spies on that one
+    const writeText = vi.spyOn(navigator.clipboard, "writeText")
+    await user.click(screen.getByRole("button", { name: "Copy Chatbot Prompt" }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Prompt copied" })))
+    expect(writeText).toHaveBeenCalledWith(AI_IMPORT_PROMPT)
+  })
+
+  it("shows the prompt to copy by hand when the clipboard refuses it", async () => {
+    const user = await openImportModal()
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("Not allowed"))
+    await user.click(screen.getByRole("button", { name: "Copy Chatbot Prompt" }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Could not copy the prompt", variant: "destructive" })))
+    expect(screen.getByRole("region", { name: "Chatbot prompt" })).toHaveTextContent("I'd like your help moving a Dungeons & Dragons")
+  })
+
+  it("hides the prompt until View prompt is chosen", async () => {
+    const user = await openImportModal()
+    expect(screen.queryByRole("region", { name: "Chatbot prompt" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "View prompt" }))
+    expect(screen.getByTestId("import-ai-prompt").textContent).toBe(AI_IMPORT_PROMPT)
+  })
+
+  it("has no accessibility violations with the prompt shown", async () => {
+    const user = await openImportModal()
+    await user.click(screen.getByRole("button", { name: "View prompt" }))
+    const results = await axe(screen.getByRole("dialog"))
+    expect(results.violations).toHaveLength(0)
   })
 })
 
