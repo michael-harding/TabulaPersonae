@@ -762,22 +762,92 @@ describe("FeaturesModule", () => {
       render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
       const modal = openActionForm()
       fireEvent.input(within(modal).getByLabelText("Highlights"), { target: { value: "Cone of *fire*" } })
-      fireEvent.input(within(modal).getByLabelText("Attack/Save"), { target: { value: "DEX save DC 13" } })
       fireEvent.input(within(modal).getByLabelText("Damage"), { target: { value: "2d6" } })
       fireEvent.input(within(modal).getByLabelText("Gain"), { target: { value: "1d10" } })
       fireEvent.click(within(modal).getByRole("checkbox", { name: "Gain recurs each turn" }))
       fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
         classFeatures: expect.arrayContaining([expect.objectContaining({
-          name: "Breath Weapon", highlights: "Cone of *fire*", attackSave: "DEX save DC 13",
+          name: "Breath Weapon", highlights: "Cone of *fire*",
           damage: "2d6", gain: "1d10", gainRecurring: true,
+        })]),
+      }))
+    })
+
+    it("reveals each group's fields inside that group, below the control that turns it on", () => {
+      render(() => <FeaturesModule character={makeCharacter()} onUpdate={vi.fn()} />)
+      const modal = openActionForm()
+      const attackGroup = within(modal).getByRole("group", { name: "Attack Roll" })
+      const saveGroup = within(modal).getByRole("group", { name: "Saving Throw" })
+      fireEvent.click(within(attackGroup).getByRole("checkbox", { name: "Has attack roll" }))
+      fireEvent.click(within(saveGroup).getByRole("combobox", { name: "Saving Throw" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Dexterity" }))
+      const attackRoll = within(attackGroup).getByRole("checkbox", { name: "Has attack roll" })
+      const attackAbility = within(attackGroup).getByRole("combobox", { name: "Attack Ability" })
+      expect(attackRoll.compareDocumentPosition(attackAbility) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(within(attackGroup).getByRole("checkbox", { name: "Proficient" })).toBeInTheDocument()
+      expect(within(saveGroup).getByRole("combobox", { name: "Save DC" })).toBeInTheDocument()
+      expect(within(attackGroup).queryByRole("combobox", { name: "Save DC" })).not.toBeInTheDocument()
+      expect(within(saveGroup).queryByRole("combobox", { name: "Attack Ability" })).not.toBeInTheDocument()
+    })
+
+    it("groups the uses, their scaling and maximum, and what recharges them", () => {
+      render(() => <FeaturesModule character={makeCharacter()} onUpdate={vi.fn()} />)
+      const modal = openActionForm()
+      const usesGroup = within(modal).getByRole("group", { name: "Uses" })
+      for (const name of ["Uses Spent", "Max Uses (0 = unlimited)"]) expect(within(usesGroup).getByLabelText(name)).toBeInTheDocument()
+      for (const name of ["Uses Scaling", "Recharge On"]) expect(within(usesGroup).getByText(name, { selector: "label" })).toBeInTheDocument()
+    })
+
+    it("starts a new attack roll at Strength + Proficient, and a new save at 8 + Prof + Constitution", () => {
+      const onUpdate = vi.fn()
+      render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
+      const modal = openActionForm()
+      expect(within(modal).queryByRole("combobox", { name: "Attack Ability" })).not.toBeInTheDocument()
+      expect(within(modal).queryByRole("combobox", { name: "Save DC" })).not.toBeInTheDocument()
+      fireEvent.click(within(modal).getByRole("checkbox", { name: "Has attack roll" }))
+      expect(within(modal).getByRole("combobox", { name: "Attack Ability" })).toHaveTextContent("Strength")
+      expect(within(modal).getByRole("checkbox", { name: "Proficient" })).toBeChecked()
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Saving Throw" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Dexterity" }))
+      expect(within(modal).getByRole("combobox", { name: "Save DC" })).toHaveTextContent("8 + Prof + Constitution")
+      fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        classFeatures: expect.arrayContaining([expect.objectContaining({
+          name: "Breath Weapon", attackRoll: true, attackAbility: "strength", saveAbility: "dexterity", saveDCAbility: "constitution",
+        })]),
+      }))
+    })
+
+    it("asks for the bonus or DC itself only for a Custom source", () => {
+      const onUpdate = vi.fn()
+      render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
+      const modal = openActionForm()
+      fireEvent.click(within(modal).getByRole("checkbox", { name: "Has attack roll" }))
+      expect(within(modal).queryByLabelText("Attack Bonus")).not.toBeInTheDocument()
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Attack Ability" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Custom" }))
+      expect(within(modal).queryByRole("checkbox", { name: "Proficient" })).not.toBeInTheDocument()
+      fireEvent.input(within(modal).getByLabelText("Attack Bonus"), { target: { value: "0" } })
+      fireEvent.blur(within(modal).getByLabelText("Attack Bonus"))
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Saving Throw" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Constitution" }))
+      expect(within(modal).queryByLabelText("DC")).not.toBeInTheDocument()
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Save DC" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Custom" }))
+      fireEvent.input(within(modal).getByLabelText("DC"), { target: { value: "15" } })
+      fireEvent.blur(within(modal).getByLabelText("DC"))
+      fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        classFeatures: expect.arrayContaining([expect.objectContaining({
+          attackRoll: true, attackAbility: "custom", attackBonus: 0, saveAbility: "constitution", saveDCAbility: "custom", saveDC: 15,
         })]),
       }))
     })
 
     it("pre-fills the new fields when editing", () => {
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [makeFeature({
-        featureType: "Action", actionKind: "action", highlights: "Short", attackBonus: 5,
+        featureType: "Action", actionKind: "action", highlights: "Short", attackRoll: true, attackAbility: "custom", attackBonus: 5,
         damage: "1d6", damageType: "Fire", damageRecurring: true,
       })] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByRole("button", { name: /edit action surge/i }))
@@ -805,22 +875,42 @@ describe("FeaturesModule", () => {
       expect(feature).toMatchObject({ id: "keep", source: "feat", legacy: 1 })
     })
 
-    it("keeps an Action feature's attack, damage and gain fields", () => {
+    it("keeps an Action feature's attack, save, damage and gain fields", () => {
       const feature = featureFromForm({
-        ...actionForm, attackBonus: 4, attackSave: "CON save", damage: "2d6", damageType: "Fire", damageRecurring: true,
-        gain: "1d10", gainType: "Healing", gainRecurring: true,
+        ...actionForm, attackRoll: true, attackAbility: "custom", attackBonus: 4, saveAbility: "constitution", saveDCAbility: "spellcasting",
+        damage: "2d6", damageType: "Fire", damageRecurring: true, gain: "1d10", gainType: "Healing", gainRecurring: true,
       }, { source: "class-feature" })
       expect(feature).toMatchObject({
-        attackBonus: 4, attackSave: "CON save", damage: "2d6", damageType: "Fire", damageRecurring: true,
-        gain: "1d10", gainType: "Healing", gainRecurring: true,
+        attackRoll: true, attackAbility: "custom", attackBonus: 4, saveAbility: "constitution", saveDCAbility: "spellcasting",
+        damage: "2d6", damageType: "Fire", damageRecurring: true, gain: "1d10", gainType: "Healing", gainRecurring: true,
       })
+      expect(feature.saveDC).toBeUndefined()
+    })
+
+    it("stores a calculated attack's ability, and its proficiency only when it's left out", () => {
+      const proficient = featureFromForm({ ...actionForm, attackRoll: true, attackAbility: "dexterity", attackBonus: 7 }, { source: "feat" })
+      expect(proficient).toMatchObject({ attackRoll: true, attackAbility: "dexterity" })
+      expect(proficient.attackProficient).toBeUndefined()
+      expect(proficient.attackBonus).toBeUndefined()
+      const notProficient = featureFromForm({ ...actionForm, attackRoll: true, attackAbility: "dexterity", attackProficient: false }, { source: "feat" })
+      expect(notProficient.attackProficient).toBe(false)
+    })
+
+    it("stores no attack or save fields when neither is set", () => {
+      const feature = featureFromForm({ ...actionForm, attackRoll: false, attackAbility: "custom", attackBonus: 4, saveAbility: "", saveDCAbility: "custom", saveDC: 13 }, { source: "feat" })
+      for (const field of ["attackRoll", "attackAbility", "attackProficient", "attackBonus", "saveAbility", "saveDCAbility", "saveDC"] as const) {
+        expect(feature[field]).toBeUndefined()
+      }
     })
 
     it("drops action fields when the feature has no action kind", () => {
       const feature = featureFromForm({
-        ...actionForm, featureType: "Custom", actionKind: "", attackBonus: 4, damage: "2d6", damageRecurring: true, gain: "1d10",
+        ...actionForm, featureType: "Custom", actionKind: "", attackRoll: true, attackAbility: "custom", attackBonus: 4, saveAbility: "dexterity",
+        damage: "2d6", damageRecurring: true, gain: "1d10",
       }, { source: "class-feature" })
+      expect(feature.attackRoll).toBeUndefined()
       expect(feature.attackBonus).toBeUndefined()
+      expect(feature.saveAbility).toBeUndefined()
       expect(feature.damage).toBeUndefined()
       expect(feature.damageRecurring).toBeUndefined()
       expect(feature.gain).toBeUndefined()
@@ -839,12 +929,13 @@ describe("FeaturesModule", () => {
 
     it("round-trips through featureToForm", () => {
       const feature = makeFeature({
-        featureType: "Action", actionKind: "action", type: "Attack", range: "15 ft", attackBonus: 5, attackSave: "DEX save",
-        damage: "2d6", damageType: "Fire", damageRecurring: true, gain: "1d4", gainType: "Temp HP", highlights: "Hi",
+        featureType: "Action", actionKind: "action", type: "Attack", range: "15 ft", attackRoll: true, attackAbility: "custom", attackBonus: 5,
+        saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13, damage: "2d6", damageType: "Fire", damageRecurring: true, gain: "1d4", gainType: "Temp HP", highlights: "Hi",
         maxUses: 2, rechargeOn: "short-rest", level: 3,
       })
       expect(featureFromForm(featureToForm(feature), feature)).toEqual(expect.objectContaining({
-        type: "Attack", range: "15 ft", attackBonus: 5, attackSave: "DEX save", damage: "2d6", damageType: "Fire",
+        type: "Attack", range: "15 ft", attackRoll: true, attackAbility: "custom", attackBonus: 5,
+        saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13, damage: "2d6", damageType: "Fire",
         damageRecurring: true, gain: "1d4", gainType: "Temp HP", highlights: "Hi", maxUses: 2, rechargeOn: "short-rest", level: 3,
       }))
     })

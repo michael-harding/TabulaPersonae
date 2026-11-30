@@ -2,7 +2,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, type 
 
 import type { AbilityScores, ActionKind, Attack, Character, Equipment, Feature, FeatureKind, Skills, Spell, SpellSlotLevel } from "./character-types"
 import { createDefaultCharacter } from "./character-types"
-import { makeSizeTrait, makeSpellcastingFeature, splitConcentrationDuration } from "./character-utils"
+import { makeSizeTrait, makeSpellcastingFeature, parseTypedSave, splitConcentrationDuration } from "./character-utils"
 
 /**
  * What a PDF yields: only the fields the sheet actually held. The grouped fields can be partly
@@ -22,6 +22,26 @@ export function parseIntField(value: string | undefined): number {
   const cleaned = value.replace(/[^\d-]/g, "")
   const n = parseInt(cleaned, 10)
   return isNaN(n) ? 0 : n
+}
+
+/**
+ * What a weapon's typed attack bonus makes its attack. A modifier ("+5", "-1", "+0") is a custom
+ * attack bonus, as entered. A save ("DC 13 DEX") is a save with that custom DC. Anything else ("DC 13"
+ * with no ability, "1d20+5") is no value either can hold without guessing, so it is kept as written,
+ * in the card's highlights. A blank one makes no attack roll.
+ */
+export function parseWeaponAttackField(raw: string | undefined): Pick<Attack, "attackRoll" | "attackAbility" | "attackBonus" | "saveAbility" | "saveDCAbility" | "saveDC" | "highlights"> {
+  const value = raw?.trim() ?? ""
+  if (!value) return {}
+  // A minus sign may be the typographic one (U+2212)
+  const modifier = /^([+\-\u2212]?)\s*(\d+)$/.exec(value)
+  if (modifier) {
+    const magnitude = Number(modifier[2])
+    return { attackRoll: true, attackAbility: "custom", attackBonus: modifier[1] && modifier[1] !== "+" && magnitude ? -magnitude : magnitude }
+  }
+  const save = parseTypedSave(value)
+  if (save) return { saveAbility: save.saveAbility, saveDCAbility: "custom", saveDC: save.saveDC }
+  return { highlights: value }
 }
 
 export function parseCheckbox(value: string | boolean | undefined): boolean {
@@ -496,7 +516,7 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
       id: crypto.randomUUID(),
       name: wpnName,
       type: "attack",
-      attackBonus: parseIntField(f(slot.atk)),
+      ...parseWeaponAttackField(f(slot.atk)),
       damage,
       damageType,
       description: notesText,

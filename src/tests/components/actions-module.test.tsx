@@ -21,6 +21,8 @@ function makeAttack(overrides: Partial<Attack> = {}): Attack {
     id: "atk-1",
     name: "Longsword",
     type: "attack",
+    attackRoll: true,
+    attackAbility: "custom",
     attackBonus: 5,
     damage: "1d8+3",
     damageType: "slashing",
@@ -56,6 +58,18 @@ function makeSpell(overrides: Partial<Spell> = {}): Spell {
   }
 }
 
+/** Clicks a section's Add button. The Add buttons show only in edit mode, so this starts editing first. */
+function clickAdd(name: RegExp) {
+  const edit = screen.queryByRole("button", { name: /^edit$/i })
+  if (edit) fireEvent.click(edit)
+  fireEvent.click(screen.getByRole("button", { name }))
+}
+
+/** Saves the module's edit form, which a custom action added in edit mode is saved with. */
+function saveModule() {
+  fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+}
+
 describe("ActionsModule", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -87,8 +101,17 @@ describe("ActionsModule", () => {
       expect(screen.queryByText("Attack Bonus")).not.toBeInTheDocument()
     })
 
-    it("renders the Add Action, Add Bonus Action, Add Reaction, Add Other buttons", () => {
+    it("does not render the Add Action, Add Bonus Action, Add Reaction, Add Other buttons", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
+      expect(screen.queryByRole("button", { name: /add action/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /add bonus action/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /add reaction/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /add other/i })).not.toBeInTheDocument()
+    })
+
+    it("renders the Add Action, Add Bonus Action, Add Reaction, Add Other buttons in edit mode", () => {
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
       expect(screen.getByRole("button", { name: /add action/i })).toBeInTheDocument()
       expect(screen.getByRole("button", { name: /add bonus action/i })).toBeInTheDocument()
       expect(screen.getByRole("button", { name: /add reaction/i })).toBeInTheDocument()
@@ -98,10 +121,11 @@ describe("ActionsModule", () => {
     it("opens the Add Other modal when Add Other is clicked and saves a new other action", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add other/i }))
+      clickAdd(/add other/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/other name/i), { target: { value: "Sneak Attack" } })
       fireEvent.click(within(modal).getByRole("button", { name: /add other/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           otherActions: expect.arrayContaining([expect.objectContaining({ name: "Sneak Attack" })]),
@@ -232,6 +256,33 @@ describe("ActionsModule", () => {
       expect(screen.getByRole("button", { name: /^edit$/i })).toBeInTheDocument()
     })
 
+    it("saves a custom action added in edit mode only when the module is saved", () => {
+      const onUpdate = vi.fn()
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      clickAdd(/add action/i)
+      const modal = screen.getByRole("dialog")
+      fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Shove" } })
+      fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      expect(onUpdate).not.toHaveBeenCalled()
+      // Shown while editing, before it's saved
+      expect(screen.getByText("Shove")).toBeInTheDocument()
+      saveModule()
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ attacks: [expect.objectContaining({ name: "Shove" })] }))
+    })
+
+    it("discards a custom action added in edit mode when Cancel is clicked", () => {
+      const onUpdate = vi.fn()
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      clickAdd(/add bonus action/i)
+      const modal = screen.getByRole("dialog")
+      fireEvent.input(within(modal).getByLabelText(/^bonus action name$/i), { target: { value: "Shove" } })
+      fireEvent.click(within(modal).getByRole("button", { name: /^add bonus action$/i }))
+      // The module's Cancel, not the closing form's
+      fireEvent.click(screen.getByTestId("actions-module-cancel"))
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(screen.queryByText("Shove")).not.toBeInTheDocument()
+    })
+
     it("leaves edit mode when Cancel is clicked", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
@@ -257,16 +308,53 @@ describe("ActionsModule", () => {
     })
   })
 
+  describe("feature and custom action attack and save badges", () => {
+    const fighter = (overrides: Partial<Character> = {}) => makeCharacter({
+      level: 5, proficiencyBonus: 3, useCalculatedProficiencyBonus: false,
+      abilityScores: { ...createDefaultCharacter().abilityScores, strength: 16, constitution: 14 },
+      ...overrides,
+    })
+    const trigger = (testId: string) => screen.getByTestId(testId).closest('[data-sem="tooltip-trigger"]')!
+
+    it("calculates a feature's attack bonus from its ability, explained in a tooltip", async () => {
+      const feature: Feature = { id: "ft-1", name: "Unarmed Strike", description: "", source: "class-feature", actionKind: "action", attackRoll: true, attackAbility: "strength" }
+      render(() => <ActionsModule character={fighter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("action-card-feature-ft-1-attack-badge")).toHaveTextContent("Attack+6")
+      fireEvent.focus(trigger("action-card-feature-ft-1-attack-badge"))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Str) + 3 (Prof)"))
+    })
+
+    it("calculates a feature's save DC, explained in a tooltip", async () => {
+      const feature: Feature = { id: "ft-1", name: "Breath Weapon", description: "", source: "species-trait", actionKind: "action", saveAbility: "dexterity", saveDCAbility: "constitution" }
+      render(() => <ActionsModule character={fighter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("action-card-feature-ft-1-attack-save-badge")).toHaveTextContent("DEX SaveDC 13")
+      fireEvent.focus(trigger("action-card-feature-ft-1-attack-save-badge"))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 2 (Con)"))
+    })
+
+    it("shows a custom action's +0 attack bonus as entered, with a Custom tooltip", async () => {
+      render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackBonus: 0 })] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("action-card-attack-atk-1-attack-badge")).toHaveTextContent("Attack+0")
+      fireEvent.focus(trigger("action-card-attack-atk-1-attack-badge"))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom"))
+    })
+
+    it("shows no attack badge on a custom action without an attack roll", () => {
+      render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackRoll: undefined, attackAbility: undefined, attackBonus: undefined })] })} onUpdate={vi.fn()} />)
+      expect(screen.queryByTestId("action-card-attack-atk-1-attack-badge")).not.toBeInTheDocument()
+    })
+  })
+
   describe("Add Action modal", () => {
     it("opens the Add Custom Action modal when Add Action is clicked", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       expect(screen.getByText("Add Custom Action")).toBeInTheDocument()
     })
 
     it("keeps its actions in the sticky modal footer", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       const footer = within(modal).getByTestId("modal-footer")
       expect(within(footer).getByRole("button", { name: /^add action$/i })).toBeInTheDocument()
@@ -275,7 +363,7 @@ describe("ActionsModule", () => {
 
     it("closes the modal when Cancel is clicked", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.click(within(modal).getByRole("button", { name: /^cancel$/i }))
       expect(screen.getByRole("dialog")).toHaveAttribute("data-closed")
@@ -284,19 +372,62 @@ describe("ActionsModule", () => {
     it("does not call onUpdate when the action name is empty", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
       expect(onUpdate).not.toHaveBeenCalled()
     })
 
+    it("groups the attack roll, the saving throw, and the uses with what recharges them", () => {
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
+      clickAdd(/add action/i)
+      const modal = screen.getByRole("dialog")
+      expect(within(within(modal).getByRole("group", { name: "Attack Roll" })).getByRole("checkbox", { name: "Has attack roll" })).toBeInTheDocument()
+      expect(within(within(modal).getByRole("group", { name: "Saving Throw" })).getByRole("combobox", { name: "Saving Throw" })).toBeInTheDocument()
+      const usesGroup = within(modal).getByRole("group", { name: "Uses" })
+      for (const name of ["Uses Spent", "Max Uses (0 = unlimited)"]) expect(within(usesGroup).getByLabelText(name)).toBeInTheDocument()
+      expect(within(usesGroup).getByText("Recharge On", { selector: "label" })).toBeInTheDocument()
+    })
+
+    it("offers an attack roll and a save on an action of any type", () => {
+      const onUpdate = vi.fn()
+      render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      clickAdd(/add action/i)
+      const modal = screen.getByRole("dialog")
+      fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Breath Weapon" } })
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Saving Throw" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Dexterity" }))
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Save DC" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Spell Save DC" }))
+      fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
+      const saved = onUpdate.mock.calls[0][0].attacks[0]
+      expect(saved).toMatchObject({ name: "Breath Weapon", type: "Ability", saveAbility: "dexterity", saveDCAbility: "spellcasting" })
+      expect(saved.attackProficient).toBeUndefined()
+      expect(saved.attackRoll).toBeUndefined()
+      expect(saved.saveDC).toBeUndefined()
+    })
+
+    it("pre-fills a custom action's attack roll when editing", async () => {
+      render(() => <ActionsModule character={makeCharacter({ attacks: [makeAttack({ attackAbility: "dexterity", attackProficient: false, attackBonus: undefined })] })} onUpdate={vi.fn()} />)
+      // Edit is in the card's expanded view
+      fireEvent.click(screen.getByRole("button", { name: "Longsword" }))
+      fireEvent.click(screen.getByRole("button", { name: /edit longsword/i }))
+      finishClosing(screen.getByRole("dialog", { name: "Longsword" }))
+      const modal = await screen.findByRole("dialog", { name: "Edit Action" })
+      expect(within(modal).getByRole("checkbox", { name: "Has attack roll" })).toBeChecked()
+      expect(within(modal).getByRole("combobox", { name: "Attack Ability" })).toHaveTextContent("Dexterity")
+      expect(within(modal).getByRole("checkbox", { name: "Proficient" })).not.toBeChecked()
+    })
+
     it("calls onUpdate with the new action (including UUID) on valid submit", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Lay on Hands" } })
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([
@@ -308,14 +439,14 @@ describe("ActionsModule", () => {
 
     it("shows the Range field", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       expect(within(modal).getByLabelText(/^range$/i)).toBeInTheDocument()
     })
 
     it("does not show the Trigger field", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       expect(within(modal).queryByLabelText(/^trigger$/i)).not.toBeInTheDocument()
     })
@@ -345,14 +476,14 @@ describe("ActionsModule", () => {
   describe("Add Bonus Action modal", () => {
     it("opens the Add Custom Bonus Action modal", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add bonus action/i }))
+      clickAdd(/add bonus action/i)
       expect(screen.getByText("Add Custom Bonus Action")).toBeInTheDocument()
     })
 
     it("does not add a bonus action when name is empty", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add bonus action/i }))
+      clickAdd(/add bonus action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.click(within(modal).getByRole("button", { name: /^add bonus action$/i }))
       expect(onUpdate).not.toHaveBeenCalled()
@@ -361,12 +492,13 @@ describe("ActionsModule", () => {
     it("calls onUpdate with a valid bonus action", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add bonus action/i }))
+      clickAdd(/add bonus action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^bonus action name$/i), {
         target: { value: "Second Wind" },
       })
       fireEvent.click(within(modal).getByRole("button", { name: /^add bonus action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           bonusActions: expect.arrayContaining([expect.objectContaining({ name: "Second Wind" })]),
@@ -376,14 +508,14 @@ describe("ActionsModule", () => {
 
     it("shows the Range field", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add bonus action/i }))
+      clickAdd(/add bonus action/i)
       const modal = screen.getByRole("dialog")
       expect(within(modal).getByLabelText(/^range$/i)).toBeInTheDocument()
     })
 
     it("does not show the Trigger field", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add bonus action/i }))
+      clickAdd(/add bonus action/i)
       const modal = screen.getByRole("dialog")
       expect(within(modal).queryByLabelText(/^trigger$/i)).not.toBeInTheDocument()
     })
@@ -392,7 +524,7 @@ describe("ActionsModule", () => {
   describe("Add Reaction modal", () => {
     it("opens the Add Custom Reaction modal", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add reaction/i }))
+      clickAdd(/add reaction/i)
       expect(screen.getByText("Add Custom Reaction")).toBeInTheDocument()
     })
 
@@ -403,7 +535,7 @@ describe("ActionsModule", () => {
     ])("does not add a reaction when the $missing is empty, and says why", ({ fill, fieldId, message }) => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add reaction/i }))
+      clickAdd(/add reaction/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(fill.label), { target: { value: fill.value } })
       fireEvent.click(within(modal).getByRole("button", { name: /^add reaction$/i }))
@@ -415,7 +547,7 @@ describe("ActionsModule", () => {
 
     it("marks Name and Trigger as required", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add reaction/i }))
+      clickAdd(/add reaction/i)
       const modal = screen.getByRole("dialog")
       expect(within(modal).getByLabelText(/^reaction name$/i)).toBeRequired()
       expect(within(modal).getByLabelText(/^trigger$/i)).toBeRequired()
@@ -426,13 +558,14 @@ describe("ActionsModule", () => {
     it("adds the reaction once the missing trigger is filled in after a failed attempt", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add reaction/i }))
+      clickAdd(/add reaction/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^reaction name$/i), { target: { value: "Shield" } })
       fireEvent.click(within(modal).getByRole("button", { name: /^add reaction$/i }))
       fireEvent.input(within(modal).getByLabelText(/^trigger$/i), { target: { value: "When hit" } })
       expect(within(modal).queryByTestId("field-error-action-trigger")).not.toBeInTheDocument()
       fireEvent.click(within(modal).getByRole("button", { name: /^add reaction$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
         reactions: expect.arrayContaining([expect.objectContaining({ name: "Shield", trigger: "When hit" })]),
       }))
@@ -440,7 +573,7 @@ describe("ActionsModule", () => {
 
     it("has no accessibility violations after a failed submit", async () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add reaction/i }))
+      clickAdd(/add reaction/i)
       const modal = screen.getByRole("dialog")
       fireEvent.click(within(modal).getByRole("button", { name: /^add reaction$/i }))
       expect((await axe(modal)).violations).toHaveLength(0)
@@ -449,13 +582,14 @@ describe("ActionsModule", () => {
     it("calls onUpdate with a valid reaction when both name and trigger are provided", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add reaction/i }))
+      clickAdd(/add reaction/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^reaction name$/i), { target: { value: "Shield" } })
       fireEvent.input(within(modal).getByLabelText(/^trigger$/i), {
         target: { value: "When targeted by an attack" },
       })
       fireEvent.click(within(modal).getByRole("button", { name: /^add reaction$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           reactions: expect.arrayContaining([
@@ -467,14 +601,14 @@ describe("ActionsModule", () => {
 
     it("shows the Trigger field", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add reaction/i }))
+      clickAdd(/add reaction/i)
       const modal = screen.getByRole("dialog")
       expect(within(modal).getByLabelText(/^trigger$/i)).toBeInTheDocument()
     })
 
     it("shows the Range field", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add reaction/i }))
+      clickAdd(/add reaction/i)
       const modal = screen.getByRole("dialog")
       expect(within(modal).getByLabelText(/^range$/i)).toBeInTheDocument()
     })
@@ -960,7 +1094,7 @@ describe("ActionsModule", () => {
     it("saves a custom action type typed into the Type combobox", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Bardic Inspiration" } })
       const typeInput = within(modal).getAllByRole("combobox").find((el) => !el.closest("label[for]") && (el as HTMLInputElement).value !== "Bardic Inspiration")!
@@ -968,6 +1102,7 @@ describe("ActionsModule", () => {
       fireEvent.input(typeInput, { target: { value: "Bardic Resource" } })
       fireEvent.blur(typeInput)
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([expect.objectContaining({ type: "Bardic Resource" })]),
@@ -978,13 +1113,14 @@ describe("ActionsModule", () => {
     it("saves a predefined action type selected from the dropdown", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Rage" } })
       const typeInput = within(modal).getAllByRole("combobox").find((el) => (el as HTMLInputElement).value !== "Rage")!
       fireEvent.focus(typeInput)
       fireEvent.click(within(modal).getByRole("option", { name: "Ability" }))
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([expect.objectContaining({ type: "Ability" })]),
@@ -995,7 +1131,7 @@ describe("ActionsModule", () => {
     it("saves a custom damage type when type is attack", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Claw" } })
       // Set type to Attack to reveal damage fields
@@ -1010,6 +1146,7 @@ describe("ActionsModule", () => {
       fireEvent.input(damageTypeInput, { target: { value: "Void" } })
       fireEvent.blur(damageTypeInput)
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([expect.objectContaining({ damageType: "Void" })]),
@@ -1021,7 +1158,7 @@ describe("ActionsModule", () => {
   describe("rechargeOn field in action form", () => {
     it("renders a 'Recharge On' select in the Add Action modal", () => {
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       expect(within(modal).getByLabelText(/recharge on/i)).toBeInTheDocument()
     })
@@ -1029,10 +1166,11 @@ describe("ActionsModule", () => {
     it("submits the action with rechargeOn undefined when None is selected (default)", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add action/i }))
+      clickAdd(/add action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^action name$/i), { target: { value: "Strike" } })
       fireEvent.click(within(modal).getByRole("button", { name: /^add action$/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           attacks: expect.arrayContaining([
@@ -1725,7 +1863,7 @@ describe("ActionsModule", () => {
     }
     const feature: Feature = {
       id: "ft-1", name: "Breath Weapon", description: "", source: "species-trait", actionKind: "action",
-      attackSave: "DEX save DC 13", damage: "2d6", damageType: "Fire", highlights: "15 ft cone",
+      saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13, damage: "2d6", damageType: "Fire", highlights: "15 ft cone",
     }
 
     it("shows a spell's damage type, recurring damage and highlights", () => {
@@ -1754,7 +1892,8 @@ describe("ActionsModule", () => {
     it("shows a feature's attack/save, damage and highlights", () => {
       render(() => <ActionsModule character={makeCharacter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)
       const card = screen.getByTestId("action-card-feature-ft-1")
-      expect(within(card).getByText(/DEX save DC 13/)).toBeInTheDocument()
+      expect(within(card).getByTestId("action-card-feature-ft-1-attack-save-badge")).toHaveTextContent("DEX Save")
+      expect(within(card).getByTestId("action-card-feature-ft-1-attack-save-badge")).toHaveTextContent("DC 13")
       expect(within(card).getByTestId("action-card-feature-ft-1-damage-badge")).toHaveTextContent("Fire")
       expect(within(card).getByText("15 ft cone")).toBeInTheDocument()
     })
@@ -1767,12 +1906,13 @@ describe("ActionsModule", () => {
     it("saves highlights and gain from the custom action form", () => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
-      fireEvent.click(screen.getByRole("button", { name: /add bonus action/i }))
+      clickAdd(/add bonus action/i)
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/bonus action name/i), { target: { value: "Second Wind" } })
       fireEvent.input(within(modal).getByLabelText("Highlights"), { target: { value: "Heal *yourself*" } })
       fireEvent.input(within(modal).getByLabelText("Gain"), { target: { value: "1d10" } })
       fireEvent.click(within(modal).getByRole("button", { name: /add bonus action/i }))
+      saveModule()
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
         bonusActions: [expect.objectContaining({ name: "Second Wind", highlights: "Heal *yourself*", gain: "1d10", gainRecurring: undefined })],
       }))

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 import {
   parseIntField,
+  parseWeaponAttackField,
   parseCheckbox,
   parseClassLevel,
   parseSpeedField,
@@ -41,6 +42,29 @@ describe("pdf-parser", () => {
     it("returns 0 for undefined", () => expect(parseIntField(undefined)).toBe(0))
     it("returns 0 for non-numeric", () => expect(parseIntField("abc")).toBe(0))
     it("strips ft. suffix", () => expect(parseIntField("30 ft.")).toBe(30))
+  })
+
+  describe("parseWeaponAttackField", () => {
+    it("makes a typed modifier a custom attack bonus", () => {
+      expect(parseWeaponAttackField("+5")).toEqual({ attackRoll: true, attackAbility: "custom", attackBonus: 5 })
+      expect(parseWeaponAttackField("7")).toMatchObject({ attackBonus: 7 })
+      expect(parseWeaponAttackField("-1")).toMatchObject({ attackBonus: -1 })
+      expect(parseWeaponAttackField("\u22122")).toMatchObject({ attackBonus: -2 })
+      expect(parseWeaponAttackField(" +0 ")).toEqual({ attackRoll: true, attackAbility: "custom", attackBonus: 0 })
+    })
+    it("makes a save with an ability and a DC a save with that custom DC", () => {
+      expect(parseWeaponAttackField("DC 13 DEX")).toEqual({ saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })
+      expect(parseWeaponAttackField("CON save DC 15")).toEqual({ saveAbility: "constitution", saveDCAbility: "custom", saveDC: 15 })
+    })
+    // Regression: every digit was kept, so "DC 13" became +13 and "1d20+5" +1205
+    it("keeps any other text as written, in the highlights, with no attack roll", () => {
+      expect(parseWeaponAttackField("DC 13")).toEqual({ highlights: "DC 13" })
+      expect(parseWeaponAttackField("1d20+5")).toEqual({ highlights: "1d20+5" })
+    })
+    it("makes no attack roll for a blank field", () => {
+      expect(parseWeaponAttackField("")).toEqual({})
+      expect(parseWeaponAttackField(undefined)).toEqual({})
+    })
   })
 
   describe("parseCheckbox", () => {
@@ -345,7 +369,7 @@ describe("pdf-parser", () => {
         })
         expect(result.attacks).toHaveLength(1)
         expect(result.attacks![0].name).toBe("Longsword")
-        expect(result.attacks![0].attackBonus).toBe(4)
+        expect(result.attacks![0]).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 4 })
         expect(result.attacks![0].damage).toBe("1d8+2")
         expect(result.attacks![0].damageType).toBe("Slashing")
         expect(result.attacks![0].type).toBe("attack")
@@ -358,6 +382,21 @@ describe("pdf-parser", () => {
         })
         expect(result.attacks).toHaveLength(1)
         expect(result.attacks![0].name).toBe("Handaxe")
+      })
+      it("keeps a typed +0 attack bonus as an attack roll", () => {
+        const result = mapFieldsToCharacter({ "Wpn Name": "Club", "Wpn1 AtkBonus": "+0" })
+        expect(result.attacks![0]).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 0 })
+      })
+      it("imports a weapon's typed save DC as a save, not an attack bonus", () => {
+        const result = mapFieldsToCharacter({ "Wpn Name": "Breath Weapon", "Wpn1 AtkBonus": "DC 13 DEX", "Wpn1 Damage": "2d6 Fire" })
+        expect(result.attacks![0]).toMatchObject({ saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })
+        expect(result.attacks![0]).not.toHaveProperty("attackRoll")
+        expect(result.attacks![0]).not.toHaveProperty("attackBonus")
+      })
+      it("makes no attack roll for a blank attack bonus", () => {
+        const result = mapFieldsToCharacter({ "Wpn Name": "Net", "Wpn1 AtkBonus": "" })
+        expect(result.attacks![0]).not.toHaveProperty("attackRoll")
+        expect(result.attacks![0]).not.toHaveProperty("attackBonus")
       })
       it("skips blank weapon name slots", () => {
         const result = mapFieldsToCharacter({

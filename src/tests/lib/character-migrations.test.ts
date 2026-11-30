@@ -598,6 +598,70 @@ describe("migrateCharacter", () => {
     })
   })
 
+  describe("typed attack bonuses and Attack/Save text", () => {
+    const feat = (fields: Record<string, unknown>) => ({ id: "f1", name: "Breath Weapon", description: "", source: "feat", featureType: "Action", actionKind: "action", ...fields })
+    const migrateFeat = (fields: Record<string, unknown>) =>
+      migrateCharacter({ ...createDefaultCharacter(), feats: [feat(fields)] }).feats![0] as Feature & Record<string, unknown>
+
+    it("makes a typed attack bonus a custom one of the same value", () => {
+      expect(migrateFeat({ attackBonus: 5 })).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 5 })
+    })
+
+    it("drops a typed attack bonus of 0, which made no attack roll", () => {
+      const migrated = migrateFeat({ attackBonus: 0 })
+      expect(migrated).not.toHaveProperty("attackBonus")
+      expect(migrated).not.toHaveProperty("attackRoll")
+    })
+
+    it.each([
+      ["DEX save DC 13", "dexterity", 13],
+      ["dex DC13", "dexterity", 13],
+      ["Constitution saving throw, DC 15", "constitution", 15],
+      ["DC 12 WIS save", "wisdom", 12],
+      ["DC 14 Strength", "strength", 14],
+    ])("makes %j a save with a custom DC", (text, saveAbility, saveDC) => {
+      const migrated = migrateFeat({ attackSave: text })
+      expect(migrated).toMatchObject({ saveAbility, saveDCAbility: "custom", saveDC })
+      expect(migrated).not.toHaveProperty("attackSave")
+      expect(migrated).not.toHaveProperty("highlights")
+    })
+
+    it.each(["DEX save", "DEX save DC 13, half on success", "see description"])("moves %j to the Highlights", (text) => {
+      const migrated = migrateFeat({ attackSave: text })
+      expect(migrated.highlights).toBe(text)
+      expect(migrated).not.toHaveProperty("attackSave")
+      expect(migrated).not.toHaveProperty("saveAbility")
+    })
+
+    it("adds the moved text after any Highlights already there", () => {
+      expect(migrateFeat({ attackSave: "Special", highlights: "Exhale fire.\n" }).highlights).toBe("Exhale fire.\n\nSpecial")
+    })
+
+    it("drops a blank Attack/Save", () => {
+      const migrated = migrateFeat({ attackSave: "  " })
+      expect(migrated).not.toHaveProperty("attackSave")
+      expect(migrated).not.toHaveProperty("highlights")
+    })
+
+    it("migrates the custom action lists", () => {
+      const action = { id: "a1", name: "Bite", type: "attack", description: "", attackBonus: 4 }
+      const migrated = migrateCharacter({ ...createDefaultCharacter(), attacks: [action], bonusActions: [action], reactions: [{ ...action, trigger: "x" }], otherActions: [action] })
+      for (const list of [migrated.attacks, migrated.bonusActions, migrated.reactions, migrated.otherActions]) {
+        expect(list![0]).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 4 })
+      }
+    })
+
+    it("leaves entries already in the new shape untouched", () => {
+      const current = feat({ attackRoll: true, attackAbility: "custom", attackBonus: 3, saveAbility: "dexterity", saveDCAbility: "constitution" })
+      const action = { id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "strength" }
+      const character = { ...createDefaultCharacter(), feats: [current], attacks: [action] }
+      const migrated = migrateCharacter(character)
+      expect(migrated.feats![0]).toEqual(current)
+      expect(migrated.attacks![0]).toEqual(action)
+      expect(migrateCharacter(migrated)).toEqual(migrated)
+    })
+  })
+
   describe("item spell links", () => {
     const ring = { id: "ring", name: "Ring of Spell Storing", quantity: 1, weight: 0, description: "", equipped: true, type: "other", magic: true }
     const spell = (overrides: Record<string, unknown>) => ({

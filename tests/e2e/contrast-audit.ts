@@ -181,6 +181,7 @@ export const SCENES: Scene[] = [
     within: DIALOG,
     open: async (page) => {
       await openGuestSheet(page, "Combat")
+      await page.locator('[data-test="actions-module-edit"]').click()
       await page.locator('[data-test="add-action-button"]').click()
       await expect(page.getByRole("dialog")).toBeVisible()
     },

@@ -8,7 +8,7 @@ import { test, expect } from "./test"
 // Reordering the Actions module's cards and setting them aside under "More", in edit mode. The unit
 // tests replace the drag library, so this is where real pointer drags are checked.
 
-const attack = (id: string, name: string): Attack => ({ id, name, type: "attack", attackBonus: 5, damage: "1d6", damageType: "Slashing", range: "5 ft", description: "" })
+const attack = (id: string, name: string): Attack => ({ id, name, type: "attack", attackRoll: true, attackAbility: "custom", attackBonus: 5, damage: "1d6", damageType: "Slashing", range: "5 ft", description: "" })
 
 // Only three custom actions in the Actions section: no weapons, spells, features or items to sort around
 const character: Character = {

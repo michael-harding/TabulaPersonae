@@ -1,4 +1,4 @@
-import type { AbilityScores, ActionKind, Character, Equipment, ItemModifiers, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
+import type { AbilityScores, ActionKind, AttackSaveFields, Character, Equipment, ItemModifiers, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
 import { rollMany, parseDiceString, type DieSize } from "./dice"
 import { FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
@@ -107,6 +107,30 @@ export const ABILITY_DISPLAY_NAMES: Record<keyof AbilityScores, string> = {
 
 export const ABILITY_ABBREVIATIONS: Record<keyof AbilityScores, string> = {
   strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA",
+}
+
+const SAVE_ABILITY_NAMES: Record<string, keyof AbilityScores> = Object.fromEntries(ABILITY_KEYS.flatMap((ability) => [
+  [ability, ability],
+  [ABILITY_ABBREVIATIONS[ability].toLowerCase(), ability],
+]))
+const SAVE_ABILITY = `(${Object.keys(SAVE_ABILITY_NAMES).join("|")})`
+const SAVE_WORDS = String.raw`(?:\s+(?:save|saving\s+throw))?`
+// "DEX save DC 13", "Dexterity saving throw, DC 13", "DEX DC 13"
+const ABILITY_THEN_DC = new RegExp(String.raw`^${SAVE_ABILITY}${SAVE_WORDS}[\s,;:-]*DC\s*(\d+)$`, "i")
+// "DC 13 DEX save", "DC 13 Dexterity"
+const DC_THEN_ABILITY = new RegExp(String.raw`^DC\s*(\d+)\s+${SAVE_ABILITY}${SAVE_WORDS}$`, "i")
+
+/**
+ * The save typed text names, "DEX save DC 13" or "DC 13 Dexterity": an ability and a DC and
+ * nothing else, or null. Text with anything more ("half on a success") or less (no ability) is
+ * not one a save can hold without guessing.
+ */
+export function parseTypedSave(text: string): { saveAbility: keyof AbilityScores; saveDC: number } | null {
+  const abilityFirst = ABILITY_THEN_DC.exec(text)
+  if (abilityFirst) return { saveAbility: SAVE_ABILITY_NAMES[abilityFirst[1].toLowerCase()], saveDC: Number(abilityFirst[2]) }
+  const dcFirst = DC_THEN_ABILITY.exec(text)
+  if (dcFirst) return { saveAbility: SAVE_ABILITY_NAMES[dcFirst[2].toLowerCase()], saveDC: Number(dcFirst[1]) }
+  return null
 }
 
 /** Title-case ability abbreviations for prose/tooltip breakdowns (e.g. "+2 (Dex)"), as opposed to the all-caps ABILITY_ABBREVIATIONS used for stat-block headers. */
@@ -1193,6 +1217,61 @@ export function getEffectiveSpellSaveDCTooltip(character: Character): string {
 /** The tooltip of getEffectiveSpellAttackBonus: its breakdown, or "Custom" for a custom value. */
 export function getEffectiveSpellAttackTooltip(character: Character): string {
   return isCalculated(character, "spellAttackBonus") ? getSpellAttackBreakdown(character) : "Custom"
+}
+
+/** An action's calculated attack bonus or save DC, with the tooltip breakdown of how it's calculated. */
+export interface EntryAttack {
+  bonus: number
+  tooltip: string
+}
+
+export interface EntrySave {
+  /** The badge's label, e.g. "DEX Save". */
+  label: string
+  dc: number
+  tooltip: string
+}
+
+/**
+ * The attack bonus of a feature or custom action that makes an attack roll, null for one that doesn't:
+ * the character's spell attack bonus, an ability modifier plus the proficiency bonus when proficient,
+ * or the bonus as entered for a custom one.
+ */
+export function getEntryAttack(character: Character, entry: AttackSaveFields): EntryAttack | null {
+  if (!entry.attackRoll) return null
+  const source = entry.attackAbility ?? "strength"
+  if (source === "custom") return { bonus: entry.attackBonus ?? 0, tooltip: "Custom" }
+  if (source === "spellcasting") {
+    return { bonus: getEffectiveSpellAttackBonus(character), tooltip: getEffectiveSpellAttackTooltip(character) }
+  }
+  const abilityMod = getAbilityModifier(getEffectiveAbilityScore(character, source))
+  const proficient = entry.attackProficient ?? true
+  const profBonus = proficient ? getEffectiveProficiencyBonus(character) : 0
+  return {
+    bonus: abilityMod + profBonus,
+    tooltip: `${formatLeadingTerm(abilityMod, ABILITY_TITLE_CASE[source])}${proficient ? formatTerm(profBonus, "Prof") : ""}`,
+  }
+}
+
+/**
+ * The saving throw a feature or custom action calls for, null for none: its DC is the character's
+ * spell save DC, 8 + the proficiency bonus + an ability modifier, or the DC as entered for a custom one.
+ */
+export function getEntrySave(character: Character, entry: AttackSaveFields): EntrySave | null {
+  if (!entry.saveAbility) return null
+  const label = `${ABILITY_ABBREVIATIONS[entry.saveAbility]} Save`
+  const source = entry.saveDCAbility ?? "constitution"
+  if (source === "custom") return { label, dc: entry.saveDC ?? 0, tooltip: "Custom" }
+  if (source === "spellcasting") {
+    return { label, dc: getEffectiveSpellSaveDC(character), tooltip: getEffectiveSpellSaveDCTooltip(character) }
+  }
+  const abilityMod = getAbilityModifier(getEffectiveAbilityScore(character, source))
+  const profBonus = getEffectiveProficiencyBonus(character)
+  return {
+    label,
+    dc: 8 + profBonus + abilityMod,
+    tooltip: `8${formatTerm(profBonus, "Prof")}${formatTerm(abilityMod, ABILITY_TITLE_CASE[source])}`,
+  }
 }
 
 /** A passive score as the sheet calculates it: 10 + the skill's modifier, with any feature-granted proficiency. */

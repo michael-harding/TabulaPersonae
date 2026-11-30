@@ -1,5 +1,5 @@
-import type { Character, Equipment, Feature, ItemSpellGrant, SenseType, Spell, SpellSlotLevel } from "./character-types"
-import { ABILITY_KEYS, calculateEquippedAC, clampCharacterLevel, EXHAUSTION, getActiveFeatureEffects, getEffectiveMovementSpeeds, getEffectiveSenses, givesSpellSlots, hasChargesTracking, inferFeatureType, makeSizeTrait, makeSpellcastingFeature, normalizeDamageTypes, parseHitDiceSize, safeFeatures, SENSE_TYPES, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME } from "./character-utils"
+import type { AttackSaveFields, Character, Equipment, Feature, ItemSpellGrant, SenseType, Spell, SpellSlotLevel } from "./character-types"
+import { ABILITY_KEYS, calculateEquippedAC, clampCharacterLevel, EXHAUSTION, getActiveFeatureEffects, getEffectiveMovementSpeeds, getEffectiveSenses, givesSpellSlots, hasChargesTracking, inferFeatureType, makeSizeTrait, makeSpellcastingFeature, normalizeDamageTypes, parseHitDiceSize, parseTypedSave, safeFeatures, SENSE_TYPES, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME } from "./character-utils"
 import { ensureRequiredFeatures, FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
 // Exported for the legacy-character test fixtures, which must leave out exactly these keys
@@ -223,6 +223,46 @@ function backfillEquipmentUses(equipment: Equipment[]): Equipment[] | undefined 
   return changed ? next : undefined
 }
 
+/** A feature or custom action as stored before its attack roll and save were calculated. */
+type EntryWithTypedAttack = AttackSaveFields & { highlights?: string; attackSave?: unknown }
+
+/**
+ * Features and custom actions had an attack bonus typed in by hand, where 0 meant no attack roll,
+ * and features a free-text Attack/Save ("DEX save DC 13"). Both are now calculated from a source,
+ * one of which is a custom value used as entered. A typed bonus becomes a custom one of the same
+ * value; a 0 made no attack roll and is dropped. Attack/Save text that names an ability and a DC and
+ * nothing else becomes a save with that custom DC. Any other text, which no save can hold without
+ * guessing (an ability without a DC, a note), moves to the end of the entry's Highlights, which the
+ * card shows where it showed the text. No ability source is ever invented. Runs while an entry still
+ * has an Attack/Save, or a bonus with no source, the proof that it was stored before the change.
+ */
+function migrateTypedAttacks<T extends object>(entries: T[]): T[] | undefined {
+  let changed = false
+  const next = entries.map((item) => {
+    const entry = item as T & EntryWithTypedAttack
+    const typedBonus = 'attackBonus' in entry && !('attackAbility' in entry)
+    if (!('attackSave' in entry) && !typedBonus) return item
+    changed = true
+    const { attackSave, ...rest } = entry
+    const migrated: T & EntryWithTypedAttack = { ...rest } as T & EntryWithTypedAttack
+    if (typedBonus) {
+      if (entry.attackBonus) Object.assign(migrated, { attackRoll: true, attackAbility: 'custom' })
+      else delete migrated.attackBonus
+    }
+    const text = typeof attackSave === 'string' ? attackSave.trim() : ''
+    if (text) {
+      const save = parseTypedSave(text)
+      if (save) Object.assign(migrated, { saveAbility: save.saveAbility, saveDCAbility: 'custom', saveDC: save.saveDC })
+      else migrated.highlights = entry.highlights?.trim() ? `${entry.highlights.trimEnd()}\n\n${text}` : text
+    }
+    return migrated
+  })
+  return changed ? next : undefined
+}
+
+/** The custom action lists of the Actions module. */
+const CUSTOM_ACTION_FIELDS = ['attacks', 'bonusActions', 'reactions', 'otherActions'] as const
+
 /** What a spell stored before items and features named the spells they give. */
 type SpellWithItemLink = Spell & { grantedBy?: unknown; freeCast?: unknown }
 
@@ -336,8 +376,16 @@ export function migrateCharacter(raw: unknown): Character {
     const backfilled = backfillFeatureTypes(current) ?? current
     const untypedRetyped = retypeUntypedFeatures(backfilled) ?? backfilled
     const retyped = retypeSpellcastingAbility(untypedRetyped) ?? untypedRetyped
-    if (retyped !== current) patch[field] = retyped
-    featureLists[field] = retyped
+    const attacksMigrated = migrateTypedAttacks(retyped) ?? retyped
+    if (attacksMigrated !== current) patch[field] = attacksMigrated
+    featureLists[field] = attacksMigrated
+  }
+
+  for (const field of CUSTOM_ACTION_FIELDS) {
+    const stored: unknown = raw[field] // legacy data — may be absent or not a list
+    if (!Array.isArray(stored)) continue
+    const migrated = migrateTypedAttacks(stored.filter((entry): entry is object => typeof entry === 'object' && entry != null))
+    if (migrated) patch[field] = migrated
   }
 
   // After the types are settled, which it relies on: the slots join the Spellcasting class feature

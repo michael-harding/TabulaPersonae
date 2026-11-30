@@ -1,4 +1,4 @@
-import type { AbilityScores, Character, Feature, FeatureEffects, HitPointsMode, SenseType, Skills } from "./character-types"
+import type { AbilityScores, AttackSaveFields, Character, Feature, FeatureEffects, HitPointsMode, SenseType, Skills } from "./character-types"
 import {
   ABILITY_DISPLAY_NAMES,
   ABILITY_KEYS,
@@ -25,6 +25,8 @@ import {
   getEffectiveSkillProficiency,
   getEffectiveSpellcastingAbility,
   getEffectiveValue,
+  getEntryAttack,
+  getEntrySave,
   getEquipmentModifierTotals,
   getEquippedWeaponAttacks,
   getPreparedSpellsLimit,
@@ -327,32 +329,67 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
     )
   }
 
+  // Features' and custom actions' attack bonuses and save DCs calculated from an ability or the spell
+  // values; custom ones are listed by handEnteredAttacks instead
+  const entryIds = new Set([...actionEntries(before), ...actionEntries(after)].map((entry) => entry.id))
+  for (const id of entryIds) {
+    const entryOf = (c: Character) => actionEntries(c).find((entry) => entry.id === id)
+    const entry = entryOf(after) ?? entryOf(before)
+    if (!entry) continue
+    if (entry.attackRoll && entry.attackAbility !== "custom") {
+      values.push({
+        id: `attack-bonus-${id}`, group: "Attacks", label: `${entry.name} Attack Bonus`,
+        value: (c) => { const e = entryOf(c); const attack = e && getEntryAttack(c, e); return attack ? formatModifier(attack.bonus) : "" },
+      })
+    }
+    if (entry.saveAbility && entry.saveDCAbility !== "custom") {
+      values.push({
+        id: `save-dc-${id}`, group: "Attacks", label: `${entry.name} Save DC`,
+        value: (c) => { const e = entryOf(c); const save = e && getEntrySave(c, e); return save ? String(save.dc) : "" },
+      })
+    }
+  }
+
   return values
 }
 
-// A typed DC, as in "DEX save DC 13"
-const TYPED_DC = /\bDC\s*\d+/i
-
-/**
- * Actions and features with an attack bonus or save DC typed in by hand: they don't follow the
- * proficiency bonus, so they need updating when it changes. An attack bonus of 0 means no attack roll.
- */
-function handEnteredAttacks(character: Character): LevelUpManualValue[] {
-  const entries = [
+/** The custom actions and features that can make an attack roll or call for a save. */
+function actionEntries(character: Character): (AttackSaveFields & Pick<Feature, "id" | "name" | "highlights">)[] {
+  return [
     ...(character.attacks ?? []),
     ...(character.bonusActions ?? []),
     ...(character.reactions ?? []),
     ...(character.otherActions ?? []),
     ...FEATURE_LIST_FIELDS.flatMap((field) => safeFeatures(character[field])),
   ]
+}
+
+// A DC typed into text ("DEX save DC 13, half on a success"), as opposed to one worked out from a formula
+const TYPED_DC = /\bDC\s*\d+/i
+
+/** The lines of an entry's highlights that name a typed DC. */
+const typedDCLines = (highlights: string | undefined) =>
+  (highlights ?? "").split("\n").map((line) => line.trim()).filter((line) => TYPED_DC.test(line))
+
+/**
+ * Actions and features with a custom attack bonus or save DC, or a DC typed into their highlights
+ * (where an Attack/Save that no save could hold was moved, and a PDF's weapon save that names no
+ * ability is kept): they don't follow the proficiency bonus, so they need updating when it changes.
+ */
+function handEnteredAttacks(character: Character): LevelUpManualValue[] {
   const values: LevelUpManualValue[] = []
-  for (const entry of entries) {
-    const attackSave = "attackSave" in entry ? (entry.attackSave ?? "") : ""
-    if (entry.attackBonus) {
-      values.push({ id: `attack-bonus-${entry.id}`, label: `${entry.name} Attack Bonus`, value: formatModifier(entry.attackBonus), reason: "Entered by hand" })
+  for (const entry of actionEntries(character)) {
+    const attack = entry.attackAbility === "custom" ? getEntryAttack(character, entry) : null
+    if (attack) {
+      values.push({ id: `attack-bonus-${entry.id}`, label: `${entry.name} Attack Bonus`, value: formatModifier(attack.bonus), reason: "Entered by hand" })
     }
-    if (TYPED_DC.test(attackSave)) {
-      values.push({ id: `attack-save-${entry.id}`, label: `${entry.name} Save`, value: attackSave, reason: "Entered by hand" })
+    const save = entry.saveDCAbility === "custom" ? getEntrySave(character, entry) : null
+    if (save) {
+      values.push({ id: `save-dc-${entry.id}`, label: `${entry.name} Save DC`, value: `${save.label} DC ${save.dc}`, reason: "Entered by hand" })
+    }
+    const typedDCs = typedDCLines(entry.highlights)
+    if (typedDCs.length > 0) {
+      values.push({ id: `typed-dc-${entry.id}`, label: `${entry.name} Highlights`, value: typedDCs.join("; "), reason: "Entered by hand" })
     }
   }
   return values

@@ -17,6 +17,7 @@ const longText = (paragraphs: number) => Array.from({ length: paragraphs }, () =
 async function openAddAction(page: Page): Promise<{ dialog: Locator; description: Locator }> {
   await seedGuest(page, testCharacter, { expandSections: true })
   await openSheet(page, id)
+  await page.locator('[data-test="actions-module-edit"]').click()
   await page.locator('[data-test="add-action-button"]').click()
   const dialog = page.getByRole("dialog")
   await finishAnimations(page)
@@ -50,6 +51,8 @@ test("a description grows to fit pasted and typed text, and fits it again when t
   await dialog.getByRole("button", { name: /^(add|save)/i }).click()
   await expect(dialog).toBeHidden()
 
+  // A card opens its expanded view, where Edit is, only out of edit mode
+  await page.locator('[data-test="actions-module-save"]').click()
   await page.getByRole("button", { name: "Darkvision" }).first().click()
   await page.getByRole("button", { name: "Edit Darkvision" }).click()
   await finishAnimations(page)

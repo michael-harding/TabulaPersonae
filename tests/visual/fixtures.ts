@@ -204,6 +204,8 @@ export const testCharacter: Character = {
       id: "atk1",
       name: "Longbow Strike",
       type: "attack",
+      attackRoll: true,
+      attackAbility: "custom",
       attackBonus: 7,
       damage: "1d8+4",
       damageType: "Piercing",

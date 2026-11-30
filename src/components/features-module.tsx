@@ -23,6 +23,7 @@ import { CheckableChip } from "@/components/ui/chip-button"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import { Input } from "@/components/ui/input"
 import { NumericInput } from "@/components/ui/numeric-input"
+import { GroupBox } from "@/components/ui/group-box"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
@@ -38,7 +39,7 @@ import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger
 import { ModifierGroup } from "@/components/ui/modifier-group"
 import { PipTracker } from "@/components/ui/pip-tracker"
 import { StepperInput } from "@/components/ui/stepper-input"
-import { DamageFields, GainFields } from "@/components/effect-fields"
+import { ATTACK_SAVE_DEFAULTS, AttackSaveFields, attackSaveFromForm, attackSaveToForm, DamageFields, GainFields, type AttackSaveValues } from "@/components/effect-fields"
 import { useReadOnly } from "@/lib/read-only-context"
 import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
 
@@ -136,7 +137,7 @@ function isTieredEffectType(t: FeatureTypeValue): boolean {
   return (TIERED_EFFECT_TYPES as string[]).includes(t)
 }
 
-export interface FeatureFormData extends DamageValues, GainValues {
+export interface FeatureFormData extends DamageValues, GainValues, AttackSaveValues {
   name: string
   highlights: string
   description: string
@@ -144,8 +145,6 @@ export interface FeatureFormData extends DamageValues, GainValues {
   actionKind: ActionKind | ''
   type: string
   range: string
-  attackBonus: number
-  attackSave: string
   uses: number
   maxUses: number
   maxUsesMode: MaxUsesMode
@@ -157,7 +156,7 @@ export interface FeatureFormData extends DamageValues, GainValues {
 
 // An Action feature's own fields, cleared whenever the feature type changes
 const ACTION_FIELD_DEFAULTS = {
-  type: '', range: '', attackBonus: 0, attackSave: '',
+  type: '', range: '', ...ATTACK_SAVE_DEFAULTS,
   damage: '', damageType: '', damageRecurring: false, gain: '', gainType: '', gainRecurring: false,
   uses: 0, maxUses: 0, maxUsesMode: 'flat', maxUsesPerLevel: 0, rechargeOn: '',
 } satisfies Partial<FeatureFormData>
@@ -176,8 +175,7 @@ export function featureToForm(feature: Feature): FeatureFormData {
     actionKind: feature.actionKind ?? '',
     type: feature.type ?? '',
     range: feature.range ?? '',
-    attackBonus: feature.attackBonus ?? 0,
-    attackSave: feature.attackSave ?? '',
+    ...attackSaveToForm(feature),
     damage: feature.damage ?? '',
     damageType: feature.damageType ?? '',
     damageRecurring: feature.damageRecurring ?? false,
@@ -217,8 +215,7 @@ export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & 
     actionKind: form.actionKind || undefined,
     type: (action && form.type) ? form.type as ActionType : undefined,
     range: (action && form.range) ? form.range : undefined,
-    attackBonus: (action && form.attackBonus) ? form.attackBonus : undefined,
-    attackSave: (action && form.attackSave) ? form.attackSave : undefined,
+    ...attackSaveFromForm(action ? form : ATTACK_SAVE_DEFAULTS),
     damage: (action && form.damage) ? form.damage : undefined,
     damageType: (action && form.damageType) ? form.damageType : undefined,
     damageRecurring: (action && form.damage && form.damageRecurring) ? true : undefined,
@@ -953,69 +950,60 @@ function FeatureForm(props: FeatureFormProps) {
                 placeholder="5 ft, 30 ft, Touch, Self"
               />
             </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div class="space-y-1">
-                <Label for="feature-attack-bonus">Attack Bonus</Label>
-                <NumericInput id="feature-attack-bonus" data-test="feature-attack-bonus-input" value={formData().attackBonus}
-                  onChange={(v) => setFormData((d) => ({ ...d, attackBonus: v }))} placeholder="+5" />
-              </div>
-              <div class="space-y-1">
-                <Label for="feature-attack-save">Attack/Save</Label>
-                <Input id="feature-attack-save" data-test="feature-attack-save-input" value={formData().attackSave}
-                  onInput={(e) => setFormData((d) => ({ ...d, attackSave: e.currentTarget.value }))} placeholder="e.g. DEX save DC 13" />
-              </div>
-            </div>
+            <AttackSaveFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} />
             <DamageFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} placeholder="e.g. 2d6" />
             <GainFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} placeholder="e.g. 1d10" />
-            <div class="grid grid-cols-2 gap-2">
-              <div class="space-y-1">
-                <Label for="feature-uses">Uses Spent</Label>
-                <NumericInput id="feature-uses" data-test="feature-uses-input" min={0} value={formData().uses}
-                  onChange={(v) => setFormData((d) => ({ ...d, uses: v }))} />
+            <GroupBox aria-label="Uses" data-test="feature-uses-group">
+              <div class="grid grid-cols-2 gap-2">
+                <div class="space-y-1">
+                  <Label for="feature-uses">Uses Spent</Label>
+                  <NumericInput id="feature-uses" data-test="feature-uses-input" min={0} value={formData().uses}
+                    onChange={(v) => setFormData((d) => ({ ...d, uses: v }))} />
+                </div>
+                <div class="space-y-1">
+                  <Label for="feature-uses-scaling">Uses Scaling</Label>
+                  <Select
+                    options={MAX_USES_MODE_OPTIONS}
+                    value={formData().maxUsesMode}
+                    onValueChange={(v) => setFormData((d) => ({ ...d, maxUsesMode: v as MaxUsesMode, uses: 0 }))}
+                  >
+                    <SelectTrigger id="feature-uses-scaling" data-test="feature-uses-scaling-select" aria-label="Uses Scaling"><SelectValue /></SelectTrigger>
+                    <SelectContent />
+                  </Select>
+                </div>
               </div>
+              <Switch>
+                <Match when={formData().maxUsesMode === 'flat'}>
+                  <div class="space-y-1">
+                    <Label for="feature-max-uses">Max Uses (0 = unlimited)</Label>
+                    <NumericInput id="feature-max-uses" data-test="feature-max-uses-input" min={0} value={formData().maxUses}
+                      onChange={(v) => setFormData((d) => ({ ...d, maxUses: v, uses: 0 }))} />
+                  </div>
+                </Match>
+                <Match when={formData().maxUsesMode === 'per-level'}>
+                  <div class="space-y-1">
+                    <Label for="feature-max-uses-per-level">Max Uses per Level</Label>
+                    <NumericInput id="feature-max-uses-per-level" data-test="feature-max-uses-per-level-input" min={0} value={formData().maxUsesPerLevel}
+                      onChange={(v) => setFormData((d) => ({ ...d, maxUsesPerLevel: v, uses: 0 }))} />
+                    <p class="text-xs text-muted-foreground">
+                      = {formData().maxUsesPerLevel * props.characterLevel} at Level {props.characterLevel}
+                    </p>
+                  </div>
+                </Match>
+                <Match when={formData().maxUsesMode === 'proficiency-bonus'}>
+                  <p class="text-xs text-muted-foreground" data-test="feature-max-uses-proficiency-bonus">
+                    Max Uses = {props.proficiencyBonus} (Proficiency Bonus)
+                  </p>
+                </Match>
+              </Switch>
               <div class="space-y-1">
-                <Label for="feature-uses-scaling">Uses Scaling</Label>
-                <Select
-                  options={MAX_USES_MODE_OPTIONS}
-                  value={formData().maxUsesMode}
-                  onValueChange={(v) => setFormData((d) => ({ ...d, maxUsesMode: v as MaxUsesMode, uses: 0 }))}
-                >
-                  <SelectTrigger id="feature-uses-scaling" data-test="feature-uses-scaling-select" aria-label="Uses Scaling"><SelectValue /></SelectTrigger>
+                <Label for="feature-recharge">Recharge On</Label>
+                <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData((d) => ({ ...d, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
+                  <SelectTrigger id="feature-recharge" data-test="feature-recharge-select"><SelectValue /></SelectTrigger>
                   <SelectContent />
                 </Select>
               </div>
-            </div>
-            <Switch>
-              <Match when={formData().maxUsesMode === 'flat'}>
-                <div class="space-y-1">
-                  <Label for="feature-max-uses">Max Uses (0 = unlimited)</Label>
-                  <NumericInput id="feature-max-uses" data-test="feature-max-uses-input" min={0} value={formData().maxUses}
-                    onChange={(v) => setFormData((d) => ({ ...d, maxUses: v, uses: 0 }))} />
-                </div>
-              </Match>
-              <Match when={formData().maxUsesMode === 'per-level'}>
-                <div class="space-y-1">
-                  <Label for="feature-max-uses-per-level">Max Uses per Level</Label>
-                  <NumericInput id="feature-max-uses-per-level" data-test="feature-max-uses-per-level-input" min={0} value={formData().maxUsesPerLevel}
-                    onChange={(v) => setFormData((d) => ({ ...d, maxUsesPerLevel: v, uses: 0 }))} />
-                  <p class="text-xs text-muted-foreground">
-                    = {formData().maxUsesPerLevel * props.characterLevel} at Level {props.characterLevel}
-                  </p>
-                </div>
-              </Match>
-              <Match when={formData().maxUsesMode === 'proficiency-bonus'}>
-                <p class="text-xs text-muted-foreground" data-test="feature-max-uses-proficiency-bonus">
-                  Max Uses = {props.proficiencyBonus} (Proficiency Bonus)
-                </p>
-              </Match>
-            </Switch>
-            <div class="space-y-1">
-              <Label for="feature-recharge">Recharge On</Label>
-              <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData((d) => ({ ...d, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
-                <SelectTrigger id="feature-recharge" data-test="feature-recharge-select"><SelectValue /></SelectTrigger>
-                <SelectContent />
-              </Select>
-            </div>
+            </GroupBox>
           </div>
         </Show>
 

@@ -13,10 +13,12 @@ import User from "lucide-solid/icons/user"
 import LogOut from "lucide-solid/icons/log-out"
 import LogIn from "lucide-solid/icons/log-in"
 import FileText from "lucide-solid/icons/file-text"
+import ClipboardCopy from "lucide-solid/icons/clipboard-copy"
 
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger, DRAWER_TOGGLE } from "@/components/ui/drawer"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { SharingSection, SheetSettingsSection } from "@/components/sheet-settings"
 import { theme, setTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth-context"
@@ -28,7 +30,8 @@ import { reconcileImportedCharacter, reconcileImportedCharacters, freshenCalcula
 import { migrateCharacter, migrateCharacters } from "@/lib/character-migrations"
 import { distinguishImportedNames } from "@/lib/character-names"
 import type { Character } from "@/lib/character-types"
-import { cn } from "@/lib/utils"
+import { AI_IMPORT_PROMPT } from "@/lib/ai-import-prompt"
+import { cn, HOVER_ACCENT } from "@/lib/utils"
 
 // One row of the menu: a link or a button, full width, 44px tall
 const ROW =
@@ -87,6 +90,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
   }
   const [isImportOpen, setIsImportOpen] = createSignal(false)
   const [isPdfParsing, setIsPdfParsing] = createSignal(false)
+  const [isAiPromptShown, setIsAiPromptShown] = createSignal(false)
   // "unsynced": asking whether to discard changes the account has not received.
   // "failed": the device's data could not be removed, so the user is still signed in.
   // Kept apart from whether the dialog is open, so its text stays put while it animates closed.
@@ -220,6 +224,18 @@ export function SidebarMenu(props: SidebarMenuProps) {
       setIsPdfParsing(false)
       if (pdfInputRef) pdfInputRef.value = ""
     }
+  }
+
+  // The clipboard is missing outside a secure context and can be refused, so a failed copy opens
+  // the prompt for the user to copy by hand.
+  const copyAiPrompt = () => {
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(AI_IMPORT_PROMPT))
+      .then(() => toast({ title: "Prompt copied", description: "Paste it into your chatbot, along with photos of your sheet." }))
+      .catch(() => {
+        setIsAiPromptShown(true)
+        toast({ title: "Could not copy the prompt", description: "Select the prompt below and copy it yourself.", variant: "destructive" })
+      })
   }
 
   const themeIcon = () => {
@@ -375,6 +391,9 @@ export function SidebarMenu(props: SidebarMenuProps) {
                 <span class="text-xs uppercase text-muted-foreground">Or import from PDF</span>
                 <span class="flex-1 border-t" />
               </div>
+              <p data-test="import-pdf-notice" class="text-sm text-muted-foreground">
+                PDF import is a best effort and may not accurately interpret character sheet details.
+              </p>
               <input
                 ref={pdfInputRef}
                 type="file"
@@ -391,6 +410,40 @@ export function SidebarMenu(props: SidebarMenuProps) {
                 <FileText class="h-4 w-4" aria-hidden="true" />
                 {isPdfParsing() ? "Parsing PDF…" : "Choose PDF File (D&D Beyond)"}
               </label>
+              <div class="flex items-center gap-2 my-1">
+                <span class="flex-1 border-t" />
+                <span class="text-xs uppercase text-muted-foreground">Or use an AI chatbot</span>
+                <span class="flex-1 border-t" />
+              </div>
+              <p data-test="import-ai-notice" class="text-sm text-muted-foreground">
+                For a handwritten or printed sheet: copy this prompt into an AI chatbot that accepts photos, attach
+                photos of your sheet, then choose the JSON file it gives you. Chatbots can misread handwriting, so
+                check the character after importing it.
+              </p>
+              <Button data-test="import-ai-copy-prompt" variant="outline" class="w-full" onClick={copyAiPrompt}>
+                <ClipboardCopy aria-hidden="true" />
+                Copy Chatbot Prompt
+              </Button>
+              <Collapsible open={isAiPromptShown()} onOpenChange={setIsAiPromptShown}>
+                <CollapsibleTrigger
+                  data-test="import-ai-prompt-toggle"
+                  class={cn("flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-muted-foreground transition-colors", HOVER_ACCENT)}
+                >
+                  <CollapsibleChevron />
+                  View prompt
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <pre
+                    data-test="import-ai-prompt"
+                    role="region"
+                    aria-label="Chatbot prompt"
+                    tabindex="0"
+                    class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted p-3 text-xs"
+                  >
+                    {AI_IMPORT_PROMPT}
+                  </pre>
+                </CollapsibleContent>
+              </Collapsible>
             </div>
           </div>
         </ModalContent>
