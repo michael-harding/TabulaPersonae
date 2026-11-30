@@ -5,6 +5,22 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.13.0] - 2026-11-30
+
+### Added
+- **Calculated attack bonuses and save DCs for features and custom actions** — a feature or custom action can now make an attack roll, call for a saving throw, or both, taking its bonus or DC from the character's spell attack bonus or spell save DC, from an ability score plus proficiency, or from a custom value. The action card shows the calculated value with a tooltip naming its sources, and custom actions of any type can now attack or call for a save. In the feature and action editors, the attack roll, saving throw and uses/recharge fields are each grouped on a light tint
+- **Import with an AI chatbot** — the Import dialog offers a Copy Chatbot Prompt button for handwritten or printed sheets: paste the prompt into a chatbot that accepts photos, attach photos of the sheet, and import the JSON file it gives back. A View prompt section shows the prompt for copying by hand, and opens on its own if the browser refuses to copy it
+- Level Up lists the calculated attack bonuses and save DCs that change, and flags custom ones and highlights that mention a DC for updating by hand
+
+### Changed
+- A feature's or custom action's typed attack bonus and free-text Attack/Save field are replaced by the new attack roll and saving throw settings. On existing characters, a typed bonus becomes a custom attack bonus (a 0 is dropped), Attack/Save text naming an ability and a DC (e.g. "DC 13 DEX") becomes a saving throw with a custom DC, and any other text moves to Highlights
+- The Actions module's Add Action, Add Bonus Action, Add Reaction and Add Other buttons now show only in edit mode. Actions added there are saved with the module's Save button, and Cancel discards them
+- The Import dialog notes that PDF import is a best effort and may misread a sheet
+
+### Fixed
+- PDF import reads a weapon's attack field by what it holds: a modifier becomes a custom attack bonus, "DC 13 DEX" becomes a saving throw with a custom DC, and other text is kept in highlights. Before, every digit was read as a bonus, so "DC 13" became +13 and "1d20+5" became +1205
+- Long hand-entered values in the Level Up dialog wrap instead of overflowing
+
 ## [v1.12.0] - 2026-11-26
 
 ### Added
