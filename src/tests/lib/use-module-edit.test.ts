@@ -2,6 +2,7 @@ import { createRoot } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 
 import { useModuleEdit } from "@/hooks/use-module-edit"
+import { pickFields } from "@/lib/changes"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import { createUnsavedChangesGuard, UnsavedChangesProvider } from "@/lib/unsaved-changes-context"
 
@@ -149,6 +150,55 @@ describe("useModuleEdit unsaved changes", () => {
     setCharacter("level", 7)
     expect(edit.hasChanges()).toBe(false)
     dispose()
+  })
+
+  // A form shows a field the character never had as empty (pickFields leaves it undefined)
+  it("does not count a text or list field typed in and then emptied again", () => {
+    const { edit, dispose } = setup((c) => pickFields(c, ["appearance", "languages"]))
+    edit.start()
+    edit.setDraft((prev) => ({ ...prev, appearance: "a" }))
+    expect(edit.hasChanges()).toBe(true)
+    edit.setDraft((prev) => ({ ...prev, appearance: "", languages: [] }))
+    expect(edit.hasChanges()).toBe(false)
+    dispose()
+  })
+
+  // toDraft can hand out the store's own objects (pickFields), which change with the character
+  describe("with the character's own objects in the form", () => {
+    const hitPoints = (c: Character) => ({ hitPoints: c.hitPoints })
+    const setupHitPoints = () => {
+      const result = setup(hitPoints)
+      result.setCharacter("hitPoints", { current: 10, maximum: 20, temporary: 0 })
+      return result
+    }
+
+    it("does not count a change made to such an object outside the form", () => {
+      const { edit, setCharacter, dispose } = setupHitPoints()
+      edit.start()
+      setCharacter("hitPoints", "current", 4)
+      expect(edit.hasChanges()).toBe(false)
+      dispose()
+    })
+
+    it("has none once a copy edited in the form is changed back, though the original changed meanwhile", () => {
+      const { edit, setCharacter, dispose } = setupHitPoints()
+      edit.start()
+      const asShown = { current: 10, maximum: 20, temporary: 0 }
+      edit.setDraft(() => ({ hitPoints: { ...asShown, temporary: 5 } }))
+      setCharacter("hitPoints", "current", 4)
+      edit.setDraft(() => ({ hitPoints: asShown }))
+      expect(edit.hasChanges()).toBe(false)
+      dispose()
+    })
+
+    it("still counts a change made in the form after the original changed", () => {
+      const { edit, setCharacter, dispose } = setupHitPoints()
+      edit.start()
+      edit.setDraft(() => ({ hitPoints: { current: 10, maximum: 20, temporary: 5 } }))
+      setCharacter("hitPoints", "current", 4)
+      expect(edit.hasChanges()).toBe(true)
+      dispose()
+    })
   })
 
   // A level up is saved at once, and its new level shown in the open form

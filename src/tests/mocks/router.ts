@@ -1,6 +1,6 @@
 import { onCleanup } from "solid-js"
 import { vi } from "vitest"
-import type { BeforeLeaveEventArgs } from "@solidjs/router"
+import type { BeforeLeaveEventArgs, NavigateOptions } from "@solidjs/router"
 
 // Stable navigate mock shared across tests. `setup.tsx` installs it as the return value of
 // `useNavigate`; tests import it from here to assert on where a component navigated.
@@ -17,14 +17,14 @@ export function mockUseBeforeLeave(listener: (event: BeforeLeaveEventArgs) => vo
 /**
  * A navigation to `to` (a link, the browser's Back), as the router makes one: each before-leave
  * listener hears it, and any can hold it back. Returns whether it went ahead. A listener's retry
- * makes it again with mockNavigate.
+ * makes it again with mockNavigate. `options` are the navigation's, as given to navigate.
  */
-export function leaveTo(to: string): boolean {
+export function leaveTo(to: string, options?: Partial<NavigateOptions>): boolean {
   let defaultPrevented = false
   for (const listener of beforeLeaveListeners) {
     listener({
       to,
-      options: undefined,
+      options,
       from: { pathname: "/character/test-id", search: "", hash: "", state: null, key: "", query: {} },
       get defaultPrevented() { return defaultPrevented },
       preventDefault: () => { defaultPrevented = true },

@@ -184,6 +184,60 @@ describe("createUnsavedChangesGuard askIfChanged", () => {
   })
 })
 
+// ChipListEditor's "+ Add" input: text typed there is not in its form until it is added
+describe("createUnsavedChangesGuard with typed text not yet in its form", () => {
+  function setupWithInput(source: UnsavedChangesSource, input: UnsavedChangesSource) {
+    let dispose = () => {}
+    const guard = createRoot((d) => {
+      dispose = d
+      const created = createUnsavedChangesGuard()
+      created.register(source)
+      created.registerPendingInput(input)
+      return created
+    })
+    return { guard, dispose }
+  }
+
+  it("asks about it, though no form has changes", () => {
+    const { guard, dispose } = setupWithInput(makeSource(), makeSource({ hasChanges: () => true }))
+    const proceed = vi.fn()
+    guard.confirm(proceed)
+    expect(guard.isAsking()).toBe(true)
+    expect(proceed).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it("puts it into its form before saving the forms, so the form's save takes it along", () => {
+    let added = false
+    const calls: string[] = []
+    const input = makeSource({ hasChanges: () => !added, save: () => { added = true; calls.push("input") } })
+    const source = makeSource({ hasChanges: () => added, save: () => calls.push("form") })
+    const { guard, dispose } = setupWithInput(source, input)
+    guard.confirm(vi.fn())
+    guard.answer("save")
+    expect(calls).toEqual(["input", "form"])
+    dispose()
+  })
+
+  it("clears it on Discard", () => {
+    const input = makeSource({ hasChanges: () => true })
+    const { guard, dispose } = setupWithInput(makeSource(), input)
+    guard.confirm(vi.fn())
+    guard.answer("discard")
+    expect(input.discard).toHaveBeenCalledOnce()
+    expect(input.save).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it("has the browser ask before the page is left with it", () => {
+    const { dispose } = setupWithInput(makeSource(), makeSource({ hasChanges: () => true }))
+    const event = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    dispose()
+  })
+})
+
 describe("createUnsavedChangesGuard on leaving the page", () => {
   const unload = () => {
     const event = new Event("beforeunload", { cancelable: true })

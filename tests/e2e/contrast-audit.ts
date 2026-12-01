@@ -218,7 +218,9 @@ export const SCENES: Scene[] = [
     name: "import dialog",
     within: DIALOG,
     open: async (page) => {
-      await openGuestSheet(page, "Combat")
+      // Offered on the character list only
+      await seedGuest(page, testCharacter, { expandSections: true })
+      await page.goto("/")
       await (await openSidebar(page)).getByRole("button", { name: "Import Character" }).click()
       // It opens once the sidebar has closed, which is a dialog too until then
       await expect(page.locator('[data-test="sidebar-menu"]')).toHaveCount(0)

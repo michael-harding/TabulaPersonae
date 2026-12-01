@@ -2,6 +2,7 @@ import { Dialog as DialogPrimitive } from "@kobalte/core/dialog"
 import { ComponentProps, JSX, splitProps } from "solid-js"
 import X from "lucide-solid/icons/x"
 
+import { OutsideUnsavedChangesGuard } from "@/lib/unsaved-changes-context"
 import { cn } from "@/lib/utils"
 
 export const Modal = DialogPrimitive
@@ -39,7 +40,8 @@ export function ModalContent(props: ComponentProps<typeof DialogPrimitive.Conten
             tall) when the browser scrolls it into view (WCAG 2.4.11 Focus Not Obscured). With a
             footer, the footer's own pb-6 stands in for the bottom padding: see ModalFooter. The
             hook is a class because production builds strip data-sem and data-test. */}
-        {local.children}
+        {/* The modal saves its own form: the sheet's guard over unsaved changes can't save it */}
+        <OutsideUnsavedChangesGuard>{local.children}</OutsideUnsavedChangesGuard>
         {/* A 44×44 hit area (ACCESSIBILITY.md touch targets) centred where the 16px × always sat:
             24px in from the top and right edges. */}
         <DialogPrimitive.CloseButton data-test="modal-close" class="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">

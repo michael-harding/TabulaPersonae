@@ -14,7 +14,7 @@ import { withActiveSpellsReconciled } from "@/lib/character-utils"
 import { useStorageManager } from "@/lib/storage-manager"
 import { useAuth } from "@/lib/auth-context"
 import { subscribeToCharacter } from "@/lib/firebase-storage"
-import { notifyIfFailed, saveImportedCharacters } from "@/lib/save-feedback"
+import { notifyIfFailed } from "@/lib/save-feedback"
 import { useSyncState } from "@/lib/sync-context"
 import { useTabConfig } from "@/lib/tab-config-context"
 import { MODULE_REGISTRY } from "@/lib/module-registry"
@@ -50,10 +50,15 @@ export default function CharacterSheet() {
   // Leaving a tab or the sheet unmounts its modules, and a rest changes the character under their
   // edit forms: all of these wait until the player has saved or discarded the tab's unsaved changes
   const unsavedChanges = createUnsavedChangesGuard()
-  // Every way off the sheet within the app: links, the Configure tabs button, opening an imported
-  // character, the browser's Back and Forward. Held back while the player is asked, then made again.
+  // The sheet's own redirects, when there is no character to stay on: the user has signed out (in
+  // another tab, or their session ended), or the character was not found. They go unasked, as the
+  // character's changes can no longer be saved to where it came from.
+  const REDIRECT = { sheetRedirect: true }
+  const redirect = (to: string) => navigate(to, { state: REDIRECT })
+  // Every other way off the sheet within the app: links, the Configure tabs button, the browser's
+  // Back and Forward. Held back while the player is asked, then made again.
   useBeforeLeave((event) => {
-    if (event.defaultPrevented) return
+    if (event.defaultPrevented || event.options?.state === REDIRECT) return
     if (unsavedChanges.askIfChanged(() => event.retry(true))) event.preventDefault()
   })
 
@@ -62,7 +67,7 @@ export default function CharacterSheet() {
   createEffect(() => {
     if (authLoading()) return
     if (!user() && !skipAuth()) {
-      navigate("/auth")
+      redirect("/auth")
       return
     }
     const id = params.id
@@ -80,7 +85,7 @@ export default function CharacterSheet() {
           if (single) {
             setCharStore("data", reconcile(single))
           } else {
-            navigate("/404")
+            redirect("/404")
           }
         }
       })
@@ -120,12 +125,6 @@ export default function CharacterSheet() {
   useSheetColor(() => charStore.data?.sheetColor)
   useSheetBackground(() => charStore.data?.sheetBackground)
 
-  const handleImport = (toImport: Character[]) => {
-    const { imported, saved } = saveImportedCharacters(toImport, storageManager().saveCharacter)
-    if (imported.length > 0) navigate(`/character/${imported[0].id}`)
-    return saved
-  }
-
   return (
     <Show
       when={!isLoading() && !authLoading()}
@@ -147,7 +146,6 @@ export default function CharacterSheet() {
                 menu={
                   <SidebarMenu
                     characters={characters()}
-                    onImport={handleImport}
                     currentCharacter={charStore.data ?? undefined}
                     onUpdateCharacter={updateCharacter}
                     hideThemeToggle

@@ -1,9 +1,11 @@
 import userEvent from "@testing-library/user-event"
-import { createSignal } from "solid-js"
+import { createSignal, type JSX } from "solid-js"
 import { axe } from "vitest-axe"
 
 import { CheckableChip } from "@/components/ui/chip-button"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
+import { Modal, ModalContent, ModalTitle } from "@/components/ui/modal"
+import { createUnsavedChangesGuard, UnsavedChangesProvider, type UnsavedChangesGuard } from "@/lib/unsaved-changes-context"
 
 import { render, screen, fireEvent, waitFor, cleanup, cleanupPortals, expectTapTooltip } from "../../test-utils"
 
@@ -291,6 +293,64 @@ describe("ChipListEditor", () => {
     expect(onChange).toHaveBeenCalledWith(["stealth"])
     await user.click(screen.getByRole("button", { name: "Add skill proficiency" }))
     await waitFor(() => expect(screen.getByRole("menuitem", { name: /STEALTH/ })).toBeInTheDocument())
+  })
+
+  // Typed text is added only by Enter or the + Add chip, so the sheet asks before it would be lost
+  describe("with text typed but not added, on a character sheet", () => {
+    function renderOnSheet(content: () => JSX.Element): UnsavedChangesGuard {
+      let guard!: UnsavedChangesGuard
+      render(() => {
+        guard = createUnsavedChangesGuard()
+        return <UnsavedChangesProvider value={guard}>{content()}</UnsavedChangesProvider>
+      })
+      return guard
+    }
+    const type = (text: string) => fireEvent.input(screen.getByTestId("resistances-input"), { target: { value: text } })
+
+    it("has the sheet ask, and adds the text if the player saves", () => {
+      const guard = renderOnSheet(() => <Harness />)
+      type("Fire")
+      const proceed = vi.fn()
+      guard.confirm(proceed)
+      expect(guard.isAsking()).toBe(true)
+
+      guard.answer("save")
+      expect(screen.getByRole("button", { name: "Remove resistance Fire" })).toBeInTheDocument()
+      expect(screen.getByTestId("resistances-input")).toHaveValue("")
+    })
+
+    it("clears the text without adding it if the player discards", () => {
+      const guard = renderOnSheet(() => <Harness />)
+      type("Fire")
+      guard.confirm(vi.fn())
+      guard.answer("discard")
+      expect(screen.queryByRole("button", { name: "Remove resistance Fire" })).not.toBeInTheDocument()
+      expect(screen.getByTestId("resistances-input")).toHaveValue("")
+    })
+
+    it("does not ask about blank text", () => {
+      const guard = renderOnSheet(() => <Harness />)
+      type("   ")
+      const proceed = vi.fn()
+      guard.confirm(proceed)
+      expect(proceed).toHaveBeenCalledOnce()
+    })
+
+    // The modal saves its own form, which the sheet's guard could not save
+    it("leaves text typed in a modal to the modal", () => {
+      const guard = renderOnSheet(() => (
+        <Modal open>
+          <ModalContent>
+            <ModalTitle>Edit item</ModalTitle>
+            <Harness />
+          </ModalContent>
+        </Modal>
+      ))
+      type("Fire")
+      const proceed = vi.fn()
+      guard.confirm(proceed)
+      expect(proceed).toHaveBeenCalledOnce()
+    })
   })
 
   it("has no accessibility violations", async () => {

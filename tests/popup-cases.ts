@@ -133,7 +133,9 @@ export const MODALS: ModalCase[] = [
   // Asked on leaving a tab (or opening Rest or Level Up) with unsaved changes in its modules
   { name: "unsaved-changes", tab: "Combat", open: leaveTabWithUnsavedChanges },
   {
+    // Offered on the character list only
     name: "import", open: async (page) => {
+      await page.goto("/")
       await click(page, "sidebar-menu-trigger")
       await page.locator('[data-test="sidebar-menu"]').getByRole("button", { name: "Import Character" }).click()
     },

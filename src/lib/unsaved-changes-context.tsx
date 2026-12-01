@@ -1,4 +1,4 @@
-import { createContext, createSignal, onCleanup, useContext, type Accessor } from "solid-js"
+import { createContext, createSignal, onCleanup, useContext, type Accessor, type JSX } from "solid-js"
 
 /** Something on the page whose changes can be held back until the player saves them: a module's edit form. */
 export interface UnsavedChangesSource {
@@ -12,6 +12,12 @@ export type UnsavedChangesChoice = "save" | "discard" | "cancel"
 export interface UnsavedChangesGuard {
   /** Adds a source for as long as the calling component lives. */
   register: (source: UnsavedChangesSource) => void
+  /**
+   * Adds a field holding typed text that is not in its form yet (ChipListEditor's "+ Add" input),
+   * for as long as the calling component lives. Saving first puts the text into its form, so the
+   * form's save takes it along; discarding clears it.
+   */
+  registerPendingInput: (input: UnsavedChangesSource) => void
   /**
    * Runs `proceed` at once if no source has changes. Otherwise asks the player first (see
    * `isAsking`), and runs it once they have saved or discarded the changes, not if they cancel.
@@ -41,12 +47,14 @@ export interface UnsavedChangesGuard {
  */
 export function createUnsavedChangesGuard(): UnsavedChangesGuard {
   const sources = new Set<UnsavedChangesSource>()
+  const pendingInputs = new Set<UnsavedChangesSource>()
   const [isAsking, setIsAsking] = createSignal(false)
   // What waits on the player's answer, and where focus was when they were asked. null: nothing waits.
   let waiting: { proceed: () => void; returnFocusTo: Element | null } | null = null
   let answered: UnsavedChangesChoice = "cancel"
 
   const changedSources = () => [...sources].filter((source) => source.hasChanges())
+  const changedInputs = () => [...pendingInputs].filter((input) => input.hasChanges())
 
   /** Whether any source has changes, once the field being typed in (if any) has let go of them. */
   const hasChanges = () => {
@@ -54,7 +62,7 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
     // Some fields put what was typed into their form only when they lose focus (NumericInput), and
     // a mouse selects a tab on pointer down, before they have lost it: so they lose it here first
     if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) focused.blur()
-    return changedSources().length > 0
+    return changedInputs().length > 0 || changedSources().length > 0
   }
 
   const askIfChanged = (proceed: () => void): boolean => {
@@ -79,6 +87,10 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
       sources.add(source)
       onCleanup(() => sources.delete(source))
     },
+    registerPendingInput(input) {
+      pendingInputs.add(input)
+      onCleanup(() => pendingInputs.delete(input))
+    },
     confirm(proceed) {
       if (!askIfChanged(proceed)) proceed()
     },
@@ -87,9 +99,16 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
     answer(choice) {
       if (!isAsking()) return
       answered = choice
-      // Saved one after another, each onto the character as the one before left it
-      if (choice === "save") changedSources().forEach((source) => source.save())
-      if (choice === "discard") changedSources().forEach((source) => source.discard())
+      // Typed text goes into its form first, then the forms are saved one after another, each onto
+      // the character as the one before left it
+      if (choice === "save") {
+        changedInputs().forEach((input) => input.save())
+        changedSources().forEach((source) => source.save())
+      }
+      if (choice === "discard") {
+        changedInputs().forEach((input) => input.discard())
+        changedSources().forEach((source) => source.discard())
+      }
       setIsAsking(false)
     },
     finish() {
@@ -105,6 +124,7 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
 // Off a character sheet (the public sheet, a module rendered on its own) nothing is held back
 const NO_GUARD: UnsavedChangesGuard = {
   register: () => {},
+  registerPendingInput: () => {},
   confirm: (proceed) => proceed(),
   askIfChanged: () => false,
   isAsking: () => false,
@@ -115,5 +135,13 @@ const NO_GUARD: UnsavedChangesGuard = {
 const UnsavedChangesContext = createContext<UnsavedChangesGuard>(NO_GUARD)
 
 export const UnsavedChangesProvider = UnsavedChangesContext.Provider
+
+/**
+ * Takes what it holds out of the sheet's guard: a modal's form, which the modal saves itself, and
+ * which the guard could not save (see ModalContent).
+ */
+export const OutsideUnsavedChangesGuard = (props: { children?: JSX.Element }) => (
+  <UnsavedChangesContext.Provider value={NO_GUARD}>{props.children}</UnsavedChangesContext.Provider>
+)
 
 export const useUnsavedChanges = (): UnsavedChangesGuard => useContext(UnsavedChangesContext)

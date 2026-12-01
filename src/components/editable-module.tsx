@@ -18,6 +18,11 @@ interface EditableModuleProps extends ParentProps {
   onSaveKeepEditing: () => void
   onCancel: () => void
   headerExtra?: JSX.Element
+  /**
+   * Controls that act at once, apart from the edit form (Level Up). Shown before the Edit button,
+   * or Cancel and Save, the same in view and edit mode, so they don't seem part of the form.
+   */
+  headerActions?: JSX.Element
   contentClass?: string
   "data-sem"?: string
   /** Page-unique; also prefixes the edit/save/cancel/content ids. */
@@ -49,6 +54,8 @@ export function EditableModule(props: EditableModuleProps) {
             {!props.isEditing && props.headerExtra}
           </div>
           <Show when={!isReadOnly}>
+            <div class="flex gap-1">
+            {props.headerActions}
             {props.isEditing ? (
               <div class="flex gap-1">
                 <Tooltip content="Cancel">
@@ -69,6 +76,7 @@ export function EditableModule(props: EditableModuleProps) {
                 </Button>
               </Tooltip>
             )}
+            </div>
           </Show>
         </CardTitle>
       </CardHeader>
