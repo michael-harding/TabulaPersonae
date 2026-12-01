@@ -54,6 +54,7 @@ import {
   getEffectiveSavingThrowProficiency,
   getEffectiveSkillProficiency,
   getEffectiveSkillAdvantage,
+  skillAdvantageParts,
   getEquipmentSkillEffectTotals,
   getAbilityScoreBaseMax,
   inferFeatureType,
@@ -2304,6 +2305,50 @@ describe("getEffectiveSkillAdvantage", () => {
     const chainmail = makeMagicItem({ magic: false, name: "Chainmail", modifiers: { skillDisadvantage: ["stealth"] } })
     const character = { skills: skillsWith({ stealth: { proficient: false, expertise: false, advantage: true } }), equipment: [chainmail], classFeatures: [], speciesTraits: [], feats: [], level: 1 }
     expect(getEffectiveSkillAdvantage(character, "stealth")).toEqual({ state: "advantage", isManualOverride: true, advantageSources: [], disadvantageSources: ["Chainmail"] })
+  })
+
+  describe("from spells", () => {
+    const catsGrace = makeEffectSpell({
+      id: "cats-grace", name: "Cat's Grace", concentration: true, duration: "Concentration, up to 1 hour",
+      skillAdvantage: ["acrobatics", "stealth"],
+    })
+    const character = (overrides: Partial<Character> = {}) => ({
+      skills: skillsWith({}), equipment: [], classFeatures: [], speciesTraits: [], feats: [], level: 1,
+      spells: [catsGrace], activeSpellIds: ["cats-grace"], ...overrides,
+    })
+
+    it("grants advantage from a spell in effect, named as a spell", () => {
+      expect(getEffectiveSkillAdvantage(character(), "stealth")).toEqual({ state: "advantage", isManualOverride: false, advantageSources: ["Cat's Grace Spell"], disadvantageSources: [] })
+    })
+
+    it("grants nothing from a spell that isn't in effect", () => {
+      expect(getEffectiveSkillAdvantage(character({ activeSpellIds: [] }), "stealth").state).toBe("none")
+    })
+
+    it("grants disadvantage from a spell in effect", () => {
+      const curse = makeEffectSpell({ id: "curse", name: "Curse", duration: "1 minute", skillDisadvantage: ["perception"] })
+      expect(getEffectiveSkillAdvantage(character({ spells: [curse], activeSpellIds: ["curse"] }), "perception"))
+        .toEqual({ state: "disadvantage", isManualOverride: false, advantageSources: [], disadvantageSources: ["Curse Spell"] })
+    })
+
+    it("cancels a spell's advantage against an item's disadvantage on the same skill", () => {
+      const chainmail = makeMagicItem({ magic: false, name: "Chainmail", modifiers: { skillDisadvantage: ["stealth"] } })
+      expect(getEffectiveSkillAdvantage(character({ equipment: [chainmail] }), "stealth")).toEqual({
+        state: "none", isManualOverride: false, advantageSources: ["Cat's Grace Spell"], disadvantageSources: ["Chainmail"],
+      })
+    })
+  })
+})
+
+describe("skillAdvantageParts", () => {
+  it("names the skills of each non-empty list, advantage first", () => {
+    expect(skillAdvantageParts({ skillAdvantage: ["perception", "sleightOfHand"], skillDisadvantage: ["stealth"] }))
+      .toEqual(["Advantage: Perception, Sleight of Hand", "Disadvantage: Stealth"])
+  })
+
+  it("leaves out an empty or absent list", () => {
+    expect(skillAdvantageParts({ skillAdvantage: [], skillDisadvantage: ["stealth"] })).toEqual(["Disadvantage: Stealth"])
+    expect(skillAdvantageParts({})).toEqual([])
   })
 })
 

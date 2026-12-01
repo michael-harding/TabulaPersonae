@@ -12,7 +12,7 @@ import BookOpen from "lucide-solid/icons/book-open"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { Character, Feature, Spell } from "@/lib/character-types"
-import { getSpellSaveDC, getSpellAttackBonus, getSpellSaveDCBreakdown, getSpellAttackBreakdown, formatModifier, withSpells, withSpellDeleted, getSpellGrantSources, isAlwaysPrepared, getSpellSlots, withSpentSpellSlots, findSpellcastingFeature, withFeatureSaved, getPreparedSpellsLimit, SPELL_SLOT_LEVELS, getEffectiveProficiencyBonus, isCalculated, getCustomValue, getEffectiveValue } from "@/lib/character-utils"
+import { getSpellSaveDC, getSpellAttackBonus, getSpellSaveDCBreakdown, getSpellAttackBreakdown, formatModifier, withSpells, withSpellDeleted, getSpellGrantSources, isAlwaysPrepared, getSpellSlots, withSpentSpellSlots, findSpellcastingFeature, withFeatureSaved, getPreparedSpellsLimit, SPELL_SLOT_LEVELS, getEffectiveProficiencyBonus, isCalculated, getCustomValue, getEffectiveValue, activeSpells, skillAdvantageParts } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { CalculatedValue } from "@/components/ui/calculated-value"
@@ -83,6 +83,8 @@ export function SpellsModule(props: SpellsModuleProps) {
   const sourcesOf = (spell: Spell) => grantSources().get(spell.id) ?? []
   const alwaysPrepared = (spell: Spell) => isAlwaysPrepared(grantSources().get(spell.id))
   const isPrepared = (spell: Spell) => !!spell.prepared || alwaysPrepared(spell)
+  const activeSpellIds = createMemo(() => new Set(activeSpells(props.character).map((spell) => spell.id)))
+  const inEffect = (spellId: string) => activeSpellIds().has(spellId)
   const filteredSpells = createMemo(() =>
     safeSpells().filter(
       (spell) =>
@@ -401,6 +403,13 @@ export function SpellsModule(props: SpellsModuleProps) {
                                       <Show when={spell.attackSave}><div class="text-sm font-semibold"><span class="font-medium">Attack/Save:</span> {spell.attackSave}</div></Show>
                                       <Show when={spell.gain}><div class="text-sm font-semibold"><span class="font-medium">Gain:</span> {spell.gain}</div></Show>
                                     </div>
+                                    {/* Applies only while the spell is in effect (see getEffectiveSkillAdvantage), as an item's does while equipped. */}
+                                    <Show when={skillAdvantageParts(spell).length > 0}>
+                                      <div data-test={`spell-skill-effects-${spell.id}`} class={`text-xs mb-2 flex flex-wrap gap-x-2 gap-y-0.5 ${inEffect(spell.id) ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground italic"}`}>
+                                        <For each={skillAdvantageParts(spell)}>{(part) => <span>{part}</span>}</For>
+                                        <Show when={!inEffect(spell.id)}><span>(while in effect)</span></Show>
+                                      </div>
+                                    </Show>
                                     <Show when={spell.description}>
                                       <div class="mb-2">
                                         <span class="font-medium">Description:</span>

@@ -663,6 +663,33 @@ describe("SpellsModule", () => {
     })
   })
 
+  describe("skill advantage and disadvantage", () => {
+    const enhance = makeSpell({
+      id: "enhance", name: "Enhance Ability", level: 2, concentration: true, duration: "Concentration, up to 1 hour",
+      skillAdvantage: ["acrobatics", "stealth"], skillDisadvantage: ["perception"],
+    })
+
+    it("lists the skills the spell grants advantage and disadvantage on, noting it needs to be in effect", () => {
+      render(() => <SpellsModule character={makeCharacter({ spells: [enhance] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByText("2nd Level"))
+      const line = screen.getByTestId("spell-skill-effects-enhance")
+      expect(line).toHaveTextContent("Advantage: Acrobatics, Stealth")
+      expect(line).toHaveTextContent("Disadvantage: Perception")
+      expect(line).toHaveTextContent("(while in effect)")
+    })
+
+    it("drops the note while the spell is in effect", () => {
+      render(() => <SpellsModule character={makeCharacter({ spells: [enhance], activeSpellIds: ["enhance"] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByText("2nd Level"))
+      expect(screen.getByTestId("spell-skill-effects-enhance")).not.toHaveTextContent("(while in effect)")
+    })
+
+    it("shows no line for a spell that grants none", () => {
+      render(() => <SpellsModule character={makeCharacter({ spells: [makeSpell()] })} onUpdate={vi.fn()} />)
+      expect(screen.queryByTestId("spell-skill-effects-spell-1")).not.toBeInTheDocument()
+    })
+  })
+
   describe("concentration and ritual in edit form", () => {
     beforeEach(() => cleanupPortals())
 

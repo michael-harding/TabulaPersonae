@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js"
 import Save from "lucide-solid/icons/save"
 
-import type { Spell, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
+import type { Spell, Skills, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,7 +12,8 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Combobox } from "@/components/ui/combobox"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { DamageFields, GainFields } from "@/components/effect-fields"
-import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, type SpellGrantSource } from "@/lib/character-utils"
+import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, SKILL_DISPLAY_NAMES, SKILL_KEYS, type SpellGrantSource } from "@/lib/character-utils"
+import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import { Tooltip } from "@/components/ui/tooltip"
 import { alwaysPreparedTooltip, SpellGrantChips } from "@/components/spell-grant-chips"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
@@ -36,6 +37,8 @@ export interface SpellFormData extends DamageValues, GainValues {
   known: boolean
   concentration?: boolean
   ritual?: boolean
+  skillAdvantage: (keyof Skills)[]
+  skillDisadvantage: (keyof Skills)[]
 }
 
 const SPELL_SCHOOLS = ["Abjuration","Conjuration","Divination","Enchantment","Evocation","Illusion","Necromancy","Transmutation"]
@@ -84,6 +87,8 @@ export const defaultSpellForm: SpellFormData = {
   known: true,
   concentration: false,
   ritual: false,
+  skillAdvantage: [],
+  skillDisadvantage: [],
 }
 
 interface SpellFormProps {
@@ -102,6 +107,10 @@ export function SpellForm(props: SpellFormProps) {
   const alwaysPrepared = () => isAlwaysPrepared(props.grantSources)
   const lockedTooltip = () => alwaysPreparedTooltip(props.grantSources, formData().level === 0)
   const validation = useFormValidation(() => [requiredText("spell-name", "Spell Name", formData().name)])
+  // A skill can't be in both lists: each only offers skills the other lacks, as on an item's form.
+  // Kept in skill order, so the card reads the same however they were added.
+  const setSkillEffect = (key: "skillAdvantage" | "skillDisadvantage", skills: (keyof Skills)[]) =>
+    setFormData((p) => ({ ...p, [key]: SKILL_KEYS.filter((skill) => skills.includes(skill)) }))
 
   return (
     <div class="space-y-4">
@@ -251,6 +260,33 @@ export function SpellForm(props: SpellFormProps) {
         />
       </div>
 
+      <div class="space-y-3" role="group" aria-labelledby="spell-skill-effects-heading" aria-describedby="spell-skill-effects-hint">
+        <div>
+          <div id="spell-skill-effects-heading" class="text-sm font-medium">Advantage/Disadvantage</div>
+          <p id="spell-skill-effects-hint" class="text-xs text-muted-foreground">Applies only while the spell is in effect.</p>
+        </div>
+        <ChipListEditor
+          label="Grants Advantage On"
+          itemLabel="skill advantage"
+          data-test="spell-skill-advantage"
+          emptyText="None"
+          options={SKILL_KEYS.filter((skill) => !formData().skillDisadvantage.includes(skill))}
+          optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
+          values={formData().skillAdvantage}
+          onChange={(next) => setSkillEffect("skillAdvantage", next)}
+        />
+        <ChipListEditor
+          label="Grants Disadvantage On"
+          itemLabel="skill disadvantage"
+          data-test="spell-skill-disadvantage"
+          emptyText="None"
+          options={SKILL_KEYS.filter((skill) => !formData().skillAdvantage.includes(skill))}
+          optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
+          values={formData().skillDisadvantage}
+          onChange={(next) => setSkillEffect("skillDisadvantage", next)}
+        />
+      </div>
+
       <ModalFooter>
         <Button data-test="spell-form-cancel" variant="outline" onClick={props.onCancel}>Cancel</Button>
         <Button data-test="spell-form-submit" onClick={() => { if (validation.validate()) props.onSubmit(formData()) }} class="gap-2">
@@ -290,6 +326,8 @@ export function spellToForm(spell: Spell): SpellFormData {
     gainPerLevel: spell.gainPerLevel || "",
     concentration: spell.concentration ?? false,
     ritual: spell.ritual ?? false,
+    skillAdvantage: spell.skillAdvantage ?? [],
+    skillDisadvantage: spell.skillDisadvantage ?? [],
   }
 }
 
@@ -326,6 +364,8 @@ export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
     gainPerLevel: form.gainPerLevel.trim() || undefined,
     concentration: form.concentration,
     ritual: form.ritual,
+    skillAdvantage: form.skillAdvantage.length > 0 ? form.skillAdvantage : undefined,
+    skillDisadvantage: form.skillDisadvantage.length > 0 ? form.skillDisadvantage : undefined,
   }
 }
 

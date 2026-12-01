@@ -201,6 +201,10 @@ export interface Spell extends CharacterEntry, DamageFields, GainFields {
   gainPerLevel?: string;
   concentration?: boolean;
   ritual?: boolean;
+  /** Skills it gives advantage on while it's in effect (see activeSpells). In skill order. */
+  skillAdvantage?: (keyof Skills)[];
+  /** Skills it gives disadvantage on while it's in effect. Never one of skillAdvantage. In skill order. */
+  skillDisadvantage?: (keyof Skills)[];
 }
 
 export type FeatureKind = 'class-feature' | 'species-trait' | 'feat' | 'background'

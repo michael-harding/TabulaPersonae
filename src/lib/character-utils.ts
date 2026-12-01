@@ -766,13 +766,19 @@ export interface EffectiveSkillAdvantage {
   disadvantageSources: string[]
 }
 
+/** A spell's name as a source of an effect, e.g. "Enhance Ability Spell", as featureSourceLabel names a feature. */
+export function spellSourceLabel(spell: Pick<Spell, "name">): string {
+  return `${spell.name} Spell`
+}
+
 // A manually-set advantage/disadvantage on the skill itself always wins outright, regardless of
-// what equipment or features say (e.g. a player fighting blind overrides a mundane Stealth
-// disadvantage from armor). Only when neither is manually set do pooled equipment + feature
-// sources apply, and per 5e's stacking rule, an advantage source and a disadvantage source cancel
-// each other out to "none" rather than combining.
+// what equipment, features or spells say (e.g. a player fighting blind overrides a mundane Stealth
+// disadvantage from armor). Only when neither is manually set do pooled equipment + feature +
+// spell sources apply, and per 5e's stacking rule, an advantage source and a disadvantage source
+// cancel each other out to "none" rather than combining. A spell counts only while it's in effect.
 export function getEffectiveSkillAdvantage(
-  character: Pick<Character, "skills" | "equipment" | "classFeatures" | "speciesTraits" | "feats" | "level">,
+  character: Pick<Character, "skills" | "equipment" | "classFeatures" | "speciesTraits" | "feats" | "level">
+    & Partial<Pick<Character, "spells" | "activeSpellIds">>,
   skill: keyof Skills,
 ): EffectiveSkillAdvantage {
   const own = character.skills?.[skill]
@@ -781,8 +787,15 @@ export function getEffectiveSkillAdvantage(
 
   const equipTotals = getEquipmentSkillEffectTotals(character.equipment)
   const featureTotals = getActiveFeatureEffects(character)
-  const advantageSources = [...(equipTotals.advantage[skill] ?? []), ...(featureTotals.skillAdvantageGrants[skill] ?? [])]
-  const disadvantageSources = [...(equipTotals.disadvantage[skill] ?? []), ...(featureTotals.skillDisadvantageGrants[skill] ?? [])]
+  const spells = activeSpells({ spells: character.spells ?? [], activeSpellIds: character.activeSpellIds })
+  const spellSources = (key: "skillAdvantage" | "skillDisadvantage") =>
+    spells.filter((spell) => spell[key]?.includes(skill)).map(spellSourceLabel)
+  const advantageSources = [
+    ...(equipTotals.advantage[skill] ?? []), ...(featureTotals.skillAdvantageGrants[skill] ?? []), ...spellSources("skillAdvantage"),
+  ]
+  const disadvantageSources = [
+    ...(equipTotals.disadvantage[skill] ?? []), ...(featureTotals.skillDisadvantageGrants[skill] ?? []), ...spellSources("skillDisadvantage"),
+  ]
 
   if (manualAdvantage || manualDisadvantage) {
     return {
@@ -1463,6 +1476,21 @@ export const SKILL_DISPLAY_NAMES = {
   stealth: "Stealth",
   survival: "Survival",
 } as const
+
+/** Every skill, in the order the sheet lists them. */
+export const SKILL_KEYS = Object.keys(SKILL_DISPLAY_NAMES) as (keyof Skills)[]
+
+/**
+ * The card text for the skills something gives advantage or disadvantage on, e.g.
+ * ["Advantage: Perception, Insight", "Disadvantage: Stealth"]. Empty lists are left out.
+ */
+export function skillAdvantageParts(grants: Pick<FeatureEffects, "skillAdvantage" | "skillDisadvantage">): string[] {
+  const names = (skills: (keyof Skills)[] | undefined) => (skills ?? []).map((skill) => SKILL_DISPLAY_NAMES[skill]).join(", ")
+  return [
+    ...(grants.skillAdvantage?.length ? [`Advantage: ${names(grants.skillAdvantage)}`] : []),
+    ...(grants.skillDisadvantage?.length ? [`Disadvantage: ${names(grants.skillDisadvantage)}`] : []),
+  ]
+}
 
 export function formatModifier(modifier: number): string {
   return modifier >= 0 ? `+${modifier}` : `${modifier}`

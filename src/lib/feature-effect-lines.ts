@@ -1,5 +1,5 @@
 import type { AbilityScores, Feature, FeatureEffects, FeatureLevelEffect, FeatureTypeValue, Spell } from "./character-types"
-import { ABILITY_ABBREVIATIONS, ABILITY_KEYS, formatModifier, ordinal, SENSE_LABELS, SENSE_TYPES, SKILL_DISPLAY_NAMES, SPELL_SLOT_LEVELS } from "./character-utils"
+import { ABILITY_ABBREVIATIONS, ABILITY_KEYS, formatModifier, ordinal, SENSE_LABELS, SENSE_TYPES, SKILL_DISPLAY_NAMES, skillAdvantageParts, SPELL_SLOT_LEVELS } from "./character-utils"
 import { effectFeatureType } from "./required-features"
 
 // Formats one tier's effects into a single human-readable summary line for card display, keyed off
@@ -58,8 +58,7 @@ export function formatFeatureEffectsLine(featureType: FeatureTypeValue, effects:
       }
       break
     case 'Skill Advantage/Disadvantage':
-      if ((effects.skillAdvantage?.length ?? 0) > 0) parts.push(`Advantage: ${effects.skillAdvantage!.map((s) => SKILL_DISPLAY_NAMES[s]).join(', ')}`)
-      if ((effects.skillDisadvantage?.length ?? 0) > 0) parts.push(`Disadvantage: ${effects.skillDisadvantage!.map((s) => SKILL_DISPLAY_NAMES[s]).join(', ')}`)
+      parts.push(...skillAdvantageParts(effects))
       break
     case 'Other Proficiency':
       if ((effects.otherProficiencies?.length ?? 0) > 0) parts.push(`Proficiencies: ${effects.otherProficiencies!.join(', ')}`)

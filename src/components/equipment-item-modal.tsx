@@ -11,6 +11,7 @@ import {
   SENSE_TYPES,
   SENSE_LABELS,
   SKILL_DISPLAY_NAMES,
+  SKILL_KEYS,
   ABILITY_KEYS,
   ABILITY_ABBREVIATIONS,
   ZERO_ABILITY_SCORES,
@@ -217,8 +218,6 @@ function hasCombatBonusValues(d: EquipmentFormData): boolean {
 function hasChargesValues(d: EquipmentFormData): boolean {
   return d.charges !== 0 || d.maxUses !== 0 || d.rechargeOn !== ""
 }
-
-const SKILL_KEYS = Object.keys(SKILL_DISPLAY_NAMES) as (keyof Skills)[]
 
 const EQUIPMENT_TYPES: { value: EquipmentType; label: string }[] = [
   { value: "weapon", label: "Weapon" },
