@@ -2,7 +2,9 @@ import { createRoot } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 
 import { useModuleEdit } from "@/hooks/use-module-edit"
+import { pickFields } from "@/lib/changes"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
+import { createUnsavedChangesGuard, UnsavedChangesProvider } from "@/lib/unsaved-changes-context"
 
 function setup(toDraft: (c: Character) => Partial<Character>, resolve?: (draft: Partial<Character>) => Partial<Character>) {
   const [character, setCharacter] = createStore<Character>({ ...createDefaultCharacter(), name: "Aria", level: 3 })
@@ -104,5 +106,143 @@ describe("useModuleEdit", () => {
     setCharacter(reconcile({ ...createDefaultCharacter(), id: "other", name: "Bram", level: 5 }))
     expect(edit.draft()).toEqual({ name: "Bram", level: 5 })
     dispose()
+  })
+})
+
+describe("useModuleEdit unsaved changes", () => {
+  it("has none until a value in the form is changed, and none again once it is changed back", () => {
+    const { edit, dispose } = setup(nameAndLevel)
+    expect(edit.hasChanges()).toBe(false)
+    edit.start()
+    expect(edit.hasChanges()).toBe(false)
+    edit.setDraft((prev) => ({ ...prev, level: 4 }))
+    expect(edit.hasChanges()).toBe(true)
+    edit.setDraft((prev) => ({ ...prev, level: 3 }))
+    expect(edit.hasChanges()).toBe(false)
+    dispose()
+  })
+
+  it("has none once the changes are saved, whether or not the form stays open", () => {
+    const { edit, dispose } = setup(nameAndLevel)
+    edit.start()
+    edit.setDraft((prev) => ({ ...prev, level: 4 }))
+    edit.commit()
+    expect(edit.hasChanges()).toBe(false)
+    edit.setDraft((prev) => ({ ...prev, name: "Bram" }))
+    edit.save()
+    expect(edit.hasChanges()).toBe(false)
+    dispose()
+  })
+
+  it("has none once they are discarded", () => {
+    const { edit, dispose } = setup(nameAndLevel)
+    edit.start()
+    edit.setDraft((prev) => ({ ...prev, level: 4 }))
+    edit.cancel()
+    expect(edit.hasChanges()).toBe(false)
+    dispose()
+  })
+
+  // A change saved elsewhere (a rest, a control that saves at once) is not one made in the form
+  it("does not count a change to the character made outside the form", () => {
+    const { edit, setCharacter, dispose } = setup(nameAndLevel)
+    edit.start()
+    setCharacter("level", 7)
+    expect(edit.hasChanges()).toBe(false)
+    dispose()
+  })
+
+  // A form shows a field the character never had as empty (pickFields leaves it undefined)
+  it("does not count a text or list field typed in and then emptied again", () => {
+    const { edit, dispose } = setup((c) => pickFields(c, ["appearance", "languages"]))
+    edit.start()
+    edit.setDraft((prev) => ({ ...prev, appearance: "a" }))
+    expect(edit.hasChanges()).toBe(true)
+    edit.setDraft((prev) => ({ ...prev, appearance: "", languages: [] }))
+    expect(edit.hasChanges()).toBe(false)
+    dispose()
+  })
+
+  // toDraft can hand out the store's own objects (pickFields), which change with the character
+  describe("with the character's own objects in the form", () => {
+    const hitPoints = (c: Character) => ({ hitPoints: c.hitPoints })
+    const setupHitPoints = () => {
+      const result = setup(hitPoints)
+      result.setCharacter("hitPoints", { current: 10, maximum: 20, temporary: 0 })
+      return result
+    }
+
+    it("does not count a change made to such an object outside the form", () => {
+      const { edit, setCharacter, dispose } = setupHitPoints()
+      edit.start()
+      setCharacter("hitPoints", "current", 4)
+      expect(edit.hasChanges()).toBe(false)
+      dispose()
+    })
+
+    it("has none once a copy edited in the form is changed back, though the original changed meanwhile", () => {
+      const { edit, setCharacter, dispose } = setupHitPoints()
+      edit.start()
+      const asShown = { current: 10, maximum: 20, temporary: 0 }
+      edit.setDraft(() => ({ hitPoints: { ...asShown, temporary: 5 } }))
+      setCharacter("hitPoints", "current", 4)
+      edit.setDraft(() => ({ hitPoints: asShown }))
+      expect(edit.hasChanges()).toBe(false)
+      dispose()
+    })
+
+    it("still counts a change made in the form after the original changed", () => {
+      const { edit, setCharacter, dispose } = setupHitPoints()
+      edit.start()
+      edit.setDraft(() => ({ hitPoints: { current: 10, maximum: 20, temporary: 5 } }))
+      setCharacter("hitPoints", "current", 4)
+      expect(edit.hasChanges()).toBe(true)
+      dispose()
+    })
+  })
+
+  // A level up is saved at once, and its new level shown in the open form
+  it("shows a value saved some other way in the form without counting or saving it again", () => {
+    const { edit, onUpdate, setCharacter, character, dispose } = setup(nameAndLevel)
+    edit.start()
+    setCharacter("level", 5)
+    edit.showSaved({ level: 5 })
+    expect(edit.draft().level).toBe(5)
+    expect(edit.hasChanges()).toBe(false)
+
+    setCharacter("level", 6)
+    edit.setDraft((prev) => ({ ...prev, name: "Bram" }))
+    edit.save()
+    expect(onUpdate).toHaveBeenCalledOnce()
+    expect(character).toMatchObject({ name: "Bram", level: 6 })
+    dispose()
+  })
+
+  it("lets the sheet's guard save the form's changes", () => {
+    const [character, setCharacter] = createStore<Character>({ ...createDefaultCharacter(), name: "Aria", level: 3 })
+    const onUpdate = vi.fn((next: Character) => setCharacter(reconcile(next)))
+    createRoot((dispose) => {
+      const guard = createUnsavedChangesGuard()
+      let edit!: ReturnType<typeof useModuleEdit<ReturnType<typeof nameAndLevel>>>
+      UnsavedChangesProvider({
+        value: guard,
+        get children() {
+          edit = useModuleEdit({ character: () => character, toDraft: nameAndLevel, onUpdate })
+          return null
+        },
+      })
+      edit.start()
+      edit.setDraft((prev) => ({ ...prev, level: 4 }))
+      const proceed = vi.fn()
+      guard.confirm(proceed)
+      expect(guard.isAsking()).toBe(true)
+
+      guard.answer("save")
+      guard.finish()
+      expect(proceed).toHaveBeenCalledOnce()
+      expect(character.level).toBe(4)
+      expect(edit.isEditing()).toBe(false)
+      dispose()
+    })
   })
 })

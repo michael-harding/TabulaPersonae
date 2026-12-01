@@ -22,6 +22,7 @@ import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger
 import { SharingSection, SheetSettingsSection } from "@/components/sheet-settings"
 import { theme, setTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth-context"
+import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { hasUnsyncedChanges } from "@/lib/firebase-storage"
 import { hasLocalDataAwaitingUpload } from "@/lib/local-user-data"
 import { useToast } from "@/hooks/use-toast"
@@ -42,9 +43,11 @@ interface SidebarMenuProps {
   characters: Character[]
   /**
    * Saves the imported characters and opens the first. Resolves whether every one was saved, and
-   * tells the user itself when one was not (see saveImportedCharacters).
+   * tells the user itself when one was not (see saveImportedCharacters). Given only on the
+   * character list: the import modal, opened over another page, would seem to change that page
+   * (the open character, say) rather than add characters to the list.
    */
-  onImport: (characters: Character[]) => Promise<boolean>
+  onImport?: (characters: Character[]) => Promise<boolean>
   /** The open character. With onUpdateCharacter, the menu also shows its settings and sharing. */
   currentCharacter?: Character
   onUpdateCharacter?: (character: Character) => void
@@ -157,16 +160,8 @@ export function SidebarMenu(props: SidebarMenuProps) {
     })
   }
 
-  // The characters an import's names must not repeat. The open character is the one being edited,
-  // so its name may have changed since the list was loaded.
-  const existingCharacters = () => {
-    const current = props.currentCharacter
-    if (!current) return props.characters
-    return [...props.characters.filter((c) => c.id !== current.id), current]
-  }
-
   // Ready to save: a name already in use gets an ordinal ("Frodo the Second")
-  const prepareImport = (characters: Character[]) => distinguishImportedNames(characters, existingCharacters())
+  const prepareImport = (characters: Character[]) => distinguishImportedNames(characters, props.characters)
 
   const handleFileImport = (event: Event) => {
     const file = (event.target as HTMLInputElement).files?.[0]
@@ -182,13 +177,13 @@ export function SidebarMenu(props: SidebarMenuProps) {
             return
           }
           const reconciled = prepareImport(reconcileImportedCharacters(migrateCharacters(valid)))
-          confirmWhenSaved(props.onImport(reconciled), {
+          confirmWhenSaved(props.onImport!(reconciled), {
             title: "Import Successful",
             description: `Imported ${reconciled.length} characters successfully!`,
           })
         } else if (data && typeof data === "object" && data.id) {
           const [reconciled] = prepareImport([reconcileImportedCharacter(migrateCharacter(data))])
-          confirmWhenSaved(props.onImport([reconciled]), {
+          confirmWhenSaved(props.onImport!([reconciled]), {
             title: "Import Successful",
             description: `Imported ${reconciled.name || "character"} successfully!`,
           })
@@ -212,7 +207,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
       const parsed = await parsePdfCharacterSheet(file)
       const merged = mergeWithDefault(parsed)
       const [character] = prepareImport([reconcileImportedCharacter(migrateCharacter(merged))])
-      confirmWhenSaved(props.onImport([character]), {
+      confirmWhenSaved(props.onImport!([character]), {
         title: "PDF Import Successful",
         description: `Imported ${character.name || "character"} from PDF!`,
       })
@@ -256,19 +251,24 @@ export function SidebarMenu(props: SidebarMenuProps) {
     }
   }
 
+  // Both reload the page, which would lose the sheet's unsaved edits: the sheet asks about those
+  // first (see useUnsavedChanges), once the menu has closed
+  const unsavedChanges = useUnsavedChanges()
+
   // Signing out removes all of the user's data from this device, which would silently discard
   // anything the account has not received yet, so that case asks first.
-  const handleSignOut = () => closeThen(async () => {
+  const handleSignOut = () => closeThen(() => unsavedChanges.confirm(async () => {
     if (hasLocalDataAwaitingUpload() || await hasUnsyncedChanges()) {
       showSignOutDialog("unsynced")
     } else {
       await signOutNow()
     }
-  })
+  }))
 
-  const handleBackToLogin = async () => {
+  const handleBackToLogin = () => closeThen(() => unsavedChanges.confirm(backToLogin))
+
+  const backToLogin = async () => {
     localStorage.removeItem("dnd-skip-auth")
-    setIsOpen(false)
     try {
       await logout()
     } catch {
@@ -325,10 +325,12 @@ export function SidebarMenu(props: SidebarMenuProps) {
           </nav>
 
           <div class={GROUP}>
-            <button type="button" class={ROW} onClick={() => closeThen(() => setIsImportOpen(true))}>
-              <Upload aria-hidden="true" />
-              Import Character
-            </button>
+            <Show when={props.onImport}>
+              <button type="button" class={ROW} onClick={() => closeThen(() => setIsImportOpen(true))}>
+                <Upload aria-hidden="true" />
+                Import Character
+              </button>
+            </Show>
             <button type="button" class={ROW} onClick={() => { setIsOpen(false); handleExport() }}>
               <Download aria-hidden="true" />
               <span class="truncate">{exportLabel()}</span>

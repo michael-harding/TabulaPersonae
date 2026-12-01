@@ -16,6 +16,23 @@ export function isSameValue(a: unknown, b: unknown): boolean {
   return false
 }
 
+// An empty text or list as a missing value, throughout: what a form shows for a field never set
+function blankAsMissing(value: unknown): unknown {
+  if (value === "" || (Array.isArray(value) && value.length === 0)) return undefined
+  if (Array.isArray(value)) return value.map(blankAsMissing)
+  if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, blankAsMissing(item)]))
+  return value
+}
+
+/**
+ * Whether two values of a form hold the same data, as isSameValue, with an empty text or list
+ * matching a missing value: a form shows a field the character never had as empty, so typing in it
+ * and deleting what was typed changes nothing.
+ */
+export function isSameFormValue(a: unknown, b: unknown): boolean {
+  return isSameValue(blankAsMissing(a), blankAsMissing(b))
+}
+
 /**
  * `target` with only what differs between `before` and `after` applied to it. An object present in
  * all three is merged key by key, so a change to one of its keys leaves the others as they are in

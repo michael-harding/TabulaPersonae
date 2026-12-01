@@ -1,9 +1,10 @@
-import { createSignal, createEffect, createMemo, on, For, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import Zap from "lucide-solid/icons/zap"
 
-import type { Character } from "@/lib/character-types"
+import type { AbilityScores, Character } from "@/lib/character-types"
 import { getAbilityModifier, getEffectiveProficiencyBonus, formatModifier, formatTerm, formatBonusTerm, formatLeadingTerm, getSavingThrowModifier, getEquipmentModifierTotals, getActiveFeatureEffects, getCalculatedAbilityScore, getAbilityScoreBaseMax, ABILITY_ABBREVIATIONS, ABILITY_TITLE_CASE, ABILITY_DISPLAY_NAMES, ABILITY_KEYS } from "@/lib/character-utils"
 import { useCalculatedValue } from "@/hooks/use-calculated-value"
+import { useModuleEdit } from "@/hooks/use-module-edit"
 import { EditableModule } from "@/components/editable-module"
 import { NumericInput } from "@/components/ui/numeric-input"
 import { CalculatedValue } from "@/components/ui/calculated-value"
@@ -19,47 +20,28 @@ interface AbilityScoresModuleProps {
 const DEFAULT_SCORES = { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 }
 const DEFAULT_SAVES = { strength: false, dexterity: false, constitution: false, intelligence: false, wisdom: false, charisma: false }
 
+// The fields this module's edit form shows (see useModuleEdit for how Save writes them)
+const toDraft = (c: Character) => ({
+  abilityScores: c.abilityScores || DEFAULT_SCORES,
+  savingThrows: c.savingThrows || DEFAULT_SAVES,
+  abilityScoreOverrides: c.abilityScoreOverrides ?? {},
+  useCalculatedAbilityScores: c.useCalculatedAbilityScores ?? {},
+})
+
+type Draft = ReturnType<typeof toDraft>
+
 export function AbilityScoresModule(props: AbilityScoresModuleProps) {
   const safeScores = () => props.character.abilityScores || DEFAULT_SCORES
   const safeSaves = () => props.character.savingThrows || DEFAULT_SAVES
-  const safeAbilityOverrides = () => props.character.abilityScoreOverrides ?? {}
-  const safeUseCalculatedAbility = () => props.character.useCalculatedAbilityScores ?? {}
 
-  const [isEditing, setIsEditing] = createSignal(false)
-  const [editedScores, setEditedScores] = createSignal(safeScores())
-  const [editedSaves, setEditedSaves] = createSignal(safeSaves())
-  const [editedAbilityOverrides, setEditedAbilityOverrides] = createSignal(safeAbilityOverrides())
-  const [editedUseCalculatedAbility, setEditedUseCalculatedAbility] = createSignal(safeUseCalculatedAbility())
+  const edit = useModuleEdit({ character: () => props.character, toDraft, onUpdate: (c) => props.onUpdate(c) })
+  const isEditing = edit.isEditing
+  const updateDraft = <K extends keyof Draft>(field: K, ability: keyof AbilityScores, value: Draft[K][keyof AbilityScores]) =>
+    edit.setDraft((prev) => ({ ...prev, [field]: { ...prev[field], [ability]: value } }))
 
   const modifierTotals = createMemo(() => getEquipmentModifierTotals(props.character.equipment))
   const featureTotals = createMemo(() => getActiveFeatureEffects(props.character))
   const proficiencyBonus = createMemo(() => getEffectiveProficiencyBonus(props.character))
-
-  createEffect(on(() => props.character.id, () => {
-    setEditedScores(safeScores())
-    setEditedSaves(safeSaves())
-    setEditedAbilityOverrides(safeAbilityOverrides())
-    setEditedUseCalculatedAbility(safeUseCalculatedAbility())
-  }))
-
-  const persist = () => {
-    props.onUpdate({
-      ...props.character,
-      abilityScores: editedScores(),
-      savingThrows: editedSaves(),
-      abilityScoreOverrides: editedAbilityOverrides(),
-      useCalculatedAbilityScores: editedUseCalculatedAbility(),
-    })
-  }
-  const handleSave = () => { persist(); setIsEditing(false) }
-  const handleSaveKeepEditing = () => { persist() }
-  const handleCancel = () => {
-    setEditedScores(safeScores())
-    setEditedSaves(safeSaves())
-    setEditedAbilityOverrides(safeAbilityOverrides())
-    setEditedUseCalculatedAbility(safeUseCalculatedAbility())
-    setIsEditing(false)
-  }
 
   return (
     <EditableModule data-test="ability-scores-module"
@@ -67,21 +49,15 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
       icon={<Zap class="h-5 w-5 text-primary" aria-hidden="true" />}
       title="Ability Scores"
       isEditing={isEditing()}
-      onEdit={() => {
-        setEditedScores(safeScores())
-        setEditedSaves(safeSaves())
-        setEditedAbilityOverrides(safeAbilityOverrides())
-        setEditedUseCalculatedAbility(safeUseCalculatedAbility())
-        setIsEditing(true)
-      }}
-      onSave={handleSave}
-      onSaveKeepEditing={handleSaveKeepEditing}
-      onCancel={handleCancel}
+      onEdit={edit.start}
+      onSave={edit.save}
+      onSaveKeepEditing={edit.commit}
+      onCancel={edit.cancel}
     >
         <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
           <For each={ABILITY_KEYS}>
             {(ability) => {
-              const score = () => isEditing() ? editedScores()[ability] : safeScores()[ability]
+              const score = () => isEditing() ? edit.draft().abilityScores[ability] : safeScores()[ability]
               const itemGrants = () => modifierTotals().abilityScoreGrants[ability]
               const featureGrants = () => featureTotals().abilityScoreGrants[ability]
               const floor = () => {
@@ -103,11 +79,11 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
 
               const abilityField = useCalculatedValue({
                 useCalculated: () =>
-                  (isEditing() ? editedUseCalculatedAbility()[ability] : props.character.useCalculatedAbilityScores?.[ability]) ?? true,
-                setUseCalculated: (v) => setEditedUseCalculatedAbility((prev) => ({ ...prev, [ability]: v })),
+                  (isEditing() ? edit.draft().useCalculatedAbilityScores[ability] : props.character.useCalculatedAbilityScores?.[ability]) ?? true,
+                setUseCalculated: (v) => updateDraft("useCalculatedAbilityScores", ability, v),
                 manualValue: () =>
-                  (isEditing() ? editedAbilityOverrides()[ability] : props.character.abilityScoreOverrides?.[ability]) ?? abilityCalculated(),
-                setManualValue: (v) => setEditedAbilityOverrides((prev) => ({ ...prev, [ability]: v })),
+                  (isEditing() ? edit.draft().abilityScoreOverrides[ability] : props.character.abilityScoreOverrides?.[ability]) ?? abilityCalculated(),
+                setManualValue: (v) => updateDraft("abilityScoreOverrides", ability, v),
                 calculatedValue: abilityCalculated,
                 calculatedTooltip: () => {
                   const grants = [...itemGrants(), ...featureGrants()]
@@ -129,7 +105,7 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
                 return binding.custom ? "Custom" : binding.calculatedTooltip
               }
               const grantedBySave = () => featureTotals().savingThrowProficiencies[ability]
-              const ownProfSave = () => isEditing() ? editedSaves()[ability] : (safeSaves()[ability] || false)
+              const ownProfSave = () => isEditing() ? edit.draft().savingThrows[ability] : (safeSaves()[ability] || false)
               const isProfSave = () => ownProfSave() || !!grantedBySave()
               const savingThrowMod = () => getSavingThrowModifier(abilityField.resolvedValue(), proficiencyBonus(), true, saveItemBonus())
               const saveTooltip = () => formatLeadingTerm(modifier(), ABILITY_TITLE_CASE[ability])
@@ -145,8 +121,8 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
                         min={1} max={baseMax()}
                         aria-label={ABILITY_DISPLAY_NAMES[ability]}
                         data-test={`${ability}-score-input`}
-                        value={editedScores()[ability]}
-                        onChange={(v) => setEditedScores((prev) => ({ ...prev, [ability]: v }))}
+                        value={edit.draft().abilityScores[ability]}
+                        onChange={(v) => updateDraft("abilityScores", ability, v)}
                         class="text-center text-2xl font-bold h-16"
                       />
                       <CalculatedValue data-test={`${ability}-effective-score`}
@@ -164,7 +140,7 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
                             aria-label={`${ABILITY_DISPLAY_NAMES[ability]} saving throw`}
                             data-test={`${ability}-save-prof-checkbox`}
                             checked={ownProfSave()}
-                            onChange={(checked) => setEditedSaves((prev) => ({ ...prev, [ability]: checked }))}
+                            onChange={(checked) => updateDraft("savingThrows", ability, checked)}
                             label="Save Prof"
                             labelClass="text-xs cursor-pointer"
                             containerClass="justify-center gap-1"

@@ -398,6 +398,17 @@ describe("SidebarMenu export result", () => {
   })
 })
 
+// Given only on the character list: a modal over another page would seem to change that page
+describe("SidebarMenu import", () => {
+  it("is not offered without an onImport handler", async () => {
+    const user = userEvent.setup()
+    render(() => <SidebarMenu characters={defaultProps.characters} />)
+    await user.click(screen.getByRole("button", { name: "Open menu" }))
+    await waitFor(() => expect(screen.getByText("Export All Characters")).toBeInTheDocument())
+    expect(screen.queryByRole("button", { name: "Import Character" })).not.toBeInTheDocument()
+  })
+})
+
 describe("SidebarMenu import failures", () => {
   async function importJsonText(text: string) {
     const user = await openMenu()
@@ -440,18 +451,6 @@ describe("SidebarMenu import failures", () => {
 
     await waitFor(() => expect(defaultProps.onImport).toHaveBeenCalled())
     expect(defaultProps.onImport.mock.calls[0][0].map((c) => c.name)).toEqual(["Aragorn the Second", "Frodo", "Frodo the Second"])
-  })
-
-  it("goes by the open character's current name rather than the one in the list", async () => {
-    const user = await openMenu({ currentCharacter: { ...char1, name: "Gandalf the White" } })
-    await chooseFromSidebar(user, "Import Character")
-    await user.upload(await screen.findByLabelText(/Choose JSON File/i), new File([JSON.stringify([
-      { ...createDefaultCharacter(), id: "c1", name: "Gandalf" },
-      { ...createDefaultCharacter(), id: "c2", name: "Gandalf the White" },
-    ])], "import.json", { type: "application/json" }))
-
-    await waitFor(() => expect(defaultProps.onImport).toHaveBeenCalled())
-    expect(defaultProps.onImport.mock.calls[0][0].map((c) => c.name)).toEqual(["Gandalf", "Gandalf the White the Second"])
   })
 
   it("gives a PDF character whose name is taken an ordinal, and confirms it under that name", async () => {
@@ -809,7 +808,7 @@ describe("SidebarMenu account", () => {
     const user = await openMenu()
 
     expect(screen.queryByRole("button", { name: "Sign Out" })).not.toBeInTheDocument()
-    await user.click(await screen.findByRole("button", { name: "Back to Login" }))
+    await chooseFromSidebar(user, "Back to Login")
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(localStorage.getItem("dnd-skip-auth")).toBeNull()
@@ -824,7 +823,7 @@ describe("SidebarMenu account", () => {
     localStorage.setItem("dnd-skip-auth", "true")
     const user = await openMenu()
 
-    await user.click(await screen.findByRole("button", { name: "Back to Login" }))
+    await chooseFromSidebar(user, "Back to Login")
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(localStorage.getItem("dnd-skip-auth")).toBeNull()

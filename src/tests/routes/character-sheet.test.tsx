@@ -19,6 +19,7 @@ vi.mock("@/lib/theme", () => ({
   setSheetTone: vi.fn(),
 }))
 
+import { createSignal } from "solid-js"
 import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 
@@ -33,9 +34,9 @@ import { sheetColorShades } from "@/lib/sheet-color"
 import { setSheetTone } from "@/lib/theme"
 import CharacterSheet from "@/routes/CharacterSheet"
 
-import { cleanup, cleanupPortals, render, screen, fireEvent, waitFor, within, finishDrawerClosing } from "../test-utils"
+import { cleanup, cleanupPortals, render, screen, fireEvent, waitFor, within, finishDrawerClosing, finishModalClosing } from "../test-utils"
 import { createMockAuth, createTestUser } from "../mocks/auth"
-import { mockNavigate } from "../mocks/router"
+import { leaveTo, mockNavigate } from "../mocks/router"
 import { mockStorageManager } from "../mocks/storage-manager"
 import { mockToast } from "../mocks/toast"
 
@@ -170,7 +171,7 @@ describe("CharacterSheet loading", () => {
     mockUseAuth.mockReturnValue(createMockAuth())
     render(() => <CharacterSheet />)
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/auth"))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/auth", expect.anything()))
     expect(mockStorageManager.getCharacters).not.toHaveBeenCalled()
   })
 
@@ -204,7 +205,7 @@ describe("CharacterSheet loading", () => {
     mockStorageManager.getCharacters.mockResolvedValue([{ ...testCharacter, id: "someone-else" }])
     render(() => <CharacterSheet />)
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/404"))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/404", expect.anything()))
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument()
   })
 
@@ -489,72 +490,13 @@ describe("CharacterSheet header actions", () => {
     expect(screen.getByTestId("stats-bar")).toContainElement(screen.getByTestId("sidebar-menu-trigger"))
   })
 
-  describe("importing from the menu", () => {
-    async function importJson(content: unknown) {
-      const user = userEvent.setup()
-      await renderAndLoad()
-      await user.click(screen.getByTestId("sidebar-menu-trigger"))
-      await user.click(await screen.findByRole("button", { name: /import character/i }))
-      finishDrawerClosing(screen.getByTestId("sidebar-menu"))
-      const file = new File([JSON.stringify(content)], "import.json", { type: "application/json" })
-      await user.upload(await screen.findByLabelText(/choose json file/i), file)
-    }
-
-    const importFailed = (description: string) => ({ title: "Import not saved", description, variant: "destructive" })
-
-    it("saves an imported character under a new id and opens it", async () => {
-      await importJson({ ...createDefaultCharacter(), id: "id-from-file", name: "Imported" })
-
-      await waitFor(() => expect(mockStorageManager.saveCharacter).toHaveBeenCalledOnce())
-      const saved: Character = mockStorageManager.saveCharacter.mock.calls[0][0]
-      expect(saved.name).toBe("Imported")
-      expect(saved.id).not.toBe("id-from-file")
-      expect(mockNavigate).toHaveBeenCalledWith(`/character/${saved.id}`)
-      expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }))
-    })
-
-    it("saves every character of a multi-character import under new ids and opens the first", async () => {
-      await importJson([
-        { ...createDefaultCharacter(), id: "file-1", name: "First" },
-        { ...createDefaultCharacter(), id: "file-2", name: "Second" },
-      ])
-
-      await waitFor(() => expect(mockStorageManager.saveCharacter).toHaveBeenCalledTimes(2))
-      const saved: Character[] = mockStorageManager.saveCharacter.mock.calls.map(([character]) => character)
-      expect(saved.map((c) => c.name)).toEqual(["First", "Second"])
-      expect(saved.map((c) => c.id)).not.toContain("file-1")
-      expect(saved[0].id).not.toBe(saved[1].id)
-      expect(mockNavigate).toHaveBeenCalledWith(`/character/${saved[0].id}`)
-    })
-
-    // Offline, a signed-in user's save stays pending until the server answers
-    it("opens the imported character without waiting for a save that has not finished", async () => {
-      mockStorageManager.saveCharacter.mockReturnValue(new Promise<boolean>(() => {}))
-
-      await importJson({ ...createDefaultCharacter(), id: "id-from-file", name: "Imported" })
-
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(expect.stringMatching(/^\/character\//)))
-      expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }))
-    })
-
-    it("tells the user when the imported character could not be saved", async () => {
-      mockStorageManager.saveCharacter.mockResolvedValue(false)
-
-      await importJson({ ...createDefaultCharacter(), id: "id-from-file", name: "Imported" })
-
-      await waitFor(() => expect(mockToast).toHaveBeenCalledWith(importFailed("Imported could not be saved.")))
-    })
-
-    it("tells the user when any character of a multi-character import could not be saved", async () => {
-      mockStorageManager.saveCharacter.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
-
-      await importJson([
-        { ...createDefaultCharacter(), id: "file-1", name: "First" },
-        { ...createDefaultCharacter(), id: "file-2", name: "Second" },
-      ])
-
-      await waitFor(() => expect(mockToast).toHaveBeenCalledWith(importFailed("One or more of the imported characters could not be saved.")))
-    })
+  // Import is offered on the character list only: a modal over the sheet would seem to change this
+  // character rather than add new ones
+  it("offers no import in the menu", async () => {
+    await renderAndLoad()
+    fireEvent.click(screen.getByTestId("sidebar-menu-trigger"))
+    expect(await screen.findByRole("button", { name: /export testy mctestface/i })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /import character/i })).not.toBeInTheDocument()
   })
 })
 
@@ -600,5 +542,307 @@ describe("CharacterSheet cloud sync status", () => {
 
     expect(unsubscribe).toHaveBeenCalledOnce()
     expect(setSyncState).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe("CharacterSheet unsaved changes", () => {
+  const savedCharacter = (): Character => mockStorageManager.saveCharacter.mock.calls.at(-1)![0]
+  const unsavedDialog = () => screen.queryByTestId("unsaved-changes-dialog")
+  // The sheet's store takes the loaded character as its own and changes it in place, so each test
+  // loads a copy: a save in one must not show up in the next
+  beforeEach(() => mockStorageManager.getCharacters.mockResolvedValue([structuredClone(testCharacter)]))
+
+  /** Opens Ability Scores (on the Combat tab) for editing and changes Strength in its form. */
+  async function changeStrength(score: number) {
+    await renderAndLoad()
+    fireEvent.click(screen.getByTestId("ability-scores-module-edit"))
+    // Still focused, as when the player goes straight from typing to a tab: the field puts the
+    // number into its form only when it loses focus
+    const input = screen.getByTestId("strength-score-input")
+    input.focus()
+    fireEvent.input(input, { target: { value: String(score) } })
+  }
+
+  /** Answers the dialog, and lets it finish closing, which is when what waited on it goes ahead. */
+  function answer(choice: "save" | "discard" | "cancel") {
+    const dialog = screen.getByTestId("unsaved-changes-dialog")
+    fireEvent.click(within(dialog).getByTestId(`unsaved-changes-${choice}`))
+    finishModalClosing(dialog)
+  }
+
+  it("asks before leaving a tab with unsaved changes, and stays on it meanwhile", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+
+    const dialog = await screen.findByRole("dialog", { name: "Unsaved Changes" })
+    expect(within(dialog).getByRole("button", { name: "Save Changes" })).toBeInTheDocument()
+    expect(within(dialog).getByRole("button", { name: "Discard Changes" })).toBeInTheDocument()
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument()
+    // Behind the dialog, hidden from assistive tech while it is open
+    expect(screen.getByRole("tab", { name: /combat/i, hidden: true })).toHaveAttribute("data-selected")
+    const results = await axe(dialog)
+    expect(results.violations).toHaveLength(0)
+  })
+
+  it("saves the tab's changes, then goes to the other tab, on Save", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+    await screen.findByTestId("unsaved-changes-dialog")
+
+    answer("save")
+    await waitFor(() => expect(screen.getByRole("tab", { name: /spells/i })).toHaveAttribute("data-selected"))
+    expect(savedCharacter().abilityScores.strength).toBe(18)
+  })
+
+  it("throws the tab's changes away, then goes to the other tab, on Discard", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+    await screen.findByTestId("unsaved-changes-dialog")
+
+    answer("discard")
+    await waitFor(() => expect(screen.getByRole("tab", { name: /spells/i })).toHaveAttribute("data-selected"))
+    expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+
+    // Back on the tab, the module shows the stored score, not editing
+    fireEvent.click(screen.getByRole("tab", { name: /combat/i }))
+    await waitFor(() => expect(screen.getByTestId("strength-score-value")).toHaveTextContent("10"))
+  })
+
+  it("stays on the tab with the changes still in the form, on Cancel", async () => {
+    await changeStrength(18)
+    const spellsTab = screen.getByRole("tab", { name: /spells/i })
+    fireEvent.click(spellsTab)
+    await screen.findByTestId("unsaved-changes-dialog")
+
+    answer("cancel")
+    await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+    expect(screen.getByRole("tab", { name: /combat/i })).toHaveAttribute("data-selected")
+    expect(screen.getByTestId("strength-score-input")).toHaveValue(18)
+    expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+  })
+
+  it("treats closing the dialog any other way as Cancel", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+    const dialog = await screen.findByTestId("unsaved-changes-dialog")
+
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    finishModalClosing(dialog)
+    await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+    expect(screen.getByRole("tab", { name: /combat/i })).toHaveAttribute("data-selected")
+    expect(screen.getByTestId("strength-score-input")).toHaveValue(18)
+  })
+
+  it("leaves the tab without asking when a module is open for editing but nothing in it changed", async () => {
+    await renderAndLoad()
+    fireEvent.click(screen.getByTestId("ability-scores-module-edit"))
+    fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+
+    expect(screen.getByRole("tab", { name: /spells/i })).toHaveAttribute("data-selected")
+    expect(unsavedDialog()).not.toBeInTheDocument()
+  })
+
+  it("asks before opening the rest dialog, and opens it once the changes are saved", async () => {
+    await changeStrength(18)
+    fireEvent.click(screen.getByTestId("take-a-rest-button"))
+    await screen.findByTestId("unsaved-changes-dialog")
+    expect(screen.queryByTestId("rest-confirm-button")).not.toBeInTheDocument()
+
+    answer("save")
+    expect(await screen.findByTestId("rest-confirm-button")).toBeInTheDocument()
+    expect(savedCharacter().abilityScores.strength).toBe(18)
+  })
+
+  it("does not open the rest dialog on Cancel", async () => {
+    await changeStrength(18)
+    const restButton = screen.getByTestId("take-a-rest-button")
+    restButton.focus()
+    fireEvent.click(restButton)
+    await screen.findByTestId("unsaved-changes-dialog")
+
+    answer("cancel")
+    await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+    expect(screen.queryByTestId("rest-confirm-button")).not.toBeInTheDocument()
+    expect(restButton).toHaveFocus()
+  })
+
+  // Text typed in a "+ Add" input is added only by Enter or the + Add chip
+  describe("with text typed in a list's + Add input but not added", () => {
+    async function typeLanguage(text: string) {
+      await renderAndLoad()
+      fireEvent.click(screen.getByTestId("skills-proficiencies-module-edit"))
+      fireEvent.input(screen.getByTestId("languages-input"), { target: { value: text } })
+    }
+
+    it("asks before leaving the tab, and adds and saves the text on Save", async () => {
+      await typeLanguage("Elvish")
+      fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+      await screen.findByTestId("unsaved-changes-dialog")
+
+      answer("save")
+      await waitFor(() => expect(screen.getByRole("tab", { name: /spells/i })).toHaveAttribute("data-selected"))
+      expect(savedCharacter().languages).toContain("Elvish")
+    })
+
+    it("leaves the tab without saving it on Discard", async () => {
+      await typeLanguage("Elvish")
+      fireEvent.click(screen.getByRole("tab", { name: /spells/i }))
+      await screen.findByTestId("unsaved-changes-dialog")
+
+      answer("discard")
+      await waitFor(() => expect(screen.getByRole("tab", { name: /spells/i })).toHaveAttribute("data-selected"))
+      expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("Level Up", () => {
+    async function editCharacterInfo() {
+      mockStorageManager.getCharacters.mockResolvedValue([{ ...structuredClone(testCharacter), level: 3 }])
+      await renderAndLoad()
+      fireEvent.click(screen.getByRole("tab", { name: /character/i }))
+      fireEvent.click(await screen.findByTestId("character-basic-info-module-edit"))
+    }
+
+    it("asks before opening the Level Up dialog, and opens it once the changes are discarded", async () => {
+      await editCharacterInfo()
+      fireEvent.input(screen.getByLabelText(/character name/i), { target: { value: "Strider" } })
+      fireEvent.click(screen.getByTestId("level-up-button"))
+      await screen.findByTestId("unsaved-changes-dialog")
+      expect(screen.queryByTestId("level-up-modal")).not.toBeInTheDocument()
+
+      answer("discard")
+      expect(await screen.findByTestId("level-up-modal")).toBeInTheDocument()
+      expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+    })
+
+    // The button is in the module's header, apart from the form, so saving the form keeps it
+    it("returns focus to the Level Up button once the changes are saved, and opens the dialog", async () => {
+      await editCharacterInfo()
+      fireEvent.input(screen.getByLabelText(/character name/i), { target: { value: "Strider" } })
+      const levelUp = screen.getByTestId("level-up-button")
+      levelUp.focus()
+      fireEvent.click(levelUp)
+      await screen.findByTestId("unsaved-changes-dialog")
+
+      answer("save")
+      expect(await screen.findByTestId("level-up-modal")).toBeInTheDocument()
+      expect(savedCharacter().name).toBe("Strider")
+      expect(screen.queryByLabelText(/character name/i)).not.toBeInTheDocument()
+      expect(levelUp).toBeInTheDocument()
+    })
+
+    it("opens the Level Up dialog without asking when the form has no unsaved changes", async () => {
+      await editCharacterInfo()
+      fireEvent.click(screen.getByTestId("level-up-button"))
+      expect(await screen.findByTestId("level-up-modal")).toBeInTheDocument()
+      expect(unsavedDialog()).not.toBeInTheDocument()
+    })
+
+    // The level up is saved at once; the new level it puts in the open form is not an unsaved change
+    it("leaves the tab without asking after a level up", async () => {
+      await editCharacterInfo()
+      fireEvent.click(screen.getByTestId("level-up-button"))
+      fireEvent.click(await screen.findByTestId("level-up-confirm-button"))
+      await waitFor(() => expect(savedCharacter().level).toBe(4))
+      finishModalClosing(screen.getByTestId("level-up-modal"))
+
+      fireEvent.click(screen.getByRole("tab", { name: /combat/i }))
+      expect(screen.getByRole("tab", { name: /combat/i })).toHaveAttribute("data-selected")
+      expect(unsavedDialog()).not.toBeInTheDocument()
+    })
+  })
+
+  describe("leaving the sheet", () => {
+    it("holds back a navigation off the sheet while asking, and makes it once the changes are saved", async () => {
+      await changeStrength(18)
+      expect(leaveTo("/")).toBe(false)
+      await screen.findByTestId("unsaved-changes-dialog")
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      answer("save")
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledExactlyOnceWith("/"))
+      expect(savedCharacter().abilityScores.strength).toBe(18)
+    })
+
+    it("stays on the sheet with the changes still in the form, on Cancel", async () => {
+      await changeStrength(18)
+      leaveTo("/settings/tabs")
+      await screen.findByTestId("unsaved-changes-dialog")
+
+      answer("cancel")
+      await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(screen.getByTestId("strength-score-input")).toHaveValue(18)
+    })
+
+    it("lets a navigation go without asking when nothing has unsaved changes", async () => {
+      await renderAndLoad()
+      fireEvent.click(screen.getByTestId("ability-scores-module-edit"))
+      expect(leaveTo("/")).toBe(true)
+      expect(unsavedDialog()).not.toBeInTheDocument()
+    })
+
+    // There is no character to stay on, and its changes can no longer be saved to where it came from
+    it("goes to the sign-in page unasked once the user has signed out elsewhere, saving nothing", async () => {
+      const [user, setUser] = createSignal<ReturnType<typeof createTestUser> | null>(testUser)
+      mockUseAuth.mockReturnValue(createMockAuth({ user }))
+      await changeStrength(18)
+
+      setUser(null)
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/auth", expect.anything()))
+      // The router hears the redirect as it was made, with its options
+      const [, options] = mockNavigate.mock.calls.at(-1)!
+      expect(leaveTo("/auth", options)).toBe(true)
+      expect(unsavedDialog()).not.toBeInTheDocument()
+      expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+    })
+
+    it("has the browser ask before the page is reloaded or closed with unsaved changes", async () => {
+      await changeStrength(18)
+      const unload = new Event("beforeunload", { cancelable: true })
+      window.dispatchEvent(unload)
+      expect(unload.defaultPrevented).toBe(true)
+    })
+
+    describe("from the sidebar menu", () => {
+      // Both reload the page. window.location.reload is non-configurable in jsdom: replaced for these.
+      const reload = vi.fn()
+      const realLocation = window.location
+      beforeAll(() => Object.defineProperty(window, "location", { value: { ...realLocation, reload }, configurable: true, writable: true }))
+      afterAll(() => Object.defineProperty(window, "location", { value: realLocation, configurable: true, writable: true }))
+      beforeEach(() => reload.mockReset())
+
+      async function chooseFromMenu(name: string) {
+        fireEvent.click(screen.getByTestId("sidebar-menu-trigger"))
+        fireEvent.click(await screen.findByRole("button", { name }))
+        finishDrawerClosing(screen.getByTestId("sidebar-menu"))
+        await screen.findByTestId("unsaved-changes-dialog")
+      }
+
+      it("asks before signing out, and stays signed in on Cancel", async () => {
+        const logout = vi.fn().mockResolvedValue(undefined)
+        mockUseAuth.mockReturnValue(createMockAuth({ user: () => testUser, logout }))
+        await changeStrength(18)
+        await chooseFromMenu("Sign Out")
+
+        answer("cancel")
+        await waitFor(() => expect(unsavedDialog()).not.toBeInTheDocument())
+        expect(logout).not.toHaveBeenCalled()
+        expect(screen.getByTestId("strength-score-input")).toHaveValue(18)
+      })
+
+      it("asks before going back to the login page, and goes once the changes are discarded", async () => {
+        const logout = vi.fn().mockResolvedValue(undefined)
+        mockUseAuth.mockReturnValue(createMockAuth({ skipAuth: () => true, logout }))
+        await changeStrength(18)
+        await chooseFromMenu("Back to Login")
+        expect(logout).not.toHaveBeenCalled()
+
+        answer("discard")
+        await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+        expect(logout).toHaveBeenCalledOnce()
+        expect(mockStorageManager.saveCharacter).not.toHaveBeenCalled()
+      })
+    })
   })
 })

@@ -187,11 +187,27 @@ describe("CharacterBasicInfoModule", () => {
       cleanupPortals()
     })
 
-    it("is only offered in edit mode", () => {
+    // A level up is saved at once, apart from the form
+    it("is in the module's header, before its edit controls, in view and edit mode alike", () => {
       render(() => <CharacterBasicInfoModule character={emptyCharacter} onUpdate={vi.fn()} />)
-      expect(screen.queryByTestId("level-up-button")).not.toBeInTheDocument()
+      const levelUp = () => screen.getByRole("button", { name: "Level Up" })
+      const content = () => screen.getByTestId("character-basic-info-module-content")
+      const comesBefore = (control: HTMLElement) => (levelUp().compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+
+      expect(levelUp()).toBeEnabled()
+      expect(content()).not.toContainElement(levelUp())
+      expect(comesBefore(screen.getByTestId("character-basic-info-module-edit"))).toBe(true)
+
       clickEditButton()
-      expect(screen.getByTestId("level-up-button")).toBeEnabled()
+      expect(levelUp()).toBeEnabled()
+      expect(content()).not.toContainElement(levelUp())
+      expect(comesBefore(screen.getByTestId("character-basic-info-module-cancel"))).toBe(true)
+    })
+
+    it("opens the Level Up modal from view mode", () => {
+      render(() => <CharacterBasicInfoModule character={{ ...emptyCharacter, level: 3 }} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByTestId("level-up-button"))
+      expect(within(screen.getByRole("dialog", { name: "Level Up" })).getByLabelText("New Level")).toHaveValue(4)
     })
 
     it("is disabled at level 20", () => {
@@ -374,6 +390,15 @@ describe("CharacterBasicInfoModule", () => {
         </ReadOnlyProvider>
       ))
       expect(screen.queryByRole("button", { name: /edit/i })).not.toBeInTheDocument()
+    })
+
+    it("does not offer Level Up", () => {
+      render(() => (
+        <ReadOnlyProvider value={true}>
+          <CharacterBasicInfoModule character={emptyCharacter} onUpdate={vi.fn()} />
+        </ReadOnlyProvider>
+      ))
+      expect(screen.queryByTestId("level-up-button")).not.toBeInTheDocument()
     })
   })
 })

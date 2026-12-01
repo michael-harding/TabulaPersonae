@@ -5,6 +5,15 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.14.0] - 2026-12-01
+
+### Added
+- **Unsaved changes prompt** — switching tabs, taking a rest or starting a level up while a module on the tab has unsaved edits opens a dialog to Save Changes, Discard Changes or Cancel. Escape, the close button and clicking outside count as Cancel. Leaving the character sheet asks the same way, whether by a link, Configure tabs, browser Back or Forward, or Sign Out and Back to Login in the sidebar menu. Reloading, closing the tab or going to another site brings up the browser's own leave-page prompt. Text typed in a list's "+ Add" field but not yet added counts as an unsaved change, and Save Changes adds it
+
+### Changed
+- The Level Up button moves from beside the Level field to the Basic Info module's header, and shows in view mode as well as edit mode, since a level up is saved at once rather than with the form
+- Import Character is offered in the sidebar menu on the character list only, not on a character sheet or Tab Settings
+
 ## [v1.13.0] - 2026-11-30
 
 ### Added

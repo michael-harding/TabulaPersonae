@@ -113,6 +113,8 @@ test.describe("Importing JSON", () => {
     await page.locator('[data-test="hp-increase-button"]').click()
     await expect.poll(async () => (await storedCharacters(page))[0].hitPoints.current).toBe(39)
     const { download } = await exportFrom(page, `Export ${testCharacter.name}`)
+    // Import is offered on the character list only
+    await page.goto("/")
     await importFile(page, await download.path())
 
     await expect(page.getByText("Import Successful", { exact: true })).toBeVisible()
@@ -124,6 +126,8 @@ test.describe("Importing JSON", () => {
     // other tools to read, so the copy may hold more fields — but every field of the original
     // comes back unchanged, apart from the name that tells the two apart.
     expect(copy).toMatchObject({ ...original, id: copy.id, name: `${original.name} the Second` })
+    await expect(page).toHaveURL(`/character/${copy.id}`)
+    await expect(page.getByRole("heading", { name: copy.name })).toBeVisible()
   })
 
   test("a character whose name is taken gets the next ordinal, and opens under it", async ({ page }) => {

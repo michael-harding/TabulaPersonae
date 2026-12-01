@@ -1,5 +1,6 @@
 import { type Page, type TestInfo } from "@playwright/test"
 
+import { leaveTabWithUnsavedChanges } from "../popup-cases"
 import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
 import { blockFirestore, createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
@@ -177,6 +178,15 @@ export const SCENES: Scene[] = [
     },
   },
   {
+    name: "unsaved changes dialog",
+    within: DIALOG,
+    open: async (page) => {
+      await openGuestSheet(page, "Combat")
+      await leaveTabWithUnsavedChanges(page)
+      await expect(page.getByRole("dialog", { name: "Unsaved Changes" })).toBeVisible()
+    },
+  },
+  {
     name: "action editor",
     within: DIALOG,
     open: async (page) => {
@@ -208,7 +218,9 @@ export const SCENES: Scene[] = [
     name: "import dialog",
     within: DIALOG,
     open: async (page) => {
-      await openGuestSheet(page, "Combat")
+      // Offered on the character list only
+      await seedGuest(page, testCharacter, { expandSections: true })
+      await page.goto("/")
       await (await openSidebar(page)).getByRole("button", { name: "Import Character" }).click()
       // It opens once the sidebar has closed, which is a dialog too until then
       await expect(page.locator('[data-test="sidebar-menu"]')).toHaveCount(0)

@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tooltip } from "@/components/ui/tooltip"
+import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { cn } from "@/lib/utils"
 
 const REMOVE_VARIANT = {
@@ -94,17 +95,37 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
     setCustomOpen(false)
     setNewValue("")
   }
-  createEffect(() => { if (!editing()) closeCustom(false) })
+  createEffect(() => {
+    if (editing()) return
+    closeCustom(false)
+    setNewValue("")
+  })
 
   const trimmed = () => newValue().trim()
-  const addTyped = () => {
+  const addTyped = (refocus = true) => {
     const typed = trimmed()
     if (!typed || held(typed) != null) return
     // Typing an option's name in any case adds the option itself, not a second spelling of it.
     add((props.options?.find((option) => sameText(option, typed)) ?? typed) as T)
     setNewValue("")
-    closeCustom(true)
+    closeCustom(refocus)
   }
+
+  // Typed text is added only by Enter or the "+ Add" chip, so the sheet asks about it before it
+  // would be lost (leaving the tab, a rest), as it does about the form's own unsaved changes.
+  // Saving adds it, unless the list already holds it; either way the input is left empty.
+  useUnsavedChanges().registerPendingInput({
+    hasChanges: () => editing() && trimmed() !== "",
+    save: () => {
+      addTyped(false)
+      setNewValue("")
+      closeCustom(false)
+    },
+    discard: () => {
+      setNewValue("")
+      closeCustom(false)
+    },
+  })
 
   return (
     <div class={props.heading ? "space-y-3" : "space-y-1"} data-sem="chip-list-editor">
@@ -222,7 +243,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
               variant="outline"
               aria-label={addLabel()}
               disabled={!trimmed()}
-              onClick={addTyped}
+              onClick={() => addTyped()}
             >
               Add
             </ChipButton>

@@ -83,7 +83,7 @@ import { useAuth } from "@/lib/auth-context"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import TabSettings from "@/routes/TabSettings"
 
-import { cleanup, cleanupPortals, render, screen, fireEvent, waitFor, confirmClick, finishDrawerClosing } from "../test-utils"
+import { cleanup, cleanupPortals, render, screen, fireEvent, waitFor, confirmClick } from "../test-utils"
 import { createMockAuth, createTestUser } from "../mocks/auth"
 import { mockNavigate } from "../mocks/router"
 import { mockStorageManager } from "../mocks/storage-manager"
@@ -604,20 +604,13 @@ describe("TabSettings page — menu", () => {
     })
   })
 
-  it("saves a character imported from the menu and opens it", async () => {
+  // Import is offered on the character list only: a modal over this page would seem to change it
+  it("offers no import in the menu", async () => {
     const user = userEvent.setup()
-    mockStorageManager.saveCharacter.mockResolvedValue(true)
     render(() => <TabSettings />)
     await user.click(screen.getByTestId("sidebar-menu-trigger"))
-    await user.click(await screen.findByRole("button", { name: /import character/i }))
-    finishDrawerClosing(screen.getByTestId("sidebar-menu"))
-    const file = new File([JSON.stringify({ ...createDefaultCharacter(), id: "id-from-file", name: "Imported" })], "import.json", { type: "application/json" })
-    await user.upload(await screen.findByLabelText(/choose json file/i), file)
-
-    await waitFor(() => expect(mockStorageManager.saveCharacter).toHaveBeenCalledOnce())
-    const saved: Character = mockStorageManager.saveCharacter.mock.calls[0][0]
-    expect(saved.name).toBe("Imported")
-    expect(mockNavigate).toHaveBeenCalledWith(`/character/${saved.id}`)
+    expect(await screen.findByRole("button", { name: /export all characters/i })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /import character/i })).not.toBeInTheDocument()
   })
 })
 

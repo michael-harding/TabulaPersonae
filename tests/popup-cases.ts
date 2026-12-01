@@ -28,6 +28,13 @@ async function openLevelUp(page: Page) {
   await click(page, "level-up-button")
 }
 
+/** Changes a value in a module's edit form, then tries to leave the tab: the sheet asks first. */
+export async function leaveTabWithUnsavedChanges(page: Page) {
+  await click(page, "ability-scores-module-edit")
+  await page.locator('[data-test="strength-score-input"]').fill("16")
+  await page.getByRole("tab", { name: "Spells" }).click()
+}
+
 export interface ModalCase {
   name: string
   tab?: string
@@ -123,8 +130,12 @@ export const MODALS: ModalCase[] = [
       await expect(dialog(page).getByLabel("Rolled HP (Level 8)")).toBeVisible()
     },
   },
+  // Asked on leaving a tab (or opening Rest or Level Up) with unsaved changes in its modules
+  { name: "unsaved-changes", tab: "Combat", open: leaveTabWithUnsavedChanges },
   {
+    // Offered on the character list only
     name: "import", open: async (page) => {
+      await page.goto("/")
       await click(page, "sidebar-menu-trigger")
       await page.locator('[data-test="sidebar-menu"]').getByRole("button", { name: "Import Character" }).click()
     },

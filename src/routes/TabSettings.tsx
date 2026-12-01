@@ -9,7 +9,6 @@ import X from "lucide-solid/icons/x"
 import { useTabConfig } from "@/lib/tab-config-context"
 import { useAuth } from "@/lib/auth-context"
 import { useStorageManager } from "@/lib/storage-manager"
-import { saveImportedCharacters } from "@/lib/save-feedback"
 import type { Character } from "@/lib/character-types"
 import { MODULE_REGISTRY, ALL_MODULE_IDS } from "@/lib/module-registry"
 import type { TabConfig, ModuleId } from "@/lib/tab-config-types"
@@ -320,7 +319,7 @@ export default function TabSettings() {
   const storageManager = useStorageManager()
   const { user, skipAuth, loading: authLoading } = useAuth()
 
-  // For the menu: exporting them all, and the names an import must not repeat. Loaded only once
+  // For the menu, to export them all. Loaded only once
   // sign-in has settled, as Home does: before that the storage is the device's, not the account's.
   const [characters, setCharacters] = createSignal<Character[]>([])
   createEffect(() => {
@@ -336,11 +335,6 @@ export default function TabSettings() {
       .then((chars) => { if (current) setCharacters(chars) })
       .catch((err) => console.error("Failed to load characters:", err))
   })
-  const handleImport = (toImport: Character[]) => {
-    const { imported, saved } = saveImportedCharacters(toImport, storageManager().saveCharacter)
-    if (imported.length > 0) navigate(`/character/${imported[0].id}`)
-    return saved
-  }
 
   const [expandedTabs, setExpandedTabs] = createSignal<Set<string>>(new Set())
   createEffect(() => {
@@ -421,7 +415,7 @@ export default function TabSettings() {
 
   return (
     <div data-sem="tab-settings-route">
-      <SidebarMenu characters={characters()} onImport={handleImport} class={MENU_BUTTON_FLOATING} />
+      <SidebarMenu characters={characters()} class={MENU_BUTTON_FLOATING} />
 
       {/* Below md the column reaches the left edge, so it starts below the floating menu button
           rather than putting the Back button under it */}
