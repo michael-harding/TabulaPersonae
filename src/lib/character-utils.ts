@@ -169,6 +169,7 @@ export function inferFeatureType(actionKind: ActionKind | undefined, levelEffect
   if (effects?.creatureType) return 'Creature Type'
   if (effects?.savingThrowProficiencies?.length) return 'Saving Throw Proficiency'
   if (effects?.skillProficiencies?.length) return 'Skill Proficiency'
+  if (effects?.skillAdvantage?.length || effects?.skillDisadvantage?.length) return 'Skill Advantage/Disadvantage'
   if (effects?.otherProficiencies?.length) return 'Other Proficiency'
   if (
     effects?.speed != null ||

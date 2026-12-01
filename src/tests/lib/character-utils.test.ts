@@ -2191,6 +2191,13 @@ describe("inferFeatureType", () => {
     expect(inferFeatureType(undefined, [{ level: 1, effects: { hitDiceSize: 0, hitPointsMode: "flat" } }])).toBe("Hit Points")
   })
 
+  it.each([
+    ["advantage", { skillAdvantage: ["perception" as const] }],
+    ["disadvantage", { skillDisadvantage: ["stealth" as const] }],
+  ])("infers 'Skill Advantage/Disadvantage' from a skill %s alone", (_, effects) => {
+    expect(inferFeatureType(undefined, [{ level: 1, effects }])).toBe("Skill Advantage/Disadvantage")
+  })
+
   it("infers 'Senses' from an explicit sense value of 0", () => {
     expect(inferFeatureType(undefined, [{ level: 1, effects: { senses: { darkvision: 0 } } }])).toBe("Senses")
   })

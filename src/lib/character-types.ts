@@ -297,7 +297,7 @@ export type RequiredFeatureType = 'Hit Points' | 'Ability Score Improvement' | '
 // effect: just a name, highlights and description.
 export type FeatureTypeValue =
   | 'Custom' | 'Action' | 'Spellcasting' | 'Prepared Spells' | 'Hit Points' | 'Ability Score Improvement' | 'Size' | 'Creature Type'
-  | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Other Proficiency'
+  | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Skill Advantage/Disadvantage' | 'Other Proficiency'
   | 'Speed' | 'Senses' | 'Damage Resistance/Immunity/Vulnerability' | 'Condition Immunity' | 'Language' | 'Carrying Capacity'
   | 'Ability Scores' | 'Max HP Bonus' | 'Spells'
   | `${RequiredFeatureType} (legacy)`

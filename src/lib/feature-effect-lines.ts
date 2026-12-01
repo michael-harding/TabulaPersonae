@@ -57,6 +57,10 @@ export function formatFeatureEffectsLine(featureType: FeatureTypeValue, effects:
           .join(', ')}`)
       }
       break
+    case 'Skill Advantage/Disadvantage':
+      if ((effects.skillAdvantage?.length ?? 0) > 0) parts.push(`Advantage: ${effects.skillAdvantage!.map((s) => SKILL_DISPLAY_NAMES[s]).join(', ')}`)
+      if ((effects.skillDisadvantage?.length ?? 0) > 0) parts.push(`Disadvantage: ${effects.skillDisadvantage!.map((s) => SKILL_DISPLAY_NAMES[s]).join(', ')}`)
+      break
     case 'Other Proficiency':
       if ((effects.otherProficiencies?.length ?? 0) > 0) parts.push(`Proficiencies: ${effects.otherProficiencies!.join(', ')}`)
       break

@@ -2022,6 +2022,74 @@ describe("FeaturesModule", () => {
       })
     })
 
+    describe("Skill Advantage/Disadvantage (level-tiered)", () => {
+      function openSkillEffectForm(onUpdate = vi.fn()) {
+        render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
+        fireEvent.click(screen.getByRole("button", { name: /add species trait/i }))
+        const modal = screen.getByRole("dialog")
+        fireEvent.click(within(modal).getByRole("combobox", { name: /feature type/i }))
+        fireEvent.click(within(modal).getByRole("option", { name: "Skill Advantage/Disadvantage" }))
+        fireEvent.input(within(modal).getByLabelText(/^name$/i), { target: { value: "Keen Senses" } })
+        return modal
+      }
+      // The two lists each have a menu, and jsdom keeps a closed one mounted, so a pick is scoped to
+      // the menu its own "+ Add" opened.
+      async function openMenu(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement) {
+        await user.click(trigger)
+        return waitFor(() => screen.getAllByRole("menu").find((menu) => menu.getAttribute("aria-labelledby") === trigger.id)!)
+      }
+      async function pick(user: ReturnType<typeof userEvent.setup>, modal: HTMLElement, list: "advantage" | "disadvantage", skill: string) {
+        const menu = await openMenu(user, within(modal).getByRole("button", { name: `Add skill ${list}` }))
+        await user.click(within(menu).getByRole("menuitem", { name: skill }))
+      }
+
+      it("persists the skills it grants advantage and disadvantage on, in skill order", async () => {
+        const user = userEvent.setup()
+        const onUpdate = vi.fn()
+        const modal = openSkillEffectForm(onUpdate)
+        await pick(user, modal, "advantage", "Perception")
+        await pick(user, modal, "advantage", "Insight")
+        await pick(user, modal, "disadvantage", "Stealth")
+        fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+        expect(onUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            speciesTraits: expect.arrayContaining([
+              expect.objectContaining({
+                name: "Keen Senses",
+                featureType: "Skill Advantage/Disadvantage",
+                levelEffects: [{ level: 1, effects: { skillAdvantage: ["insight", "perception"], skillDisadvantage: ["stealth"] } }],
+              }),
+            ]),
+          })
+        )
+      })
+
+      it("doesn't offer a skill in one list once it's in the other", async () => {
+        const user = userEvent.setup()
+        const modal = openSkillEffectForm()
+        await pick(user, modal, "advantage", "Perception")
+        const menu = await openMenu(user, within(modal).getByRole("button", { name: "Add skill disadvantage" }))
+        expect(within(menu).getByRole("menuitem", { name: "Stealth" })).toBeInTheDocument()
+        expect(within(menu).queryByRole("menuitem", { name: "Perception" })).not.toBeInTheDocument()
+      })
+
+      it("stores an emptied list as absent", async () => {
+        const user = userEvent.setup()
+        const onUpdate = vi.fn()
+        const modal = openSkillEffectForm(onUpdate)
+        await pick(user, modal, "advantage", "Perception")
+        fireEvent.click(within(modal).getByRole("button", { name: "Remove skill advantage Perception" }))
+        fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+        expect(onUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            speciesTraits: expect.arrayContaining([
+              expect.objectContaining({ name: "Keen Senses", levelEffects: [{ level: 1, effects: {} }] }),
+            ]),
+          })
+        )
+      })
+    })
+
     describe("Language (level-tiered)", () => {
       it("persists a granted language", () => {
         const onUpdate = vi.fn()
@@ -2703,6 +2771,15 @@ describe("FeaturesModule", () => {
         })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
         expect(screen.getByText(/Persuasion \(Expertise\)/)).toBeInTheDocument()
+      })
+
+      it("lists the skills granted advantage and disadvantage", () => {
+        const feature = makeFeature({
+          featureType: "Skill Advantage/Disadvantage",
+          levelEffects: [{ level: 1, effects: { skillAdvantage: ["perception", "insight"], skillDisadvantage: ["stealth"] } }],
+        })
+        render(() => <FeaturesModule character={makeCharacter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)
+        expect(screen.getByText("Advantage: Perception, Insight · Disadvantage: Stealth")).toBeInTheDocument()
       })
 
       it("only lists the speed types that are populated", () => {
