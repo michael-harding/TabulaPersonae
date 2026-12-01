@@ -90,8 +90,6 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
       onSaveKeepEditing={edit.commit}
       onCancel={edit.cancel}
       headerActions={
-        // In the header, in view and edit mode alike: a level up is saved at once, not by the form.
-        // Labelled, unlike the icon-only edit controls beside it, so it is not taken for one of them.
         <Button
           data-test="level-up-button"
           variant="outline"
