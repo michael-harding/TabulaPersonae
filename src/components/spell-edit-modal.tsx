@@ -12,8 +12,9 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Combobox } from "@/components/ui/combobox"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { DamageFields, GainFields } from "@/components/effect-fields"
-import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, SKILL_DISPLAY_NAMES, SKILL_KEYS, type SpellGrantSource } from "@/lib/character-utils"
+import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isSustainedSpell, SKILL_DISPLAY_NAMES, SKILL_KEYS, type SpellGrantSource } from "@/lib/character-utils"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
+import { GroupBox } from "@/components/ui/group-box"
 import { Tooltip } from "@/components/ui/tooltip"
 import { alwaysPreparedTooltip, SpellGrantChips } from "@/components/spell-grant-chips"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
@@ -260,32 +261,35 @@ export function SpellForm(props: SpellFormProps) {
         />
       </div>
 
-      <div class="space-y-3" role="group" aria-labelledby="spell-skill-effects-heading" aria-describedby="spell-skill-effects-hint">
-        <div>
-          <div id="spell-skill-effects-heading" class="text-sm font-medium">Advantage/Disadvantage</div>
-          <p id="spell-skill-effects-hint" class="text-xs text-muted-foreground">Applies only while the spell is in effect.</p>
-        </div>
-        <ChipListEditor
-          label="Grants Advantage On"
-          itemLabel="skill advantage"
-          data-test="spell-skill-advantage"
-          emptyText="None"
-          options={SKILL_KEYS.filter((skill) => !formData().skillDisadvantage.includes(skill))}
-          optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
-          values={formData().skillAdvantage}
-          onChange={(next) => setSkillEffect("skillAdvantage", next)}
-        />
-        <ChipListEditor
-          label="Grants Disadvantage On"
-          itemLabel="skill disadvantage"
-          data-test="spell-skill-disadvantage"
-          emptyText="None"
-          options={SKILL_KEYS.filter((skill) => !formData().skillAdvantage.includes(skill))}
-          optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
-          values={formData().skillDisadvantage}
-          onChange={(next) => setSkillEffect("skillDisadvantage", next)}
-        />
-      </div>
+      {/* Only a spell that lasts is ever in effect, so only it can grant these (see getEffectiveSkillAdvantage) */}
+      <Show when={isSustainedSpell(formData())}>
+        <GroupBox class="space-y-3" aria-labelledby="spell-skill-effects-heading" aria-describedby="spell-skill-effects-hint" data-test="spell-skill-effects-group">
+          <div>
+            <div id="spell-skill-effects-heading" class="text-sm font-medium">Advantage/Disadvantage</div>
+            <p id="spell-skill-effects-hint" class="text-xs text-muted-foreground">Applies only while the spell is in effect.</p>
+          </div>
+          <ChipListEditor
+            label="Grants Advantage On"
+            itemLabel="skill advantage"
+            data-test="spell-skill-advantage"
+            emptyText="None"
+            options={SKILL_KEYS.filter((skill) => !formData().skillDisadvantage.includes(skill))}
+            optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
+            values={formData().skillAdvantage}
+            onChange={(next) => setSkillEffect("skillAdvantage", next)}
+          />
+          <ChipListEditor
+            label="Grants Disadvantage On"
+            itemLabel="skill disadvantage"
+            data-test="spell-skill-disadvantage"
+            emptyText="None"
+            options={SKILL_KEYS.filter((skill) => !formData().skillAdvantage.includes(skill))}
+            optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
+            values={formData().skillDisadvantage}
+            onChange={(next) => setSkillEffect("skillDisadvantage", next)}
+          />
+        </GroupBox>
+      </Show>
 
       <ModalFooter>
         <Button data-test="spell-form-cancel" variant="outline" onClick={props.onCancel}>Cancel</Button>
@@ -337,6 +341,7 @@ export function spellToForm(spell: Spell): SpellFormData {
  * rather than stored as "" or false.
  */
 export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
+  const sustained = isSustainedSpell(form)
   return {
     ...base,
     id: base?.id ?? crypto.randomUUID(),
@@ -364,8 +369,9 @@ export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
     gainPerLevel: form.gainPerLevel.trim() || undefined,
     concentration: form.concentration,
     ritual: form.ritual,
-    skillAdvantage: form.skillAdvantage.length > 0 ? form.skillAdvantage : undefined,
-    skillDisadvantage: form.skillDisadvantage.length > 0 ? form.skillDisadvantage : undefined,
+    // A spell that doesn't last hides the lists, so they aren't kept where they can't be seen or apply.
+    skillAdvantage: sustained && form.skillAdvantage.length > 0 ? form.skillAdvantage : undefined,
+    skillDisadvantage: sustained && form.skillDisadvantage.length > 0 ? form.skillDisadvantage : undefined,
   }
 }
 
