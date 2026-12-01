@@ -9,7 +9,6 @@ import { useModuleEdit } from "@/hooks/use-module-edit"
 import { EditableModule } from "@/components/editable-module"
 import { LevelUpModal } from "@/components/level-up-modal"
 import { Button } from "@/components/ui/button"
-import { Tooltip } from "@/components/ui/tooltip"
 import { Input } from "@/components/ui/input"
 import { NumericInput } from "@/components/ui/numeric-input"
 import { Label } from "@/components/ui/label"
@@ -91,19 +90,18 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
       onSaveKeepEditing={edit.commit}
       onCancel={edit.cancel}
       headerActions={
-        // In the header, in view and edit mode alike: a level up is saved at once, not by the form
-        <Tooltip content="Level Up">
-          <Button
-            data-test="level-up-button"
-            variant="outline"
-            size="sm"
-            aria-label="Level Up"
-            disabled={(props.character.level ?? 1) >= MAX_CHARACTER_LEVEL}
-            onClick={openLevelUp}
-          >
-            <ArrowBigUpDash class="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </Tooltip>
+        // In the header, in view and edit mode alike: a level up is saved at once, not by the form.
+        // Labelled, unlike the icon-only edit controls beside it, so it is not taken for one of them.
+        <Button
+          data-test="level-up-button"
+          variant="outline"
+          size="sm"
+          disabled={(props.character.level ?? 1) >= MAX_CHARACTER_LEVEL}
+          onClick={openLevelUp}
+        >
+          <ArrowBigUpDash aria-hidden="true" />
+          Level Up
+        </Button>
       }
       contentClass="space-y-4"
     >
