@@ -64,14 +64,18 @@ function ItemAdvantageLines(props: { item: Equipment }) {
     const { skillAdvantage, skillDisadvantage, rollAdvantage, rollDisadvantage } = props.item.modifiers ?? {}
     const skills = { skillAdvantage, skillDisadvantage }
     const rolls = { rollAdvantage, rollDisadvantage }
-    if (!props.item.equipped) return [{ parts: advantageParts({ ...skills, ...rolls }), inactive: "(equip to activate)" }]
-    if (isItemRollAdvantageActive(props.item)) return [{ parts: advantageParts({ ...skills, ...rolls }), inactive: "" }]
-    return [{ parts: advantageParts(skills), inactive: "" }, { parts: advantageParts(rolls), inactive: "(attune to activate)" }]
+    const hook = `item-advantage-${props.item.id}`
+    if (!props.item.equipped) return [{ hook, parts: advantageParts({ ...skills, ...rolls }), inactive: "(equip to activate)" }]
+    if (isItemRollAdvantageActive(props.item)) return [{ hook, parts: advantageParts({ ...skills, ...rolls }), inactive: "" }]
+    return [
+      { hook, parts: advantageParts(skills), inactive: "" },
+      { hook: `${hook}-needs-attunement`, parts: advantageParts(rolls), inactive: "(attune to activate)" },
+    ]
   }
   return (
     <For each={lines().filter((line) => line.parts.length > 0)}>
       {(line) => (
-        <div data-sem="item-advantage" class={`text-xs mt-1 flex flex-wrap gap-x-2 gap-y-0.5 ${line.inactive ? "text-muted-foreground italic" : "text-emerald-600 dark:text-emerald-400"}`}>
+        <div data-sem="item-advantage" data-test={line.hook} class={`text-xs mt-1 flex flex-wrap gap-x-2 gap-y-0.5 ${line.inactive ? "text-muted-foreground italic" : "text-emerald-600 dark:text-emerald-400"}`}>
           <For each={line.parts}>{(part) => <span>{part}</span>}</For>
           <Show when={line.inactive}><span>{line.inactive}</span></Show>
         </div>

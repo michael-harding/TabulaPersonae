@@ -24,7 +24,7 @@ import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 
 import { useAuth } from "@/lib/auth-context"
-import { createDefaultCharacter, type Character, type Equipment, type Spell } from "@/lib/character-types"
+import { createDefaultCharacter, type Character, type Equipment, type Feature, type Spell } from "@/lib/character-types"
 import { subscribeToCharacter, type CharacterSyncSnapshot } from "@/lib/firebase-storage"
 import { useSyncState } from "@/lib/sync-context"
 import { useTabConfig } from "@/lib/tab-config-context"
@@ -313,6 +313,27 @@ describe("CharacterSheet saving", () => {
 
     await waitFor(() => expect(mockStorageManager.saveCharacter).toHaveBeenCalledOnce())
     expect(savedCharacter()).toMatchObject({ heroicInspiration: true, activeSpellIds: [] })
+  })
+
+  // The sheet knows what was concentrated on before the change, so what newly needs it takes over
+  it("ends the spell concentrated on when a feature in effect is edited to need concentration", async () => {
+    const bless: Spell = {
+      id: "bless", name: "Bless", description: "", level: 1, school: "Enchantment", castingTime: "1 action", range: "30 ft",
+      components: "V, S, M", duration: "up to 1 minute", concentration: true, prepared: true, known: true,
+    }
+    const aura: Feature = {
+      id: "aura", name: "Aura", description: "", source: "class-feature", featureType: "Action", actionKind: "action", duration: "1 minute",
+    }
+    const spark = { ...aura, id: "spark", name: "Spark" }
+    await renderWith({ spells: [bless], classFeatures: [aura, spark], activeSpellIds: ["bless"], activeFeatureIds: ["aura", "spark"] })
+
+    fireEvent.click(screen.getByRole("tab", { name: "Features" }))
+    fireEvent.click(await screen.findByTestId("feature-edit-aura"))
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Concentration" }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(mockStorageManager.saveCharacter).toHaveBeenCalledOnce())
+    expect(savedCharacter()).toMatchObject({ activeSpellIds: [], activeFeatureIds: ["aura", "spark"] })
   })
 
   it("tells the user when the save fails", async () => {

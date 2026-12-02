@@ -1,5 +1,7 @@
 import { createEffect, createSignal, For, Show, type JSX } from "solid-js"
+import X from "lucide-solid/icons/x"
 
+import { Button } from "@/components/ui/button"
 import { Chip } from "@/components/ui/chip"
 import { ChipButton } from "@/components/ui/chip-button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -20,9 +22,9 @@ const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 
 type ChipListEditorProps<T extends string> = {
   /**
-   * Page-unique prefix: the add chip is `${id}-add`, the text input `${id}-input`, each chip
-   * `${id}-remove-${value}`, each menu option `${id}-option-${value}`, and the menu's custom
-   * entry `${id}-custom`.
+   * Page-unique, and the prefix of the hooks inside: the add chip is `${id}-add`, the text input
+   * `${id}-input`, its cancel button `${id}-cancel`, each chip `${id}-remove-${value}`, each menu
+   * option `${id}-option-${value}`, and the menu's custom entry `${id}-custom`.
    */
   "data-test": string
   label: string
@@ -31,6 +33,7 @@ type ChipListEditorProps<T extends string> = {
   labelClass?: string
   /** Singular noun for one value, e.g. "language" — names the controls ("Add language", "Remove language Elvish"). */
   itemLabel: string
+  /** No two the same: a value is removed by what it is. Give values that read the same an optionLabel. */
   values: T[]
   /** Called with the whole list after a value is added or removed. */
   onChange: (next: T[]) => void
@@ -57,6 +60,8 @@ type ChipListEditorProps<T extends string> = {
    * inputAccessory). Returns whether it was added: false, as for a duplicate, keeps the text in the input.
    */
   onAdd?: (text: string) => boolean
+  /** Called when a free-text input shown on request closes, with or without adding: the place to reset the inputAccessory. */
+  onInputClose?: () => void
   /** Display text for a value, when it differs from the value itself. */
   optionLabel?: (value: T) => string
   /** Placeholder for the free-text input. */
@@ -79,8 +84,10 @@ type ChipListEditorProps<T extends string> = {
  * immunities, conditions, advantage/disadvantage. Values are removed by clicking their chip and
  * added through a single "+ Add" chip: next to the label, opening a menu, for a closed list; or
  * beside a text input for free text. A closed list that allows custom values shows one or the
- * other, never both, and so does free text with `addOpensInput`. With `editing` false it is the
- * matching read-only display.
+ * other, never both, and so does free text with `addOpensInput`. An input opened that way stays
+ * until something is added or it is cancelled, not just left: focus can leave it by a slip of the
+ * keyboard, or for a rulebook in another window. With `editing` false it is the matching read-only
+ * display.
  */
 export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) {
   const [newValue, setNewValue] = createSignal("")
@@ -101,8 +108,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
   // Whether the input stays hidden until asked for: by the menu's "Custom…" entry, or by the
   // label's "+ Add" chip with addOpensInput
   const inputOnRequest = () => !!props.options || !!props.addOpensInput
-  // Undefined until the row is rendered, and again while it's hidden
-  let inputRow: HTMLDivElement | undefined
+  const cancelLabel = () => `Cancel adding ${props.itemLabel}`
 
   const held = (value: string) => props.values.find((existing) => sameText(existing, value))
   const add = (value: T) => props.onChange([...props.values, value])
@@ -119,6 +125,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
     refocusMenu = refocus
     setCustomOpen(false)
     setNewValue("")
+    props.onInputClose?.()
   }
   createEffect(() => {
     if (editing()) return
@@ -158,7 +165,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
   })
 
   return (
-    <div class={props.heading ? "space-y-3" : "space-y-1"} data-sem="chip-list-editor">
+    <div class={props.heading ? "space-y-3" : "space-y-1"} data-sem="chip-list-editor" data-test={props["data-test"]}>
       <div class="flex items-center justify-between gap-2">
         <Show when={props.heading} fallback={<Label class={cn("text-xs", props.labelClass)}>{props.label}</Label>}>
           <h2 class={cn("font-semibold", props.labelClass)}>{props.label}</h2>
@@ -254,7 +261,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
       </Show>
       <Show when={editing() && (!inputOnRequest() || customOpen())}>
         {/* Wraps rather than squeezing the input when an accessory leaves it too little room */}
-        <div ref={inputRow} class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <Input
             ref={(el: HTMLInputElement) => { if (customOpen()) queueMicrotask(() => el.focus()) }}
             data-test={`${props["data-test"]}-input`}
@@ -273,23 +280,36 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
                 closeCustom(true)
               }
             }}
-            // Leaving the input with nothing typed closes it, unless for the accessory beside it
-            onBlur={(e) => { if (!trimmed() && !inputRow?.contains(e.relatedTarget as Node | null)) closeCustom(false) }}
             class="flex-1 min-w-32"
           />
           {props.inputAccessory}
-          <Tooltip content={addLabel()}>
-            <ChipButton
-              data-test={`${props["data-test"]}-add`}
-              action="add"
-              variant="outline"
-              aria-label={addLabel()}
-              disabled={!trimmed()}
-              onClick={() => addTyped()}
-            >
-              Add
-            </ChipButton>
-          </Tooltip>
+          <div class="flex items-center">
+            <Show when={inputOnRequest()}>
+              <Tooltip content={cancelLabel()}>
+                <Button
+                  data-test={`${props["data-test"]}-cancel`}
+                  variant="ghost"
+                  size="bareIcon"
+                  aria-label={cancelLabel()}
+                  onClick={() => closeCustom(true)}
+                >
+                  <X class="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
+            </Show>
+            <Tooltip content={addLabel()}>
+              <ChipButton
+                data-test={`${props["data-test"]}-add`}
+                action="add"
+                variant="outline"
+                aria-label={addLabel()}
+                disabled={!trimmed()}
+                onClick={() => addTyped()}
+              >
+                Add
+              </ChipButton>
+            </Tooltip>
+          </div>
         </div>
       </Show>
     </div>

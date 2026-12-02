@@ -8,7 +8,7 @@ import CheckCircle from "lucide-solid/icons/check-circle"
 import XCircle from "lucide-solid/icons/x-circle"
 
 import type { AdvantageKind, Character, CombatAdvantage } from "@/lib/character-types"
-import { getAbilityModifier, getProficiencyBonus, getEffectiveProficiencyBonus, getCustomValue, isCalculated, getPassiveScore, calculateEquippedAC, calculateInitiative, calculateMaxHitPoints, getEffectiveAbilityScore, getEffectiveSkillProficiency, formatModifier, formatTerm, formatLeadingTerm, getEffectiveMaxHp, CONDITIONS, getEffectiveMovementSpeeds, getMovementSpeedGrants, getEffectiveConditionImmunities, speciesGrantTooltip, ABILITY_TITLE_CASE, EXHAUSTION, MAX_EXHAUSTION_LEVEL, getExhaustionEffects, combatAdvantageLabels, hasCombatAdvantage, withCombatAdvantageLabels, ADVANTAGE_TARGETS, advantageTargetLabel, getInitiativeAdvantage } from "@/lib/character-utils"
+import { getAbilityModifier, getProficiencyBonus, getEffectiveProficiencyBonus, getCustomValue, isCalculated, getPassiveScore, calculateEquippedAC, calculateInitiative, calculateMaxHitPoints, getEffectiveAbilityScore, getEffectiveSkillProficiency, formatModifier, formatTerm, formatLeadingTerm, getEffectiveMaxHp, CONDITIONS, getEffectiveMovementSpeeds, getMovementSpeedGrants, getEffectiveConditionImmunities, speciesGrantTooltip, ABILITY_TITLE_CASE, EXHAUSTION, MAX_EXHAUSTION_LEVEL, getExhaustionEffects, combatAdvantageKey, combatAdvantageLabel, combatAdvantagesOfKind, hasCombatAdvantage, withCombatAdvantageKeys, ADVANTAGE_TARGETS, advantageTargetLabel, getInitiativeAdvantage } from "@/lib/character-utils"
 import { useHpDisplay } from "@/hooks/use-hp-display"
 import { useCalculatedValue } from "@/hooks/use-calculated-value"
 import { useModuleEdit } from "@/hooks/use-module-edit"
@@ -49,12 +49,14 @@ function CombatAdvantageList(props: { kind: AdvantageKind; character: Character;
     const entry: CombatAdvantage = { name, kind: props.kind, appliesTo: appliesTo() }
     if (isReadOnly || hasCombatAdvantage(props.character, entry)) return false
     props.onUpdate({ ...props.character, combatAdvantages: [...(props.character.combatAdvantages ?? []), entry] })
-    setAppliesTo(null)
     return true
   }
-  const setLabels = (labels: string[]) => {
+  // The list's values are keys, as two entries can have the same label
+  const labels = createMemo(() =>
+    new Map(combatAdvantagesOfKind(props.character, props.kind).map((entry) => [combatAdvantageKey(entry), combatAdvantageLabel(entry)])))
+  const setKeys = (keys: string[]) => {
     if (isReadOnly) return
-    props.onUpdate({ ...props.character, combatAdvantages: withCombatAdvantageLabels(props.character, props.kind, labels) })
+    props.onUpdate({ ...props.character, combatAdvantages: withCombatAdvantageKeys(props.character, props.kind, keys) })
   }
 
   return (
@@ -68,9 +70,11 @@ function CombatAdvantageList(props: { kind: AdvantageKind; character: Character;
       editing={!isReadOnly}
       addOpensInput
       placeholder="Reason, e.g. Help"
-      values={combatAdvantageLabels(props.character, props.kind)}
-      onChange={setLabels}
+      values={[...labels().keys()]}
+      optionLabel={(key) => labels().get(key) ?? key}
+      onChange={setKeys}
       onAdd={add}
+      onInputClose={() => setAppliesTo(null)}
       inputAccessory={
         <div class="w-52 shrink-0">
           <Select

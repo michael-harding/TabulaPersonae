@@ -261,7 +261,7 @@ describe("SkillsProficienciesModule", () => {
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
       const pips = screen.getAllByRole("group", { name: "Advantage" })
       expect(pips).toHaveLength(1)
-      expect(screen.getByTestId("skill-name-stealth").closest('[data-sem="skill-block"]')).toContainElement(pips[0])
+      expect(screen.getByTestId("skill-stealth")).toContainElement(pips[0])
       await expectTapTooltip(pips[0], "Advantage — granted by Help")
     })
 

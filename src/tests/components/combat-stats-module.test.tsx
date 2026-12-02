@@ -684,6 +684,19 @@ describe("CombatStatsModule", () => {
       expect(screen.getByTestId("combat-advantage-target")).toHaveTextContent("Reminder only")
     })
 
+    it("goes back to Reminder only when adding one is cancelled", async () => {
+      const user = userEvent.setup()
+      const onUpdate = renderStateful(makeCharacter())
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      await user.click(screen.getByTestId("combat-advantage-target"))
+      await user.click(screen.getByRole("option", { name: "Stealth" }))
+      await user.click(screen.getByRole("button", { name: "Cancel adding advantage" }))
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      expect(screen.getByTestId("combat-advantage-target")).toHaveTextContent("Reminder only")
+      await user.type(screen.getByTestId("combat-advantage-input"), "Help{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] }))
+    })
+
     it("allows the same reason on another skill, but not twice on the same one", async () => {
       const user = userEvent.setup()
       const onUpdate = renderStateful(makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] }))
@@ -711,10 +724,20 @@ describe("CombatStatsModule", () => {
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [combatAdvantages[0]] }))
     })
 
-    it("shows None for each kind when there are none", () => {
+    it("removes only the one clicked of two shown the same", () => {
+      const onStealth = { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const }
+      const reminder = { name: "Help (Stealth)", kind: "advantage" as const, appliesTo: null }
+      const onUpdate = renderStateful(makeCharacter({ combatAdvantages: [onStealth, reminder] }))
+      expect(screen.getAllByRole("button", { name: "Remove advantage Help (Stealth)" })).toHaveLength(2)
+      fireEvent.click(screen.getByTestId("combat-advantage-remove-stealth:Help"))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [reminder] }))
+      expect(screen.getByTestId("combat-advantage-remove-reminder:Help (Stealth)")).toBeInTheDocument()
+    })
+
+    it("shows None for a kind there are none of", () => {
       render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] })} onUpdate={vi.fn()} />)
-      const disadvantage = screen.getByText("Disadvantage").closest('[data-sem="chip-list-editor"]') as HTMLElement
-      expect(within(disadvantage).getByText("None")).toBeInTheDocument()
+      expect(within(screen.getByTestId("combat-advantage")).queryByText("None")).not.toBeInTheDocument()
+      expect(within(screen.getByTestId("combat-disadvantage")).getByText("None")).toBeInTheDocument()
     })
 
     it("shows them read-only, with no add or remove controls, on a read-only sheet", () => {
@@ -725,7 +748,7 @@ describe("CombatStatsModule", () => {
       ))
       expect(screen.getByText("Help (Stealth)")).toBeInTheDocument()
       expect(screen.queryByTestId("combat-advantage-add")).not.toBeInTheDocument()
-      expect(screen.queryByTestId("combat-advantage-remove-Help (Stealth)")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("combat-advantage-remove-stealth:Help")).not.toBeInTheDocument()
     })
 
     it("has no accessibility violations with the reason and skill open", async () => {

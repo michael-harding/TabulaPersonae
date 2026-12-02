@@ -110,8 +110,9 @@ export default function CharacterSheet() {
   // stays pending until the server answers (see notifyIfFailed).
   const updateCharacter = (updated: Character) => {
     // Any change to spells, features, equipment or level can leave a spell or feature in effect that
-    // can no longer be cast or used, and so has no action card to end it from
-    let next = withActiveEffectsReconciled(updated)
+    // can no longer be cast or used, and so has no action card to end it from, or two in effect that
+    // need concentration
+    let next = withActiveEffectsReconciled(updated, charStore.data ?? updated)
     if (next.hitPoints.current === 1) {
       next = { ...next, deathSaves: { successes: 0, failures: 0 } }
     }

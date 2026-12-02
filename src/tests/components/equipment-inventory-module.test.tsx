@@ -1201,13 +1201,12 @@ describe("EquipmentInventoryModule", () => {
 
     it("says an equipped item's rolls need it attuned, apart from its skills, which don't", () => {
       const item = makeItem({
-        name: "Weapon of Warning", equipped: true, magic: true, requiresAttunement: true, attuned: false,
+        id: "warning", name: "Weapon of Warning", equipped: true, magic: true, requiresAttunement: true, attuned: false,
         modifiers: { rollAdvantage: ["initiative"], skillAdvantage: ["perception"] },
       })
       render(() => <EquipmentInventoryModule character={makeCharacter({ equipment: [item] })} onUpdate={vi.fn()} />)
-      const line = (text: string) => screen.getAllByText(text)[0].closest('[data-sem="item-advantage"]')
-      expect(line("Advantage: Initiative")).toHaveTextContent("(attune to activate)")
-      expect(line("Advantage: Perception")).not.toHaveTextContent("to activate")
+      expect(screen.getByTestId("item-advantage-warning")).toHaveTextContent(/^Advantage: Perception$/)
+      expect(screen.getByTestId("item-advantage-warning-needs-attunement")).toHaveTextContent("Advantage: Initiative(attune to activate)")
     })
 
     it("flags the skill-effect summary as inactive when the granting item is not equipped", () => {

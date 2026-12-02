@@ -807,14 +807,13 @@ export function getEffectiveSkillAdvantage(
     inEffect.filter(({ grants }) => grants[key]?.includes(skill)).map(({ label }) => label)
   const combatSources = (kind: AdvantageKind) => (character.combatAdvantages ?? [])
     .filter((entry) => entry.kind === kind && entry.appliesTo === skill).map((entry) => entry.name)
-  const advantageSources = [
-    ...(equipTotals.advantage[skill] ?? []), ...(featureTotals.skillAdvantageGrants[skill] ?? []), ...inEffectSources("skillAdvantage"),
-    ...combatSources("advantage"),
-  ]
-  const disadvantageSources = [
-    ...(equipTotals.disadvantage[skill] ?? []), ...(featureTotals.skillDisadvantageGrants[skill] ?? []), ...inEffectSources("skillDisadvantage"),
-    ...combatSources("disadvantage"),
-  ]
+  // One source can cover the skill twice, e.g. a feature that names it at several levels
+  const advantageSources = dedupUnion(
+    equipTotals.advantage[skill], featureTotals.skillAdvantageGrants[skill], inEffectSources("skillAdvantage"), combatSources("advantage"),
+  )
+  const disadvantageSources = dedupUnion(
+    equipTotals.disadvantage[skill], featureTotals.skillDisadvantageGrants[skill], inEffectSources("skillDisadvantage"), combatSources("disadvantage"),
+  )
 
   if (manualAdvantage || manualDisadvantage) {
     return {
@@ -910,17 +909,28 @@ type WeaponAttackMode = "melee" | "ranged"
 const MAX_REACH = 15
 // A normal and a long range: "20/60", "150 ft / 600 ft"
 const SPLIT_RANGE = /\d+[a-z.'\s]*\/\s*\d+/i
+const FEET_PER_MILE = 5280
+
+/** A typed range with its numbers ready to read as feet: "1,000 ft" as "1000 ft", "1 mile" as "5280 ft". */
+const rangeInFeet = (range: string) => range
+  .replace(/(\d),(?=\d{3}(?!\d))/g, "$1")
+  .replace(/(\d+(?:\.\d+)?)[\s-]*miles?\b/gi, (_match, miles: string) => `${Number(miles) * FEET_PER_MILE} ft`)
 
 /**
  * Whether attacks at a typed range are melee, ranged or both, e.g. "5 ft" is melee, "150/600 ft"
  * ranged and "5 ft, thrown 20/60" both. A weapon that can be `thrown` is often given only its thrown
- * range ("20/60"), and is still a melee weapon. Empty when the text doesn't say.
+ * range ("20/60"), and is still a melee weapon. A range that says "ranged" is melee as well only if it
+ * also says so or gives a reach beside the range ("5 ft, ranged 20/60"). Empty when the text doesn't say.
  */
 export function attackModesAtRange(range: string | undefined, thrown: boolean): WeaponAttackMode[] {
-  const text = range ?? ""
+  const text = rangeInFeet(range ?? "")
   const distances = (text.replace(SPLIT_RANGE, "").match(/\d+(\.\d+)?/g) ?? []).map(Number)
-  const ranged = SPLIT_RANGE.test(text) || distances.some((distance) => distance > MAX_REACH) || /\b(ranged|thrown)\b/i.test(text)
-  const melee = distances.some((distance) => distance <= MAX_REACH) || /\b(melee|reach|touch)\b/i.test(text) || (ranged && thrown)
+  const hasReach = distances.some((distance) => distance <= MAX_REACH)
+  const hasRange = SPLIT_RANGE.test(text) || distances.some((distance) => distance > MAX_REACH)
+  const saysRanged = /\branged\b/i.test(text)
+  const ranged = hasRange || saysRanged || /\b(thrown|miles?)\b/i.test(text)
+  const melee = /\b(melee|reach|touch)\b/i.test(text)
+    || (saysRanged ? hasReach && hasRange : hasReach || (ranged && thrown))
   return [...(melee ? ["melee" as const] : []), ...(ranged ? ["ranged" as const] : [])]
 }
 
@@ -1830,9 +1840,17 @@ export function combatAdvantageLabel(entry: Pick<CombatAdvantage, "name" | "appl
   return entry.appliesTo == null ? entry.name : `${entry.name} (${advantageTargetLabel(entry.appliesTo)})`
 }
 
-/** The labels of the character's combat advantages of one kind, in the order added. */
-export function combatAdvantageLabels(character: Pick<Character, "combatAdvantages">, kind: AdvantageKind): string[] {
-  return (character.combatAdvantages ?? []).filter((entry) => entry.kind === kind).map(combatAdvantageLabel)
+/**
+ * What tells a combat advantage from the others of its kind, e.g. "stealth:Help". Its label doesn't:
+ * a reminder named "Help (Stealth)" is shown the same as "Help" on Stealth.
+ */
+export function combatAdvantageKey(entry: Pick<CombatAdvantage, "name" | "appliesTo">): string {
+  return `${entry.appliesTo ?? "reminder"}:${entry.name}`
+}
+
+/** The character's combat advantages of one kind, in the order added. */
+export function combatAdvantagesOfKind(character: Pick<Character, "combatAdvantages">, kind: AdvantageKind): CombatAdvantage[] {
+  return (character.combatAdvantages ?? []).filter((entry) => entry.kind === kind)
 }
 
 /** Whether the character already has the entry: the same kind, applying to the same thing, and a name differing at most in case. */
@@ -1842,13 +1860,13 @@ export function hasCombatAdvantage(character: Pick<Character, "combatAdvantages"
     existing.kind === entry.kind && existing.appliesTo === entry.appliesTo && existing.name.trim().toLowerCase() === name)
 }
 
-/** combatAdvantages keeping, of one kind, only the entries whose labels are given. The other kind's are untouched. */
-export function withCombatAdvantageLabels(
+/** combatAdvantages keeping, of one kind, only the entries whose keys are given. The other kind's are untouched. */
+export function withCombatAdvantageKeys(
   character: Pick<Character, "combatAdvantages">,
   kind: AdvantageKind,
-  labels: string[],
+  keys: string[],
 ): CombatAdvantage[] {
-  return (character.combatAdvantages ?? []).filter((entry) => entry.kind !== kind || labels.includes(combatAdvantageLabel(entry)))
+  return (character.combatAdvantages ?? []).filter((entry) => entry.kind !== kind || keys.includes(combatAdvantageKey(entry)))
 }
 
 // ── Spells and features in effect ─────────────────────────────────────────────────────────────
@@ -1930,10 +1948,15 @@ function activeAdvantageSources(character: ActiveEffectCharacter): { label: stri
   ]
 }
 
-/** The character with nothing that needs concentration in effect. Only one can be held at a time, spell or feature. */
-function withConcentrationEnded<T extends ActiveEffectCharacter>(character: T): T {
-  const spellIds = new Set(activeSpells(character).filter((spell) => spell.concentration).map((spell) => spell.id))
-  const featureIds = new Set(activeFeatures(character).filter((feature) => feature.concentration).map((feature) => feature.id))
+/** The spells and features in effect that need concentration. */
+const concentratedOn = (character: ActiveEffectCharacter): (Spell | Feature)[] =>
+  activeEffects(character).filter((effect) => effect.concentration)
+
+/** The character with nothing that needs concentration in effect, except `kept` if given. Only one can be held at a time, spell or feature. */
+function withConcentrationEnded<T extends ActiveEffectCharacter>(character: T, kept?: Spell | Feature): T {
+  const ended = (effect: Spell | Feature) => !!effect.concentration && effect !== kept
+  const spellIds = new Set(activeSpells(character).filter(ended).map((spell) => spell.id))
+  const featureIds = new Set(activeFeatures(character).filter(ended).map((feature) => feature.id))
   return {
     ...character,
     ...(spellIds.size > 0 ? { activeSpellIds: (character.activeSpellIds ?? []).filter((id) => !spellIds.has(id)) } : {}),
@@ -2189,17 +2212,31 @@ export function withSpellCastsRecharged<T extends Pick<Feature, "spellCastsSpent
  * longer known ends, so it isn't left in effect with no card to end it from.
  */
 export function withSpells(character: Character, spells: Spell[]): Character {
-  return withActiveEffectsReconciled({ ...character, spells })
+  return withActiveEffectsReconciled({ ...character, spells }, character)
 }
 
 /**
  * The character with every spell and feature in effect that no longer has an action card to end it
  * from ended. A spell ends when it was deleted, unprepared, or only castable from a feature or item
  * that no longer gives it (a feature removed or its tier no longer reached, an item unequipped or
- * unattuned); a feature when activeFeatures leaves it out. Returns the same object when nothing ends.
+ * unattuned); a feature when activeFeatures leaves it out. Then, if an edit left more than one in
+ * effect that needs concentration, all but one of those end (see withOneConcentration), going by the
+ * character as it was `before` the change. Returns the same object when nothing ends.
  */
-export function withActiveEffectsReconciled(character: Character): Character {
-  return withActiveFeaturesReconciled(withActiveSpellsReconciled(character))
+export function withActiveEffectsReconciled(character: Character, before: Character = character): Character {
+  return withOneConcentration(withActiveFeaturesReconciled(withActiveSpellsReconciled(character)), before)
+}
+
+/**
+ * Keeps what wasn't concentrated on before, as casting or using it would, or else the last of those
+ * in effect, and ends the others.
+ */
+function withOneConcentration(character: Character, before: Character): Character {
+  const held = concentratedOn(character)
+  if (held.length <= 1) return character
+  const heldBefore = new Set(concentratedOn(before).map((effect) => effect.id))
+  const started = held.filter((effect) => !heldBefore.has(effect.id))
+  return withConcentrationEnded(character, (started.length > 0 ? started : held).at(-1))
 }
 
 function withActiveFeaturesReconciled(character: Character): Character {

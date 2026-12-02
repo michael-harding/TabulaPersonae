@@ -262,7 +262,6 @@ describe("SpellEditModal", () => {
     it("groups the lists in a group box that says they apply only while the spell is in effect", () => {
       render(() => <SpellEditModal open spell={lasting()} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
       const group = screen.getByRole("group", { name: "Advantage/Disadvantage" })
-      expect(group).toHaveAttribute("data-sem", "group-box")
       expect(group).toHaveAccessibleDescription("Applies only while the spell is in effect.")
       expect(within(group).getByRole("button", { name: "Add advantage" })).toBeInTheDocument()
       expect(within(group).getByRole("button", { name: "Add disadvantage" })).toBeInTheDocument()

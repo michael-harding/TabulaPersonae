@@ -5,7 +5,7 @@ import Sword from "lucide-solid/icons/sword"
 import Heart from "lucide-solid/icons/heart"
 
 import type { AdvantageKind, Character } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeEffects, advantageKinds, combatAdvantageLabel, getInitiativeAdvantage, getSpellAttackAdvantage, withAdvantageLabel, withAdvantageTooltip } from "@/lib/character-utils"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeEffects, advantageKinds, combatAdvantageKey, combatAdvantageLabel, getInitiativeAdvantage, getSpellAttackAdvantage, withAdvantageLabel, withAdvantageTooltip } from "@/lib/character-utils"
 import { AdvantageBadges } from "@/components/ui/advantage-badge"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useHpDisplay } from "@/hooks/use-hp-display"
@@ -149,7 +149,7 @@ export function StatsBar(props: StatsBarProps) {
                 </For>
                 <For each={combatAdvantages()}>
                   {(entry) => {
-                    const pillTest = () => `status-${entry.kind}-${combatAdvantageLabel(entry)}`
+                    const pillTest = () => `status-${entry.kind}-${combatAdvantageKey(entry)}`
                     return (
                       <span data-test={pillTest()} class={cn(PILL, SPELL_EFFECT_COLOR.duration, PILL_WITH_BADGES)}>
                         {combatAdvantageLabel(entry)}

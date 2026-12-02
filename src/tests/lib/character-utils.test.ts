@@ -68,9 +68,10 @@ import {
   getWeaponAttackAdvantage,
   isItemRollAdvantageActive,
   combatAdvantageLabel,
-  combatAdvantageLabels,
+  combatAdvantageKey,
+  combatAdvantagesOfKind,
   hasCombatAdvantage,
-  withCombatAdvantageLabels,
+  withCombatAdvantageKeys,
   getEquipmentSkillEffectTotals,
   getAbilityScoreBaseMax,
   inferFeatureType,
@@ -2314,6 +2315,14 @@ describe("getEffectiveSkillAdvantage", () => {
     expect(getEffectiveSkillAdvantage(character, "perception")).toEqual({ state: "advantage", isManualOverride: false, advantageSources: ["Keen Senses Class Feature"], disadvantageSources: [] })
   })
 
+  it("names a source once when it grants the same skill at several levels", () => {
+    const levelEffects = [1, 5].map((level) => ({ level, effects: { skillAdvantage: ["stealth" as const], skillDisadvantage: ["perception" as const] } }))
+    const feature = makeFeature({ name: "Shadow Step", levelEffects })
+    const character = { skills: skillsWith({}), equipment: [], classFeatures: [feature], speciesTraits: [], feats: [], level: 5 }
+    expect(getEffectiveSkillAdvantage(character, "stealth").advantageSources).toEqual(["Shadow Step Class Feature"])
+    expect(getEffectiveSkillAdvantage(character, "perception").disadvantageSources).toEqual(["Shadow Step Class Feature"])
+  })
+
   it("cancels an equipment-granted advantage and a feature-granted disadvantage on the same skill to none", () => {
     const boots = makeMagicItem({ id: "boots", name: "Boots of Quiet", modifiers: { skillAdvantage: ["stealth"] } })
     const feature = makeFeature({ name: "Clumsy Curse", levelEffects: [{ level: 1, effects: { skillDisadvantage: ["stealth"] } }] })
@@ -2482,6 +2491,15 @@ describe("attackModesAtRange", () => {
     ["120 feet", ["ranged"]],
     ["5 ft, thrown 20/60 ft", ["melee", "ranged"]],
     ["5 ft (20/60)", ["melee", "ranged"]],
+    ["1,000 ft", ["ranged"]],
+    ["1,000/2,500 ft", ["ranged"]],
+    ["1 mile", ["ranged"]],
+    ["1/2 mile", ["ranged"]],
+    ["half a mile", ["ranged"]],
+    ["5 ft or 2 miles", ["melee", "ranged"]],
+    ["Ranged, 15 ft", ["ranged"]],
+    ["Melee or ranged, 15 ft", ["melee", "ranged"]],
+    ["5 ft, ranged 20/60 ft", ["melee", "ranged"]],
     ["", []],
     [undefined, []],
     ["Special", []],
@@ -2492,6 +2510,11 @@ describe("attackModesAtRange", () => {
   it("also reads a weapon that can be thrown as melee when it gives only its thrown range", () => {
     expect(attackModesAtRange("20/60 ft", true)).toEqual(["melee", "ranged"])
     expect(attackModesAtRange("5 ft", true)).toEqual(["melee"])
+  })
+
+  it("takes a range that says it's ranged at its word, even for a weapon that can be thrown", () => {
+    expect(attackModesAtRange("Ranged, 15 ft", true)).toEqual(["ranged"])
+    expect(attackModesAtRange("Ranged 20/60 ft", true)).toEqual(["ranged"])
   })
 })
 
@@ -2622,19 +2645,28 @@ describe("combatAdvantageLabel", () => {
   })
 })
 
-describe("combatAdvantageLabels", () => {
-  it("lists the labels of one kind in the order added", () => {
+describe("combatAdvantageKey", () => {
+  it("tells apart entries that are shown the same", () => {
+    const onStealth = { name: "Help", appliesTo: "stealth" as const }
+    const reminder = { name: "Help (Stealth)", appliesTo: null }
+    expect(combatAdvantageLabel(onStealth)).toBe(combatAdvantageLabel(reminder))
+    expect(combatAdvantageKey(onStealth)).not.toBe(combatAdvantageKey(reminder))
+  })
+})
+
+describe("combatAdvantagesOfKind", () => {
+  it("lists the entries of one kind in the order added", () => {
     const combatAdvantages = [
       { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
       { name: "Distracted", kind: "disadvantage" as const, appliesTo: null },
       { name: "Bardic Cheer", kind: "advantage" as const, appliesTo: null },
     ]
-    expect(combatAdvantageLabels({ combatAdvantages }, "advantage")).toEqual(["Help (Stealth)", "Bardic Cheer"])
-    expect(combatAdvantageLabels({ combatAdvantages }, "disadvantage")).toEqual(["Distracted"])
+    expect(combatAdvantagesOfKind({ combatAdvantages }, "advantage")).toEqual([combatAdvantages[0], combatAdvantages[2]])
+    expect(combatAdvantagesOfKind({ combatAdvantages }, "disadvantage")).toEqual([combatAdvantages[1]])
   })
 
   it("is empty when there are none", () => {
-    expect(combatAdvantageLabels({}, "advantage")).toEqual([])
+    expect(combatAdvantagesOfKind({}, "advantage")).toEqual([])
   })
 })
 
@@ -2656,22 +2688,22 @@ describe("hasCombatAdvantage", () => {
   })
 })
 
-describe("withCombatAdvantageLabels", () => {
+describe("withCombatAdvantageKeys", () => {
   const combatAdvantages = [
     { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
     { name: "Help", kind: "advantage" as const, appliesTo: null },
     { name: "Help", kind: "disadvantage" as const, appliesTo: "stealth" as const },
   ]
 
-  it("keeps only the entries of the kind whose labels are given, leaving the other kind as it is", () => {
-    expect(withCombatAdvantageLabels({ combatAdvantages }, "advantage", ["Help"])).toEqual([
+  it("keeps only the entries of the kind whose keys are given, leaving the other kind as it is", () => {
+    expect(withCombatAdvantageKeys({ combatAdvantages }, "advantage", [combatAdvantageKey(combatAdvantages[1])])).toEqual([
       { name: "Help", kind: "advantage", appliesTo: null },
       { name: "Help", kind: "disadvantage", appliesTo: "stealth" },
     ])
   })
 
   it("is empty when there are none", () => {
-    expect(withCombatAdvantageLabels({}, "advantage", [])).toEqual([])
+    expect(withCombatAdvantageKeys({}, "advantage", [])).toEqual([])
   })
 })
 
@@ -3311,6 +3343,28 @@ describe("features in effect", () => {
   it("reconciles nothing while every feature in effect can still be used", () => {
     const before = character({ activeFeatureIds: ["rage"] })
     expect(withActiveEffectsReconciled(before)).toBe(before)
+  })
+
+  // Only one thing can be concentrated on, also when an edit makes one already in effect need it
+  describe("when an edit leaves two things in effect that need concentration", () => {
+    const concentratingRage = { ...rage, concentration: true }
+
+    it("ends the spell concentrated on when a feature in effect starts to need concentration", () => {
+      const before = character({ activeSpellIds: ["bless", "alarm"], activeFeatureIds: ["rage"] })
+      const edited = { ...before, classFeatures: [concentratingRage, duplicity, secondWind] }
+      expect(withActiveEffectsReconciled(edited, before)).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage"] })
+    })
+
+    it("ends the feature concentrated on when a spell in effect starts to need concentration", () => {
+      const before = character({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })
+      const spells = (before.spells ?? []).map((spell) => (spell.id === "alarm" ? { ...spell, concentration: true } : spell))
+      expect(withSpells(before, spells)).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage"] })
+    })
+
+    it("keeps the last started of one kind when nothing says which is new", () => {
+      const saved = character({ classFeatures: [concentratingRage, duplicity], activeFeatureIds: ["duplicity", "rage"] })
+      expect(withActiveEffectsReconciled(saved).activeFeatureIds).toEqual(["rage"])
+    })
   })
 
   it("lists every effect with concentration first, then spells before features", () => {

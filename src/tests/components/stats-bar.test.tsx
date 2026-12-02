@@ -228,13 +228,13 @@ describe("StatsBar", () => {
 
     it("shows each as a gold outline pill, named with its skill if it has one, ending in its badge", () => {
       render(() => <StatsBar character={withCombatAdvantages} />)
-      const help = screen.getByTestId("status-advantage-Help (Stealth)")
+      const help = screen.getByTestId("status-advantage-stealth:Help")
       expect(help).toHaveClass("border-amber-700", "text-amber-800")
       expect(help).not.toHaveClass("bg-amber-400")
       expect(help).toHaveTextContent("Help (Stealth), advantageA")
-      expect(screen.getByTestId("status-advantage-Help (Stealth)-advantage-badge")).toHaveTextContent("A")
-      expect(screen.getByTestId("status-disadvantage-Distracted")).toHaveTextContent("Distracted, disadvantageD")
-      expect(screen.getByTestId("status-disadvantage-Distracted-disadvantage-badge")).toHaveTextContent("D")
+      expect(screen.getByTestId("status-advantage-stealth:Help-advantage-badge")).toHaveTextContent("A")
+      expect(screen.getByTestId("status-disadvantage-reminder:Distracted")).toHaveTextContent("Distracted, disadvantageD")
+      expect(screen.getByTestId("status-disadvantage-reminder:Distracted-disadvantage-badge")).toHaveTextContent("D")
     })
 
     it("comes after the spells in effect and before the conditions", () => {
@@ -243,14 +243,14 @@ describe("StatsBar", () => {
         range: "Self", components: "V", duration: "8 hours", prepared: true, known: true,
       }]
       render(() => <StatsBar character={{ ...withCombatAdvantages, spells, activeSpellIds: ["armor"], conditions: ["Prone"] }} />)
-      const pills = screen.getByTestId("status-disadvantage-Distracted").parentElement!.children
+      const pills = screen.getByTestId("status-disadvantage-reminder:Distracted").parentElement!.children
       expect([...pills].map((pill) => pill.getAttribute("data-test") ?? pill.textContent))
-        .toEqual(["status-duration-armor", "status-advantage-Help (Stealth)", "status-disadvantage-Distracted", "Prone"])
+        .toEqual(["status-duration-armor", "status-advantage-stealth:Help", "status-disadvantage-reminder:Distracted", "Prone"])
     })
 
     it("shows the status list with nothing else in it", () => {
       render(() => <StatsBar character={{ ...makeCharacter(8, 10), combatAdvantages: [combatAdvantages[1]] }} />)
-      expect(screen.getByTestId("status-disadvantage-Distracted")).toBeInTheDocument()
+      expect(screen.getByTestId("status-disadvantage-reminder:Distracted")).toBeInTheDocument()
     })
 
     it("has no accessibility violations", async () => {
