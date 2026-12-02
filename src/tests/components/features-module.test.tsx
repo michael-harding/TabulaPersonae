@@ -2022,13 +2022,13 @@ describe("FeaturesModule", () => {
       })
     })
 
-    describe("Skill Advantage/Disadvantage (level-tiered)", () => {
+    describe("Advantage/Disadvantage (level-tiered)", () => {
       function openSkillEffectForm(onUpdate = vi.fn()) {
         render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
         fireEvent.click(screen.getByRole("button", { name: /add species trait/i }))
         const modal = screen.getByRole("dialog")
         fireEvent.click(within(modal).getByRole("combobox", { name: /feature type/i }))
-        fireEvent.click(within(modal).getByRole("option", { name: "Skill Advantage/Disadvantage" }))
+        fireEvent.click(within(modal).getByRole("option", { name: "Advantage/Disadvantage" }))
         fireEvent.input(within(modal).getByLabelText(/^name$/i), { target: { value: "Keen Senses" } })
         return modal
       }
@@ -2039,16 +2039,17 @@ describe("FeaturesModule", () => {
         return waitFor(() => screen.getAllByRole("menu").find((menu) => menu.getAttribute("aria-labelledby") === trigger.id)!)
       }
       async function pick(user: ReturnType<typeof userEvent.setup>, modal: HTMLElement, list: "advantage" | "disadvantage", skill: string) {
-        const menu = await openMenu(user, within(modal).getByRole("button", { name: `Add skill ${list}` }))
+        const menu = await openMenu(user, within(modal).getByRole("button", { name: `Add ${list}` }))
         await user.click(within(menu).getByRole("menuitem", { name: skill }))
       }
 
-      it("persists the skills it grants advantage and disadvantage on, in skill order", async () => {
+      it("persists the rolls and skills it grants advantage and disadvantage on, in the order offered", async () => {
         const user = userEvent.setup()
         const onUpdate = vi.fn()
         const modal = openSkillEffectForm(onUpdate)
         await pick(user, modal, "advantage", "Perception")
         await pick(user, modal, "advantage", "Insight")
+        await pick(user, modal, "advantage", "Initiative")
         await pick(user, modal, "disadvantage", "Stealth")
         fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
         expect(onUpdate).toHaveBeenCalledWith(
@@ -2056,8 +2057,8 @@ describe("FeaturesModule", () => {
             speciesTraits: expect.arrayContaining([
               expect.objectContaining({
                 name: "Keen Senses",
-                featureType: "Skill Advantage/Disadvantage",
-                levelEffects: [{ level: 1, effects: { skillAdvantage: ["insight", "perception"], skillDisadvantage: ["stealth"] } }],
+                featureType: "Advantage/Disadvantage",
+                levelEffects: [{ level: 1, effects: { rollAdvantage: ["initiative"], skillAdvantage: ["insight", "perception"], skillDisadvantage: ["stealth"] } }],
               }),
             ]),
           })
@@ -2068,9 +2069,10 @@ describe("FeaturesModule", () => {
         const user = userEvent.setup()
         const modal = openSkillEffectForm()
         await pick(user, modal, "advantage", "Perception")
-        const menu = await openMenu(user, within(modal).getByRole("button", { name: "Add skill disadvantage" }))
+        const menu = await openMenu(user, within(modal).getByRole("button", { name: "Add disadvantage" }))
         expect(within(menu).getByRole("menuitem", { name: "Stealth" })).toBeInTheDocument()
         expect(within(menu).queryByRole("menuitem", { name: "Perception" })).not.toBeInTheDocument()
+        expect(within(menu).queryByRole("menuitem", { name: "This Weapon's Attacks" })).not.toBeInTheDocument()
       })
 
       it("stores an emptied list as absent", async () => {
@@ -2078,7 +2080,7 @@ describe("FeaturesModule", () => {
         const onUpdate = vi.fn()
         const modal = openSkillEffectForm(onUpdate)
         await pick(user, modal, "advantage", "Perception")
-        fireEvent.click(within(modal).getByRole("button", { name: "Remove skill advantage Perception" }))
+        fireEvent.click(within(modal).getByRole("button", { name: "Remove advantage Perception" }))
         fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
         expect(onUpdate).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -2775,7 +2777,7 @@ describe("FeaturesModule", () => {
 
       it("lists the skills granted advantage and disadvantage", () => {
         const feature = makeFeature({
-          featureType: "Skill Advantage/Disadvantage",
+          featureType: "Advantage/Disadvantage",
           levelEffects: [{ level: 1, effects: { skillAdvantage: ["perception", "insight"], skillDisadvantage: ["stealth"] } }],
         })
         render(() => <FeaturesModule character={makeCharacter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)

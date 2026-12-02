@@ -314,8 +314,8 @@ describe("RestModal", () => {
 
   describe("advantage and disadvantage added in combat", () => {
     const combatAdvantages = [
-      { name: "Help", kind: "advantage" as const, skill: "stealth" as const },
-      { name: "Distracted", kind: "disadvantage" as const, skill: null },
+      { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
+      { name: "Distracted", kind: "disadvantage" as const, appliesTo: null },
     ]
     const confirm = () => fireEvent.click(within(getDialog()).getByRole("button", { name: /confirm rest/i }))
     const switchToLong = () => fireEvent.click(within(getDialog()).getByRole("button", { name: /long rest/i }))

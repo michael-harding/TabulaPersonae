@@ -29,6 +29,16 @@ describe("CalculatedValue", () => {
     expect(screen.getByText("Strength")).toBeInTheDocument()
   })
 
+  it.each([
+    ["calculated", false, "(Ability Score) · Advantage — granted by Help", "Strength 14, advantage"],
+    ["custom", true, "Custom · Advantage — granted by Help", "Strength 9, advantage"],
+  ])("shows the advantage on a %s value's roll", async (_, custom, tooltip, name) => {
+    render(() => <CalculatedValue {...baseProps({ custom, value: 9, advantage: { kinds: ["advantage"], tooltip: "Advantage — granted by Help" } })} />)
+    expect(screen.getByTestId("strength-advantage-badge")).toHaveTextContent("A")
+    fireEvent.focus(screen.getByRole("group", { name }))
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent(tooltip))
+  })
+
   it("renders an icon alongside the label when provided", () => {
     render(() => <CalculatedValue {...baseProps({ icon: <span data-test="str-icon" /> })} />)
     expect(screen.getByTestId("str-icon")).toBeInTheDocument()

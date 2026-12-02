@@ -54,8 +54,19 @@ import {
   getEffectiveSavingThrowProficiency,
   getEffectiveSkillProficiency,
   getEffectiveSkillAdvantage,
-  skillAdvantageParts,
-  skillAdvantageKinds,
+  advantageParts,
+  advantageKinds,
+  advantageTargets,
+  withAdvantageTargets,
+  withAdvantageLabel,
+  withAdvantageTooltip,
+  attackModesAtRange,
+  getEntryAttackAdvantage,
+  getInitiativeAdvantage,
+  getSavingThrowAdvantage,
+  getSpellAttackAdvantage,
+  getWeaponAttackAdvantage,
+  isItemRollAdvantageActive,
   combatAdvantageLabel,
   combatAdvantageLabels,
   hasCombatAdvantage,
@@ -2200,8 +2211,9 @@ describe("inferFeatureType", () => {
   it.each([
     ["advantage", { skillAdvantage: ["perception" as const] }],
     ["disadvantage", { skillDisadvantage: ["stealth" as const] }],
-  ])("infers 'Skill Advantage/Disadvantage' from a skill %s alone", (_, effects) => {
-    expect(inferFeatureType(undefined, [{ level: 1, effects }])).toBe("Skill Advantage/Disadvantage")
+    ["roll advantage", { rollAdvantage: ["initiative" as const] }],
+  ])("infers 'Advantage/Disadvantage' from a %s alone", (_, effects) => {
+    expect(inferFeatureType(undefined, [{ level: 1, effects }])).toBe("Advantage/Disadvantage")
   })
 
   it("infers 'Senses' from an explicit sense value of 0", () => {
@@ -2347,7 +2359,7 @@ describe("getEffectiveSkillAdvantage", () => {
   describe("from combat advantages", () => {
     const character = (overrides: Partial<Character> = {}) => ({
       skills: skillsWith({}), equipment: [], classFeatures: [], speciesTraits: [], feats: [], level: 1,
-      combatAdvantages: [{ name: "Help", kind: "advantage" as const, skill: "stealth" as const }], ...overrides,
+      combatAdvantages: [{ name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const }], ...overrides,
     })
 
     it("grants advantage on its own skill, named as entered", () => {
@@ -2359,14 +2371,14 @@ describe("getEffectiveSkillAdvantage", () => {
     })
 
     it("grants nothing on any skill when it has none", () => {
-      const reminder = character({ combatAdvantages: [{ name: "Help", kind: "advantage", skill: null }] })
+      const reminder = character({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] })
       for (const skill of ["stealth", "arcana"] as const) {
         expect(getEffectiveSkillAdvantage(reminder, skill)).toEqual({ state: "none", isManualOverride: false, advantageSources: [], disadvantageSources: [] })
       }
     })
 
     it("grants disadvantage on its own skill", () => {
-      expect(getEffectiveSkillAdvantage(character({ combatAdvantages: [{ name: "Distracted", kind: "disadvantage", skill: "insight" }] }), "insight"))
+      expect(getEffectiveSkillAdvantage(character({ combatAdvantages: [{ name: "Distracted", kind: "disadvantage", appliesTo: "insight" }] }), "insight"))
         .toEqual({ state: "disadvantage", isManualOverride: false, advantageSources: [], disadvantageSources: ["Distracted"] })
     })
 
@@ -2384,19 +2396,221 @@ describe("getEffectiveSkillAdvantage", () => {
   })
 })
 
+describe("isItemRollAdvantageActive", () => {
+  it("needs a mundane item only equipped, whatever its attunement fields hold", () => {
+    expect(isItemRollAdvantageActive({ equipped: true, magic: false, requiresAttunement: true })).toBe(true)
+    expect(isItemRollAdvantageActive({ equipped: false })).toBe(false)
+  })
+
+  it("needs a magic item attuned as well, if it requires attunement", () => {
+    expect(isItemRollAdvantageActive({ equipped: true, magic: true, requiresAttunement: false })).toBe(true)
+    expect(isItemRollAdvantageActive({ equipped: true, magic: true, requiresAttunement: true, attuned: false })).toBe(false)
+    expect(isItemRollAdvantageActive({ equipped: true, magic: true, requiresAttunement: true, attuned: true })).toBe(true)
+  })
+})
+
+describe("advantage on initiative and saving throws", () => {
+  const character = (overrides: Partial<Character> = {}): Character => ({ ...createDefaultCharacter(), ...overrides })
+  const none = { kinds: [], tooltip: "" }
+
+  it("is nothing when nothing gives it", () => {
+    expect(getInitiativeAdvantage(character())).toEqual(none)
+    expect(getSavingThrowAdvantage(character(), "dexterity")).toEqual(none)
+    expect(getSpellAttackAdvantage(character())).toEqual(none)
+  })
+
+  it("names every source: items, features, spells in effect and combat advantages", () => {
+    const haste = makeEffectSpell({ id: "haste", name: "Haste", duration: "1 minute", rollAdvantage: ["dexterity-save"] })
+    const given = character({
+      equipment: [makeMagicItem({ name: "Cloak", modifiers: { rollAdvantage: ["saving-throws"] } })],
+      classFeatures: [makeFeature({ name: "Danger Sense", levelEffects: [{ level: 1, effects: { rollAdvantage: ["dexterity-save"] } }] })],
+      spells: [haste], activeSpellIds: ["haste"],
+      combatAdvantages: [{ name: "Cover", kind: "advantage", appliesTo: "dexterity-save" }],
+    })
+    expect(getSavingThrowAdvantage(given, "dexterity"))
+      .toEqual({ kinds: ["advantage"], tooltip: "Advantage — granted by Cloak, Danger Sense Class Feature, Haste Spell, Cover" })
+    expect(getSavingThrowAdvantage(given, "wisdom")).toEqual({ kinds: ["advantage"], tooltip: "Advantage — granted by Cloak" })
+    expect(getInitiativeAdvantage(given)).toEqual(none)
+  })
+
+  it("ignores a feature tier not reached, a spell not in effect and an item not attuned", () => {
+    const given = character({
+      level: 1,
+      equipment: [makeMagicItem({ attuned: false, modifiers: { rollAdvantage: ["initiative"] } })],
+      classFeatures: [makeFeature({ levelEffects: [{ level: 7, effects: { rollAdvantage: ["initiative"] } }] })],
+      spells: [makeEffectSpell({ duration: "1 hour", rollAdvantage: ["initiative"] })],
+    })
+    expect(getInitiativeAdvantage(given)).toEqual(none)
+  })
+
+  it("gives disadvantage", () => {
+    const given = character({ combatAdvantages: [{ name: "Surprised", kind: "disadvantage", appliesTo: "initiative" }] })
+    expect(getInitiativeAdvantage(given)).toEqual({ kinds: ["disadvantage"], tooltip: "Disadvantage — granted by Surprised" })
+  })
+
+  it("cancels advantage against disadvantage, still naming both", () => {
+    const given = character({
+      classFeatures: [makeFeature({ name: "Feral Instinct", levelEffects: [{ level: 1, effects: { rollAdvantage: ["initiative"] } }] })],
+      combatAdvantages: [{ name: "Surprised", kind: "disadvantage", appliesTo: "initiative" }],
+    })
+    expect(getInitiativeAdvantage(given))
+      .toEqual({ kinds: [], tooltip: "Advantage (Feral Instinct Class Feature) and disadvantage (Surprised) cancel out" })
+  })
+
+  it("names a source that covers the roll twice once", () => {
+    const given = character({ classFeatures: [makeFeature({ name: "Blessed", levelEffects: [{ level: 1, effects: { rollAdvantage: ["saving-throws", "wisdom-save"] } }] })] })
+    expect(getSavingThrowAdvantage(given, "wisdom").tooltip).toBe("Advantage — granted by Blessed Class Feature")
+  })
+})
+
+describe("attackModesAtRange", () => {
+  it.each([
+    ["5 ft", ["melee"]],
+    ["5 feet", ["melee"]],
+    ["5ft.", ["melee"]],
+    ["10 ft", ["melee"]],
+    ["Reach", ["melee"]],
+    ["150/600 ft", ["ranged"]],
+    ["150 ft. / 600 ft.", ["ranged"]],
+    ["5/15 ft", ["ranged"]],
+    ["120 feet", ["ranged"]],
+    ["5 ft, thrown 20/60 ft", ["melee", "ranged"]],
+    ["5 ft (20/60)", ["melee", "ranged"]],
+    ["", []],
+    [undefined, []],
+    ["Special", []],
+  ])("reads %j as %j", (range, modes) => {
+    expect(attackModesAtRange(range, false)).toEqual(modes)
+  })
+
+  it("also reads a weapon that can be thrown as melee when it gives only its thrown range", () => {
+    expect(attackModesAtRange("20/60 ft", true)).toEqual(["melee", "ranged"])
+    expect(attackModesAtRange("5 ft", true)).toEqual(["melee"])
+  })
+})
+
+describe("advantage on attacks", () => {
+  const character = (appliesTo: NonNullable<Character["combatAdvantages"]>[number]["appliesTo"], overrides: Partial<Character> = {}): Character =>
+    ({ ...createDefaultCharacter(), combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo }], ...overrides })
+  const weapon = (weaponRange: string, attackAbility: "str" | "dex" | "finesse") =>
+    makeWeaponItem({ weaponStats: { damage: "1d8", damageType: "slashing", weaponRange, attackAbility, proficient: true } })
+  const longsword = weapon("5 ft", "str")
+  const longbow = weapon("150/600 ft", "dex")
+  const dagger = weapon("20/60 ft", "finesse")
+
+  it.each([
+    ["attacks", true, true, true],
+    ["weapon-attacks", true, true, false],
+    ["melee-weapon-attacks", true, false, false],
+    ["ranged-weapon-attacks", false, true, false],
+    ["spell-attacks", false, false, true],
+    ["initiative", false, false, false],
+  ] as const)("%s covers the right attacks", (target, melee, ranged, spell) => {
+    const given = character(target)
+    expect(getWeaponAttackAdvantage(given, longsword).kinds).toEqual(melee ? ["advantage"] : [])
+    expect(getWeaponAttackAdvantage(given, longbow).kinds).toEqual(ranged ? ["advantage"] : [])
+    expect(getSpellAttackAdvantage(given).kinds).toEqual(spell ? ["advantage"] : [])
+  })
+
+  it("says which way of using a thrown weapon has advantage", () => {
+    expect(getWeaponAttackAdvantage(character("melee-weapon-attacks"), dagger))
+      .toEqual({ kinds: ["advantage"], tooltip: "Melee: Advantage — granted by Help" })
+    expect(getWeaponAttackAdvantage(character("ranged-weapon-attacks"), dagger))
+      .toEqual({ kinds: ["advantage"], tooltip: "Ranged: Advantage — granted by Help" })
+    expect(getWeaponAttackAdvantage(character("attacks"), dagger))
+      .toEqual({ kinds: ["advantage"], tooltip: "Advantage — granted by Help" })
+  })
+
+  it("doesn't cancel a thrown weapon's melee advantage against its ranged disadvantage", () => {
+    const given = character("melee-weapon-attacks", {
+      combatAdvantages: [
+        { name: "Reckless", kind: "advantage", appliesTo: "melee-weapon-attacks" },
+        { name: "Enemy Adjacent", kind: "disadvantage", appliesTo: "ranged-weapon-attacks" },
+      ],
+    })
+    expect(getWeaponAttackAdvantage(given, dagger)).toEqual({
+      kinds: ["advantage", "disadvantage"],
+      tooltip: "Melee: Advantage — granted by Reckless · Ranged: Disadvantage — granted by Enemy Adjacent",
+    })
+  })
+
+  it("goes by the ability of a weapon whose range doesn't say", () => {
+    expect(getWeaponAttackAdvantage(character("melee-weapon-attacks"), weapon("", "str")).kinds).toEqual(["advantage"])
+    expect(getWeaponAttackAdvantage(character("ranged-weapon-attacks"), weapon("", "dex")).kinds).toEqual(["advantage"])
+    expect(getWeaponAttackAdvantage(character("melee-weapon-attacks"), weapon("", "dex")).kinds).toEqual([])
+  })
+
+  it("gives this-weapon only to the weapon that has it", () => {
+    const keen: Equipment = { ...longsword, id: "keen", name: "Keen Blade", modifiers: { rollAdvantage: ["this-weapon"] } }
+    const given = { ...createDefaultCharacter(), equipment: [keen, longsword] }
+    expect(getWeaponAttackAdvantage(given, keen)).toEqual({ kinds: ["advantage"], tooltip: "Advantage — granted by Keen Blade" })
+    expect(getWeaponAttackAdvantage(given, longsword).kinds).toEqual([])
+    expect(getSpellAttackAdvantage(given).kinds).toEqual([])
+  })
+
+  it("treats a feature's or custom action's attack as a spell's with the spell attack bonus, else as a weapon's", () => {
+    const spellAttack = { attackRoll: true, attackAbility: "spellcasting" as const, range: "5 ft" }
+    expect(getEntryAttackAdvantage(character("spell-attacks"), spellAttack)?.kinds).toEqual(["advantage"])
+    expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), spellAttack)?.kinds).toEqual([])
+    const customAttack = { attackRoll: true, attackAbility: "custom" as const, attackBonus: 5, range: "5 ft" }
+    expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), customAttack)?.kinds).toEqual(["advantage"])
+    expect(getEntryAttackAdvantage(character("spell-attacks"), customAttack)?.kinds).toEqual([])
+  })
+
+  it("takes a Strength attack without a range as melee, and any other as neither", () => {
+    expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), { attackRoll: true })?.kinds).toEqual(["advantage"])
+    const custom = { attackRoll: true, attackAbility: "custom" as const }
+    expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), custom)?.kinds).toEqual([])
+    expect(getEntryAttackAdvantage(character("weapon-attacks"), custom)?.kinds).toEqual(["advantage"])
+  })
+
+  it("is undefined for a feature or action that makes no attack", () => {
+    expect(getEntryAttackAdvantage(character("attacks"), { saveAbility: "dexterity" })).toBeUndefined()
+  })
+})
+
+describe("withAdvantageTargets / advantageTargets", () => {
+  it("splits what's chosen into rolls and skills, each in the order offered", () => {
+    const grants = withAdvantageTargets("advantage", ["stealth", "initiative", "acrobatics", "attacks"])
+    expect(grants).toEqual({ rollAdvantage: ["attacks", "initiative"], skillAdvantage: ["acrobatics", "stealth"] })
+    expect(advantageTargets(grants, "advantage")).toEqual(["attacks", "initiative", "acrobatics", "stealth"])
+    expect(advantageTargets(grants, "disadvantage")).toEqual([])
+  })
+
+  it("leaves an empty list undefined, and the other kind's fields out", () => {
+    expect(withAdvantageTargets("disadvantage", [])).toStrictEqual({ rollDisadvantage: undefined, skillDisadvantage: undefined })
+  })
+})
+
+describe("withAdvantageTooltip / withAdvantageLabel", () => {
+  it("adds to the value's own tooltip, or stands alone without one", () => {
+    const advantage = { kinds: ["advantage" as const], tooltip: "Advantage — granted by Help" }
+    expect(withAdvantageTooltip("+2 (Dex)", advantage)).toBe("+2 (Dex) · Advantage — granted by Help")
+    expect(withAdvantageTooltip(undefined, advantage)).toBe("Advantage — granted by Help")
+    expect(withAdvantageTooltip("+2 (Dex)", { kinds: [], tooltip: "" })).toBe("+2 (Dex)")
+    expect(withAdvantageTooltip("+2 (Dex)", undefined)).toBe("+2 (Dex)")
+  })
+
+  it("names the badges after the value", () => {
+    expect(withAdvantageLabel("Attack +5", ["advantage", "disadvantage"])).toBe("Attack +5, advantage, disadvantage")
+    expect(withAdvantageLabel("Attack +5", undefined)).toBe("Attack +5")
+  })
+})
+
 describe("combatAdvantageLabel", () => {
-  it("is the name, then the skill if it has one", () => {
-    expect(combatAdvantageLabel({ name: "Help", skill: "sleightOfHand" })).toBe("Help (Sleight of Hand)")
-    expect(combatAdvantageLabel({ name: "Help", skill: null })).toBe("Help")
+  it("is the name, then what it applies to, if anything", () => {
+    expect(combatAdvantageLabel({ name: "Help", appliesTo: "sleightOfHand" })).toBe("Help (Sleight of Hand)")
+    expect(combatAdvantageLabel({ name: "Help", appliesTo: "attacks" })).toBe("Help (Attack Rolls)")
+    expect(combatAdvantageLabel({ name: "Help", appliesTo: null })).toBe("Help")
   })
 })
 
 describe("combatAdvantageLabels", () => {
   it("lists the labels of one kind in the order added", () => {
     const combatAdvantages = [
-      { name: "Help", kind: "advantage" as const, skill: "stealth" as const },
-      { name: "Distracted", kind: "disadvantage" as const, skill: null },
-      { name: "Bardic Cheer", kind: "advantage" as const, skill: null },
+      { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
+      { name: "Distracted", kind: "disadvantage" as const, appliesTo: null },
+      { name: "Bardic Cheer", kind: "advantage" as const, appliesTo: null },
     ]
     expect(combatAdvantageLabels({ combatAdvantages }, "advantage")).toEqual(["Help (Stealth)", "Bardic Cheer"])
     expect(combatAdvantageLabels({ combatAdvantages }, "disadvantage")).toEqual(["Distracted"])
@@ -2408,34 +2622,34 @@ describe("combatAdvantageLabels", () => {
 })
 
 describe("hasCombatAdvantage", () => {
-  const combatAdvantages = [{ name: "Help", kind: "advantage" as const, skill: "stealth" as const }]
+  const combatAdvantages = [{ name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const }]
 
   it("finds an entry of the same kind and skill, ignoring the name's case", () => {
-    expect(hasCombatAdvantage({ combatAdvantages }, { name: "help", kind: "advantage", skill: "stealth" })).toBe(true)
+    expect(hasCombatAdvantage({ combatAdvantages }, { name: "help", kind: "advantage", appliesTo: "stealth" })).toBe(true)
   })
 
   it("tells entries apart by skill and by kind", () => {
-    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "advantage", skill: "athletics" })).toBe(false)
-    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "advantage", skill: null })).toBe(false)
-    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "disadvantage", skill: "stealth" })).toBe(false)
+    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "advantage", appliesTo: "athletics" })).toBe(false)
+    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "advantage", appliesTo: null })).toBe(false)
+    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "disadvantage", appliesTo: "stealth" })).toBe(false)
   })
 
   it("finds nothing when there are none", () => {
-    expect(hasCombatAdvantage({}, { name: "Help", kind: "advantage", skill: null })).toBe(false)
+    expect(hasCombatAdvantage({}, { name: "Help", kind: "advantage", appliesTo: null })).toBe(false)
   })
 })
 
 describe("withCombatAdvantageLabels", () => {
   const combatAdvantages = [
-    { name: "Help", kind: "advantage" as const, skill: "stealth" as const },
-    { name: "Help", kind: "advantage" as const, skill: null },
-    { name: "Help", kind: "disadvantage" as const, skill: "stealth" as const },
+    { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
+    { name: "Help", kind: "advantage" as const, appliesTo: null },
+    { name: "Help", kind: "disadvantage" as const, appliesTo: "stealth" as const },
   ]
 
   it("keeps only the entries of the kind whose labels are given, leaving the other kind as it is", () => {
     expect(withCombatAdvantageLabels({ combatAdvantages }, "advantage", ["Help"])).toEqual([
-      { name: "Help", kind: "advantage", skill: null },
-      { name: "Help", kind: "disadvantage", skill: "stealth" },
+      { name: "Help", kind: "advantage", appliesTo: null },
+      { name: "Help", kind: "disadvantage", appliesTo: "stealth" },
     ])
   })
 
@@ -2444,28 +2658,37 @@ describe("withCombatAdvantageLabels", () => {
   })
 })
 
-describe("skillAdvantageKinds", () => {
+describe("advantageKinds", () => {
+  it("counts rolls as well as skills", () => {
+    expect(advantageKinds({ rollAdvantage: ["initiative"], skillDisadvantage: ["stealth"] })).toEqual(["advantage", "disadvantage"])
+  })
+
   it("names advantage, disadvantage or both, advantage first", () => {
-    expect(skillAdvantageKinds({ skillAdvantage: ["stealth"] })).toEqual(["advantage"])
-    expect(skillAdvantageKinds({ skillDisadvantage: ["stealth"] })).toEqual(["disadvantage"])
-    expect(skillAdvantageKinds({ skillDisadvantage: ["arcana"], skillAdvantage: ["stealth"] })).toEqual(["advantage", "disadvantage"])
+    expect(advantageKinds({ skillAdvantage: ["stealth"] })).toEqual(["advantage"])
+    expect(advantageKinds({ skillDisadvantage: ["stealth"] })).toEqual(["disadvantage"])
+    expect(advantageKinds({ skillDisadvantage: ["arcana"], skillAdvantage: ["stealth"] })).toEqual(["advantage", "disadvantage"])
   })
 
   it("is empty for empty or absent lists", () => {
-    expect(skillAdvantageKinds({ skillAdvantage: [], skillDisadvantage: [] })).toEqual([])
-    expect(skillAdvantageKinds({})).toEqual([])
+    expect(advantageKinds({ skillAdvantage: [], skillDisadvantage: [] })).toEqual([])
+    expect(advantageKinds({})).toEqual([])
   })
 })
 
-describe("skillAdvantageParts", () => {
+describe("advantageParts", () => {
+  it("names rolls before skills", () => {
+    expect(advantageParts({ skillAdvantage: ["perception"], rollAdvantage: ["this-weapon", "initiative"], rollDisadvantage: ["saving-throws"] }))
+      .toEqual(["Advantage: This Weapon's Attacks, Initiative, Perception", "Disadvantage: Saving Throws"])
+  })
+
   it("names the skills of each non-empty list, advantage first", () => {
-    expect(skillAdvantageParts({ skillAdvantage: ["perception", "sleightOfHand"], skillDisadvantage: ["stealth"] }))
+    expect(advantageParts({ skillAdvantage: ["perception", "sleightOfHand"], skillDisadvantage: ["stealth"] }))
       .toEqual(["Advantage: Perception, Sleight of Hand", "Disadvantage: Stealth"])
   })
 
   it("leaves out an empty or absent list", () => {
-    expect(skillAdvantageParts({ skillAdvantage: [], skillDisadvantage: ["stealth"] })).toEqual(["Disadvantage: Stealth"])
-    expect(skillAdvantageParts({})).toEqual([])
+    expect(advantageParts({ skillAdvantage: [], skillDisadvantage: ["stealth"] })).toEqual(["Disadvantage: Stealth"])
+    expect(advantageParts({})).toEqual([])
   })
 })
 

@@ -109,8 +109,8 @@ test.describe("A menu opened inside a dialog", () => {
     await openSheet(page, testCharacter.id, "Inventory")
     await page.locator('[data-test^="equipment-edit-"]').first().click()
     const modal = page.getByRole("dialog")
-    await modal.locator('[data-test="modifier-group-skill-effects"]').click()
-    await modal.getByRole("button", { name: "Add skill advantage" }).click()
+    await modal.locator('[data-test="modifier-group-advantage"]').click()
+    await modal.getByRole("button", { name: "Add advantage" }).click()
 
     await expect(page.getByRole("menuitem").first()).toBeVisible()
     await expectNoViolations(page)

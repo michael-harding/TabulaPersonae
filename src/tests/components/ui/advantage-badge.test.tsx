@@ -1,6 +1,6 @@
 import { axe } from "vitest-axe"
 
-import { AdvantageBadge } from "@/components/ui/advantage-badge"
+import { AdvantageBadge, AdvantageBadges } from "@/components/ui/advantage-badge"
 
 import { render, screen } from "../../test-utils"
 
@@ -38,6 +38,25 @@ describe("AdvantageBadge", () => {
         <AdvantageBadge kind="disadvantage" filled={false} />
       </>
     ))
+    expect((await axe(container)).violations).toHaveLength(0)
+  })
+})
+
+describe("AdvantageBadges", () => {
+  it("shows a badge for each kind, hidden from screen readers", () => {
+    render(() => <AdvantageBadges data-test="attack" kinds={["advantage", "disadvantage"]} />)
+    expect(screen.getByTestId("attack-advantage-badge")).toHaveTextContent("A")
+    expect(screen.getByTestId("attack-disadvantage-badge")).toHaveTextContent("D")
+    expect(screen.getByTestId("attack-advantage-badge")).toHaveAttribute("aria-hidden", "true")
+  })
+
+  it("shows nothing without kinds", () => {
+    const { container } = render(() => <AdvantageBadges data-test="attack" kinds={undefined} />)
+    expect(container).toHaveTextContent("")
+  })
+
+  it("has no accessibility violations", async () => {
+    const { container } = render(() => <AdvantageBadges data-test="attack" kinds={["advantage"]} />)
     expect((await axe(container)).violations).toHaveLength(0)
   })
 })

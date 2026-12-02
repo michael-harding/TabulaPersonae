@@ -170,7 +170,7 @@ const FEATURE_TYPE_COVERED_BY: Record<string, string | null> = {
   "Prepared Spells": null,
   "Saving Throw Proficiency": null,
   "Senses": featureTypeBaseline("Speed"), // a grid of number inputs per level
-  "Skill Advantage/Disadvantage": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"), // chip-list rows per level
+  "Advantage/Disadvantage": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"), // chip-list rows per level
   "Skill Proficiency": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"), // a chip-list row per level
   "Speed": null,
   "Spellcasting": "spell-slots", // the Edit Slots case opens the fixture's Spellcasting feature

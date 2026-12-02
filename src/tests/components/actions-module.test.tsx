@@ -339,6 +339,31 @@ describe("ActionsModule", () => {
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom"))
     })
 
+    it("shows advantage on the attacks it applies to, beside the bonus and in the tooltip", async () => {
+      const bow: Equipment = {
+        id: "bow", name: "Longbow", quantity: 1, weight: 2, description: "", equipped: true, type: "weapon",
+        weaponStats: { damage: "1d8", damageType: "piercing", weaponRange: "150/600 ft", attackAbility: "dex", proficient: true },
+      }
+      const feature: Feature = { id: "ft-1", name: "Unarmed Strike", description: "", source: "class-feature", actionKind: "action", attackRoll: true, attackAbility: "strength" }
+      const character = (appliesTo: "melee-weapon-attacks" | "ranged-weapon-attacks" | "spell-attacks") => fighter({
+        equipment: [bow], attacks: [makeAttack()], classFeatures: [feature], spells: [makeSpell({ attackRoll: true })],
+        combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo }],
+      })
+      const badged = () => ["weapon-bow", "attack-atk-1", "feature-ft-1", "action-spell-sp-1"]
+        .filter((card) => screen.queryByTestId(`action-card-${card}-attack-badge-advantage-badge`))
+      const [shown, setShown] = createStore(character("melee-weapon-attacks"))
+      render(() => <ActionsModule character={shown} onUpdate={vi.fn()} />)
+      expect(badged()).toEqual(["attack-atk-1", "feature-ft-1"])
+      expect(screen.getByTestId("action-card-attack-atk-1-attack-badge")).toHaveTextContent("Attack+5A")
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +5, advantage" }))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom · Advantage — granted by Help"))
+      // The cards follow the character: what it applies to changes while they're shown
+      setShown(reconcile(character("ranged-weapon-attacks")))
+      expect(badged()).toEqual(["weapon-bow"])
+      setShown(reconcile(character("spell-attacks")))
+      expect(badged()).toEqual(["action-spell-sp-1"])
+    })
+
     it("shows no attack badge on a custom action without an attack roll", () => {
       render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackRoll: undefined, attackAbility: undefined, attackBonus: undefined })] })} onUpdate={vi.fn()} />)
       expect(screen.queryByTestId("action-card-attack-atk-1-attack-badge")).not.toBeInTheDocument()

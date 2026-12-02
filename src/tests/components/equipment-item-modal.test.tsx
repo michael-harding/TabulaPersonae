@@ -562,14 +562,56 @@ describe("EquipmentItemModal", () => {
     })
   })
 
-  describe("skill advantage/disadvantage (not gated behind magic)", () => {
+  describe("advantage/disadvantage (not gated behind magic)", () => {
+    const weapon = () => makeItem({
+      type: "weapon",
+      weaponStats: { damage: "1d8", damageType: "slashing", weaponRange: "5 ft", attackAbility: "str", proficient: true },
+      modifiers: { rollAdvantage: ["this-weapon", "initiative"] },
+    })
+    const savedModifiers = (onSave: ReturnType<typeof vi.fn>) => {
+      fireEvent.click(screen.getByTestId("equipment-modal-submit"))
+      return JSON.parse(JSON.stringify(onSave.mock.calls[0][0].modifiers ?? null))
+    }
+
+    it("keeps a weapon's advantage on its own attacks, rolls and skills", () => {
+      const onSave = vi.fn()
+      render(() => <EquipmentItemModal spells={[]} open={true} editingItem={weapon()} onSave={onSave} onCancel={vi.fn()} />)
+      expect(screen.getByRole("button", { name: "Remove advantage This Weapon's Attacks" })).toBeInTheDocument()
+      expect(savedModifiers(onSave)).toEqual({ rollAdvantage: ["this-weapon", "initiative"] })
+    })
+
+    it("drops advantage on its own attacks once the item is no longer a weapon", () => {
+      const onSave = vi.fn()
+      render(() => <EquipmentItemModal spells={[]} open={true} editingItem={weapon()} onSave={onSave} onCancel={vi.fn()} />)
+      fireEvent.click(screen.getByTestId("item-type"))
+      fireEvent.click(screen.getByRole("option", { name: "Other" }))
+      expect(screen.queryByRole("button", { name: "Remove advantage This Weapon's Attacks" })).not.toBeInTheDocument()
+      expect(savedModifiers(onSave)).toEqual({ rollAdvantage: ["initiative"] })
+    })
+
+    it("saves no modifiers once its last advantage is removed", () => {
+      const onSave = vi.fn()
+      render(() => <EquipmentItemModal spells={[]} open={true} editingItem={makeItem({ modifiers: { rollAdvantage: ["initiative"] } })} onSave={onSave} onCancel={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Remove advantage Initiative" }))
+      expect(savedModifiers(onSave)).toBeNull()
+    })
+
+    it("doesn't offer an item that isn't a weapon advantage on its own attacks", async () => {
+      const user = userEvent.setup()
+      render(() => <EquipmentItemModal spells={[]} open={true} editingItem={makeItem()} onSave={vi.fn()} onCancel={vi.fn()} />)
+      fireEvent.click(screen.getByTestId("modifier-group-advantage"))
+      await user.click(screen.getByTestId("modifier-advantage-add"))
+      await waitFor(() => expect(screen.getByRole("menuitem", { name: "Attack Rolls" })).toBeInTheDocument())
+      expect(screen.queryByRole("menuitem", { name: "This Weapon's Attacks" })).not.toBeInTheDocument()
+    })
+
     it("saves a granted skill advantage on a mundane item", async () => {
       const user = userEvent.setup()
       const onSave = vi.fn()
       render(() => <EquipmentItemModal spells={[]} open={true} editingItem={null} onSave={onSave} onCancel={vi.fn()} />)
       fireEvent.input(screen.getByTestId("item-name"), { target: { value: "Cloak of Elvenkind" } })
-      fireEvent.click(screen.getByTestId("modifier-group-skill-effects"))
-      await user.click(screen.getByTestId("modifier-skill-advantage-add"))
+      fireEvent.click(screen.getByTestId("modifier-group-advantage"))
+      await user.click(screen.getByTestId("modifier-advantage-add"))
       await waitFor(() => expect(screen.getByRole("menuitem", { name: "Stealth" })).toBeInTheDocument())
       await user.click(screen.getByRole("menuitem", { name: "Stealth" }))
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))

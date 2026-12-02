@@ -257,7 +257,7 @@ describe("SkillsProficienciesModule", () => {
     })
 
     it("shows an A pip on the skill of an advantage added in combat, named in its tooltip", async () => {
-      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", skill: "stealth" }] })
+      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: "stealth" }] })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
       const pips = screen.getAllByRole("group", { name: "Advantage" })
       expect(pips).toHaveLength(1)
@@ -265,8 +265,22 @@ describe("SkillsProficienciesModule", () => {
       await expectTapTooltip(pips[0], "Advantage — granted by Help")
     })
 
+    it("shows an A badge beside the saving throw it's on, named in its tooltip", async () => {
+      const feature: Feature = {
+        id: "danger", name: "Danger Sense", description: "", source: "class-feature",
+        levelEffects: [{ level: 1, effects: { rollAdvantage: ["dexterity-save"] } }],
+      }
+      render(() => <SkillsProficienciesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("saving-throw-dexterity-advantage-badge")).toHaveTextContent("A")
+      expect(screen.queryByTestId("saving-throw-wisdom-advantage-badge")).not.toBeInTheDocument()
+      await expectTapTooltip(
+        screen.getByRole("group", { name: "Dexterity saving throw +2, advantage" }),
+        "+2 (Dex) · Advantage — granted by Danger Sense Class Feature",
+      )
+    })
+
     it("shows no pip for an advantage added in combat with no skill", () => {
-      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", skill: null }] })
+      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
       expect(screen.queryByText("A")).not.toBeInTheDocument()
     })

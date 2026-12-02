@@ -85,6 +85,13 @@ describe("AbilityScoresModule", () => {
       expect(screen.getByText("Prof")).toBeInTheDocument()
     })
 
+    it("shows the advantage on a saving throw beside it and in its name", () => {
+      const combatAdvantages = [{ name: "Rage", kind: "advantage" as const, appliesTo: "strength-save" as const }]
+      render(() => <AbilityScoresModule character={makeCharacter({ combatAdvantages })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("strength-saving-throw-advantage-badge")).toHaveTextContent("A")
+      expect(screen.getByRole("group", { name: /^Strength saving throw \+\d+, proficient, advantage$/ })).toBeInTheDocument()
+    })
+
     it("does not show saving throw section for non-proficient abilities", () => {
       render(() => <AbilityScoresModule character={makeCharacter({ savingThrows: { strength: false, dexterity: false, constitution: false, intelligence: false, wisdom: false, charisma: false } })} onUpdate={vi.fn()} />)
       expect(screen.queryByText("Prof")).not.toBeInTheDocument()

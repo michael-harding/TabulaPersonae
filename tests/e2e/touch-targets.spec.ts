@@ -166,8 +166,8 @@ test.describe("Touch targets", () => {
     await page.locator('[data-test^="equipment-edit-"]').first().click()
     await expect(page.locator('[data-test="item-name"]')).toHaveValue("Longbow")
     const modal = page.getByRole("dialog")
-    await modal.locator('[data-test="modifier-group-skill-effects"]').click()
-    await modal.getByRole("button", { name: "Add skill advantage" }).click()
+    await modal.locator('[data-test="modifier-group-advantage"]').click()
+    await modal.getByRole("button", { name: "Add advantage" }).click()
     await page.getByRole("menuitem").first().click()
     // The picker stays open for multi-select; close it so it doesn't cover the controls below.
     await page.keyboard.press("Escape")

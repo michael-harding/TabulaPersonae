@@ -194,6 +194,13 @@ describe("SpellsModule", () => {
       expect(screen.queryByRole("button", { name: /^edit$/i })).not.toBeInTheDocument()
     })
 
+    it("shows advantage on spell attacks beside Spell Attack, and not beside the save DC", () => {
+      const combatAdvantages = [{ name: "Help", kind: "advantage" as const, appliesTo: "spell-attacks" as const }]
+      render(() => <SpellsModule character={makeSpellcaster({ combatAdvantages })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("spell-attack-advantage-badge")).toHaveTextContent("A")
+      expect(screen.queryByTestId("spell-save-dc-advantage-badge")).not.toBeInTheDocument()
+    })
+
     it("shows a custom-value toggle for spell attack and spell save DC in edit mode", () => {
       render(() => <SpellsModule character={makeSpellcaster()} onUpdate={vi.fn()} />)
       clickEditButton()
@@ -672,7 +679,7 @@ describe("SpellsModule", () => {
     it("lists the skills the spell grants advantage and disadvantage on, noting it needs to be in effect", () => {
       render(() => <SpellsModule character={makeCharacter({ spells: [enhance] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("2nd Level"))
-      const line = screen.getByTestId("spell-skill-effects-enhance")
+      const line = screen.getByTestId("spell-advantage-enhance")
       expect(line).toHaveTextContent("Advantage: Acrobatics, Stealth")
       expect(line).toHaveTextContent("Disadvantage: Perception")
       expect(line).toHaveTextContent("(while in effect)")
@@ -681,12 +688,12 @@ describe("SpellsModule", () => {
     it("drops the note while the spell is in effect", () => {
       render(() => <SpellsModule character={makeCharacter({ spells: [enhance], activeSpellIds: ["enhance"] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("2nd Level"))
-      expect(screen.getByTestId("spell-skill-effects-enhance")).not.toHaveTextContent("(while in effect)")
+      expect(screen.getByTestId("spell-advantage-enhance")).not.toHaveTextContent("(while in effect)")
     })
 
     it("shows no line for a spell that grants none", () => {
       render(() => <SpellsModule character={makeCharacter({ spells: [makeSpell()] })} onUpdate={vi.fn()} />)
-      expect(screen.queryByTestId("spell-skill-effects-spell-1")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("spell-advantage-spell-1")).not.toBeInTheDocument()
     })
   })
 
