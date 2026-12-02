@@ -1,4 +1,4 @@
-import type { AbilityScores, ActionKind, AdvantageKind, AttackSaveFields, Character, CombatAdvantage, Equipment, ItemModifiers, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
+import type { AbilityScores, ActionKind, AdvantageGrants, AdvantageKind, AttackSaveFields, Character, CombatAdvantage, Equipment, ItemModifiers, ItemRollTarget, RollTarget, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
 import { rollMany, parseDiceString, type DieSize } from "./dice"
 import { FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
@@ -169,7 +169,7 @@ export function inferFeatureType(actionKind: ActionKind | undefined, levelEffect
   if (effects?.creatureType) return 'Creature Type'
   if (effects?.savingThrowProficiencies?.length) return 'Saving Throw Proficiency'
   if (effects?.skillProficiencies?.length) return 'Skill Proficiency'
-  if (effects?.skillAdvantage?.length || effects?.skillDisadvantage?.length) return 'Skill Advantage/Disadvantage'
+  if (effects && advantageKinds(effects).length > 0) return 'Advantage/Disadvantage'
   if (effects?.otherProficiencies?.length) return 'Other Proficiency'
   if (
     effects?.speed != null ||
@@ -329,6 +329,8 @@ export interface FeatureEffectTotals {
   skillProficiencies: Partial<Record<keyof Skills, { expertise: boolean; source: string }>>
   skillAdvantageGrants: Partial<Record<keyof Skills, string[]>>
   skillDisadvantageGrants: Partial<Record<keyof Skills, string[]>>
+  rollAdvantageGrants: Partial<Record<RollTarget, string[]>>
+  rollDisadvantageGrants: Partial<Record<RollTarget, string[]>>
   /** Proficiency/resistance/etc. name -> name of the granting feature (first source wins). */
   otherProficiencies: Record<string, string>
   resistances: Record<string, string>
@@ -424,6 +426,8 @@ export function getActiveFeatureEffects(character: FeatureEffectCharacter): Feat
     skillProficiencies: {},
     skillAdvantageGrants: {},
     skillDisadvantageGrants: {},
+    rollAdvantageGrants: {},
+    rollDisadvantageGrants: {},
     otherProficiencies: {},
     resistances: {},
     immunities: {},
@@ -498,6 +502,12 @@ export function getActiveFeatureEffects(character: FeatureEffectCharacter): Feat
         }
         for (const skill of effects.skillDisadvantage ?? []) {
           (totals.skillDisadvantageGrants[skill] ??= []).push(sourceLabel)
+        }
+        for (const target of effects.rollAdvantage ?? []) {
+          (totals.rollAdvantageGrants[target] ??= []).push(sourceLabel)
+        }
+        for (const target of effects.rollDisadvantage ?? []) {
+          (totals.rollDisadvantageGrants[target] ??= []).push(sourceLabel)
         }
         for (const prof of effects.otherProficiencies ?? []) {
           if (!totals.otherProficiencies[prof]) {
@@ -792,7 +802,7 @@ export function getEffectiveSkillAdvantage(
   const spellSources = (key: "skillAdvantage" | "skillDisadvantage") =>
     spells.filter((spell) => spell[key]?.includes(skill)).map(spellSourceLabel)
   const combatSources = (kind: AdvantageKind) => (character.combatAdvantages ?? [])
-    .filter((entry) => entry.kind === kind && entry.skill === skill).map((entry) => entry.name)
+    .filter((entry) => entry.kind === kind && entry.appliesTo === skill).map((entry) => entry.name)
   const advantageSources = [
     ...(equipTotals.advantage[skill] ?? []), ...(featureTotals.skillAdvantageGrants[skill] ?? []), ...spellSources("skillAdvantage"),
     ...combatSources("advantage"),
@@ -811,11 +821,146 @@ export function getEffectiveSkillAdvantage(
     }
   }
 
-  const hasAdvantage = advantageSources.length > 0
-  const hasDisadvantage = disadvantageSources.length > 0
-  const state: SkillAdvantageState = hasAdvantage && hasDisadvantage ? "none" : hasAdvantage ? "advantage" : hasDisadvantage ? "disadvantage" : "none"
+  return { state: advantageState(advantageSources, disadvantageSources), isManualOverride: false, advantageSources, disadvantageSources }
+}
 
-  return { state, isManualOverride: false, advantageSources, disadvantageSources }
+/** 5e's stacking rule: any advantage and any disadvantage cancel out, however many there are of each. */
+function advantageState(advantageSources: string[], disadvantageSources: string[]): SkillAdvantageState {
+  if (advantageSources.length > 0 && disadvantageSources.length > 0) return "none"
+  if (advantageSources.length > 0) return "advantage"
+  return disadvantageSources.length > 0 ? "disadvantage" : "none"
+}
+
+// ── Advantage on attacks, initiative and saving throws ───────────────────────────────────────
+
+/** The advantage or disadvantage on a roll, as shown beside its value. The value itself never changes. */
+export interface RollAdvantage {
+  /** The badges to show: none when nothing applies or they cancel out. Both only for a thrown weapon (see getWeaponAttackAdvantage). */
+  kinds: AdvantageKind[]
+  /** Names what gives it, also when they cancel out. Empty when nothing applies. */
+  tooltip: string
+}
+
+type RollAdvantageCharacter = FeatureEffectCharacter
+  & Partial<Pick<Character, "equipment" | "spells" | "activeSpellIds" | "combatAdvantages">>
+
+/**
+ * Whether an item's advantage on attacks, initiative and saving throws applies: while it's equipped
+ * and, for a magic item that requires it, attuned. An item needn't be magic to give it.
+ */
+export function isItemRollAdvantageActive(item: Pick<Equipment, "equipped" | "magic" | "requiresAttunement" | "attuned">): boolean {
+  return item.magic ? isItemModifierActive(item) : item.equipped
+}
+
+/** The advantage on a roll that any of `targets` covers; `weaponId` is the weapon an attack is made with. */
+function getRollAdvantage(character: RollAdvantageCharacter, targets: RollTarget[], weaponId?: string): RollAdvantage {
+  const covers = (granted: ItemRollTarget[] | undefined, itemId?: string) =>
+    (granted ?? []).some((target) => (target === "this-weapon" ? itemId != null && itemId === weaponId : targets.includes(target)))
+  const features = getActiveFeatureEffects(character)
+  const spells = activeSpells({ spells: character.spells ?? [], activeSpellIds: character.activeSpellIds })
+  const sources = (kind: AdvantageKind) => {
+    const key = kind === "advantage" ? "rollAdvantage" : "rollDisadvantage"
+    const featureGrants = kind === "advantage" ? features.rollAdvantageGrants : features.rollDisadvantageGrants
+    // One source can cover the roll twice, e.g. with both attacks and weapon attacks
+    return dedupUnion(
+      (character.equipment ?? []).filter((item) => isItemRollAdvantageActive(item) && covers(item.modifiers?.[key], item.id)).map((item) => item.name),
+      targets.flatMap((target) => featureGrants[target] ?? []),
+      spells.filter((spell) => covers(spell[key])).map(spellSourceLabel),
+      (character.combatAdvantages ?? [])
+        .filter((entry) => entry.kind === kind && targets.some((target) => target === entry.appliesTo)).map((entry) => entry.name),
+    )
+  }
+  const advantage = sources("advantage")
+  const disadvantage = sources("disadvantage")
+  const state = advantageState(advantage, disadvantage)
+  if (state === "advantage") return { kinds: [state], tooltip: `Advantage — granted by ${advantage.join(", ")}` }
+  if (state === "disadvantage") return { kinds: [state], tooltip: `Disadvantage — granted by ${disadvantage.join(", ")}` }
+  return {
+    kinds: [],
+    tooltip: advantage.length > 0 ? `Advantage (${advantage.join(", ")}) and disadvantage (${disadvantage.join(", ")}) cancel out` : "",
+  }
+}
+
+export function getInitiativeAdvantage(character: RollAdvantageCharacter): RollAdvantage {
+  return getRollAdvantage(character, ["initiative"])
+}
+
+export function getSavingThrowAdvantage(character: RollAdvantageCharacter, ability: keyof AbilityScores): RollAdvantage {
+  return getRollAdvantage(character, ["saving-throws", `${ability}-save`])
+}
+
+export function getSpellAttackAdvantage(character: RollAdvantageCharacter): RollAdvantage {
+  return getRollAdvantage(character, ["attacks", "spell-attacks"])
+}
+
+type WeaponAttackMode = "melee" | "ranged"
+
+// The longest reach, in feet, a single distance is read as: a reach weapon's 10, or 15 with a longer arm
+const MAX_REACH = 15
+// A normal and a long range: "20/60", "150 ft / 600 ft"
+const SPLIT_RANGE = /\d+[a-z.'\s]*\/\s*\d+/i
+
+/**
+ * Whether attacks at a typed range are melee, ranged or both, e.g. "5 ft" is melee, "150/600 ft"
+ * ranged and "5 ft, thrown 20/60" both. A weapon that can be `thrown` is often given only its thrown
+ * range ("20/60"), and is still a melee weapon. Empty when the text doesn't say.
+ */
+export function attackModesAtRange(range: string | undefined, thrown: boolean): WeaponAttackMode[] {
+  const text = range ?? ""
+  const distances = (text.replace(SPLIT_RANGE, "").match(/\d+(\.\d+)?/g) ?? []).map(Number)
+  const ranged = SPLIT_RANGE.test(text) || distances.some((distance) => distance > MAX_REACH) || /\b(ranged|thrown)\b/i.test(text)
+  const melee = distances.some((distance) => distance <= MAX_REACH) || /\b(melee|reach|touch)\b/i.test(text) || (ranged && thrown)
+  return [...(melee ? ["melee" as const] : []), ...(ranged ? ["ranged" as const] : [])]
+}
+
+/**
+ * The advantage on a weapon attack made in any of `modes`. One that can be made both ways shows the
+ * badge of each, and its tooltip says which is which when they differ.
+ */
+function getWeaponModesAdvantage(character: RollAdvantageCharacter, modes: WeaponAttackMode[], weaponId?: string): RollAdvantage {
+  const inMode = (mode: WeaponAttackMode) => getRollAdvantage(character, ["attacks", "weapon-attacks", `${mode}-weapon-attacks`], weaponId)
+  if (modes.length === 0) return getRollAdvantage(character, ["attacks", "weapon-attacks"], weaponId)
+  if (modes.length === 1) return inMode(modes[0])
+  const melee = inMode("melee")
+  const ranged = inMode("ranged")
+  if (melee.tooltip === ranged.tooltip) return melee
+  return {
+    kinds: ADVANTAGE_KINDS.filter((kind) => melee.kinds.includes(kind) || ranged.kinds.includes(kind)),
+    tooltip: [...(melee.tooltip ? [`Melee: ${melee.tooltip}`] : []), ...(ranged.tooltip ? [`Ranged: ${ranged.tooltip}`] : [])].join(" · "),
+  }
+}
+
+/**
+ * The advantage on attacks with a weapon. Its range says whether they're melee or ranged (see
+ * attackModesAtRange); when it doesn't, a Dexterity weapon is ranged and any other is melee.
+ */
+export function getWeaponAttackAdvantage(character: RollAdvantageCharacter, weapon: Pick<Equipment, "id" | "weaponStats">): RollAdvantage {
+  const usesDexterity = weapon.weaponStats?.attackAbility === "dex"
+  const modes = attackModesAtRange(weapon.weaponStats?.weaponRange, !usesDexterity)
+  return getWeaponModesAdvantage(character, modes.length > 0 ? modes : [usesDexterity ? "ranged" : "melee"], weapon.id)
+}
+
+/**
+ * The advantage on a feature's or custom action's attack; undefined when it makes none. One that uses
+ * the spell attack bonus is a spell attack and any other is a weapon attack, as an unarmed strike is:
+ * melee or ranged by its range, or melee when it gives none and uses Strength.
+ */
+export function getEntryAttackAdvantage(character: RollAdvantageCharacter, entry: AttackSaveFields & { range?: string }): RollAdvantage | undefined {
+  if (!entry.attackRoll) return undefined // Nothing to show advantage on, as getEntryAttack has no bonus
+  const source = entry.attackAbility ?? "strength"
+  if (source === "spellcasting") return getSpellAttackAdvantage(character)
+  const modes = attackModesAtRange(entry.range, source === "strength")
+  return getWeaponModesAdvantage(character, modes.length === 0 && source === "strength" ? ["melee"] : modes)
+}
+
+/** A value's tooltip, then what gives advantage or disadvantage on its roll. */
+export function withAdvantageTooltip(tooltip: string | undefined, advantage: RollAdvantage | undefined): string {
+  return [tooltip, advantage?.tooltip].filter((text) => !!text).join(" · ")
+}
+
+/** A value's accessible name with the badges beside it, e.g. "Initiative +2, advantage". */
+export function withAdvantageLabel(label: string, kinds: AdvantageKind[] | undefined): string {
+  return [label, ...(kinds ?? [])].join(", ")
 }
 
 // abilityScores and equipment are optional because the calculations already fall back when they
@@ -1485,16 +1630,71 @@ export const SKILL_DISPLAY_NAMES = {
 /** Every skill, in the order the sheet lists them. */
 export const SKILL_KEYS = Object.keys(SKILL_DISPLAY_NAMES) as (keyof Skills)[]
 
+export const ADVANTAGE_KINDS: readonly AdvantageKind[] = ["advantage", "disadvantage"]
+
+const ROLL_TARGET_LABELS: Record<ItemRollTarget, string> = {
+  "this-weapon": "This Weapon's Attacks",
+  "attacks": "Attack Rolls",
+  "weapon-attacks": "Weapon Attacks",
+  "melee-weapon-attacks": "Melee Weapon Attacks",
+  "ranged-weapon-attacks": "Ranged Weapon Attacks",
+  "spell-attacks": "Spell Attacks",
+  "initiative": "Initiative",
+  "saving-throws": "Saving Throws",
+  "strength-save": "Strength Saves",
+  "dexterity-save": "Dexterity Saves",
+  "constitution-save": "Constitution Saves",
+  "intelligence-save": "Intelligence Saves",
+  "wisdom-save": "Wisdom Saves",
+  "charisma-save": "Charisma Saves",
+}
+
+/** Anything advantage or disadvantage can be given on: a roll or a skill. */
+export type AdvantageTarget = ItemRollTarget | keyof Skills
+
+const isRollTarget = <Roll extends ItemRollTarget>(target: Roll | keyof Skills): target is Roll => target in ROLL_TARGET_LABELS
+
+/** What an item's advantage can apply to, in the order the forms offer it: rolls, then skills. */
+export const ITEM_ADVANTAGE_TARGETS: readonly AdvantageTarget[] = [...(Object.keys(ROLL_TARGET_LABELS) as ItemRollTarget[]), ...SKILL_KEYS]
+
+/** The same for anything that isn't a weapon. */
+export const ADVANTAGE_TARGETS = ITEM_ADVANTAGE_TARGETS.filter((target): target is RollTarget | keyof Skills => target !== "this-weapon")
+
+export function advantageTargetLabel(target: AdvantageTarget): string {
+  return isRollTarget(target) ? ROLL_TARGET_LABELS[target] : SKILL_DISPLAY_NAMES[target]
+}
+
+/** Everything the grants give one kind on, rolls first. */
+export function advantageTargets<Roll extends ItemRollTarget>(grants: AdvantageGrants<Roll>, kind: AdvantageKind): (Roll | keyof Skills)[] {
+  return kind === "advantage"
+    ? [...(grants.rollAdvantage ?? []), ...(grants.skillAdvantage ?? [])]
+    : [...(grants.rollDisadvantage ?? []), ...(grants.skillDisadvantage ?? [])]
+}
+
+/** The fields giving one kind on exactly `targets`, in the order the forms offer them. An empty list is undefined: absent once stored. */
+export function withAdvantageTargets<Roll extends ItemRollTarget>(kind: AdvantageKind, targets: (Roll | keyof Skills)[]): AdvantageGrants<Roll> {
+  const ordered = [...targets].sort((a, b) => ITEM_ADVANTAGE_TARGETS.indexOf(a) - ITEM_ADVANTAGE_TARGETS.indexOf(b))
+  const rolls = ordered.filter((target): target is Roll => isRollTarget(target))
+  const skills = ordered.filter((target): target is Exclude<typeof target, Roll> => !isRollTarget(target))
+  const rollList = rolls.length > 0 ? rolls : undefined
+  const skillList = skills.length > 0 ? skills : undefined
+  return kind === "advantage"
+    ? { rollAdvantage: rollList, skillAdvantage: skillList }
+    : { rollDisadvantage: rollList, skillDisadvantage: skillList }
+}
+
 /**
- * The card text for the skills something gives advantage or disadvantage on, e.g.
- * ["Advantage: Perception, Insight", "Disadvantage: Stealth"]. Empty lists are left out.
+ * The card text for what something gives advantage or disadvantage on, e.g.
+ * ["Advantage: Initiative, Perception", "Disadvantage: Stealth"]. Empty lists are left out.
  */
-export function skillAdvantageParts(grants: Pick<FeatureEffects, "skillAdvantage" | "skillDisadvantage">): string[] {
-  const names = (skills: (keyof Skills)[] | undefined) => (skills ?? []).map((skill) => SKILL_DISPLAY_NAMES[skill]).join(", ")
-  return [
-    ...(grants.skillAdvantage?.length ? [`Advantage: ${names(grants.skillAdvantage)}`] : []),
-    ...(grants.skillDisadvantage?.length ? [`Disadvantage: ${names(grants.skillDisadvantage)}`] : []),
-  ]
+export function advantageParts(grants: AdvantageGrants<ItemRollTarget>): string[] {
+  return advantageKinds(grants).map((kind) =>
+    `${kind === "advantage" ? "Advantage" : "Disadvantage"}: ${advantageTargets(grants, kind).map(advantageTargetLabel).join(", ")}`)
+}
+
+/** Whether something gives advantage, disadvantage or both on anything, advantage first. */
+export function advantageKinds(grants: AdvantageGrants<ItemRollTarget>): AdvantageKind[] {
+  return ADVANTAGE_KINDS.filter((kind) => advantageTargets(grants, kind).length > 0)
 }
 
 export function formatModifier(modifier: number): string {
@@ -1608,9 +1808,9 @@ export function displayedConditions(character: Pick<Character, "conditions" | "e
 
 // ── Advantage and disadvantage added in combat ───────────────────────────────────────────────
 
-/** A combat advantage as shown: its name, then its skill if it has one, e.g. "Help (Stealth)". */
-export function combatAdvantageLabel(entry: Pick<CombatAdvantage, "name" | "skill">): string {
-  return entry.skill == null ? entry.name : `${entry.name} (${SKILL_DISPLAY_NAMES[entry.skill]})`
+/** A combat advantage as shown: its name, then what it applies to, if anything, e.g. "Help (Stealth)". */
+export function combatAdvantageLabel(entry: Pick<CombatAdvantage, "name" | "appliesTo">): string {
+  return entry.appliesTo == null ? entry.name : `${entry.name} (${advantageTargetLabel(entry.appliesTo)})`
 }
 
 /** The labels of the character's combat advantages of one kind, in the order added. */
@@ -1618,11 +1818,11 @@ export function combatAdvantageLabels(character: Pick<Character, "combatAdvantag
   return (character.combatAdvantages ?? []).filter((entry) => entry.kind === kind).map(combatAdvantageLabel)
 }
 
-/** Whether the character already has the entry: the same kind and skill, and a name differing at most in case. */
+/** Whether the character already has the entry: the same kind, applying to the same thing, and a name differing at most in case. */
 export function hasCombatAdvantage(character: Pick<Character, "combatAdvantages">, entry: CombatAdvantage): boolean {
   const name = entry.name.trim().toLowerCase()
   return (character.combatAdvantages ?? []).some((existing) =>
-    existing.kind === entry.kind && existing.skill === entry.skill && existing.name.trim().toLowerCase() === name)
+    existing.kind === entry.kind && existing.appliesTo === entry.appliesTo && existing.name.trim().toLowerCase() === name)
 }
 
 /** combatAdvantages keeping, of one kind, only the entries whose labels are given. The other kind's are untouched. */
@@ -1632,14 +1832,6 @@ export function withCombatAdvantageLabels(
   labels: string[],
 ): CombatAdvantage[] {
   return (character.combatAdvantages ?? []).filter((entry) => entry.kind !== kind || labels.includes(combatAdvantageLabel(entry)))
-}
-
-/** Whether a spell or feature gives advantage, disadvantage or both on any skill, advantage first. */
-export function skillAdvantageKinds(effects: Pick<FeatureEffects, "skillAdvantage" | "skillDisadvantage">): AdvantageKind[] {
-  return [
-    ...(effects.skillAdvantage?.length ? ["advantage" as const] : []),
-    ...(effects.skillDisadvantage?.length ? ["disadvantage" as const] : []),
-  ]
 }
 
 // ── Spells in effect ──────────────────────────────────────────────────────────────────────────

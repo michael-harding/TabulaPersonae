@@ -3,15 +3,19 @@ import { createStore, reconcile, unwrap } from "solid-js/store"
 import Save from "lucide-solid/icons/save"
 import Gem from "lucide-solid/icons/gem"
 
-import type { AbilityScores, ActionKind, Equipment, ItemModifiers, ItemRarity, ItemSpellGrant, SenseType, Skills, Spell } from "@/lib/character-types"
+import type { AbilityScores, ActionKind, AdvantageGrants, Equipment, ItemModifiers, ItemRarity, ItemRollTarget, ItemSpellGrant, SenseType, Spell } from "@/lib/character-types"
 import { spellNameResolver } from "@/lib/feature-effect-lines"
 import {
   DAMAGE_TYPE_OPTIONS,
   CONDITIONS,
   SENSE_TYPES,
   SENSE_LABELS,
-  SKILL_DISPLAY_NAMES,
-  SKILL_KEYS,
+  ADVANTAGE_KINDS,
+  ADVANTAGE_TARGETS,
+  ITEM_ADVANTAGE_TARGETS,
+  advantageKinds,
+  advantageTargets,
+  withAdvantageTargets,
   ABILITY_KEYS,
   ABILITY_ABBREVIATIONS,
   ZERO_ABILITY_SCORES,
@@ -28,6 +32,7 @@ import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
+import { AdvantageFields } from "@/components/advantage-fields"
 import { DamageFields, GainFields } from "@/components/effect-fields"
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Combobox } from "@/components/ui/combobox"
@@ -46,13 +51,15 @@ export const RARITY_OPTIONS: { value: ItemRarity; label: string }[] = [
 // An item need not be used as an action at all
 const ITEM_ACTION_KIND_OPTIONS: { value: ActionKind | ""; label: string }[] = [{ value: "", label: "None" }, ...ACTION_KIND_OPTIONS]
 
-// skillAdvantage/skillDisadvantage activate on equip alone (see getEquipmentSkillEffectTotals),
-// unlike every other ItemModifiers field, which requires magic + attunement — the item summary
-// line renders them in a separate block, so this excludes them from the "has any magic-gated
-// modifier" check that controls that shared block's visibility and active/inactive styling.
+// Advantage and disadvantage don't need a magic item, unlike every other ItemModifiers field (see
+// getEquipmentSkillEffectTotals and isItemRollAdvantageActive) — the item summary line renders them
+// in a separate block, so this excludes them from the "has any magic-gated modifier" check that
+// controls that shared block's visibility and active/inactive styling.
+const ADVANTAGE_KEYS: readonly string[] = ["skillAdvantage", "skillDisadvantage", "rollAdvantage", "rollDisadvantage"] satisfies (keyof ItemModifiers)[]
+
 export function hasOtherModifierFields(mods: ItemModifiers | undefined): boolean {
   if (!mods) return false
-  return Object.keys(mods).some((key) => key !== "skillAdvantage" && key !== "skillDisadvantage")
+  return Object.keys(mods).some((key) => !ADVANTAGE_KEYS.includes(key))
 }
 
 export type EquipmentType = "weapon" | "armor" | "tool" | "consumable" | "treasure" | "other"
@@ -114,8 +121,7 @@ interface EquipmentFormData {
   modifierAbilityScoreMaxCaps: Record<keyof AbilityScores, number>
   modifierLanguages: string[]
   modifierProficiencies: string[]
-  modifierSkillAdvantage: (keyof Skills)[]
-  modifierSkillDisadvantage: (keyof Skills)[]
+  modifierAdvantage: AdvantageGrants<ItemRollTarget>
   modifierGrantedSpells: ItemSpellGrant[]
 }
 
@@ -163,8 +169,7 @@ const defaultEquipmentForm: EquipmentFormData = {
   modifierAbilityScoreMaxCaps: { ...ZERO_ABILITY_SCORES },
   modifierLanguages: [],
   modifierProficiencies: [],
-  modifierSkillAdvantage: [],
-  modifierSkillDisadvantage: [],
+  modifierAdvantage: {},
   modifierGrantedSpells: [],
 }
 
@@ -209,8 +214,8 @@ function hasMovementValues(d: EquipmentFormData): boolean {
 function hasLanguageValues(d: EquipmentFormData): boolean {
   return d.modifierLanguages.length > 0 || d.modifierProficiencies.length > 0
 }
-function hasSkillEffectValues(d: EquipmentFormData): boolean {
-  return d.modifierSkillAdvantage.length > 0 || d.modifierSkillDisadvantage.length > 0
+function hasAdvantageValues(d: EquipmentFormData): boolean {
+  return advantageKinds(d.modifierAdvantage).length > 0
 }
 function hasCombatBonusValues(d: EquipmentFormData): boolean {
   return d.modifierArmorClass !== 0 || d.modifierInitiative !== 0 || d.modifierWeaponBonus !== 0
@@ -257,7 +262,7 @@ function EquipmentForm(props: EquipmentFormProps) {
   const [openSenses, setOpenSenses] = createSignal(hasSenseValues(props.initialData))
   const [openMovement, setOpenMovement] = createSignal(hasMovementValues(props.initialData))
   const [openLanguages, setOpenLanguages] = createSignal(hasLanguageValues(props.initialData))
-  const [openSkillEffects, setOpenSkillEffects] = createSignal(hasSkillEffectValues(props.initialData))
+  const [openAdvantage, setOpenAdvantage] = createSignal(hasAdvantageValues(props.initialData))
   const [openCombatBonuses, setOpenCombatBonuses] = createSignal(hasCombatBonusValues(props.initialData))
   const [openUses, setOpenUses] = createSignal(hasChargesValues(props.initialData))
   const [openGrantedSpells, setOpenGrantedSpells] = createSignal(props.initialData.modifierGrantedSpells.length > 0)
@@ -280,7 +285,7 @@ function EquipmentForm(props: EquipmentFormProps) {
         setOpenSenses(hasSenseValues(init))
         setOpenMovement(hasMovementValues(init))
         setOpenLanguages(hasLanguageValues(init))
-        setOpenSkillEffects(hasSkillEffectValues(init))
+        setOpenAdvantage(hasAdvantageValues(init))
         setOpenCombatBonuses(hasCombatBonusValues(init))
         setOpenUses(hasChargesValues(init))
         setOpenGrantedSpells(init.modifierGrantedSpells.length > 0)
@@ -295,6 +300,10 @@ function EquipmentForm(props: EquipmentFormProps) {
     } else {
       if (formData.weaponStats) setFormData("weaponStats", undefined)
       setFormData("modifierWeaponBonus", 0)
+      for (const kind of ADVANTAGE_KINDS) {
+        const targets = advantageTargets(formData.modifierAdvantage, kind).filter((target) => target !== "this-weapon")
+        setFormData("modifierAdvantage", withAdvantageTargets(kind, targets))
+      }
     }
     if (type === "armor") {
       if (!formData.armorStats) setFormData("armorStats", { baseAC: 11, armorType: "light" })
@@ -467,29 +476,16 @@ function EquipmentForm(props: EquipmentFormProps) {
         </div>
       </Show>
 
-      <ModifierGroup label="Advantage/Disadvantage" data-test="modifier-group-skill-effects" open={openSkillEffects()} onOpenChange={setOpenSkillEffects}>
-        <div class="grid grid-cols-1 gap-3">
-          <ChipListEditor
-            label="Grants Advantage On"
-            itemLabel="skill advantage"
-            data-test="modifier-skill-advantage"
-            emptyText="None"
-            options={SKILL_KEYS.filter((k) => !formData.modifierSkillDisadvantage.includes(k))}
-            optionLabel={(k) => SKILL_DISPLAY_NAMES[k]}
-            values={formData.modifierSkillAdvantage}
-            onChange={(next) => setFormData("modifierSkillAdvantage", SKILL_KEYS.filter((skill) => next.includes(skill)))}
-          />
-          <ChipListEditor
-            label="Grants Disadvantage On"
-            itemLabel="skill disadvantage"
-            data-test="modifier-skill-disadvantage"
-            emptyText="None"
-            options={SKILL_KEYS.filter((k) => !formData.modifierSkillAdvantage.includes(k))}
-            optionLabel={(k) => SKILL_DISPLAY_NAMES[k]}
-            values={formData.modifierSkillDisadvantage}
-            onChange={(next) => setFormData("modifierSkillDisadvantage", SKILL_KEYS.filter((skill) => next.includes(skill)))}
-          />
-        </div>
+      <ModifierGroup label="Advantage/Disadvantage" data-test="modifier-group-advantage" open={openAdvantage()} onOpenChange={setOpenAdvantage}>
+        <p class="text-xs text-muted-foreground">
+          Applies while the item is equipped. On attacks, initiative and saving throws, an item that requires attunement must also be attuned.
+        </p>
+        <AdvantageFields
+          idPrefix="modifier"
+          options={formData.type === "weapon" ? ITEM_ADVANTAGE_TARGETS : ADVANTAGE_TARGETS}
+          value={formData.modifierAdvantage}
+          onChange={(patch) => setFormData("modifierAdvantage", patch)}
+        />
       </ModifierGroup>
       <div class="flex items-center space-x-2">
         <Checkbox
@@ -969,8 +965,12 @@ function formDataFromItem(item: Equipment | null): EquipmentFormData {
     modifierAbilityScoreMaxCaps: { ...ZERO_ABILITY_SCORES, ...item.modifiers?.abilityScoreMaxCaps },
     modifierLanguages: item.modifiers?.languages ?? [],
     modifierProficiencies: item.modifiers?.proficiencies ?? [],
-    modifierSkillAdvantage: item.modifiers?.skillAdvantage ?? [],
-    modifierSkillDisadvantage: item.modifiers?.skillDisadvantage ?? [],
+    modifierAdvantage: {
+      skillAdvantage: item.modifiers?.skillAdvantage,
+      skillDisadvantage: item.modifiers?.skillDisadvantage,
+      rollAdvantage: item.modifiers?.rollAdvantage,
+      rollDisadvantage: item.modifiers?.rollDisadvantage,
+    },
     modifierGrantedSpells: item.modifiers?.grantedSpells ?? [],
   }
 }
@@ -978,10 +978,13 @@ function formDataFromItem(item: Equipment | null): EquipmentFormData {
 function buildModifiers(formData: EquipmentFormData): ItemModifiers | undefined {
   const modifiers: ItemModifiers = {}
 
-  // Skill advantage/disadvantage applies whenever the item is equipped, regardless of magic
-  // status (see getEquipmentSkillEffectTotals), so these are built outside the magic gate below.
-  if (formData.modifierSkillAdvantage.length > 0) modifiers.skillAdvantage = formData.modifierSkillAdvantage
-  if (formData.modifierSkillDisadvantage.length > 0) modifiers.skillDisadvantage = formData.modifierSkillDisadvantage
+  // Advantage and disadvantage don't need a magic item (see getEquipmentSkillEffectTotals and
+  // isItemRollAdvantageActive), so these are built outside the magic gate below.
+  const { skillAdvantage, skillDisadvantage, rollAdvantage, rollDisadvantage } = formData.modifierAdvantage
+  if (skillAdvantage?.length) modifiers.skillAdvantage = skillAdvantage
+  if (skillDisadvantage?.length) modifiers.skillDisadvantage = skillDisadvantage
+  if (rollAdvantage?.length) modifiers.rollAdvantage = rollAdvantage
+  if (rollDisadvantage?.length) modifiers.rollDisadvantage = rollDisadvantage
 
   if (formData.magic) {
     if (formData.modifierArmorClass !== 0) modifiers.armorClass = formData.modifierArmorClass

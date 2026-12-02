@@ -9,7 +9,7 @@ import Backpack from "lucide-solid/icons/backpack"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { AttackSaveFields as AttackSaveData, Character, ActionKind, ActionType, ActionSectionKey, ActionSectionLayout, Attack, Equipment, Feature, Spell, SpellSlotLevel } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, effectiveMaxUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustainedSpell, withSpellActivated, withSpellEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, getSpellAttackAdvantage, getEntryAttackAdvantage, getWeaponAttackAdvantage, effectiveMaxUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustainedSpell, withSpellActivated, withSpellEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { Button } from "@/components/ui/button"
@@ -490,6 +490,8 @@ export function ActionsModule(props: ActionsModuleProps) {
   const spellAttackBonus = createMemo(() => getEffectiveSpellAttackBonus(props.character))
   const spellAttackTooltip = createMemo(() => getEffectiveSpellAttackTooltip(props.character))
 
+  const spellAttackAdvantage = createMemo(() => getSpellAttackAdvantage(props.character))
+
   const equippedWeaponAttacks = createMemo(() => getEquippedWeaponAttacks(props.character))
 
   const allFeatures = createMemo((): Feature[] => [
@@ -660,6 +662,7 @@ export function ActionsModule(props: ActionsModuleProps) {
         castingTime={spell.castingTime}
         attackBonus={spell.attackRoll ? spellAttackBonus() : undefined}
         attackBonusTooltip={spell.attackRoll ? spellAttackTooltip() : undefined}
+        attackAdvantage={spell.attackRoll ? spellAttackAdvantage() : undefined}
         // A save that starts with an ability gets the character's DC; any other text is shown as written
         attackSave={spellSaveLabel(spell.attackSave) ?? spell.attackSave}
         attackSaveDC={spellSaveLabel(spell.attackSave) ? spellSaveDC() : undefined}
@@ -693,12 +696,13 @@ export function ActionsModule(props: ActionsModuleProps) {
   }
 
   // The attack and save badges of a feature or custom action, calculated from their sources
-  const attackSaveBadges = (entry: AttackSaveData) => {
+  const attackSaveBadges = (entry: AttackSaveData & { range?: string }) => {
     const attack = getEntryAttack(props.character, entry)
     const save = getEntrySave(props.character, entry)
     return {
       attackBonus: attack?.bonus,
       attackBonusTooltip: attack?.tooltip,
+      attackAdvantage: getEntryAttackAdvantage(props.character, entry),
       attackSave: save?.label,
       attackSaveDC: save?.dc,
       attackSaveTooltip: save?.tooltip,
@@ -815,6 +819,7 @@ export function ActionsModule(props: ActionsModuleProps) {
         {...itemDetails(item)}
         attackBonus={w.attackBonus}
         attackBonusTooltip={w.attackBonusTooltip}
+        attackAdvantage={item ? getWeaponAttackAdvantage(props.character, item) : undefined}
         range={w.range}
         damage={w.damage}
         damageTooltip={w.damageTooltip}

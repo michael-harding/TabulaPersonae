@@ -1,4 +1,4 @@
-import { splitProps, type ComponentProps } from "solid-js"
+import { For, splitProps, type ComponentProps } from "solid-js"
 
 import type { AdvantageKind } from "@/lib/character-types"
 import { cn } from "@/lib/utils"
@@ -17,8 +17,8 @@ type AdvantageBadgeProps = ComponentProps<"span"> & {
 }
 
 /**
- * The round "A" or "D" for advantage or disadvantage: the skill pips, and the stats bar's pills for
- * what gives one. The letter is its only text, so give it a label where that isn't enough.
+ * The round "A" or "D" for advantage or disadvantage: the skill pips, beside a value whose roll has
+ * one, and the stats bar's pills for what gives one. The letter is its only text, so give it a label where that isn't enough.
  */
 export function AdvantageBadge(props: AdvantageBadgeProps) {
   const [local, others] = splitProps(props, ["kind", "filled", "class"])
@@ -34,5 +34,17 @@ export function AdvantageBadge(props: AdvantageBadgeProps) {
     >
       {LETTER[local.kind]}
     </span>
+  )
+}
+
+/**
+ * The badges beside a value or name, hidden from screen readers: whatever they're beside says the
+ * same in its accessible name (see withAdvantageLabel). Nothing when there are none.
+ */
+export function AdvantageBadges(props: { kinds: AdvantageKind[] | undefined; "data-test": string }) {
+  return (
+    <For each={props.kinds}>
+      {(kind) => <AdvantageBadge data-test={`${props["data-test"]}-${kind}-badge`} kind={kind} aria-hidden="true" />}
+    </For>
   )
 }

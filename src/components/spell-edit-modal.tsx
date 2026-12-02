@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js"
 import Save from "lucide-solid/icons/save"
 
-import type { Spell, Skills, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
+import type { AdvantageGrants, Spell, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,14 +12,14 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Combobox } from "@/components/ui/combobox"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { DamageFields, GainFields } from "@/components/effect-fields"
-import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isSustainedSpell, SKILL_DISPLAY_NAMES, SKILL_KEYS, type SpellGrantSource } from "@/lib/character-utils"
-import { ChipListEditor } from "@/components/ui/chip-list-editor"
+import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isSustainedSpell, ADVANTAGE_TARGETS, type SpellGrantSource } from "@/lib/character-utils"
+import { AdvantageFields } from "@/components/advantage-fields"
 import { GroupBox } from "@/components/ui/group-box"
 import { Tooltip } from "@/components/ui/tooltip"
 import { alwaysPreparedTooltip, SpellGrantChips } from "@/components/spell-grant-chips"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
 
-export interface SpellFormData extends DamageValues, GainValues {
+export interface SpellFormData extends DamageValues, GainValues, AdvantageGrants {
   name: string
   level: number
   school: string
@@ -38,8 +38,6 @@ export interface SpellFormData extends DamageValues, GainValues {
   known: boolean
   concentration?: boolean
   ritual?: boolean
-  skillAdvantage: (keyof Skills)[]
-  skillDisadvantage: (keyof Skills)[]
 }
 
 const SPELL_SCHOOLS = ["Abjuration","Conjuration","Divination","Enchantment","Evocation","Illusion","Necromancy","Transmutation"]
@@ -88,8 +86,6 @@ export const defaultSpellForm: SpellFormData = {
   known: true,
   concentration: false,
   ritual: false,
-  skillAdvantage: [],
-  skillDisadvantage: [],
 }
 
 interface SpellFormProps {
@@ -108,10 +104,6 @@ export function SpellForm(props: SpellFormProps) {
   const alwaysPrepared = () => isAlwaysPrepared(props.grantSources)
   const lockedTooltip = () => alwaysPreparedTooltip(props.grantSources, formData().level === 0)
   const validation = useFormValidation(() => [requiredText("spell-name", "Spell Name", formData().name)])
-  // A skill can't be in both lists: each only offers skills the other lacks, as on an item's form.
-  // Kept in skill order, so the card reads the same however they were added.
-  const setSkillEffect = (key: "skillAdvantage" | "skillDisadvantage", skills: (keyof Skills)[]) =>
-    setFormData((p) => ({ ...p, [key]: SKILL_KEYS.filter((skill) => skills.includes(skill)) }))
 
   return (
     <div class="space-y-4">
@@ -261,33 +253,14 @@ export function SpellForm(props: SpellFormProps) {
         />
       </div>
 
-      {/* Only a spell that lasts is ever in effect, so only it can grant these (see getEffectiveSkillAdvantage) */}
+      {/* Only a spell that lasts is ever in effect, so only it can grant these (see activeSpells) */}
       <Show when={isSustainedSpell(formData())}>
-        <GroupBox class="space-y-3" aria-labelledby="spell-skill-effects-heading" aria-describedby="spell-skill-effects-hint" data-test="spell-skill-effects-group">
+        <GroupBox class="space-y-3" aria-labelledby="spell-advantage-heading" aria-describedby="spell-advantage-hint" data-test="spell-advantage-group">
           <div>
-            <div id="spell-skill-effects-heading" class="text-sm font-medium">Advantage/Disadvantage</div>
-            <p id="spell-skill-effects-hint" class="text-xs text-muted-foreground">Applies only while the spell is in effect.</p>
+            <div id="spell-advantage-heading" class="text-sm font-medium">Advantage/Disadvantage</div>
+            <p id="spell-advantage-hint" class="text-xs text-muted-foreground">Applies only while the spell is in effect.</p>
           </div>
-          <ChipListEditor
-            label="Grants Advantage On"
-            itemLabel="skill advantage"
-            data-test="spell-skill-advantage"
-            emptyText="None"
-            options={SKILL_KEYS.filter((skill) => !formData().skillDisadvantage.includes(skill))}
-            optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
-            values={formData().skillAdvantage}
-            onChange={(next) => setSkillEffect("skillAdvantage", next)}
-          />
-          <ChipListEditor
-            label="Grants Disadvantage On"
-            itemLabel="skill disadvantage"
-            data-test="spell-skill-disadvantage"
-            emptyText="None"
-            options={SKILL_KEYS.filter((skill) => !formData().skillAdvantage.includes(skill))}
-            optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
-            values={formData().skillDisadvantage}
-            onChange={(next) => setSkillEffect("skillDisadvantage", next)}
-          />
+          <AdvantageFields idPrefix="spell" options={ADVANTAGE_TARGETS} value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} />
         </GroupBox>
       </Show>
 
@@ -330,8 +303,10 @@ export function spellToForm(spell: Spell): SpellFormData {
     gainPerLevel: spell.gainPerLevel || "",
     concentration: spell.concentration ?? false,
     ritual: spell.ritual ?? false,
-    skillAdvantage: spell.skillAdvantage ?? [],
-    skillDisadvantage: spell.skillDisadvantage ?? [],
+    skillAdvantage: spell.skillAdvantage,
+    skillDisadvantage: spell.skillDisadvantage,
+    rollAdvantage: spell.rollAdvantage,
+    rollDisadvantage: spell.rollDisadvantage,
   }
 }
 
@@ -370,8 +345,10 @@ export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
     concentration: form.concentration,
     ritual: form.ritual,
     // A spell that doesn't last hides the lists, so they aren't kept where they can't be seen or apply.
-    skillAdvantage: sustained && form.skillAdvantage.length > 0 ? form.skillAdvantage : undefined,
-    skillDisadvantage: sustained && form.skillDisadvantage.length > 0 ? form.skillDisadvantage : undefined,
+    skillAdvantage: sustained ? form.skillAdvantage : undefined,
+    skillDisadvantage: sustained ? form.skillDisadvantage : undefined,
+    rollAdvantage: sustained ? form.rollAdvantage : undefined,
+    rollDisadvantage: sustained ? form.rollDisadvantage : undefined,
   }
 }
 

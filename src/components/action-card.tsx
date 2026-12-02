@@ -12,7 +12,7 @@ import { StepperInput } from "@/components/ui/stepper-input"
 import { Popover, PopoverTrigger, PopoverContent, PopoverTitle } from "@/components/ui/popover"
 import { Select, SelectContent, SelectTrigger, SelectValue, type SelectOption } from "@/components/ui/select"
 import { MarkdownContent } from "@/components/ui/markdown-content"
-import { formatModifier, ordinal, remainingUses, spellDurationLabel, spentFromRemaining, TEMP_HP_GAIN_TYPE, RECHARGE_ON_LABELS } from "@/lib/character-utils"
+import { formatModifier, ordinal, remainingUses, spellDurationLabel, spentFromRemaining, TEMP_HP_GAIN_TYPE, RECHARGE_ON_LABELS, type RollAdvantage } from "@/lib/character-utils"
 import { scaleDiceExpression } from "@/lib/dice"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 
@@ -118,6 +118,8 @@ export interface ActionCardProps {
   attackBonus?: number
   /** Breakdown of a calculated attackBonus, shown as its tooltip. */
   attackBonusTooltip?: string
+  /** The advantage on the attack roll, shown with attackBonus. */
+  attackAdvantage?: RollAdvantage
   range?: string
   /** The save's label ("DEX Save") when attackSaveDC is given; otherwise text shown as written. */
   attackSave?: string
@@ -337,6 +339,7 @@ export function ActionCard(props: ActionCardProps) {
             value={formatModifier(props.attackBonus!)}
             tooltip={props.attackBonusTooltip}
             tooltipLabel={`Attack ${formatModifier(props.attackBonus!)}`}
+            advantage={props.attackAdvantage}
           />
         </Show>
         <Show when={props.attackSave}>

@@ -2,11 +2,12 @@ import { createMemo, For, Show } from "solid-js"
 import Zap from "lucide-solid/icons/zap"
 
 import type { AbilityScores, Character } from "@/lib/character-types"
-import { getAbilityModifier, getEffectiveProficiencyBonus, formatModifier, formatTerm, formatBonusTerm, formatLeadingTerm, getSavingThrowModifier, getEquipmentModifierTotals, getActiveFeatureEffects, getCalculatedAbilityScore, getAbilityScoreBaseMax, ABILITY_ABBREVIATIONS, ABILITY_TITLE_CASE, ABILITY_DISPLAY_NAMES, ABILITY_KEYS } from "@/lib/character-utils"
+import { getAbilityModifier, getSavingThrowAdvantage, withAdvantageLabel, withAdvantageTooltip, getEffectiveProficiencyBonus, formatModifier, formatTerm, formatBonusTerm, formatLeadingTerm, getSavingThrowModifier, getEquipmentModifierTotals, getActiveFeatureEffects, getCalculatedAbilityScore, getAbilityScoreBaseMax, ABILITY_ABBREVIATIONS, ABILITY_TITLE_CASE, ABILITY_DISPLAY_NAMES, ABILITY_KEYS } from "@/lib/character-utils"
 import { useCalculatedValue } from "@/hooks/use-calculated-value"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { EditableModule } from "@/components/editable-module"
 import { NumericInput } from "@/components/ui/numeric-input"
+import { AdvantageBadges } from "@/components/ui/advantage-badge"
 import { CalculatedValue } from "@/components/ui/calculated-value"
 import { Chip } from "@/components/ui/chip"
 import { Tooltip } from "@/components/ui/tooltip"
@@ -108,6 +109,7 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
               const ownProfSave = () => isEditing() ? edit.draft().savingThrows[ability] : (safeSaves()[ability] || false)
               const isProfSave = () => ownProfSave() || !!grantedBySave()
               const savingThrowMod = () => getSavingThrowModifier(abilityField.resolvedValue(), proficiencyBonus(), true, saveItemBonus())
+              const saveAdvantage = createMemo(() => getSavingThrowAdvantage(props.character, ability))
               const saveTooltip = () => formatLeadingTerm(modifier(), ABILITY_TITLE_CASE[ability])
                 + formatTerm(proficiencyBonus(), "Prof")
                 + formatBonusTerm(saveItemBonus(), "Item")
@@ -175,9 +177,9 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
                   )}
                   {!isEditing() && isProfSave() && (
                     <Tooltip
-                      content={saveTooltip()}
+                      content={withAdvantageTooltip(saveTooltip(), saveAdvantage())}
                       triggerFocusable
-                      triggerLabel={`${ABILITY_DISPLAY_NAMES[ability]} saving throw ${formatModifier(savingThrowMod())}, proficient`}
+                      triggerLabel={withAdvantageLabel(`${ABILITY_DISPLAY_NAMES[ability]} saving throw ${formatModifier(savingThrowMod())}, proficient`, saveAdvantage().kinds)}
                       triggerClass="w-full"
                     >
                       <div class="space-y-1 w-full" data-test={`${ability}-saving-throw-value`}>
@@ -186,6 +188,7 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
                           <span class="font-medium">
                             {formatModifier(savingThrowMod())}
                           </span>
+                          <AdvantageBadges kinds={saveAdvantage().kinds} data-test={`${ability}-saving-throw`} />
                           <Chip variant="secondary" class="text-xs px-1 py-0">Prof</Chip>
                         </div>
                       </div>

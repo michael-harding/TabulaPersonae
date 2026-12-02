@@ -5,8 +5,8 @@ import Sword from "lucide-solid/icons/sword"
 import Heart from "lucide-solid/icons/heart"
 
 import type { AdvantageKind, Character } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeSpells, skillAdvantageKinds, combatAdvantageLabel } from "@/lib/character-utils"
-import { AdvantageBadge } from "@/components/ui/advantage-badge"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeSpells, advantageKinds, combatAdvantageLabel, getInitiativeAdvantage, getSpellAttackAdvantage, withAdvantageLabel, withAdvantageTooltip } from "@/lib/character-utils"
+import { AdvantageBadges } from "@/components/ui/advantage-badge"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useHpDisplay } from "@/hooks/use-hp-display"
 import { cn, SPELL_EFFECT_COLOR, TEMP_HP_COLOR } from "@/lib/utils"
@@ -24,16 +24,12 @@ const PILL = "inline-flex items-center px-1.5 py-0.5 text-xs font-medium rounded
 const PILL_WITH_BADGES = "gap-1 pr-0.5"
 
 /** The A and D badges at a pill's right, each named for a screen reader. */
-function AdvantageBadges(props: { kinds: AdvantageKind[]; pillTest: string }) {
+function PillAdvantageBadges(props: { kinds: AdvantageKind[]; pillTest: string }) {
   return (
-    <For each={props.kinds}>
-      {(kind) => (
-        <>
-          <span class="sr-only">{`, ${kind}`}</span>
-          <AdvantageBadge data-test={`${props.pillTest}-${kind}-badge`} kind={kind} aria-hidden="true" />
-        </>
-      )}
-    </For>
+    <>
+      <span class="sr-only">{withAdvantageLabel("", props.kinds)}</span>
+      <AdvantageBadges kinds={props.kinds} data-test={props.pillTest} />
+    </>
   )
 }
 
@@ -51,8 +47,10 @@ export function StatsBar(props: StatsBarProps) {
   const hasSpellcasting = createMemo(() => !!getEffectiveSpellcastingAbility(props.character))
   const spellSaveDC = createMemo(() => getEffectiveSpellSaveDC(props.character))
   const hitBonus = createMemo(() => getEffectiveSpellAttackBonus(props.character))
+  const initiativeAdvantage = createMemo(() => getInitiativeAdvantage(props.character))
+  const spellAttackAdvantage = createMemo(() => getSpellAttackAdvantage(props.character))
   const spellTooltip = createMemo(() =>
-    `Spell Hit: ${getEffectiveSpellAttackTooltip(props.character)} · DC: ${getEffectiveSpellSaveDCTooltip(props.character)}`
+    `Spell Hit: ${withAdvantageTooltip(getEffectiveSpellAttackTooltip(props.character), spellAttackAdvantage())} · DC: ${getEffectiveSpellSaveDCTooltip(props.character)}`
   )
   const conditions = createMemo(() => displayedConditions(props.character))
   const spellEffects = createMemo(() => activeSpells(props.character))
@@ -60,6 +58,15 @@ export function StatsBar(props: StatsBarProps) {
   // Resolved once: a JSX prop is a getter that builds a new instance of the menu on every read, and
   // the bar needs it in three places
   const menu = children(() => props.menu)
+
+  const initiativeValue = () => (
+    <div class="flex items-center gap-1 shrink-0">
+      <Zap class="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+      <span class="text-xs text-muted-foreground">Init</span>
+      <span class="text-sm font-bold">{formatModifier(initiative())}</span>
+      <AdvantageBadges kinds={initiativeAdvantage().kinds} data-test="stats-bar-initiative" />
+    </div>
+  )
 
   return (
     <div data-sem="stats-bar" data-test="stats-bar" class="sticky top-0 z-50 backdrop-blur contrast-more:bg-background border-b">
@@ -95,21 +102,24 @@ export function StatsBar(props: StatsBarProps) {
 
             <div class="w-px h-4 bg-border shrink-0" />
 
-            {/* Initiative */}
-            <div class="flex items-center gap-1 shrink-0">
-              <Zap class="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span class="text-xs text-muted-foreground">Init</span>
-              <span class="text-sm font-bold">{formatModifier(initiative())}</span>
-            </div>
+            {/* Initiative: a tooltip only to say what gives advantage or disadvantage on it */}
+            <Show when={initiativeAdvantage().tooltip} fallback={initiativeValue()}>
+              {(tooltip) => (
+                <Tooltip content={tooltip()} triggerFocusable triggerLabel={withAdvantageLabel(`Initiative ${formatModifier(initiative())}`, initiativeAdvantage().kinds)}>
+                  {initiativeValue()}
+                </Tooltip>
+              )}
+            </Show>
 
             {/* Hit/DC — only if spellcasting ability set */}
             <Show when={hasSpellcasting()}>
               <div class="w-px h-4 bg-border shrink-0" />
-              <Tooltip content={spellTooltip()} triggerFocusable triggerLabel={`Spell Hit ${formatModifier(hitBonus())}, Spell Save DC ${spellSaveDC()}`}>
+              <Tooltip content={spellTooltip()} triggerFocusable triggerLabel={`${withAdvantageLabel(`Spell Hit ${formatModifier(hitBonus())}`, spellAttackAdvantage().kinds)}, Spell Save DC ${spellSaveDC()}`}>
                 <div class="flex items-center gap-1 shrink-0">
                   <Sword class="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   <span class="text-sm font-bold">{formatModifier(hitBonus())}</span>
                   <span class="text-xs text-muted-foreground">Hit</span>
+                  <AdvantageBadges kinds={spellAttackAdvantage().kinds} data-test="stats-bar-spell-hit" />
                   <span class="text-xs text-muted-foreground mx-0.5">/</span>
                   <span class="text-sm font-bold">DC {spellSaveDC()}</span>
                 </div>
@@ -122,7 +132,7 @@ export function StatsBar(props: StatsBarProps) {
               <div class="flex items-center gap-1.5 flex-wrap">
                 <For each={spellEffects()}>
                   {(spell) => {
-                    const kinds = () => skillAdvantageKinds(spell)
+                    const kinds = () => advantageKinds(spell)
                     const pillTest = () => `status-${spell.concentration ? "concentration" : "duration"}-${spell.id}`
                     return (
                       // Solid while concentrating, outlined otherwise; the hidden lead-in says which to a screen reader
@@ -132,7 +142,7 @@ export function StatsBar(props: StatsBarProps) {
                       >
                         <span class="sr-only">{spell.concentration ? "Concentrating on " : "Active: "}</span>
                         {spell.name}
-                        <AdvantageBadges kinds={kinds()} pillTest={pillTest()} />
+                        <PillAdvantageBadges kinds={kinds()} pillTest={pillTest()} />
                       </span>
                     )
                   }}
@@ -143,7 +153,7 @@ export function StatsBar(props: StatsBarProps) {
                     return (
                       <span data-test={pillTest()} class={cn(PILL, SPELL_EFFECT_COLOR.duration, PILL_WITH_BADGES)}>
                         {combatAdvantageLabel(entry)}
-                        <AdvantageBadges kinds={[entry.kind]} pillTest={pillTest()} />
+                        <PillAdvantageBadges kinds={[entry.kind]} pillTest={pillTest()} />
                       </span>
                     )
                   }}

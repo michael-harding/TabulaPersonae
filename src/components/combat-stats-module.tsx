@@ -7,8 +7,8 @@ import Skull from "lucide-solid/icons/skull"
 import CheckCircle from "lucide-solid/icons/check-circle"
 import XCircle from "lucide-solid/icons/x-circle"
 
-import type { AdvantageKind, Character, CombatAdvantage, Skills } from "@/lib/character-types"
-import { getAbilityModifier, getProficiencyBonus, getEffectiveProficiencyBonus, getCustomValue, isCalculated, getPassiveScore, calculateEquippedAC, calculateInitiative, calculateMaxHitPoints, getEffectiveAbilityScore, getEffectiveSkillProficiency, formatModifier, formatTerm, formatLeadingTerm, getEffectiveMaxHp, CONDITIONS, getEffectiveMovementSpeeds, getMovementSpeedGrants, getEffectiveConditionImmunities, speciesGrantTooltip, ABILITY_TITLE_CASE, EXHAUSTION, MAX_EXHAUSTION_LEVEL, getExhaustionEffects, combatAdvantageLabels, hasCombatAdvantage, withCombatAdvantageLabels, SKILL_KEYS, SKILL_DISPLAY_NAMES } from "@/lib/character-utils"
+import type { AdvantageKind, Character, CombatAdvantage } from "@/lib/character-types"
+import { getAbilityModifier, getProficiencyBonus, getEffectiveProficiencyBonus, getCustomValue, isCalculated, getPassiveScore, calculateEquippedAC, calculateInitiative, calculateMaxHitPoints, getEffectiveAbilityScore, getEffectiveSkillProficiency, formatModifier, formatTerm, formatLeadingTerm, getEffectiveMaxHp, CONDITIONS, getEffectiveMovementSpeeds, getMovementSpeedGrants, getEffectiveConditionImmunities, speciesGrantTooltip, ABILITY_TITLE_CASE, EXHAUSTION, MAX_EXHAUSTION_LEVEL, getExhaustionEffects, combatAdvantageLabels, hasCombatAdvantage, withCombatAdvantageLabels, ADVANTAGE_TARGETS, advantageTargetLabel, getInitiativeAdvantage } from "@/lib/character-utils"
 import { useHpDisplay } from "@/hooks/use-hp-display"
 import { useCalculatedValue } from "@/hooks/use-calculated-value"
 import { useModuleEdit } from "@/hooks/use-module-edit"
@@ -29,27 +29,27 @@ interface CombatStatsModuleProps {
   onUpdate: (character: Character) => void
 }
 
-// The skill a combat advantage applies to; "" is none, which the sheet applies to nothing
-const COMBAT_ADVANTAGE_SKILL_OPTIONS: SelectOption[] = [
-  { value: "", label: "No skill" },
-  ...SKILL_KEYS.map((skill) => ({ value: skill, label: SKILL_DISPLAY_NAMES[skill] })),
+// What a combat advantage applies to; "" is nothing on the sheet
+const COMBAT_ADVANTAGE_TARGET_OPTIONS: SelectOption[] = [
+  { value: "", label: "Reminder only" },
+  ...ADVANTAGE_TARGETS.map((target) => ({ value: target, label: advantageTargetLabel(target) })),
 ]
 
 /**
- * The advantages, or the disadvantages, added in combat: a reason typed with the skill it applies
- * to, if any, beside it. Saved as they change, in either mode.
+ * The advantages, or the disadvantages, added in combat: a reason typed with the skill or
+ * roll it applies to, if any, beside it. Saved as they change, in either mode.
  */
 function CombatAdvantageList(props: { kind: AdvantageKind; character: Character; onUpdate: (character: Character) => void }) {
   const isReadOnly = useReadOnly()
-  // Null: the next entry applies to no skill (see CombatAdvantage.skill)
-  const [skill, setSkill] = createSignal<keyof Skills | null>(null)
+  // Null: the next entry is only a reminder (see CombatAdvantage.appliesTo)
+  const [appliesTo, setAppliesTo] = createSignal<CombatAdvantage["appliesTo"]>(null)
   const title = () => (props.kind === "advantage" ? "Advantage" : "Disadvantage")
 
   const add = (name: string) => {
-    const entry: CombatAdvantage = { name, kind: props.kind, skill: skill() }
+    const entry: CombatAdvantage = { name, kind: props.kind, appliesTo: appliesTo() }
     if (isReadOnly || hasCombatAdvantage(props.character, entry)) return false
     props.onUpdate({ ...props.character, combatAdvantages: [...(props.character.combatAdvantages ?? []), entry] })
-    setSkill(null)
+    setAppliesTo(null)
     return true
   }
   const setLabels = (labels: string[]) => {
@@ -72,13 +72,13 @@ function CombatAdvantageList(props: { kind: AdvantageKind; character: Character;
       onChange={setLabels}
       onAdd={add}
       inputAccessory={
-        <div class="w-40 shrink-0">
+        <div class="w-52 shrink-0">
           <Select
-            options={COMBAT_ADVANTAGE_SKILL_OPTIONS}
-            value={skill() ?? ""}
-            onValueChange={(value) => setSkill(value === "" ? null : value as keyof Skills)}
+            options={COMBAT_ADVANTAGE_TARGET_OPTIONS}
+            value={appliesTo() ?? ""}
+            onValueChange={(value) => setAppliesTo(value === "" ? null : value as CombatAdvantage["appliesTo"])}
           >
-            <SelectTrigger data-test={`combat-${props.kind}-skill`} aria-label={`${title()} on skill`}><SelectValue /></SelectTrigger>
+            <SelectTrigger data-test={`combat-${props.kind}-target`} aria-label={`${title()} on`}><SelectValue /></SelectTrigger>
             <SelectContent />
           </Select>
         </div>
@@ -520,7 +520,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
           </div>
         </Show>
 
-        {/* Advantage and disadvantage added in combat: each counts on checks with its skill */}
+        {/* Advantage and disadvantage added in combat: each counts on the skill or roll it applies to */}
         <CombatAdvantageList kind="advantage" character={props.character} onUpdate={props.onUpdate} />
         <CombatAdvantageList kind="disadvantage" character={props.character} onUpdate={props.onUpdate} />
 
@@ -560,6 +560,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
               editable={edit.isEditing()}
               {...initiativeField.binding()}
               format={formatModifier}
+              advantage={getInitiativeAdvantage(props.character)}
             />
           </div>
 

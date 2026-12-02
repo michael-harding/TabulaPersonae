@@ -12,7 +12,7 @@ import Layers from "lucide-solid/icons/layers"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { AbilityScores, Character, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, ActionKind, ActionType, Skills, HitPointsMode, MaxUsesMode, Spell, SpellSlotLevel, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
-import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent } from "@/lib/character-utils"
+import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent } from "@/lib/character-utils"
 import { DIE_SIZES } from "@/lib/dice"
 import { featureEffectLines, spellcastingAbilityOf, spellNameResolver } from "@/lib/feature-effect-lines"
 import { effectFeatureType, isRequiredFeature, isRequiredFeatureType } from "@/lib/required-features"
@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
 import { CheckableChip } from "@/components/ui/chip-button"
+import { AdvantageFields } from "@/components/advantage-fields"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import { Input } from "@/components/ui/input"
 import { NumericInput } from "@/components/ui/numeric-input"
@@ -111,7 +112,7 @@ const SINGLE_EFFECT_TYPES: FeatureTypeValue[] = ['Hit Points', 'Ability Score Im
 const NAMELESS_FEATURE_TYPES: FeatureTypeValue[] = ['Hit Points', 'Ability Score Improvement', 'Size', 'Creature Type']
 const TIERED_EFFECT_TYPES: FeatureTypeValue[] = [
   'Spellcasting', 'Prepared Spells',
-  'Saving Throw Proficiency', 'Skill Proficiency', 'Skill Advantage/Disadvantage', 'Other Proficiency',
+  'Saving Throw Proficiency', 'Skill Proficiency', 'Advantage/Disadvantage', 'Other Proficiency',
   'Speed', 'Senses', 'Damage Resistance/Immunity/Vulnerability', 'Condition Immunity', 'Language', 'Carrying Capacity',
   'Ability Scores', 'Spells',
 ]
@@ -301,7 +302,7 @@ function computeInitialEffectGroups(effects: FeatureEffects): Record<EffectGroup
 }
 
 type TieredEffectType =
-  | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Skill Advantage/Disadvantage' | 'Other Proficiency'
+  | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Advantage/Disadvantage' | 'Other Proficiency'
   | 'Speed' | 'Senses' | 'Damage Resistance/Immunity/Vulnerability' | 'Condition Immunity' | 'Language' | 'Carrying Capacity'
   | 'Ability Scores' | 'Spellcasting' | 'Prepared Spells' | 'Spells'
 
@@ -327,13 +328,6 @@ function LevelEffectRow(props: {
     const current = effects().savingThrowProficiencies ?? []
     const next = current.includes(ability) ? current.filter((a) => a !== ability) : [...current, ability]
     update({ savingThrowProficiencies: next.length > 0 ? next : undefined })
-  }
-
-  // A skill can't be both: each list only offers skills the other lacks, as on an item's form.
-  // Kept in skill order, so the card line reads the same however they were added.
-  const setSkillEffect = (key: 'skillAdvantage' | 'skillDisadvantage', skills: (keyof Skills)[]) => {
-    const next = SKILL_KEYS.filter((skill) => skills.includes(skill))
-    update({ [key]: next.length > 0 ? next : undefined })
   }
 
   // Keeps each remaining skill's expertise flag; a newly added skill starts without it.
@@ -419,27 +413,8 @@ function LevelEffectRow(props: {
         />
       </Show>
 
-      <Show when={props.featureType === 'Skill Advantage/Disadvantage'}>
-        <div class="space-y-3">
-          <ChipListEditor
-            label="Grants Advantage On"
-            itemLabel="skill advantage"
-            data-test={`level-effect-${props.index}-skill-advantage`}
-            options={SKILL_KEYS.filter((skill) => !(effects().skillDisadvantage ?? []).includes(skill))}
-            optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
-            values={effects().skillAdvantage ?? []}
-            onChange={(next) => setSkillEffect('skillAdvantage', next)}
-          />
-          <ChipListEditor
-            label="Grants Disadvantage On"
-            itemLabel="skill disadvantage"
-            data-test={`level-effect-${props.index}-skill-disadvantage`}
-            options={SKILL_KEYS.filter((skill) => !(effects().skillAdvantage ?? []).includes(skill))}
-            optionLabel={(skill) => SKILL_DISPLAY_NAMES[skill]}
-            values={effects().skillDisadvantage ?? []}
-            onChange={(next) => setSkillEffect('skillDisadvantage', next)}
-          />
-        </div>
+      <Show when={props.featureType === 'Advantage/Disadvantage'}>
+        <AdvantageFields idPrefix={`level-effect-${props.index}`} options={ADVANTAGE_TARGETS} value={effects()} onChange={update} />
       </Show>
 
       <Show when={props.featureType === 'Other Proficiency'}>

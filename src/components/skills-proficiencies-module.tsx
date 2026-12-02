@@ -4,10 +4,10 @@ import BookOpen from "lucide-solid/icons/book-open"
 import type { Character } from "@/lib/character-types"
 import { pickFields } from "@/lib/changes"
 import { useModuleEdit } from "@/hooks/use-module-edit"
-import { getSkillModifier, getAbilityModifier, getEffectiveProficiencyBonus, isCalculated, isSenseCalculated, getCustomSense, CUSTOMIZABLE_VALUES, getPassiveScore, formatModifier, formatTerm, formatBonusTerm, formatLeadingTerm, getSavingThrowModifier, getEffectiveAbilityScores, getEquipmentModifierTotals, getActiveFeatureEffects, getEffectiveSenses, getEffectiveDamageResistances, getEffectiveDamageImmunities, getEffectiveDamageVulnerabilities, getEffectiveLanguages, getEffectiveProficiencies, getEffectiveSavingThrowProficiency, getEffectiveSkillProficiency, getEffectiveSkillAdvantage, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, SKILL_ABILITY_MAP, SKILL_DISPLAY_NAMES, ABILITY_DISPLAY_NAMES, ABILITY_TITLE_CASE as ABILITY_ABBREVIATIONS } from "@/lib/character-utils"
+import { getSkillModifier, getSavingThrowAdvantage, withAdvantageLabel, withAdvantageTooltip, getAbilityModifier, getEffectiveProficiencyBonus, isCalculated, isSenseCalculated, getCustomSense, CUSTOMIZABLE_VALUES, getPassiveScore, formatModifier, formatTerm, formatBonusTerm, formatLeadingTerm, getSavingThrowModifier, getEffectiveAbilityScores, getEquipmentModifierTotals, getActiveFeatureEffects, getEffectiveSenses, getEffectiveDamageResistances, getEffectiveDamageImmunities, getEffectiveDamageVulnerabilities, getEffectiveLanguages, getEffectiveProficiencies, getEffectiveSavingThrowProficiency, getEffectiveSkillProficiency, getEffectiveSkillAdvantage, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, SKILL_ABILITY_MAP, SKILL_DISPLAY_NAMES, ABILITY_DISPLAY_NAMES, ABILITY_TITLE_CASE as ABILITY_ABBREVIATIONS } from "@/lib/character-utils"
 import type { SkillAdvantageState } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
-import { AdvantageBadge } from "@/components/ui/advantage-badge"
+import { AdvantageBadge, AdvantageBadges } from "@/components/ui/advantage-badge"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import { Chip } from "@/components/ui/chip"
 import { ToggleChip } from "@/components/ui/chip-button"
@@ -255,6 +255,7 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
                   formula += formatBonusTerm(saveItemBonus(), "Item")
                   return formula
                 }
+                const advantage = createMemo(() => getSavingThrowAdvantage(current(), ability))
                 return (
                   <div class="flex items-center justify-between p-2 rounded border">
                     <div class="flex items-center gap-2">
@@ -282,7 +283,13 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
                         </Tooltip>
                       </Show>
                     </div>
-                    <Tooltip content={saveTooltip()} triggerFocusable triggerLabel={`${ABILITY_DISPLAY_NAMES[ability]} saving throw ${formatModifier(modifier())}`}>
+                    <Tooltip
+                      content={withAdvantageTooltip(saveTooltip(), advantage())}
+                      triggerFocusable
+                      triggerLabel={withAdvantageLabel(`${ABILITY_DISPLAY_NAMES[ability]} saving throw ${formatModifier(modifier())}`, advantage().kinds)}
+                      triggerClass="items-center gap-1"
+                    >
+                      <AdvantageBadges kinds={advantage().kinds} data-test={`saving-throw-${ability}`} />
                       <span data-test={`saving-throw-modifier-${ability}`} class="font-semibold">{formatModifier(modifier())}</span>
                     </Tooltip>
                   </div>
