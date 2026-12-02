@@ -368,11 +368,16 @@ export interface ActionSectionLayout {
 
 export type AdvantageKind = "advantage" | "disadvantage"
 
-/** An advantage or disadvantage added by hand during combat, e.g. from the Help action. */
+/**
+ * An advantage or disadvantage added by hand during combat, e.g. from the Help action. No two
+ * entries share a kind, a name and a skill.
+ */
 export interface CombatAdvantage {
-  /** Why it applies, e.g. "Help". No two entries of the same kind share a name. */
+  /** Why it applies, e.g. "Help". */
   name: string
   kind: AdvantageKind
+  /** The skill it applies to. Null for one the sheet applies to nothing, kept only as a reminder. */
+  skill: keyof Skills | null
 }
 
 export interface Character {
@@ -496,7 +501,7 @@ export interface Character {
   activeSpellIds?: string[]
   /**
    * Advantages and disadvantages added by hand during combat, in the order added. Each counts on
-   * every skill check (see getEffectiveSkillAdvantage), and any rest clears them.
+   * checks with its skill, if it has one (see getEffectiveSkillAdvantage), and any rest clears them.
    */
   combatAdvantages?: CombatAdvantage[]
 

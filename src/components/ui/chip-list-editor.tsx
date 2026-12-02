@@ -50,6 +50,13 @@ type ChipListEditorProps<T extends string> = {
    * always show an empty input.
    */
   addOpensInput?: boolean
+  /** A control between the free-text input and its "+ Add" chip, e.g. a select for more of the value to add. */
+  inputAccessory?: JSX.Element
+  /**
+   * Adds typed text in place of onChange, for a value made from more than the text (e.g. with the
+   * inputAccessory). Returns whether it was added: false, as for a duplicate, keeps the text in the input.
+   */
+  onAdd?: (text: string) => boolean
   /** Display text for a value, when it differs from the value itself. */
   optionLabel?: (value: T) => string
   /** Placeholder for the free-text input. */
@@ -94,6 +101,8 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
   // Whether the input stays hidden until asked for: by the menu's "Custom…" entry, or by the
   // label's "+ Add" chip with addOpensInput
   const inputOnRequest = () => !!props.options || !!props.addOpensInput
+  // Undefined until the row is rendered, and again while it's hidden
+  let inputRow: HTMLDivElement | undefined
 
   const held = (value: string) => props.values.find((existing) => sameText(existing, value))
   const add = (value: T) => props.onChange([...props.values, value])
@@ -120,9 +129,14 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
   const trimmed = () => newValue().trim()
   const addTyped = (refocus = true) => {
     const typed = trimmed()
-    if (!typed || held(typed) != null) return
-    // Typing an option's name in any case adds the option itself, not a second spelling of it.
-    add((props.options?.find((option) => sameText(option, typed)) ?? typed) as T)
+    if (!typed) return
+    if (props.onAdd) {
+      if (!props.onAdd(typed)) return
+    } else {
+      if (held(typed) != null) return
+      // Typing an option's name in any case adds the option itself, not a second spelling of it.
+      add((props.options?.find((option) => sameText(option, typed)) ?? typed) as T)
+    }
     setNewValue("")
     closeCustom(refocus)
   }
@@ -239,7 +253,8 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
         </div>
       </Show>
       <Show when={editing() && (!inputOnRequest() || customOpen())}>
-        <div class="flex items-center gap-2">
+        {/* Wraps rather than squeezing the input when an accessory leaves it too little room */}
+        <div ref={inputRow} class="flex flex-wrap items-center gap-2">
           <Input
             ref={(el: HTMLInputElement) => { if (customOpen()) queueMicrotask(() => el.focus()) }}
             data-test={`${props["data-test"]}-input`}
@@ -258,9 +273,11 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
                 closeCustom(true)
               }
             }}
-            onBlur={() => { if (!trimmed()) closeCustom(false) }}
-            class="flex-1"
+            // Leaving the input with nothing typed closes it, unless for the accessory beside it
+            onBlur={(e) => { if (!trimmed() && !inputRow?.contains(e.relatedTarget as Node | null)) closeCustom(false) }}
+            class="flex-1 min-w-32"
           />
+          {props.inputAccessory}
           <Tooltip content={addLabel()}>
             <ChipButton
               data-test={`${props["data-test"]}-add`}

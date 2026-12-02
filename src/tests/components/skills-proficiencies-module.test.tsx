@@ -256,12 +256,19 @@ describe("SkillsProficienciesModule", () => {
       expect(screen.queryByText("D")).not.toBeInTheDocument()
     })
 
-    it("shows an A pip on every skill for an advantage added in combat, named in its tooltip", async () => {
-      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage" }] })
+    it("shows an A pip on the skill of an advantage added in combat, named in its tooltip", async () => {
+      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", skill: "stealth" }] })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
       const pips = screen.getAllByRole("group", { name: "Advantage" })
-      expect(pips).toHaveLength(18)
+      expect(pips).toHaveLength(1)
+      expect(screen.getByTestId("skill-name-stealth").closest('[data-sem="skill-block"]')).toContainElement(pips[0])
       await expectTapTooltip(pips[0], "Advantage — granted by Help")
+    })
+
+    it("shows no pip for an advantage added in combat with no skill", () => {
+      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", skill: null }] })
+      render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
+      expect(screen.queryByText("A")).not.toBeInTheDocument()
     })
   })
 

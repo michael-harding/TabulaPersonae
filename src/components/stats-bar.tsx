@@ -5,7 +5,7 @@ import Sword from "lucide-solid/icons/sword"
 import Heart from "lucide-solid/icons/heart"
 
 import type { AdvantageKind, Character } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeSpells, skillAdvantageKinds } from "@/lib/character-utils"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeSpells, skillAdvantageKinds, combatAdvantageLabel } from "@/lib/character-utils"
 import { AdvantageBadge } from "@/components/ui/advantage-badge"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useHpDisplay } from "@/hooks/use-hp-display"
@@ -138,12 +138,15 @@ export function StatsBar(props: StatsBarProps) {
                   }}
                 </For>
                 <For each={combatAdvantages()}>
-                  {(entry) => (
-                    <span data-test={`status-${entry.kind}-${entry.name}`} class={cn(PILL, SPELL_EFFECT_COLOR.duration, PILL_WITH_BADGES)}>
-                      {entry.name}
-                      <AdvantageBadges kinds={[entry.kind]} pillTest={`status-${entry.kind}-${entry.name}`} />
-                    </span>
-                  )}
+                  {(entry) => {
+                    const pillTest = () => `status-${entry.kind}-${combatAdvantageLabel(entry)}`
+                    return (
+                      <span data-test={pillTest()} class={cn(PILL, SPELL_EFFECT_COLOR.duration, PILL_WITH_BADGES)}>
+                        {combatAdvantageLabel(entry)}
+                        <AdvantageBadges kinds={[entry.kind]} pillTest={pillTest()} />
+                      </span>
+                    )
+                  }}
                 </For>
                 <For each={conditions()}>
                   {(condition) => (

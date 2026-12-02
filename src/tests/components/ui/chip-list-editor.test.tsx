@@ -155,6 +155,60 @@ describe("ChipListEditor", () => {
     })
   })
 
+  describe("with an input accessory and onAdd", () => {
+    function AccessoryHarness(props: { onAdd: (text: string) => boolean }) {
+      return (
+        <ChipListEditor
+          data-test="resistances"
+          label="Damage Resistances"
+          itemLabel="resistance"
+          addOpensInput
+          values={[]}
+          onChange={vi.fn()}
+          onAdd={props.onAdd}
+          inputAccessory={<button type="button" data-test="accessory">Accessory</button>}
+        />
+      )
+    }
+
+    it("shows the accessory between the input and its + Add chip", async () => {
+      const user = userEvent.setup()
+      render(() => <AccessoryHarness onAdd={() => true} />)
+      expect(screen.queryByTestId("accessory")).not.toBeInTheDocument()
+      await user.click(screen.getByTestId("resistances-add"))
+      const input = screen.getByTestId("resistances-input")
+      const accessory = screen.getByTestId("accessory")
+      expect(input.compareDocumentPosition(accessory) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(accessory.compareDocumentPosition(screen.getByTestId("resistances-add")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("stays open when focus moves from the empty input to the accessory", async () => {
+      const user = userEvent.setup()
+      render(() => <AccessoryHarness onAdd={() => true} />)
+      await user.click(screen.getByTestId("resistances-add"))
+      await user.click(screen.getByTestId("accessory"))
+      expect(screen.getByTestId("resistances-input")).toBeInTheDocument()
+    })
+
+    it("hands the typed text to onAdd in place of onChange, clearing and closing when it's added", async () => {
+      const user = userEvent.setup()
+      const onAdd = vi.fn(() => true)
+      render(() => <AccessoryHarness onAdd={onAdd} />)
+      await user.click(screen.getByTestId("resistances-add"))
+      await user.type(screen.getByTestId("resistances-input"), "  Silvered {Enter}")
+      expect(onAdd).toHaveBeenCalledWith("Silvered")
+      expect(screen.queryByTestId("resistances-input")).not.toBeInTheDocument()
+    })
+
+    it("keeps the text when onAdd declines it", async () => {
+      const user = userEvent.setup()
+      render(() => <AccessoryHarness onAdd={() => false} />)
+      await user.click(screen.getByTestId("resistances-add"))
+      await user.type(screen.getByTestId("resistances-input"), "Silvered{Enter}")
+      expect(screen.getByTestId("resistances-input")).toHaveValue("Silvered")
+    })
+  })
+
   describe("closed list (options)", () => {
     it("offers the options in a menu behind the + Add chip, with no text input", async () => {
       const user = userEvent.setup()

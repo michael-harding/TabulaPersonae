@@ -776,7 +776,7 @@ export function spellSourceLabel(spell: Pick<Spell, "name">): string {
 // disadvantage from armor). Only when neither is manually set do pooled equipment + feature +
 // spell + combat sources apply, and per 5e's stacking rule, an advantage source and a disadvantage source
 // cancel each other out to "none" rather than combining. A spell counts only while it's in effect.
-// A combat advantage (see combatAdvantages) counts on every skill, named as entered.
+// A combat advantage (see combatAdvantages) counts on its own skill, named as entered.
 export function getEffectiveSkillAdvantage(
   character: Pick<Character, "skills" | "equipment" | "classFeatures" | "speciesTraits" | "feats" | "level">
     & Partial<Pick<Character, "spells" | "activeSpellIds" | "combatAdvantages">>,
@@ -791,13 +791,15 @@ export function getEffectiveSkillAdvantage(
   const spells = activeSpells({ spells: character.spells ?? [], activeSpellIds: character.activeSpellIds })
   const spellSources = (key: "skillAdvantage" | "skillDisadvantage") =>
     spells.filter((spell) => spell[key]?.includes(skill)).map(spellSourceLabel)
+  const combatSources = (kind: AdvantageKind) => (character.combatAdvantages ?? [])
+    .filter((entry) => entry.kind === kind && entry.skill === skill).map((entry) => entry.name)
   const advantageSources = [
     ...(equipTotals.advantage[skill] ?? []), ...(featureTotals.skillAdvantageGrants[skill] ?? []), ...spellSources("skillAdvantage"),
-    ...combatAdvantageNames(character, "advantage"),
+    ...combatSources("advantage"),
   ]
   const disadvantageSources = [
     ...(equipTotals.disadvantage[skill] ?? []), ...(featureTotals.skillDisadvantageGrants[skill] ?? []), ...spellSources("skillDisadvantage"),
-    ...combatAdvantageNames(character, "disadvantage"),
+    ...combatSources("disadvantage"),
   ]
 
   if (manualAdvantage || manualDisadvantage) {
@@ -1606,23 +1608,30 @@ export function displayedConditions(character: Pick<Character, "conditions" | "e
 
 // ── Advantage and disadvantage added in combat ───────────────────────────────────────────────
 
-/** The names of the character's combat advantages of one kind, in the order added. */
-export function combatAdvantageNames(character: Pick<Character, "combatAdvantages">, kind: AdvantageKind): string[] {
-  return (character.combatAdvantages ?? []).filter((entry) => entry.kind === kind).map((entry) => entry.name)
+/** A combat advantage as shown: its name, then its skill if it has one, e.g. "Help (Stealth)". */
+export function combatAdvantageLabel(entry: Pick<CombatAdvantage, "name" | "skill">): string {
+  return entry.skill == null ? entry.name : `${entry.name} (${SKILL_DISPLAY_NAMES[entry.skill]})`
 }
 
-/**
- * combatAdvantages with those of one kind set to the given names: entries still named stay where
- * they are, new names go at the end, and the other kind's entries are untouched.
- */
-export function withCombatAdvantageNames(
+/** The labels of the character's combat advantages of one kind, in the order added. */
+export function combatAdvantageLabels(character: Pick<Character, "combatAdvantages">, kind: AdvantageKind): string[] {
+  return (character.combatAdvantages ?? []).filter((entry) => entry.kind === kind).map(combatAdvantageLabel)
+}
+
+/** Whether the character already has the entry: the same kind and skill, and a name differing at most in case. */
+export function hasCombatAdvantage(character: Pick<Character, "combatAdvantages">, entry: CombatAdvantage): boolean {
+  const name = entry.name.trim().toLowerCase()
+  return (character.combatAdvantages ?? []).some((existing) =>
+    existing.kind === entry.kind && existing.skill === entry.skill && existing.name.trim().toLowerCase() === name)
+}
+
+/** combatAdvantages keeping, of one kind, only the entries whose labels are given. The other kind's are untouched. */
+export function withCombatAdvantageLabels(
   character: Pick<Character, "combatAdvantages">,
   kind: AdvantageKind,
-  names: string[],
+  labels: string[],
 ): CombatAdvantage[] {
-  const kept = (character.combatAdvantages ?? []).filter((entry) => entry.kind !== kind || names.includes(entry.name))
-  const keptNames = new Set(kept.filter((entry) => entry.kind === kind).map((entry) => entry.name))
-  return [...kept, ...names.filter((name) => !keptNames.has(name)).map((name) => ({ name, kind }))]
+  return (character.combatAdvantages ?? []).filter((entry) => entry.kind !== kind || labels.includes(combatAdvantageLabel(entry)))
 }
 
 /** Whether a spell or feature gives advantage, disadvantage or both on any skill, advantage first. */

@@ -3,7 +3,7 @@ import FlameKindling from "lucide-solid/icons/flame-kindling"
 import Dices from "lucide-solid/icons/dices"
 
 import type { Character, Equipment } from "@/lib/character-types"
-import { getAbilityModifier, formatModifier, getEffectiveAbilityScore, getEffectiveHitDiceSize, rollHitDice, safeFeatures, getEffectiveMaxHp, reconcileEquipmentRest, activeSpellIdsAfterRest, spellsEndedByRest, RECHARGE_ON_LABELS, withSpellCastsRecharged } from "@/lib/character-utils"
+import { getAbilityModifier, formatModifier, getEffectiveAbilityScore, getEffectiveHitDiceSize, rollHitDice, safeFeatures, getEffectiveMaxHp, reconcileEquipmentRest, activeSpellIdsAfterRest, spellsEndedByRest, RECHARGE_ON_LABELS, withSpellCastsRecharged, combatAdvantageLabel } from "@/lib/character-utils"
 import { type DieSize } from "@/lib/dice"
 import { Modal, ModalContent, ModalHeader, ModalTitle, ModalFooter } from "@/components/ui/modal"
 import { Button } from "@/components/ui/button"
@@ -299,7 +299,7 @@ export function RestModal(props: RestModalProps) {
                 <For each={endingCombatAdvantages()}>
                   {(entry) => (
                     <li class="text-sm flex items-center justify-between">
-                      <span>{entry.name}</span>
+                      <span>{combatAdvantageLabel(entry)}</span>
                       <span class="text-xs text-muted-foreground">{entry.kind === "advantage" ? "Advantage" : "Disadvantage"}</span>
                     </li>
                   )}
