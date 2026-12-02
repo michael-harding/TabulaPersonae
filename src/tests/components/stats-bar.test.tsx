@@ -191,6 +191,34 @@ describe("StatsBar", () => {
     })
   })
 
+  describe("features in effect", () => {
+    const character = {
+      ...makeCharacter(8, 10),
+      classFeatures: [
+        { id: "rage", name: "Rage", description: "", source: "class-feature" as const, actionKind: "bonus-action" as const, duration: "10 minutes", rollAdvantage: ["strength-save" as const] },
+        { id: "duplicity", name: "Invoke Duplicity", description: "", source: "class-feature" as const, actionKind: "action" as const, duration: "1 minute", concentration: true },
+      ],
+    }
+
+    it("shows them as spells are, concentration first, with the badges of what they give", () => {
+      render(() => <StatsBar character={{ ...character, activeFeatureIds: ["rage", "duplicity"] }} />)
+      expect(screen.getByTestId("status-concentration-duplicity")).toHaveTextContent("Concentrating on Invoke Duplicity")
+      expect(screen.getByTestId("status-duration-rage")).toHaveTextContent("Active: Rage, advantageA")
+      const pills = [...screen.getByTestId("status-duration-rage").parentElement!.children]
+      expect(pills.map((pill) => pill.getAttribute("data-test"))).toEqual(["status-concentration-duplicity", "status-duration-rage"])
+    })
+
+    it("shows none that aren't in effect", () => {
+      render(() => <StatsBar character={character} />)
+      expect(screen.queryByText(/Concentrating on|Active:/)).not.toBeInTheDocument()
+    })
+
+    it("has no accessibility violations", async () => {
+      const { container } = render(() => <StatsBar character={{ ...character, activeFeatureIds: ["rage", "duplicity"] }} />)
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
   describe("advantage and disadvantage added in combat", () => {
     const combatAdvantages = [
       { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },

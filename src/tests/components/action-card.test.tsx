@@ -841,6 +841,53 @@ describe("ActionCard", () => {
     })
   })
 
+  describe("feature that lasts", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }))
+    afterEach(() => vi.useRealTimers())
+
+    const rageProps = (overrides: Partial<ActionCardProps> = {}) => makeProps({
+      name: "Rage", duration: "10 minutes", activation: "use", onCast: vi.fn(), castable: () => true, onEnd: vi.fn(),
+      maxUses: 2, uses: 0, onUsesChange: vi.fn(), ...overrides,
+    })
+
+    it("has a Use button beside its uses tracker", () => {
+      render(() => <ActionCard {...rageProps()} />)
+      expect(screen.getByRole("button", { name: "Use Rage" })).toHaveAttribute("data-test", "action-card-test-use-button")
+      expect(screen.getByRole("button", { name: "Use Rage" })).toHaveTextContent("Use")
+      expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
+      expect(screen.queryByRole("button", { name: /cast/i })).not.toBeInTheDocument()
+    })
+
+    it("disables Use when it can't be used", () => {
+      render(() => <ActionCard {...rageProps({ castable: () => false })} />)
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeDisabled()
+    })
+
+    it("announces its use, then swaps Use for an end button", () => {
+      const [active, setActive] = createSignal(false)
+      render(() => <ActionCard {...rageProps({ active: active(), onCast: () => setActive(true), onEnd: () => setActive(false) })} />)
+      fireEvent.click(screen.getByRole("button", { name: "Use Rage" }))
+      expect(screen.getByTestId("action-card-test-use-status")).toHaveTextContent("Rage used")
+      expect(screen.getByTestId("action-card-test-use-icon")).toBeInTheDocument()
+      vi.advanceTimersByTime(CAST_FEEDBACK_MS)
+      fireEvent.click(screen.getByRole("button", { name: "End Rage" }))
+      expect(screen.getByTestId("action-card-test-use-status")).toHaveTextContent("Rage ended")
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeInTheDocument()
+    })
+
+    it("has only a read-only tracker on a read-only sheet", () => {
+      render(() => <ReadOnlyProvider value={true}><ActionCard {...rageProps()} /></ReadOnlyProvider>)
+      expect(screen.queryByRole("button", { name: "Use Rage" })).not.toBeInTheDocument()
+      expect(screen.getAllByRole("img", { name: "Charge available" })).toHaveLength(2)
+    })
+
+    it("has no accessibility violations", async () => {
+      vi.useRealTimers()
+      const { container } = render(() => <ActionCard {...rageProps()} />)
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
   describe("free casts", () => {
     const renderMistyStep = (overrides: Partial<ActionCardProps> = {}) => render(() => (
       <ActionCard {...makeProps({

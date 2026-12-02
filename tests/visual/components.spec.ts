@@ -105,6 +105,23 @@ test.describe("Spells in effect", () => {
   })
 })
 
+// A feature that lasts, with one use spent and giving advantage on a save while in effect
+const lastingFeature = {
+  ...testCharacter,
+  classFeatures: testCharacter.classFeatures?.map((feature) => (feature.id === "cf3"
+    ? { ...feature, name: "Rage", duration: "10 minutes", maxUses: 3, uses: 1, rollAdvantage: ["strength-save" as const] }
+    : feature)),
+}
+
+test.describe("Features that last", () => {
+  for (const [state, activeFeatureIds] of [["ready", []], ["in-effect", ["cf3"]]] as const) {
+    test(`action card — ${state}`, async ({ page }) => {
+      await openSheet(page, { ...lastingFeature, activeFeatureIds: [...activeFeatureIds] }, { tab: "Combat" })
+      await expect(page.locator('[data-test="action-card-feature-cf3"]')).toHaveScreenshot(`action-card-feature-${state}.png`)
+    })
+  }
+})
+
 test.describe("ActionsModule component", () => {
   test("edit mode", async ({ page }) => {
     await openSheet(page, testCharacter, { tab: "Combat" })

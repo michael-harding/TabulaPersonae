@@ -78,14 +78,19 @@ import {
   effectiveMaxUses,
   effectiveEquipmentUses,
   reconcileEquipmentRest,
-  spellDurationLabel,
+  lastingDurationLabel,
   splitConcentrationDuration,
-  isSustainedSpell,
+  isSustained,
   activeSpells,
   withSpellActivated,
   withSpellEnded,
+  activeFeatures,
+  activeEffects,
+  hasUseLeft,
+  withFeatureUsed,
+  withFeatureEnded,
   withSpells,
-  withActiveSpellsReconciled,
+  withActiveEffectsReconciled,
   isSpellReady,
   getFeatureSpellGrants,
   getSpellGrantSources,
@@ -97,9 +102,10 @@ import {
   withSpellCastsRecharged,
   withSpellDeleted,
   inactiveGrantReason,
-  spellEndsOnRest,
+  durationEndsOnRest,
   spellsEndedByRest,
-  activeSpellIdsAfterRest,
+  featuresEndedByRest,
+  withEffectsEndedByRest,
   getSpellSlots,
   getPreparedSpellsLimit,
   withSpentSpellSlots,
@@ -2898,34 +2904,34 @@ describe("splitConcentrationDuration", () => {
   })
 })
 
-describe("spellDurationLabel", () => {
+describe("lastingDurationLabel", () => {
   // Shown as stored: a lead-in that disagrees with the concentration setting stays visible
   it("keeps a Concentration lead-in", () => {
-    expect(spellDurationLabel("Concentration, up to 1 minute")).toBe("Concentration, up to 1 minute")
-    expect(spellDurationLabel("  Concentration up to 10 minutes ")).toBe("Concentration up to 10 minutes")
+    expect(lastingDurationLabel("Concentration, up to 1 minute")).toBe("Concentration, up to 1 minute")
+    expect(lastingDurationLabel("  Concentration up to 10 minutes ")).toBe("Concentration up to 10 minutes")
   })
 
   it("is null for an instantaneous spell or none at all", () => {
-    expect(spellDurationLabel("Instantaneous")).toBeNull()
-    expect(spellDurationLabel("instantaneous")).toBeNull()
-    expect(spellDurationLabel("")).toBeNull()
-    expect(spellDurationLabel(undefined)).toBeNull()
+    expect(lastingDurationLabel("Instantaneous")).toBeNull()
+    expect(lastingDurationLabel("instantaneous")).toBeNull()
+    expect(lastingDurationLabel("")).toBeNull()
+    expect(lastingDurationLabel(undefined)).toBeNull()
   })
 
   it("keeps any other duration as written", () => {
-    expect(spellDurationLabel("Until dispelled")).toBe("Until dispelled")
+    expect(lastingDurationLabel("Until dispelled")).toBe("Until dispelled")
   })
 })
 
-describe("isSustainedSpell", () => {
+describe("isSustained", () => {
   it("is true for a concentration spell or one that lasts", () => {
-    expect(isSustainedSpell(bless)).toBe(true)
-    expect(isSustainedSpell(mageArmor)).toBe(true)
-    expect(isSustainedSpell({ concentration: true, duration: "" })).toBe(true)
+    expect(isSustained(bless)).toBe(true)
+    expect(isSustained(mageArmor)).toBe(true)
+    expect(isSustained({ concentration: true, duration: "" })).toBe(true)
   })
 
   it("is false for an instantaneous spell", () => {
-    expect(isSustainedSpell(magicMissile)).toBe(false)
+    expect(isSustained(magicMissile)).toBe(false)
   })
 })
 
@@ -2946,31 +2952,31 @@ describe("activeSpells", () => {
 
 describe("withSpellActivated", () => {
   it("adds a lasting spell", () => {
-    expect(withSpellActivated({ spells: allSpells }, mageArmor)).toEqual(["mage-armor"])
+    expect(withSpellActivated({ spells: allSpells }, mageArmor)).toEqual({ spells: allSpells, activeSpellIds: ["mage-armor"] })
   })
 
   it("ends the previous concentration spell, keeping the others", () => {
-    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["bless", "mage-armor"] }, hex)).toEqual(["mage-armor", "hex"])
+    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["bless", "mage-armor"] }, hex).activeSpellIds).toEqual(["mage-armor", "hex"])
   })
 
   it("keeps a concentration spell when a spell without concentration is cast", () => {
-    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["bless"] }, alarm)).toEqual(["bless", "alarm"])
+    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["bless"] }, alarm).activeSpellIds).toEqual(["bless", "alarm"])
   })
 
   it("doesn't list a spell twice when it's cast again", () => {
-    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["mage-armor", "alarm"] }, mageArmor)).toEqual(["alarm", "mage-armor"])
+    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["mage-armor", "alarm"] }, mageArmor).activeSpellIds).toEqual(["alarm", "mage-armor"])
   })
 
-  it("leaves the list as it is for an instantaneous spell", () => {
-    const activeSpellIds = ["bless"]
-    expect(withSpellActivated({ spells: allSpells, activeSpellIds }, magicMissile)).toBe(activeSpellIds)
+  it("returns the same character for an instantaneous spell", () => {
+    const character = { spells: allSpells, activeSpellIds: ["bless"] }
+    expect(withSpellActivated(character, magicMissile)).toBe(character)
   })
 })
 
 describe("withSpellEnded", () => {
   it("removes the spell", () => {
-    expect(withSpellEnded({ activeSpellIds: ["bless", "alarm"] }, "bless")).toEqual(["alarm"])
-    expect(withSpellEnded({}, "bless")).toEqual([])
+    expect(withSpellEnded({ activeSpellIds: ["bless", "alarm"] }, "bless")).toEqual({ activeSpellIds: ["alarm"] })
+    expect(withSpellEnded({}, "bless")).toEqual({ activeSpellIds: [] })
   })
 })
 
@@ -3175,7 +3181,7 @@ describe("withSpells", () => {
   })
 })
 
-describe("withActiveSpellsReconciled", () => {
+describe("withActiveEffectsReconciled", () => {
   const character = (overrides: Partial<Character> = {}): Character => ({ ...createDefaultCharacter(), level: 3, ...overrides })
   // Bless unprepared, castable only from the ring, which spends no charges
   const ring = (overrides: Partial<Equipment> = {}): Equipment => ({
@@ -3190,7 +3196,7 @@ describe("withActiveSpellsReconciled", () => {
 
   it("keeps a spell in effect while its item still lets it be cast, returning the same character", () => {
     const before = character({ spells: [unpreparedBless], equipment: [ring()], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(before)).toBe(before)
+    expect(withActiveEffectsReconciled(before)).toBe(before)
   })
 
   it.each([
@@ -3199,65 +3205,182 @@ describe("withActiveSpellsReconciled", () => {
     ["no longer magic", { magic: false }],
   ])("ends a spell only castable from an item that is %s", (_label, overrides) => {
     const before = character({ spells: [unpreparedBless, { ...mageArmor, prepared: true }], equipment: [ring(overrides)], activeSpellIds: ["bless", "mage-armor"] })
-    expect(withActiveSpellsReconciled(before).activeSpellIds).toEqual(["mage-armor"])
+    expect(withActiveEffectsReconciled(before).activeSpellIds).toEqual(["mage-armor"])
   })
 
   it("ends a spell only castable from an item that was deleted", () => {
     const before = character({ spells: [unpreparedBless], equipment: [], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(before).activeSpellIds).toEqual([])
+    expect(withActiveEffectsReconciled(before).activeSpellIds).toEqual([])
   })
 
   it("ends a spell a feature kept prepared once the feature is removed or its tier is no longer reached", () => {
     const withFeature = character({ spells: [unpreparedBless], classFeatures: [life(3)], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(withFeature)).toBe(withFeature)
-    expect(withActiveSpellsReconciled({ ...withFeature, classFeatures: [] }).activeSpellIds).toEqual([])
-    expect(withActiveSpellsReconciled({ ...withFeature, level: 2 }).activeSpellIds).toEqual([])
+    expect(withActiveEffectsReconciled(withFeature)).toBe(withFeature)
+    expect(withActiveEffectsReconciled({ ...withFeature, classFeatures: [] }).activeSpellIds).toEqual([])
+    expect(withActiveEffectsReconciled({ ...withFeature, level: 2 }).activeSpellIds).toEqual([])
   })
 
   it("keeps a prepared spell in effect after its item is unequipped", () => {
     const before = character({ spells: [{ ...bless, prepared: true }], equipment: [ring({ equipped: false })], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(before)).toBe(before)
+    expect(withActiveEffectsReconciled(before)).toBe(before)
   })
 
   it("drops the id of a deleted spell", () => {
     const before = character({ spells: [], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(before).activeSpellIds).toEqual([])
+    expect(withActiveEffectsReconciled(before).activeSpellIds).toEqual([])
   })
 
   it("leaves a character with nothing in effect untouched", () => {
     const before = character({ spells: [unpreparedBless] })
-    expect(withActiveSpellsReconciled(before)).toBe(before)
+    expect(withActiveEffectsReconciled(before)).toBe(before)
   })
 })
 
-describe("spellEndsOnRest", () => {
+describe("durationEndsOnRest", () => {
   it.each(["1 round", "10 rounds", "10 minutes", "1 minute", "up to 1 minute", "Concentration, up to 10 minutes", "Concentration up to 10 minutes", "1 hour", "Up To 1 Hour", "60 MINUTES"])(
     "ends %s on any rest",
-    (duration) => expect(spellEndsOnRest(duration)).toBe("any-rest"),
+    (duration) => expect(durationEndsOnRest(duration)).toBe("any-rest"),
   )
 
   it.each(["2 hours", "up to 2 hours", "Concentration, up to 8 hours", "8 hours", "8 hour"])(
     "ends %s on a long rest",
-    (duration) => expect(spellEndsOnRest(duration)).toBe("long-rest"),
+    (duration) => expect(durationEndsOnRest(duration)).toBe("long-rest"),
   )
 
   it.each(["9 hours", "24 hours", "10 days", "Until dispelled", "Special", "Instantaneous", "1 min", "1 hour or until dispelled", "", undefined])(
     "never ends %s",
-    (duration) => expect(spellEndsOnRest(duration)).toBeNull(),
+    (duration) => expect(durationEndsOnRest(duration)).toBeNull(),
   )
 })
 
 describe("spells ended by a rest", () => {
   const character = { spells: allSpells, activeSpellIds: ["bless", "mage-armor", "longstrider", "alarm"] }
 
+  const afterRest = (rest: "short" | "long") => withEffectsEndedByRest({ ...createDefaultCharacter(), ...character }, rest).activeSpellIds
+
   it("ends minute and one-hour spells on a short rest", () => {
     expect(spellsEndedByRest(character, "short").map((s) => s.id)).toEqual(["bless", "longstrider"])
-    expect(activeSpellIdsAfterRest(character, "short")).toEqual(["mage-armor", "alarm"])
+    expect(afterRest("short")).toEqual(["mage-armor", "alarm"])
   })
 
   it("also ends spells of up to 8 hours on a long rest", () => {
     expect(spellsEndedByRest(character, "long").map((s) => s.id)).toEqual(["bless", "mage-armor", "longstrider"])
-    expect(activeSpellIdsAfterRest(character, "long")).toEqual(["alarm"])
+    expect(afterRest("long")).toEqual(["alarm"])
+  })
+})
+
+// ── Features in effect ────────────────────────────────────────────────────────────────────────
+
+describe("features in effect", () => {
+  const rage = makeFeature({
+    id: "rage", name: "Rage", featureType: "Action", actionKind: "bonus-action", duration: "10 minutes", maxUses: 2, uses: 0,
+    rollAdvantage: ["strength-save"], skillAdvantage: ["athletics"],
+  })
+  const duplicity = makeFeature({ id: "duplicity", name: "Invoke Duplicity", featureType: "Action", actionKind: "action", duration: "1 minute", concentration: true })
+  const sacredWeapon = makeFeature({ id: "sacred", name: "Sacred Weapon", source: "feat", featureType: "Action", actionKind: "other", duration: "8 hours", level: 3 })
+  const secondWind = makeFeature({ id: "wind", name: "Second Wind", featureType: "Action", actionKind: "bonus-action" })
+  const character = (overrides: Partial<Character> = {}): Character => ({
+    ...createDefaultCharacter(), level: 3, skills: skillsWith({}),
+    classFeatures: [rage, duplicity, secondWind], feats: [sacredWeapon],
+    spells: allSpells.map((spell) => ({ ...spell, prepared: true })), ...overrides,
+  })
+  const ids = (entries: { id: string }[]) => entries.map((entry) => entry.id)
+
+  describe("activeFeatures", () => {
+    it("lists concentration first, then the others in the order used, from every feature list", () => {
+      expect(ids(activeFeatures(character({ activeFeatureIds: ["sacred", "rage", "duplicity"] })))).toEqual(["duplicity", "sacred", "rage"])
+    })
+
+    it("is empty without activeFeatureIds", () => {
+      expect(activeFeatures(character())).toEqual([])
+    })
+
+    it.each([
+      ["deleted", []],
+      ["that no longer lasts", [{ ...rage, duration: undefined }]],
+      ["that is now instantaneous", [{ ...rage, duration: "Instantaneous" }]],
+      ["that is no longer an action", [{ ...rage, actionKind: undefined }]],
+      ["gained at a level not reached", [{ ...rage, level: 4 }]],
+    ])("leaves out a feature %s, which reconciling then ends", (_label, classFeatures) => {
+      const before = character({ classFeatures, activeFeatureIds: ["rage", "sacred"] })
+      expect(ids(activeFeatures(before))).toEqual(["sacred"])
+      expect(withActiveEffectsReconciled(before).activeFeatureIds).toEqual(["sacred"])
+    })
+  })
+
+  it("reconciles nothing while every feature in effect can still be used", () => {
+    const before = character({ activeFeatureIds: ["rage"] })
+    expect(withActiveEffectsReconciled(before)).toBe(before)
+  })
+
+  it("lists every effect with concentration first, then spells before features", () => {
+    expect(ids(activeEffects(character({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })))).toEqual(["duplicity", "alarm", "rage"])
+  })
+
+  describe("withFeatureUsed", () => {
+    it("spends a use and puts the feature in effect", () => {
+      const after = withFeatureUsed(character(), rage)
+      expect(after.activeFeatureIds).toEqual(["rage"])
+      expect(after.classFeatures?.find((feature) => feature.id === "rage")?.uses).toBe(1)
+    })
+
+    it("puts a feature that doesn't track uses in effect, spending none", () => {
+      const before = character()
+      const after = withFeatureUsed(before, duplicity)
+      expect(after.activeFeatureIds).toEqual(["duplicity"])
+      expect(after.classFeatures).toBe(before.classFeatures)
+    })
+
+    it("changes nothing with no use left, or for a feature that doesn't last", () => {
+      const spent = { ...rage, uses: 2 }
+      const before = character({ classFeatures: [spent, secondWind] })
+      expect(withFeatureUsed(before, spent)).toBe(before)
+      expect(withFeatureUsed(before, secondWind)).toBe(before)
+    })
+
+    it("counts uses scaled by proficiency bonus", () => {
+      const scaled: Feature = { ...rage, maxUses: undefined, maxUsesMode: "proficiency-bonus", uses: 1 }
+      expect(hasUseLeft(scaled, character())).toBe(true)
+      expect(hasUseLeft({ ...scaled, uses: 2 }, character())).toBe(false)
+    })
+
+    it("ends what was being concentrated on, spell or feature, only when it needs concentration itself", () => {
+      const other = { ...duplicity, id: "other" }
+      const before = character({ classFeatures: [rage, duplicity, other], activeSpellIds: ["bless", "alarm"], activeFeatureIds: ["rage"] })
+      expect(withFeatureUsed(before, rage).activeSpellIds).toEqual(["bless", "alarm"])
+      const concentrating = withFeatureUsed(before, duplicity)
+      expect(concentrating).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })
+      expect(withFeatureUsed(concentrating, other).activeFeatureIds).toEqual(["rage", "other"])
+    })
+
+    it("is ended by casting a concentration spell, and not by any other", () => {
+      const before = character({ activeFeatureIds: ["rage", "duplicity"] })
+      expect(withSpellActivated(before, bless)).toMatchObject({ activeSpellIds: ["bless"], activeFeatureIds: ["rage"] })
+      expect(withSpellActivated(before, alarm)).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })
+    })
+  })
+
+  it("ends a feature, giving back no use", () => {
+    const used = withFeatureUsed(character(), rage)
+    const ended = withFeatureEnded(used, "rage")
+    expect(ended.activeFeatureIds).toEqual([])
+    expect(ended.classFeatures).toBe(used.classFeatures)
+  })
+
+  it("ends on a rest that outlasts it", () => {
+    const before = character({ activeFeatureIds: ["rage", "sacred"] })
+    expect(ids(featuresEndedByRest(before, "short"))).toEqual(["rage"])
+    expect(withEffectsEndedByRest(before, "short").activeFeatureIds).toEqual(["sacred"])
+    expect(withEffectsEndedByRest(before, "long").activeFeatureIds).toEqual([])
+  })
+
+  it("gives its advantage only while in effect, named as a feature", () => {
+    const raging = character({ activeFeatureIds: ["rage"] })
+    expect(getSavingThrowAdvantage(raging, "strength")).toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Rage Class Feature" })
+    expect(getSavingThrowAdvantage(raging, "wisdom").kinds).toEqual([])
+    expect(getEffectiveSkillAdvantage(raging, "athletics")).toMatchObject({ state: "advantage", advantageSources: ["Rage Class Feature"] })
+    expect(getSavingThrowAdvantage(character(), "strength").kinds).toEqual([])
+    expect(getEffectiveSkillAdvantage(character(), "athletics").state).toBe("none")
   })
 })
 

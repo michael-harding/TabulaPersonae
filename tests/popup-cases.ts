@@ -75,6 +75,16 @@ export const MODALS: ModalCase[] = [
   // clipped by it (e001998). Only a screenshot with the list open can catch that.
   { name: "feature-add-type-open", tab: "Features", open: openFeatureType },
   { name: "feature-edit", tab: "Features", open: (page) => click(page, "feature-edit-cf3") },
+  // A duration adds the advantage the feature gives while in effect. Typing in it can scroll the
+  // modal, so it is scrolled back to the top, as for the magic weapon below.
+  {
+    name: "feature-edit-lasting", tab: "Features", open: async (page) => {
+      await click(page, "feature-edit-cf3")
+      await dialog(page).locator('[data-test="feature-duration-input"]').fill("10 minutes")
+      await expect(dialog(page).locator('[data-test="feature-advantage-group"]')).toBeVisible()
+      await dialog(page).evaluate((el) => el.scrollTo(0, 0))
+    },
+  },
   // The required features (src/lib/required-features.ts). Their types aren't in the Add menu, so
   // their forms open from Edit, titled with the type in place of a Feature Type field.
   { name: "feature-edit-hit-points", tab: "Features", open: (page) => editFeature(page, "Hit Points") },

@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js"
 import userEvent from "@testing-library/user-event"
 import { axe } from "vitest-axe"
 
@@ -631,6 +632,26 @@ describe("FeaturesModule", () => {
       )
     })
 
+    it("offers advantage once the feature lasts, and saves it with the duration", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      const feature = makeFeature({ name: "Rage", actionKind: "bonus-action", featureType: "Action" })
+      render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getByRole("button", { name: /edit rage/i }))
+      const modal = screen.getByRole("dialog")
+      const group = () => within(modal).queryByRole("group", { name: "Advantage/Disadvantage" })
+      expect(group()).not.toBeInTheDocument()
+      fireEvent.click(within(modal).getByRole("checkbox", { name: "Concentration" }))
+      expect(group()).toHaveAccessibleDescription("Applies only while the feature is in effect.")
+      fireEvent.click(within(modal).getByRole("checkbox", { name: "Concentration" }))
+      expect(group()).not.toBeInTheDocument()
+      fireEvent.input(within(modal).getByLabelText("Duration"), { target: { value: "10 minutes" } })
+      await pickFromAddMenu(user, within(modal).getByRole("button", { name: "Add advantage" }), "Athletics")
+      expect((await axe(modal)).violations).toHaveLength(0)
+      fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+      expect(onUpdate.mock.calls[0][0].classFeatures[0]).toMatchObject({ duration: "10 minutes", concentration: undefined, skillAdvantage: ["athletics"] })
+    })
+
     it("pre-fills range and rechargeOn in edit modal for action-type features", () => {
       const feature = makeFeature({ name: "Lay on Hands", actionKind: "action", featureType: "Action", range: "Touch", maxUses: 5, rechargeOn: "long-rest" })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
@@ -903,6 +924,16 @@ describe("FeaturesModule", () => {
       }
     })
 
+    it("keeps the advantage of a feature that lasts, and drops it from one that doesn't", () => {
+      const grants = { skillAdvantage: ["athletics" as const], rollDisadvantage: ["initiative" as const] }
+      expect(featureFromForm({ ...actionForm, duration: " 10 minutes ", ...grants }, { source: "class-feature" })).toMatchObject({ duration: "10 minutes", ...grants })
+      expect(featureFromForm({ ...actionForm, concentration: true, ...grants }, { source: "class-feature" })).toMatchObject({ concentration: true, ...grants })
+      for (const form of [{ ...actionForm, ...grants }, { ...actionForm, featureType: "Custom" as const, actionKind: "" as const, duration: "1 hour", concentration: true, ...grants }]) {
+        const feature = featureFromForm(form, { source: "class-feature" })
+        for (const field of ["duration", "concentration", "skillAdvantage", "rollDisadvantage"] as const) expect(feature[field]).toBeUndefined()
+      }
+    })
+
     it("drops action fields when the feature has no action kind", () => {
       const feature = featureFromForm({
         ...actionForm, featureType: "Custom", actionKind: "", attackRoll: true, attackAbility: "custom", attackBonus: 4, saveAbility: "dexterity",
@@ -932,11 +963,13 @@ describe("FeaturesModule", () => {
         featureType: "Action", actionKind: "action", type: "Attack", range: "15 ft", attackRoll: true, attackAbility: "custom", attackBonus: 5,
         saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13, damage: "2d6", damageType: "Fire", damageRecurring: true, gain: "1d4", gainType: "Temp HP", highlights: "Hi",
         maxUses: 2, rechargeOn: "short-rest", level: 3,
+        duration: "1 minute", concentration: true, skillAdvantage: ["stealth"], skillDisadvantage: ["arcana"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
       })
       expect(featureFromForm(featureToForm(feature), feature)).toEqual(expect.objectContaining({
         type: "Attack", range: "15 ft", attackRoll: true, attackAbility: "custom", attackBonus: 5,
         saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13, damage: "2d6", damageType: "Fire",
         damageRecurring: true, gain: "1d4", gainType: "Temp HP", highlights: "Hi", maxUses: 2, rechargeOn: "short-rest", level: 3,
+        duration: "1 minute", concentration: true, skillAdvantage: ["stealth"], skillDisadvantage: ["arcana"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
       }))
     })
   })
@@ -2715,6 +2748,22 @@ describe("FeaturesModule", () => {
         const feature = makeFeature({ actionKind: "action", range: "30 ft" })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
         expect(screen.getByText("Range: 30 ft")).toBeInTheDocument()
+      })
+
+      it("shows the duration and concentration badges when set", () => {
+        const feature = makeFeature({ actionKind: "action", duration: "1 minute", concentration: true })
+        render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
+        expect(screen.getByText("Duration: 1 minute")).toBeInTheDocument()
+        expect(screen.getByText("Concentration")).toBeInTheDocument()
+      })
+
+      it("lists the advantage it gives, noting it needs to be in effect until it is", () => {
+        const feature = makeFeature({ id: "rage", actionKind: "bonus-action", duration: "10 minutes", skillAdvantage: ["athletics"] })
+        const [character, setCharacter] = createSignal(makeCharacter({ classFeatures: [feature] }))
+        render(() => <FeaturesModule character={character()} onUpdate={vi.fn()} />)
+        expect(screen.getByTestId("feature-advantage-rage")).toHaveTextContent("Advantage: Athletics(while in effect)")
+        setCharacter((c) => ({ ...c, activeFeatureIds: ["rage"] }))
+        expect(screen.getByTestId("feature-advantage-rage")).toHaveTextContent(/^Advantage: Athletics$/)
       })
 
       it("shows the recharge label when rechargeOn is set", () => {

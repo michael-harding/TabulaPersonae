@@ -799,6 +799,70 @@ describe("ActionsModule", () => {
     })
   })
 
+  describe("features in effect", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }))
+    afterEach(() => vi.useRealTimers())
+
+    const rage: Feature = {
+      id: "rage", name: "Rage", description: "", source: "class-feature", featureType: "Action", actionKind: "bonus-action",
+      duration: "10 minutes", maxUses: 2, uses: 0, rollAdvantage: ["strength-save"],
+    }
+    const duplicity: Feature = { id: "dup", name: "Invoke Duplicity", description: "", source: "class-feature", featureType: "Action", actionKind: "action", duration: "1 minute", concentration: true }
+    const bless = makeSpell({ id: "bless", name: "Bless", concentration: true, duration: "Concentration, up to 1 minute" })
+
+    // Updated as the sheet does, reconciling by id, so each card keeps its feature. Cloned, since that
+    // writes to the objects the store was given.
+    function renderLive(overrides: Partial<Character> = {}) {
+      const [store, setStore] = createStore({ data: structuredClone(makeCharacter({ classFeatures: [rage, duplicity], spells: [bless], ...overrides })) })
+      const onUpdate = vi.fn((updated: Character) => setStore("data", reconcile(updated)))
+      render(() => <ActionsModule character={store.data} onUpdate={onUpdate} />)
+      return { onUpdate, character: () => store.data }
+    }
+    const press = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name }))
+      vi.advanceTimersByTime(CAST_FEEDBACK_MS)
+    }
+
+    it("spends a use and puts the feature in effect in one update, then ends it, giving back no use", () => {
+      const { onUpdate, character } = renderLive()
+      press("Use Rage")
+      expect(onUpdate).toHaveBeenCalledOnce()
+      expect(character().classFeatures?.[0].uses).toBe(1)
+      expect(character().activeFeatureIds).toEqual(["rage"])
+      press("End Rage")
+      expect(character().classFeatures?.[0].uses).toBe(1)
+      expect(character().activeFeatureIds).toEqual([])
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeEnabled()
+    })
+
+    it("disables Use once no uses are left", () => {
+      renderLive({ classFeatures: [{ ...rage, uses: 2 }] })
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeDisabled()
+    })
+
+    it("shares concentration with spells", () => {
+      const { character } = renderLive()
+      press("Cast Bless")
+      press("Use Invoke Duplicity")
+      expect(character()).toMatchObject({ activeSpellIds: [], activeFeatureIds: ["dup"] })
+      press("Cast Bless")
+      expect(character()).toMatchObject({ activeSpellIds: ["bless"], activeFeatureIds: [] })
+    })
+
+    it("gives a feature that doesn't last no Use button, only its uses tracker", () => {
+      renderLive({ classFeatures: [{ ...rage, duration: undefined }] })
+      expect(screen.queryByRole("button", { name: "Use Rage" })).not.toBeInTheDocument()
+      expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
+    })
+
+    it("shows its duration and what it gives advantage on in the expanded view", () => {
+      renderLive()
+      fireEvent.click(screen.getByRole("button", { name: "Rage" }))
+      expect(screen.getByRole("dialog")).toHaveTextContent("Duration: 10 minutes")
+      expect(screen.getByRole("dialog")).toHaveTextContent("Grants Advantage On: Strength Saves")
+    })
+  })
+
   describe("casting at a higher level", () => {
     function makeUpcastSpell(overrides: Partial<Spell> = {}): Spell {
       return makeSpell({

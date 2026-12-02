@@ -1,3 +1,4 @@
+import type { Feature } from "../../src/lib/character-types"
 import { testCharacter } from "../visual/fixtures"
 import { openSheet, reload, seedGuest } from "./helpers"
 import { test, expect } from "./test"
@@ -50,6 +51,36 @@ test.describe("Effects that cross modules", () => {
     await expect(arcana).toHaveText("+3")
     await reload(page)
     await expect(arcana).toHaveText("+3")
+  })
+
+  test("using a feature that lasts shows it in the stats bar and gives its advantage until a rest ends it", async ({ page }) => {
+    const rage: Feature = {
+      id: "rage", name: "Rage", description: "", source: "class-feature", featureType: "Action", actionKind: "bonus-action",
+      duration: "10 minutes", maxUses: 2, uses: 0, rechargeOn: "long-rest", rollAdvantage: ["strength-save"],
+    }
+    await seedGuest(page, { ...testCharacter, classFeatures: [...(testCharacter.classFeatures ?? []), rage] })
+    await openSheet(page, testCharacter.id)
+    const card = page.locator('[data-test="action-card-feature-rage"]')
+    const pill = page.locator('[data-test="status-duration-rage"]')
+    const strengthSave = page.getByRole("group", { name: /^Strength .*advantage/ })
+    await expect(card.getByRole("button", { name: "Use Rage" })).toBeVisible()
+    await expect(strengthSave).toHaveCount(0)
+
+    // The end button takes focus from the Use button it replaces
+    await card.getByRole("button", { name: "Use Rage" }).press("Enter")
+    await expect(card.getByRole("button", { name: "End Rage" })).toBeFocused()
+    await expect(card.getByRole("button", { name: /^Charge spent/ })).toHaveCount(1)
+    await expect(pill).toContainText("Rage")
+    await expect(strengthSave).not.toHaveCount(0)
+    await reload(page)
+    await expect(pill).toContainText("Rage")
+
+    await page.locator('[data-test="take-a-rest-button"]').click()
+    await expect(page.locator('[data-test="rest-ending-features"]')).toContainText("Rage")
+    await page.locator('[data-test="rest-confirm-button"]').click()
+    await expect(pill).toHaveCount(0)
+    await expect(strengthSave).toHaveCount(0)
+    await expect(card.getByRole("button", { name: "Use Rage" })).toBeEnabled()
   })
 
   test("raising Wisdom raises passive Perception on Combat Stats", async ({ page }) => {

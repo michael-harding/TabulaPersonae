@@ -312,6 +312,47 @@ describe("RestModal", () => {
     })
   })
 
+  describe("features in effect", () => {
+    const feature = (id: string, name: string, duration: string): Feature => ({
+      id, name, duration, description: "", source: "class-feature", featureType: "Action", actionKind: "bonus-action", maxUses: 2, uses: 1, rechargeOn: "short-rest",
+    })
+    const classFeatures = [feature("rage", "Rage", "10 minutes"), feature("sacred", "Sacred Weapon", "8 hours"), feature("pact", "Pact", "Until dismissed")]
+    const char = () => makeCharacter({ classFeatures, activeFeatureIds: ["rage", "sacred", "pact"] })
+    const endingNames = () => within(within(getDialog()).getByRole("list", { name: "Ending Features" })).getAllByRole("listitem").map((li) => li.textContent)
+    const confirm = () => fireEvent.click(within(getDialog()).getByRole("button", { name: /confirm rest/i }))
+
+    it("ends those a short rest outlasts, still recharging their uses", () => {
+      const onRest = vi.fn()
+      openModal(char(), onRest)
+      expect(endingNames()).toEqual(["Rage10 minutes"])
+      confirm()
+      expect(onRest.mock.calls[0][0].activeFeatureIds).toEqual(["sacred", "pact"])
+      expect(onRest.mock.calls[0][0].classFeatures[0].uses).toBe(0)
+    })
+
+    it("also ends those of up to 8 hours on a long rest", () => {
+      const onRest = vi.fn()
+      openModal(char(), onRest)
+      fireEvent.click(within(getDialog()).getByRole("button", { name: /long rest/i }))
+      expect(endingNames()).toEqual(["Rage10 minutes", "Sacred Weapon8 hours"])
+      confirm()
+      expect(onRest.mock.calls[0][0].activeFeatureIds).toEqual(["pact"])
+    })
+
+    it("shows no list and adds no activeFeatureIds when nothing is in effect", () => {
+      const onRest = vi.fn()
+      openModal(makeCharacter({ classFeatures }), onRest)
+      expect(within(getDialog()).queryByText("Ending Features")).not.toBeInTheDocument()
+      confirm()
+      expect(onRest.mock.calls[0][0]).not.toHaveProperty("activeFeatureIds")
+    })
+
+    it("has no accessibility violations with the list shown", async () => {
+      openModal(char())
+      expect((await axe(getDialog())).violations).toHaveLength(0)
+    })
+  })
+
   describe("advantage and disadvantage added in combat", () => {
     const combatAdvantages = [
       { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
