@@ -170,6 +170,7 @@ export const featureTypeBaseline = (type: string) => `feature-add-type-${slug(ty
 const FEATURE_TYPE_COVERED_BY: Record<string, string | null> = {
   "Ability Scores": null,
   "Action": "feature-edit", // the edit case opens an Action feature
+  "Advantage/Disadvantage": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"), // chip-list rows per level
   "Carrying Capacity": featureTypeBaseline("Speed"),
   "Condition Immunity": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"),
   "Custom": "feature-add", // a new feature starts as Custom
@@ -180,7 +181,6 @@ const FEATURE_TYPE_COVERED_BY: Record<string, string | null> = {
   "Prepared Spells": null,
   "Saving Throw Proficiency": null,
   "Senses": featureTypeBaseline("Speed"), // a grid of number inputs per level
-  "Advantage/Disadvantage": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"), // chip-list rows per level
   "Skill Proficiency": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"), // a chip-list row per level
   "Speed": null,
   "Spellcasting": "spell-slots", // the Edit Slots case opens the fixture's Spellcasting feature
