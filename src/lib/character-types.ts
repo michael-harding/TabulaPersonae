@@ -105,7 +105,34 @@ export type ItemRarity = "common" | "uncommon" | "rare" | "very-rare" | "legenda
 
 export type SenseType = "darkvision" | "blindsight" | "tremorsense" | "truesight"
 
-export interface ItemModifiers {
+export type AdvantageKind = "advantage" | "disadvantage"
+
+/**
+ * A d20 roll, other than a skill check, that something can give advantage or disadvantage on.
+ * "attacks" and "saving-throws" are every one of them; the rest narrow it down.
+ */
+export type RollTarget =
+  | "attacks" | "weapon-attacks" | "melee-weapon-attacks" | "ranged-weapon-attacks" | "spell-attacks"
+  | "initiative" | "saving-throws" | `${keyof AbilityScores}-save`
+
+/** "this-weapon" is attacks made with the weapon that has it, so only a weapon can. */
+export type ItemRollTarget = RollTarget | "this-weapon"
+
+/**
+ * What something gives advantage and disadvantage on. Nothing is in both lists of a pair, each list
+ * is in the order the forms offer it (see withAdvantageTargets), and an empty one is absent.
+ */
+export interface AdvantageGrants<Roll extends ItemRollTarget = RollTarget> {
+  skillAdvantage?: (keyof Skills)[]
+  skillDisadvantage?: (keyof Skills)[]
+  rollAdvantage?: Roll[]
+  rollDisadvantage?: Roll[]
+}
+
+// The skill lists apply whenever the item is equipped, and the roll lists too once it's attuned, if
+// it requires that (see isItemRollAdvantageActive). Neither needs a magic item, unlike every field
+// below (see isItemModifierActive).
+export interface ItemModifiers extends AdvantageGrants<ItemRollTarget> {
   armorClass?: number
   initiative?: number
   // Flat bonus to a weapon's own attack and damage rolls, e.g. 1 for a +1 weapon. Weapons only.
@@ -128,10 +155,6 @@ export interface ItemModifiers {
   abilityScoreMaxCaps?: Partial<Record<keyof AbilityScores, number>>
   languages?: string[]
   proficiencies?: string[]
-  // Applies whenever the item is equipped, regardless of magic/attunement status — unlike every
-  // other field above, which is gated to magic items only (see isItemModifierActive).
-  skillAdvantage?: (keyof Skills)[]
-  skillDisadvantage?: (keyof Skills)[]
   /** Spells the item gives while its modifiers apply (see isItemModifierActive). Magic items only. */
   grantedSpells?: ItemSpellGrant[]
 }
@@ -181,7 +204,8 @@ export interface Equipment extends Omit<UseableEntry, "uses">, DamageFields, Gai
   actionKind?: ActionKind
 }
 
-export interface Spell extends CharacterEntry, DamageFields, GainFields {
+// Its advantage and disadvantage apply only while it's in effect (see activeSpells)
+export interface Spell extends CharacterEntry, DamageFields, GainFields, AdvantageGrants {
   level: number;
   school: string;
   castingTime: string;
@@ -212,7 +236,7 @@ export type HitPointsMode = 'flat' | 'per-level' | 'rolled'
 /** A spell slot's level, 1st to 9th. */
 export type SpellSlotLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 
-export interface FeatureEffects {
+export interface FeatureEffects extends AdvantageGrants {
   /** 'Spellcasting': set once for the whole feature, so every row carries it (see the Spellcasting form). */
   spellcastingAbility?: keyof AbilityScores
   hitDiceSize?: number
@@ -228,8 +252,6 @@ export interface FeatureEffects {
   hitPointsRolledLevels?: number[]
   savingThrowProficiencies?: (keyof AbilityScores)[]
   skillProficiencies?: { skill: keyof Skills; expertise?: boolean }[]
-  skillAdvantage?: (keyof Skills)[]
-  skillDisadvantage?: (keyof Skills)[]
   otherProficiencies?: string[]
   size?: string
   /** e.g. "Humanoid" (see CREATURE_TYPES); a homebrew type is kept as written. */
@@ -297,7 +319,7 @@ export type RequiredFeatureType = 'Hit Points' | 'Ability Score Improvement' | '
 // effect: just a name, highlights and description.
 export type FeatureTypeValue =
   | 'Custom' | 'Action' | 'Spellcasting' | 'Prepared Spells' | 'Hit Points' | 'Ability Score Improvement' | 'Size' | 'Creature Type'
-  | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Other Proficiency'
+  | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Advantage/Disadvantage' | 'Other Proficiency'
   | 'Speed' | 'Senses' | 'Damage Resistance/Immunity/Vulnerability' | 'Condition Immunity' | 'Language' | 'Carrying Capacity'
   | 'Ability Scores' | 'Max HP Bonus' | 'Spells'
   | `${RequiredFeatureType} (legacy)`
@@ -305,11 +327,17 @@ export type FeatureTypeValue =
 /** How a feature's max uses are counted; absent means 'flat'. */
 export type MaxUsesMode = 'flat' | 'per-level' | 'proficiency-bonus'
 
-export interface Feature extends UseableEntry, DamageFields, GainFields, AttackSaveFields {
+// Its own advantage and disadvantage lists, unlike those of its levelEffects, apply only while it's in
+// effect (see activeFeatures)
+export interface Feature extends UseableEntry, DamageFields, GainFields, AttackSaveFields, AdvantageGrants {
   source: FeatureKind
   actionKind?: ActionKind
   type?: ActionType
   range?: string
+  /** How long an action feature lasts once used, e.g. "10 minutes"; absent means it doesn't last. */
+  duration?: string
+  /** Whether an action feature needs concentration while it lasts, shared with the character's spells. */
+  concentration?: boolean
   level?: number
   // 'per-level' means maxUses is ignored and the effective cap is maxUsesPerLevel * character.level
   // — same "rate × current total level" math as FeatureEffects.hpBonusPerLevel, computed fresh at
@@ -360,6 +388,18 @@ export type ActionSectionKey = 'action' | 'bonus-action' | 'reaction' | 'other'
 export interface ActionSectionLayout {
   main?: string[]
   more?: string[]
+}
+
+/**
+ * An advantage or disadvantage added by hand during combat, e.g. from the Help action. No two
+ * entries share a kind, a name and what they apply to.
+ */
+export interface CombatAdvantage {
+  /** Why it applies, e.g. "Help". */
+  name: string
+  kind: AdvantageKind
+  /** The skill or roll it applies to. Null for one the sheet applies to nothing, kept only as a reminder. */
+  appliesTo: keyof Skills | RollTarget | null
 }
 
 export interface Character {
@@ -478,9 +518,18 @@ export interface Character {
   exhaustionLevel?: number
   /**
    * Ids of the spells in effect: concentration or duration spells that were cast and haven't ended.
-   * At most one is a concentration spell. Ids of deleted spells are ignored (see activeSpells).
+   * At most one of these and activeFeatureIds needs concentration. Ids of deleted spells are ignored
+   * (see activeSpells).
    */
   activeSpellIds?: string[]
+  /** Ids of the features in effect: lasting ones that were used and haven't ended (see activeFeatures). */
+  activeFeatureIds?: string[]
+  /**
+   * Advantages and disadvantages added by hand during combat, in the order added. Each counts on
+   * the skill or roll it applies to, if any (see getEffectiveSkillAdvantage and RollAdvantage), and any
+   * rest clears them.
+   */
+  combatAdvantages?: CombatAdvantage[]
 
   // 2024-only
   subclass?: string

@@ -10,7 +10,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title"
 import { useSheetBackground } from "@/hooks/use-sheet-background"
 import { useSheetColor } from "@/hooks/use-sheet-color"
 import { type Character } from "@/lib/character-types"
-import { withActiveSpellsReconciled } from "@/lib/character-utils"
+import { withActiveEffectsReconciled } from "@/lib/character-utils"
 import { useStorageManager } from "@/lib/storage-manager"
 import { useAuth } from "@/lib/auth-context"
 import { subscribeToCharacter } from "@/lib/firebase-storage"
@@ -109,9 +109,10 @@ export default function CharacterSheet() {
   // None of these wait for the save before showing its result: offline, a signed-in user's write
   // stays pending until the server answers (see notifyIfFailed).
   const updateCharacter = (updated: Character) => {
-    // Any change to spells, features, equipment or level can leave a spell in effect that can no
-    // longer be cast, and so has no action card to end it from
-    let next = withActiveSpellsReconciled(updated)
+    // Any change to spells, features, equipment or level can leave a spell or feature in effect that
+    // can no longer be cast or used, and so has no action card to end it from, or two in effect that
+    // need concentration
+    let next = withActiveEffectsReconciled(updated, charStore.data ?? updated)
     if (next.hitPoints.current === 1) {
       next = { ...next, deathSaves: { successes: 0, failures: 0 } }
     }

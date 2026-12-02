@@ -1114,7 +1114,7 @@ describe("EquipmentInventoryModule", () => {
       fireEvent.input(within(modal).getByLabelText(/item name/i), { target: { value: "Chainmail" } })
       fireEvent.click(within(modal).getByText("Advantage/Disadvantage"))
 
-      await user.click(within(modal).getByLabelText("Add skill disadvantage"))
+      await user.click(within(modal).getByLabelText("Add disadvantage"))
       await waitFor(() => expect(screen.getByRole("menuitem", { name: "Stealth" })).toBeInTheDocument())
       await user.click(screen.getByRole("menuitem", { name: "Stealth" }))
 
@@ -1142,7 +1142,7 @@ describe("EquipmentInventoryModule", () => {
       fireEvent.click(within(modal).getByText("This is a Magic Item"))
       fireEvent.click(within(modal).getByText("Advantage/Disadvantage"))
 
-      await user.click(within(modal).getByLabelText("Add skill advantage"))
+      await user.click(within(modal).getByLabelText("Add advantage"))
       await waitFor(() => expect(screen.getByRole("menuitem", { name: "Stealth" })).toBeInTheDocument())
       await user.click(screen.getByRole("menuitem", { name: "Stealth" }))
 
@@ -1167,15 +1167,15 @@ describe("EquipmentInventoryModule", () => {
       const modal = screen.getByRole("dialog")
       fireEvent.click(within(modal).getByText("Advantage/Disadvantage"))
 
-      await user.click(within(modal).getByLabelText("Add skill advantage"))
+      await user.click(within(modal).getByLabelText("Add advantage"))
       await waitFor(() => expect(screen.getByRole("menuitem", { name: "Stealth" })).toBeInTheDocument())
       await user.click(screen.getByRole("menuitem", { name: "Stealth" }))
 
       // The options are looked up by the disadvantage menu's own ids: jsdom never finishes the
       // advantage menu's closing animation, so that menu's items are still in the document.
-      await user.click(within(modal).getByLabelText("Add skill disadvantage"))
-      await waitFor(() => expect(screen.getByTestId("modifier-skill-disadvantage-option-perception")).toBeInTheDocument())
-      expect(screen.queryByTestId("modifier-skill-disadvantage-option-stealth")).not.toBeInTheDocument()
+      await user.click(within(modal).getByLabelText("Add disadvantage"))
+      await waitFor(() => expect(screen.getByTestId("modifier-disadvantage-option-perception")).toBeInTheDocument())
+      expect(screen.queryByTestId("modifier-disadvantage-option-stealth")).not.toBeInTheDocument()
     })
 
     it("pre-fills the Skill Effects pickers when editing an item with existing skill grants", () => {
@@ -1191,6 +1191,22 @@ describe("EquipmentInventoryModule", () => {
       render(() => <EquipmentInventoryModule character={makeCharacter({ equipment: [item] })} onUpdate={vi.fn()} />)
       expect(screen.getByText("Disadvantage: Stealth")).toBeInTheDocument()
       expect(screen.queryByText("(inactive)")).not.toBeInTheDocument()
+    })
+
+    it("lists rolls with skills while both apply", () => {
+      const item = makeItem({ name: "Sentinel Shield", equipped: true, modifiers: { rollAdvantage: ["initiative"], skillAdvantage: ["perception"] } })
+      render(() => <EquipmentInventoryModule character={makeCharacter({ equipment: [item] })} onUpdate={vi.fn()} />)
+      expect(screen.getByText("Advantage: Initiative, Perception")).toBeInTheDocument()
+    })
+
+    it("says an equipped item's rolls need it attuned, apart from its skills, which don't", () => {
+      const item = makeItem({
+        id: "warning", name: "Weapon of Warning", equipped: true, magic: true, requiresAttunement: true, attuned: false,
+        modifiers: { rollAdvantage: ["initiative"], skillAdvantage: ["perception"] },
+      })
+      render(() => <EquipmentInventoryModule character={makeCharacter({ equipment: [item] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("item-advantage-warning")).toHaveTextContent(/^Advantage: Perception$/)
+      expect(screen.getByTestId("item-advantage-warning-needs-attunement")).toHaveTextContent("Advantage: Initiative(attune to activate)")
     })
 
     it("flags the skill-effect summary as inactive when the granting item is not equipped", () => {

@@ -8,6 +8,7 @@ import {
   SENSE_TYPES,
   SKILL_ABILITY_MAP,
   SKILL_DISPLAY_NAMES,
+  SKILL_KEYS,
   SPELL_SLOT_LEVELS,
   applyLevelChange,
   clampCharacterLevel,
@@ -225,8 +226,6 @@ const PASSIVE_VALUES = [
   { key: "passiveInsight", skill: "insight" },
   { key: "passiveInvestigation", skill: "investigation" },
 ] as const satisfies { key: CustomizableValueKey; skill: keyof Skills }[]
-
-const SKILL_KEYS = Object.keys(SKILL_DISPLAY_NAMES) as (keyof Skills)[]
 
 function savingThrow(character: Character, ability: keyof AbilityScores): number {
   return getSavingThrowModifier(

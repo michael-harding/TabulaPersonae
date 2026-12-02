@@ -1,10 +1,11 @@
+import userEvent from "@testing-library/user-event"
 import { axe } from "vitest-axe"
 
 import { SpellEditModal, spellFromForm, spellToForm, defaultSpellForm, type SpellFormData } from "@/components/spell-edit-modal"
 import type { Spell } from "@/lib/character-types"
 import type { SpellGrantSource } from "@/lib/character-utils"
 
-import { render, screen, fireEvent, cleanup, cleanupPortals } from "../test-utils"
+import { render, screen, fireEvent, cleanup, cleanupPortals, waitFor, within } from "../test-utils"
 
 function makeSpell(overrides: Partial<Spell> = {}): Spell {
   return {
@@ -89,6 +90,26 @@ describe("spellFromForm", () => {
     expect(spellFromForm(makeForm({ attackRoll: true })).attackRoll).toBe(true)
   })
 
+  it("stores the skills it grants advantage and disadvantage on, and an empty list as absent", () => {
+    const spell = spellFromForm(makeForm({ duration: "1 hour", skillAdvantage: ["acrobatics", "stealth"], rollAdvantage: ["dexterity-save"] }))
+    expect(spell.skillAdvantage).toEqual(["acrobatics", "stealth"])
+    expect(spell.rollAdvantage).toEqual(["dexterity-save"])
+    expect(spell.skillDisadvantage).toBeUndefined()
+  })
+
+  // The form hides the lists for a spell that doesn't last, so they aren't kept out of sight
+  it("drops the skill grants of a spell that doesn't last", () => {
+    const spell = spellFromForm(makeForm({ duration: "Instantaneous", skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"] }))
+    expect(spell.skillAdvantage).toBeUndefined()
+    expect(spell.rollAdvantage).toBeUndefined()
+    expect(spell.rollDisadvantage).toBeUndefined()
+    expect(spell.skillDisadvantage).toBeUndefined()
+  })
+
+  it("keeps the skill grants of a concentration spell, whatever its duration says", () => {
+    expect(spellFromForm(makeForm({ duration: "Instantaneous", concentration: true, skillAdvantage: ["stealth"] })).skillAdvantage).toEqual(["stealth"])
+  })
+
   // Which features and items give a spell is set on them, never stored on the spell
   it("writes no source of the spell onto it", () => {
     const spell = spellFromForm(makeForm())
@@ -103,12 +124,13 @@ describe("spellToForm", () => {
       level: 3, damage: "8d6", damageType: "Fire", damageRecurring: true,
       gain: "2d4", gainType: "Temp HP", gainRecurring: true, highlights: "Big *boom*",
       concentration: true, ritual: false, attackRoll: true, attackSave: "DEX save", atHigherLevel: "+1d6",
-      damagePerLevel: "1d6", gainPerLevel: "1d4",
+      damagePerLevel: "1d6", gainPerLevel: "1d4", duration: "1 minute", skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
     })
     expect(spellFromForm(spellToForm(spell), spell)).toEqual(expect.objectContaining({
       id: spell.id, level: 3, damage: "8d6", damageType: "Fire", damageRecurring: true,
       gain: "2d4", gainType: "Temp HP", gainRecurring: true, highlights: "Big *boom*",
       attackRoll: true, attackSave: "DEX save", damagePerLevel: "1d6", gainPerLevel: "1d4",
+      skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
     }))
   })
 
@@ -201,6 +223,66 @@ describe("SpellEditModal", () => {
   it("has no accessibility violations", async () => {
     render(() => <SpellEditModal open spell={makeSpell()} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
     expect((await axe(screen.getByRole("dialog"))).violations).toHaveLength(0)
+  })
+
+  describe("skill advantage and disadvantage", () => {
+    // The two lists each have a menu, and jsdom keeps a closed one mounted, so a pick is scoped to
+    // the menu its own "+ Add" opened.
+    async function openMenu(user: ReturnType<typeof userEvent.setup>, list: "advantage" | "disadvantage") {
+      const trigger = screen.getByRole("button", { name: `Add ${list}` })
+      await user.click(trigger)
+      return waitFor(() => screen.getAllByRole("menu").find((menu) => menu.getAttribute("aria-labelledby") === trigger.id)!)
+    }
+    async function pick(user: ReturnType<typeof userEvent.setup>, list: "advantage" | "disadvantage", skill: string) {
+      await user.click(within(await openMenu(user, list)).getByRole("menuitem", { name: skill }))
+    }
+
+    const lasting = (overrides: Partial<Spell> = {}) => makeSpell({ duration: "1 hour", ...overrides })
+
+    it("saves the rolls and skills it grants advantage and disadvantage on, in the order offered", async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn()
+      render(() => <SpellEditModal open spell={lasting()} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
+      await pick(user, "advantage", "Stealth")
+      await pick(user, "advantage", "Acrobatics")
+      await pick(user, "advantage", "Attack Rolls")
+      await pick(user, "disadvantage", "Perception")
+      fireEvent.click(screen.getByTestId("spell-form-submit"))
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ rollAdvantage: ["attacks"], skillAdvantage: ["acrobatics", "stealth"], skillDisadvantage: ["perception"] }))
+    })
+
+    it("doesn't offer a skill in one list once it's in the other", async () => {
+      const user = userEvent.setup()
+      render(() => <SpellEditModal open spell={lasting({ skillAdvantage: ["stealth"] })} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
+      const menu = await openMenu(user, "disadvantage")
+      expect(within(menu).getByRole("menuitem", { name: "Perception" })).toBeInTheDocument()
+      expect(within(menu).queryByRole("menuitem", { name: "Stealth" })).not.toBeInTheDocument()
+    })
+
+    it("groups the lists in a group box that says they apply only while the spell is in effect", () => {
+      render(() => <SpellEditModal open spell={lasting()} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
+      const group = screen.getByRole("group", { name: "Advantage/Disadvantage" })
+      expect(group).toHaveAccessibleDescription("Applies only while the spell is in effect.")
+      expect(within(group).getByRole("button", { name: "Add advantage" })).toBeInTheDocument()
+      expect(within(group).getByRole("button", { name: "Add disadvantage" })).toBeInTheDocument()
+    })
+
+    it("hides the lists for an instantaneous spell, and shows them once it has a duration", () => {
+      render(() => <SpellEditModal open spell={makeSpell({ duration: "Instantaneous" })} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
+      expect(screen.queryByRole("group", { name: "Advantage/Disadvantage" })).not.toBeInTheDocument()
+      fireEvent.input(screen.getByLabelText("Duration"), { target: { value: "1 hour" } })
+      expect(screen.getByRole("group", { name: "Advantage/Disadvantage" })).toBeInTheDocument()
+    })
+
+    it("shows the lists for a concentration spell", () => {
+      render(() => <SpellEditModal open spell={makeSpell({ duration: "Instantaneous", concentration: true })} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
+      expect(screen.getByRole("group", { name: "Advantage/Disadvantage" })).toBeInTheDocument()
+    })
+
+    it("has no accessibility violations with the lists shown", async () => {
+      render(() => <SpellEditModal open spell={lasting({ skillAdvantage: ["stealth"] })} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
+      expect((await axe(screen.getByRole("dialog"))).violations).toHaveLength(0)
+    })
   })
 
   describe("granted spells", () => {

@@ -1,7 +1,9 @@
 import { cva, type VariantProps } from "class-variance-authority"
 import { Show, type JSX } from "solid-js"
 
+import { AdvantageBadges } from "@/components/ui/advantage-badge"
 import { Tooltip } from "@/components/ui/tooltip"
+import { withAdvantageLabel, withAdvantageTooltip, type RollAdvantage } from "@/lib/character-utils"
 import { cn, TEMP_HP_COLOR } from "@/lib/utils"
 
 // The one badge style for a stat value: a bordered box with a small label line and a bold value
@@ -38,18 +40,28 @@ export interface StatBadgeProps {
   tooltip?: string
   /** The trigger's accessible name, required with `tooltip`: the badge's text, e.g. "Attack +5". */
   tooltipLabel?: string
+  /** The advantage on the value's roll: badges after the value, and what gives it in the tooltip. Needs `tooltipLabel`. */
+  advantage?: RollAdvantage
 }
 
 export function StatBadge(props: StatBadgeProps) {
+  const value = () => (
+    <Show when={props.advantage?.kinds.length} fallback={props.value}>
+      <span class="inline-flex items-center gap-1">
+        {props.value}
+        <AdvantageBadges kinds={props.advantage?.kinds} data-test={props["data-test"]} />
+      </span>
+    </Show>
+  )
   const badge = () => (
     <div data-sem="stat-badge" class={statBadgeVariants({ tone: props.tone })} data-test={props["data-test"]}>
-      <span class={props.valueFirst ? "text-sm font-semibold" : "text-xs"}>{props.valueFirst ? props.value : props.label}</span>
-      <span class={props.valueFirst ? "text-xs" : "text-sm font-semibold"}>{props.valueFirst ? props.label : props.value}</span>
+      <span class={props.valueFirst ? "text-sm font-semibold" : "text-xs"}>{props.valueFirst ? value() : props.label}</span>
+      <span class={props.valueFirst ? "text-xs" : "text-sm font-semibold"}>{props.valueFirst ? props.label : value()}</span>
     </div>
   )
   return (
-    <Show when={props.tooltip} fallback={badge()}>
-      {(tooltip) => <Tooltip content={tooltip()} triggerFocusable triggerLabel={props.tooltipLabel} triggerClass="flex flex-1">{badge()}</Tooltip>}
+    <Show when={withAdvantageTooltip(props.tooltip, props.advantage)} fallback={badge()}>
+      {(tooltip) => <Tooltip content={tooltip()} triggerFocusable triggerLabel={props.tooltipLabel && withAdvantageLabel(props.tooltipLabel, props.advantage?.kinds)} triggerClass="flex flex-1">{badge()}</Tooltip>}
     </Show>
   )
 }

@@ -11,7 +11,7 @@ import { render, screen, fireEvent, waitFor, cleanup, cleanupPortals, expectTapT
 
 const DAMAGE_TYPES = ["Acid", "Cold", "Fire"]
 
-function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: boolean; editing?: boolean; grantedValues?: string[]; emptyText?: string; variant?: "secondary" | "outline" | "destructive" }) {
+function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: boolean; addOpensInput?: boolean; editing?: boolean; grantedValues?: string[]; emptyText?: string; variant?: "secondary" | "outline" | "destructive" }) {
   const [values, setValues] = createSignal(props.initial ?? [])
   return (
     <ChipListEditor
@@ -21,6 +21,7 @@ function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: 
       placeholder="e.g. Fire"
       options={props.options}
       allowCustom={props.allowCustom}
+      addOpensInput={props.addOpensInput}
       editing={props.editing}
       variant={props.variant}
       grantedValues={props.grantedValues}
@@ -89,6 +90,11 @@ describe("ChipListEditor", () => {
       expect(screen.queryByText("fire")).not.toBeInTheDocument()
     })
 
+    it("has no cancel button: its input is always shown", () => {
+      render(() => <Harness />)
+      expect(screen.queryByTestId("resistances-cancel")).not.toBeInTheDocument()
+    })
+
     it("leaves Escape alone, for an enclosing modal to handle", () => {
       render(() => <Harness />)
       const onDocumentKeyDown = vi.fn()
@@ -96,6 +102,151 @@ describe("ChipListEditor", () => {
       fireEvent.keyDown(screen.getByTestId("resistances-input"), { key: "Escape" })
       expect(onDocumentKeyDown).toHaveBeenCalledTimes(1)
       document.removeEventListener("keydown", onDocumentKeyDown)
+    })
+  })
+
+  describe("free text behind the + Add chip (addOpensInput)", () => {
+    it("shows only the + Add chip beside the label until it is clicked", () => {
+      render(() => <Harness addOpensInput />)
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+      expect(screen.getAllByRole("button", { name: "Add resistance" })).toHaveLength(1)
+    })
+
+    it("swaps the chip for a focused input with its own + Add chip, and adds the typed value", async () => {
+      const user = userEvent.setup()
+      render(() => <Harness addOpensInput />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      const input = screen.getByTestId("resistances-input")
+      await waitFor(() => expect(input).toHaveFocus())
+      expect(screen.getAllByRole("button", { name: "Add resistance" })).toHaveLength(1)
+      await user.type(input, "Silvered")
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      expect(screen.getByRole("button", { name: "Remove resistance Silvered" })).toBeInTheDocument()
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    })
+
+    it("adds on Enter, then returns to the label's + Add chip and focuses it", async () => {
+      const user = userEvent.setup()
+      render(() => <Harness addOpensInput />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      await user.type(screen.getByTestId("resistances-input"), "Silvered{Enter}")
+      expect(screen.getByRole("button", { name: "Remove resistance Silvered" })).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole("button", { name: "Add resistance" })).toHaveFocus())
+    })
+
+    it("closes on Escape without adding, and refocuses the + Add chip", async () => {
+      const user = userEvent.setup()
+      render(() => <Harness addOpensInput />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      const input = screen.getByTestId("resistances-input")
+      await user.type(input, "Silv")
+      fireEvent.keyDown(input, { key: "Escape" })
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+      expect(screen.queryByText("Silv")).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole("button", { name: "Add resistance" })).toHaveFocus())
+    })
+
+    it("closes with the cancel button without adding, and refocuses the + Add chip", async () => {
+      const user = userEvent.setup()
+      render(() => <Harness addOpensInput />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      await user.type(screen.getByTestId("resistances-input"), "Silv")
+      await user.click(screen.getByRole("button", { name: "Cancel adding resistance" }))
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+      expect(screen.queryByText("Silv")).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole("button", { name: "Add resistance" })).toHaveFocus())
+    })
+
+    it("has no + Add chip when not editing", () => {
+      render(() => <Harness addOpensInput editing={false} initial={["Fire"]} />)
+      expect(screen.queryByRole("button", { name: "Add resistance" })).not.toBeInTheDocument()
+      expect(screen.getByText("Fire")).toBeInTheDocument()
+    })
+
+    it("has no accessibility violations with the input open", async () => {
+      const user = userEvent.setup()
+      const { container } = render(() => <Harness addOpensInput initial={["Fire"]} />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
+  describe("with an input accessory and onAdd", () => {
+    function AccessoryHarness(props: { onAdd: (text: string) => boolean; onInputClose?: () => void }) {
+      return (
+        <ChipListEditor
+          data-test="resistances"
+          label="Damage Resistances"
+          itemLabel="resistance"
+          addOpensInput
+          values={[]}
+          onChange={vi.fn()}
+          onAdd={props.onAdd}
+          onInputClose={props.onInputClose}
+          inputAccessory={<button type="button" data-test="accessory">Accessory</button>}
+        />
+      )
+    }
+
+    it("shows the accessory after the input, then the cancel button and the + Add chip", async () => {
+      const user = userEvent.setup()
+      render(() => <AccessoryHarness onAdd={() => true} />)
+      expect(screen.queryByTestId("accessory")).not.toBeInTheDocument()
+      await user.click(screen.getByTestId("resistances-add"))
+      const row = ["input", "cancel", "add"].map((part) => screen.getByTestId(`resistances-${part}`))
+      row.splice(1, 0, screen.getByTestId("accessory"))
+      for (const [i, control] of row.slice(1).entries()) {
+        expect(row[i].compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      }
+    })
+
+    // Safari doesn't focus a button on click: the input loses focus to nothing as one is pressed
+    it("stays open when pressing the accessory takes focus from the empty input without taking it itself", async () => {
+      const user = userEvent.setup()
+      const { container } = render(() => <AccessoryHarness onAdd={() => true} />)
+      container.addEventListener("mousedown", (e) => {
+        e.preventDefault()
+        ;(document.activeElement as HTMLElement).blur()
+      }, true)
+      await user.click(screen.getByTestId("resistances-add"))
+      await waitFor(() => expect(screen.getByTestId("resistances-input")).toHaveFocus())
+      await user.click(screen.getByTestId("accessory"))
+      expect(document.body).toHaveFocus()
+      expect(screen.getByTestId("resistances-input")).toBeInTheDocument()
+    })
+
+    it.each([
+      ["the text is added", async (user: ReturnType<typeof userEvent.setup>) => { await user.keyboard("Silvered{Enter}") }],
+      ["it is cancelled", async (user: ReturnType<typeof userEvent.setup>) => { await user.click(screen.getByTestId("resistances-cancel")) }],
+      ["Escape is pressed", async (user: ReturnType<typeof userEvent.setup>) => { await user.keyboard("{Escape}") }],
+    ])("says the input closed once %s", async (_label, close) => {
+      const user = userEvent.setup()
+      const onInputClose = vi.fn()
+      render(() => <AccessoryHarness onAdd={() => true} onInputClose={onInputClose} />)
+      await user.click(screen.getByTestId("resistances-add"))
+      await waitFor(() => expect(screen.getByTestId("resistances-input")).toHaveFocus())
+      expect(onInputClose).not.toHaveBeenCalled()
+      await close(user)
+      expect(screen.queryByTestId("resistances-input")).not.toBeInTheDocument()
+      expect(onInputClose).toHaveBeenCalledOnce()
+    })
+
+    it("hands the typed text to onAdd in place of onChange, clearing and closing when it's added", async () => {
+      const user = userEvent.setup()
+      const onAdd = vi.fn(() => true)
+      render(() => <AccessoryHarness onAdd={onAdd} />)
+      await user.click(screen.getByTestId("resistances-add"))
+      await user.type(screen.getByTestId("resistances-input"), "  Silvered {Enter}")
+      expect(onAdd).toHaveBeenCalledWith("Silvered")
+      expect(screen.queryByTestId("resistances-input")).not.toBeInTheDocument()
+    })
+
+    it("keeps the text when onAdd declines it", async () => {
+      const user = userEvent.setup()
+      render(() => <AccessoryHarness onAdd={() => false} />)
+      await user.click(screen.getByTestId("resistances-add"))
+      await user.type(screen.getByTestId("resistances-input"), "Silvered{Enter}")
+      expect(screen.getByTestId("resistances-input")).toHaveValue("Silvered")
     })
   })
 
@@ -192,16 +343,18 @@ describe("ChipListEditor", () => {
       expect(await openCustom(user)).toHaveValue("")
     })
 
-    it("closes when focus leaves an empty input, but stays open while it holds text", async () => {
+    // A slip of the keyboard, or a look at a rulebook in another window, doesn't lose the row
+    it("stays open when focus leaves the empty input, until it's cancelled", async () => {
       const user = userEvent.setup()
       render(() => <Harness options={DAMAGE_TYPES} allowCustom />)
       const input = await openCustom(user)
-      await user.type(input, "Silv")
-      fireEvent.blur(input)
-      expect(screen.getByRole("textbox")).toBeInTheDocument()
-      await user.clear(input)
-      fireEvent.blur(input)
-      expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+      await waitFor(() => expect(input).toHaveFocus())
+      await user.tab()
+      expect(screen.getByTestId("resistances-cancel")).toHaveFocus()
+      await user.click(document.body)
+      expect(input).toBeInTheDocument()
+      await user.click(screen.getByTestId("resistances-cancel"))
+      expect(input).not.toBeInTheDocument()
     })
 
     it("ticks an option the list holds in a different case, and picking it removes that value", async () => {

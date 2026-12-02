@@ -72,11 +72,9 @@ function skillTrigger(skill: string) {
   return screen.getByTestId(`skill-modifier-${skill}`).parentElement as HTMLElement
 }
 
-// Passive sense fields render via the shared CalculatedValue component, which doesn't expose a
-// per-field data-test on its tooltip trigger — scope by the field's (unique) label instead.
+// A CalculatedValue's tooltip trigger is named by the field's label, then its value
 function passiveTrigger(label: string) {
-  const fieldContainer = screen.getByText(label).closest('[data-sem="calculated-value"]') as HTMLElement
-  return within(fieldContainer).getByRole("group")
+  return screen.getByRole("group", { name: (name) => name.startsWith(`${label} `) })
 }
 
 // Skill order in SKILL_DISPLAY_NAMES (matches component's Object.keys order):
@@ -254,6 +252,35 @@ describe("SkillsProficienciesModule", () => {
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
       expect(screen.getByText("A")).toBeInTheDocument()
       expect(screen.queryByText("D")).not.toBeInTheDocument()
+    })
+
+    it("shows an A pip on the skill of an advantage added in combat, named in its tooltip", async () => {
+      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: "stealth" }] })
+      render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
+      const pips = screen.getAllByRole("group", { name: "Advantage" })
+      expect(pips).toHaveLength(1)
+      expect(screen.getByTestId("skill-stealth")).toContainElement(pips[0])
+      await expectTapTooltip(pips[0], "Advantage — granted by Help")
+    })
+
+    it("shows an A badge beside the saving throw it's on, named in its tooltip", async () => {
+      const feature: Feature = {
+        id: "danger", name: "Danger Sense", description: "", source: "class-feature",
+        levelEffects: [{ level: 1, effects: { rollAdvantage: ["dexterity-save"] } }],
+      }
+      render(() => <SkillsProficienciesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("saving-throw-dexterity-advantage-badge")).toHaveTextContent("A")
+      expect(screen.queryByTestId("saving-throw-wisdom-advantage-badge")).not.toBeInTheDocument()
+      await expectTapTooltip(
+        screen.getByRole("group", { name: "Dexterity saving throw +2, advantage" }),
+        "+2 (Dex) · Advantage — granted by Danger Sense Class Feature",
+      )
+    })
+
+    it("shows no pip for an advantage added in combat with no skill", () => {
+      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] })
+      render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
+      expect(screen.queryByText("A")).not.toBeInTheDocument()
     })
   })
 
@@ -883,9 +910,7 @@ describe("SkillsProficienciesModule", () => {
         speciesTraits: [feature],
       })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
-      const card = screen.getByText("Darkvision").closest('[data-sem="calculated-value"]')!
-      const trigger = within(card as HTMLElement).getByRole("group")
-      fireEvent.focus(trigger)
+      fireEvent.focus(within(screen.getByTestId("sense-darkvision")).getByRole("group"))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("+ 10 (Eyes of the Eagle) + 60 (Superior Darkvision Species Trait)")
     })
@@ -901,9 +926,7 @@ describe("SkillsProficienciesModule", () => {
       }
       const character = makeCharacter({ speciesTraits: [featureA], feats: [featureB] })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
-      const card = screen.getByText("Darkvision").closest('[data-sem="calculated-value"]')!
-      const trigger = within(card as HTMLElement).getByRole("group")
-      fireEvent.focus(trigger)
+      fireEvent.focus(within(screen.getByTestId("sense-darkvision")).getByRole("group"))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("+ 30 (Keen Senses Species Trait) + 60 (Devil's Sight Feat)")
     })
@@ -916,9 +939,7 @@ describe("SkillsProficienciesModule", () => {
         ],
       })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
-      const card = screen.getByText("Darkvision").closest('[data-sem="calculated-value"]')!
-      const trigger = within(card as HTMLElement).getByRole("group")
-      fireEvent.focus(trigger)
+      fireEvent.focus(within(screen.getByTestId("sense-darkvision")).getByRole("group"))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("+ 30 (Eyes of the Eagle) + 60 (Goggles of Night)")
     })

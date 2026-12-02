@@ -2,6 +2,8 @@ import { Show, type JSX } from "solid-js"
 import Pen from "lucide-solid/icons/pen"
 import PenOff from "lucide-solid/icons/pen-off"
 
+import { withAdvantageLabel, withAdvantageTooltip, type RollAdvantage } from "@/lib/character-utils"
+import { AdvantageBadges } from "@/components/ui/advantage-badge"
 import { NumericInput } from "@/components/ui/numeric-input"
 import { Button } from "@/components/ui/button"
 import { Tooltip } from "@/components/ui/tooltip"
@@ -26,12 +28,14 @@ interface CalculatedValueProps {
   "data-test": string
   /** Affects only the read-only display text size; edit-mode input/toggle are always the same. */
   variant?: "default" | "compact"
+  /** The advantage on the value's roll, calculated or custom: badges after it, and what gives it in the tooltip. */
+  advantage?: RollAdvantage
 }
 
 export function CalculatedValue(props: CalculatedValueProps) {
   const format = (n: number) => (props.format ? props.format(n) : String(n))
   const displayValue = () => (props.custom ? props.value : props.calculatedValue)
-  const tooltipContent = () => (props.custom ? "Custom" : props.calculatedTooltip)
+  const tooltipContent = () => withAdvantageTooltip(props.custom ? "Custom" : props.calculatedTooltip, props.advantage)
   const showInput = () => props.editable && props.custom
   const compact = () => (props.variant ?? "default") === "compact"
   const left = () => (props.labelPosition ?? "top") === "left"
@@ -50,7 +54,7 @@ export function CalculatedValue(props: CalculatedValueProps) {
         <Show
           when={showInput()}
           fallback={
-            <Tooltip content={tooltipContent()} triggerFocusable triggerLabel={`${props.label} ${format(displayValue())}`}>
+            <Tooltip content={tooltipContent()} triggerFocusable triggerLabel={withAdvantageLabel(`${props.label} ${format(displayValue())}`, props.advantage?.kinds)} triggerClass="items-center gap-1">
               <div
                 data-test={`${props["data-test"]}-display`}
                 class={
@@ -63,6 +67,7 @@ export function CalculatedValue(props: CalculatedValueProps) {
               >
                 {format(displayValue())}
               </div>
+              <AdvantageBadges kinds={props.advantage?.kinds} data-test={props["data-test"]} />
             </Tooltip>
           }
         >

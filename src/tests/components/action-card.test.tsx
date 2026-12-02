@@ -263,7 +263,7 @@ describe("ActionCard", () => {
       render(() => <ActionCard {...makeProps({ gain: "1d4", damage: "2d6", attackSave: "CON Save", attackSaveDC: 13, attackBonus: 5 })} />)
       const card = screen.getByTestId("action-card-test")
       const order = ["attack-badge", "attack-save-badge", "damage-badge", "gain-badge"].map((part) => screen.getByTestId(`action-card-test-${part}`))
-      expect([...card.querySelectorAll('[data-sem="stat-badge"]')]).toEqual(order)
+      expect(within(card).getAllByTestId(/-badge$/)).toEqual(order)
     })
 
     it("shows the Attack/Save badge in the expanded view rather than as a detail row", () => {
@@ -457,6 +457,30 @@ describe("ActionCard", () => {
       expect(within(view).getByText("Granted By:").parentElement).toHaveTextContent("Granted By: Ring of Shielding, Fey Touched Feat")
     })
 
+    it("lists what gives the attack advantage and disadvantage, and what the card's own spell or item gives", async () => {
+      render(() => (
+        <ActionCard {...makeProps({
+          attackBonus: 5,
+          attackAdvantage: { kinds: [], tooltip: "Cancelled", sources: { advantage: ["Help", "Reckless (melee)"], disadvantage: ["Prone"] } },
+          advantageGrants: { rollAdvantage: ["initiative"], skillAdvantage: ["perception"], skillDisadvantage: ["stealth"] },
+        })} />
+      ))
+      expect(screen.queryByText("Attack Advantage:")).not.toBeInTheDocument()
+      expand()
+      const row = (label: string) => within(expandedView()).getByText(label).parentElement
+      expect(row("Attack Advantage:")).toHaveTextContent("Attack Advantage: Help, Reckless (melee)")
+      expect(row("Attack Disadvantage:")).toHaveTextContent("Attack Disadvantage: Prone")
+      expect(row("Grants Advantage On:")).toHaveTextContent("Grants Advantage On: Initiative, Perception")
+      expect(row("Grants Disadvantage On:")).toHaveTextContent("Grants Disadvantage On: Stealth")
+      expect((await axe(expandedView())).violations).toHaveLength(0)
+    })
+
+    it("leaves out advantage and disadvantage when there are none", () => {
+      render(() => <ActionCard {...makeProps({ attackBonus: 5, attackAdvantage: { kinds: [], tooltip: "", sources: { advantage: [], disadvantage: [] } }, advantageGrants: {} })} />)
+      expand()
+      expect(within(expandedView()).queryByText(/advantage/i)).not.toBeInTheDocument()
+    })
+
     it("leaves out Granted By for a spell no source grants", () => {
       render(() => <ActionCard {...makeProps({ spellLevel: 1, grantedBy: [] })} />)
       expand()
@@ -496,7 +520,8 @@ describe("ActionCard", () => {
     it("shows the highlights at the size of the text around them", () => {
       render(() => <ActionCard {...makeProps({ highlights: "Big **boom**", description: "Details", castingTime: "1 action" })} />)
       expand()
-      const highlights = within(expandedView()).getByText("boom").closest("[data-sem='markdown-content']")!
+      const highlights = screen.getByTestId("action-card-test-expanded-highlights")
+      expect(highlights).toHaveTextContent("Big boom")
       expect(highlights).toHaveClass("text-xs")
       expect(highlights).not.toHaveClass("text-sm")
     })
@@ -813,6 +838,53 @@ describe("ActionCard", () => {
     it("has no accessibility violations while in effect", async () => {
       vi.useRealTimers()
       const { container } = render(() => <ActionCard {...spellProps({ active: true })} />)
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
+  describe("feature that lasts", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }))
+    afterEach(() => vi.useRealTimers())
+
+    const rageProps = (overrides: Partial<ActionCardProps> = {}) => makeProps({
+      name: "Rage", duration: "10 minutes", activation: "use", onCast: vi.fn(), castable: () => true, onEnd: vi.fn(),
+      maxUses: 2, uses: 0, onUsesChange: vi.fn(), ...overrides,
+    })
+
+    it("has a Use button beside its uses tracker", () => {
+      render(() => <ActionCard {...rageProps()} />)
+      expect(screen.getByRole("button", { name: "Use Rage" })).toHaveAttribute("data-test", "action-card-test-use-button")
+      expect(screen.getByRole("button", { name: "Use Rage" })).toHaveTextContent("Use")
+      expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
+      expect(screen.queryByRole("button", { name: /cast/i })).not.toBeInTheDocument()
+    })
+
+    it("disables Use when it can't be used", () => {
+      render(() => <ActionCard {...rageProps({ castable: () => false })} />)
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeDisabled()
+    })
+
+    it("announces its use, then swaps Use for an end button", () => {
+      const [active, setActive] = createSignal(false)
+      render(() => <ActionCard {...rageProps({ active: active(), onCast: () => setActive(true), onEnd: () => setActive(false) })} />)
+      fireEvent.click(screen.getByRole("button", { name: "Use Rage" }))
+      expect(screen.getByTestId("action-card-test-use-status")).toHaveTextContent("Rage used")
+      expect(screen.getByTestId("action-card-test-use-icon")).toBeInTheDocument()
+      vi.advanceTimersByTime(CAST_FEEDBACK_MS)
+      fireEvent.click(screen.getByRole("button", { name: "End Rage" }))
+      expect(screen.getByTestId("action-card-test-use-status")).toHaveTextContent("Rage ended")
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeInTheDocument()
+    })
+
+    it("has only a read-only tracker on a read-only sheet", () => {
+      render(() => <ReadOnlyProvider value={true}><ActionCard {...rageProps()} /></ReadOnlyProvider>)
+      expect(screen.queryByRole("button", { name: "Use Rage" })).not.toBeInTheDocument()
+      expect(screen.getAllByRole("img", { name: "Charge available" })).toHaveLength(2)
+    })
+
+    it("has no accessibility violations", async () => {
+      vi.useRealTimers()
+      const { container } = render(() => <ActionCard {...rageProps()} />)
       expect((await axe(container)).violations).toHaveLength(0)
     })
   })

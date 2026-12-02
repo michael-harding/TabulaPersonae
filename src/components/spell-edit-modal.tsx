@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js"
 import Save from "lucide-solid/icons/save"
 
-import type { Spell, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
+import type { AdvantageGrants, Spell, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,12 +12,13 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Combobox } from "@/components/ui/combobox"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { DamageFields, GainFields } from "@/components/effect-fields"
-import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, type SpellGrantSource } from "@/lib/character-utils"
+import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isSustained, type SpellGrantSource } from "@/lib/character-utils"
+import { InEffectAdvantageFields } from "@/components/advantage-fields"
 import { Tooltip } from "@/components/ui/tooltip"
 import { alwaysPreparedTooltip, SpellGrantChips } from "@/components/spell-grant-chips"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
 
-export interface SpellFormData extends DamageValues, GainValues {
+export interface SpellFormData extends DamageValues, GainValues, AdvantageGrants {
   name: string
   level: number
   school: string
@@ -251,6 +252,11 @@ export function SpellForm(props: SpellFormProps) {
         />
       </div>
 
+      {/* Only a spell that lasts is ever in effect, so only it can grant these (see activeSpells) */}
+      <Show when={isSustained(formData())}>
+        <InEffectAdvantageFields idPrefix="spell" subject="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} />
+      </Show>
+
       <ModalFooter>
         <Button data-test="spell-form-cancel" variant="outline" onClick={props.onCancel}>Cancel</Button>
         <Button data-test="spell-form-submit" onClick={() => { if (validation.validate()) props.onSubmit(formData()) }} class="gap-2">
@@ -290,6 +296,10 @@ export function spellToForm(spell: Spell): SpellFormData {
     gainPerLevel: spell.gainPerLevel || "",
     concentration: spell.concentration ?? false,
     ritual: spell.ritual ?? false,
+    skillAdvantage: spell.skillAdvantage,
+    skillDisadvantage: spell.skillDisadvantage,
+    rollAdvantage: spell.rollAdvantage,
+    rollDisadvantage: spell.rollDisadvantage,
   }
 }
 
@@ -299,6 +309,7 @@ export function spellToForm(spell: Spell): SpellFormData {
  * rather than stored as "" or false.
  */
 export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
+  const sustained = isSustained(form)
   return {
     ...base,
     id: base?.id ?? crypto.randomUUID(),
@@ -326,6 +337,11 @@ export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
     gainPerLevel: form.gainPerLevel.trim() || undefined,
     concentration: form.concentration,
     ritual: form.ritual,
+    // A spell that doesn't last hides the lists, so they aren't kept where they can't be seen or apply.
+    skillAdvantage: sustained ? form.skillAdvantage : undefined,
+    skillDisadvantage: sustained ? form.skillDisadvantage : undefined,
+    rollAdvantage: sustained ? form.rollAdvantage : undefined,
+    rollDisadvantage: sustained ? form.rollDisadvantage : undefined,
   }
 }
 

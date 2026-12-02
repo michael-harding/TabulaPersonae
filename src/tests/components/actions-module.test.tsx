@@ -169,12 +169,11 @@ describe("ActionsModule", () => {
       })
     }
     const badge = (part: string) => screen.getByTestId(`action-card-action-spell-sp-1-${part}`)
-    const tooltipTrigger = (part: string) => badge(part).closest('[data-sem="tooltip-trigger"]')!
 
     it("shows the character's spell attack bonus on a spell with an attack roll, explained in a tooltip", async () => {
       render(() => <ActionsModule character={makeSpellcaster({ spells: [makeSpell({ attackRoll: true })] })} onUpdate={vi.fn()} />)
       expect(badge("attack-badge")).toHaveTextContent("Attack+6")
-      fireEvent.focus(tooltipTrigger("attack-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +6" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Int) + 3 (Prof)"))
     })
 
@@ -186,7 +185,7 @@ describe("ActionsModule", () => {
     it("shows a save ability with the character's spell save DC, explained in a tooltip", async () => {
       render(() => <ActionsModule character={makeSpellcaster({ spells: [makeSpell({ attackSave: "dex" })] })} onUpdate={vi.fn()} />)
       expect(badge("attack-save-badge")).toHaveTextContent("DEX SaveDC 14")
-      fireEvent.focus(tooltipTrigger("attack-save-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "DEX Save DC 14" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 3 (Int)"))
     })
 
@@ -206,7 +205,7 @@ describe("ActionsModule", () => {
       render(() => <ActionsModule character={character} onUpdate={vi.fn()} />)
       expect(badge("attack-badge")).toHaveTextContent("Attack+9")
       expect(badge("attack-save-badge")).toHaveTextContent("WIS SaveDC 17")
-      fireEvent.focus(tooltipTrigger("attack-save-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "WIS Save DC 17" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom"))
     })
 
@@ -214,8 +213,9 @@ describe("ActionsModule", () => {
     it("gives a save written out from its ability the character's DC, keeping the text", async () => {
       render(() => <ActionsModule character={makeSpellcaster({ spells: [makeSpell({ attackSave: "STR/Athletics" })] })} onUpdate={vi.fn()} />)
       expect(badge("attack-save-badge")).toHaveTextContent("STR/AthleticsDC 14")
-      expect(screen.getByRole("group", { name: "STR/Athletics DC 14" })).toContainElement(badge("attack-save-badge"))
-      fireEvent.focus(tooltipTrigger("attack-save-badge"))
+      const trigger = screen.getByRole("group", { name: "STR/Athletics DC 14" })
+      expect(trigger).toContainElement(badge("attack-save-badge"))
+      fireEvent.focus(trigger)
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 3 (Int)"))
     })
 
@@ -228,7 +228,7 @@ describe("ActionsModule", () => {
     it("shows Attack/Save text that names no ability as written, without a DC or tooltip", () => {
       render(() => <ActionsModule character={makeSpellcaster({ spells: [makeSpell({ attackSave: "Special" })] })} onUpdate={vi.fn()} />)
       expect(badge("attack-save-badge")).toHaveTextContent("Attack/SaveSpecial")
-      expect(badge("attack-save-badge").closest('[data-sem="tooltip-trigger"]')).toBeNull()
+      expect(screen.queryByRole("group")).not.toBeInTheDocument()
     })
   })
 
@@ -314,13 +314,12 @@ describe("ActionsModule", () => {
       abilityScores: { ...createDefaultCharacter().abilityScores, strength: 16, constitution: 14 },
       ...overrides,
     })
-    const trigger = (testId: string) => screen.getByTestId(testId).closest('[data-sem="tooltip-trigger"]')!
 
     it("calculates a feature's attack bonus from its ability, explained in a tooltip", async () => {
       const feature: Feature = { id: "ft-1", name: "Unarmed Strike", description: "", source: "class-feature", actionKind: "action", attackRoll: true, attackAbility: "strength" }
       render(() => <ActionsModule character={fighter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("action-card-feature-ft-1-attack-badge")).toHaveTextContent("Attack+6")
-      fireEvent.focus(trigger("action-card-feature-ft-1-attack-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +6" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Str) + 3 (Prof)"))
     })
 
@@ -328,15 +327,58 @@ describe("ActionsModule", () => {
       const feature: Feature = { id: "ft-1", name: "Breath Weapon", description: "", source: "species-trait", actionKind: "action", saveAbility: "dexterity", saveDCAbility: "constitution" }
       render(() => <ActionsModule character={fighter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("action-card-feature-ft-1-attack-save-badge")).toHaveTextContent("DEX SaveDC 13")
-      fireEvent.focus(trigger("action-card-feature-ft-1-attack-save-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "DEX Save DC 13" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 2 (Con)"))
     })
 
     it("shows a custom action's +0 attack bonus as entered, with a Custom tooltip", async () => {
       render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackBonus: 0 })] })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("action-card-attack-atk-1-attack-badge")).toHaveTextContent("Attack+0")
-      fireEvent.focus(trigger("action-card-attack-atk-1-attack-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +0" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom"))
+    })
+
+    it("shows advantage on the attacks it applies to, beside the bonus and in the tooltip", async () => {
+      const bow: Equipment = {
+        id: "bow", name: "Longbow", quantity: 1, weight: 2, description: "", equipped: true, type: "weapon",
+        weaponStats: { damage: "1d8", damageType: "piercing", weaponRange: "150/600 ft", attackAbility: "dex", proficient: true },
+      }
+      const feature: Feature = { id: "ft-1", name: "Unarmed Strike", description: "", source: "class-feature", actionKind: "action", attackRoll: true, attackAbility: "strength" }
+      const character = (appliesTo: "melee-weapon-attacks" | "ranged-weapon-attacks" | "spell-attacks") => fighter({
+        equipment: [bow], attacks: [makeAttack()], classFeatures: [feature], spells: [makeSpell({ attackRoll: true })],
+        combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo }],
+      })
+      const badged = () => ["weapon-bow", "attack-atk-1", "feature-ft-1", "action-spell-sp-1"]
+        .filter((card) => screen.queryByTestId(`action-card-${card}-attack-badge-advantage-badge`))
+      const [shown, setShown] = createStore(character("melee-weapon-attacks"))
+      render(() => <ActionsModule character={shown} onUpdate={vi.fn()} />)
+      expect(badged()).toEqual(["attack-atk-1", "feature-ft-1"])
+      expect(screen.getByTestId("action-card-attack-atk-1-attack-badge")).toHaveTextContent("Attack+5A")
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +5, advantage" }))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom · Advantage — granted by Help"))
+      // The cards follow the character: what it applies to changes while they're shown
+      setShown(reconcile(character("ranged-weapon-attacks")))
+      expect(badged()).toEqual(["weapon-bow"])
+      setShown(reconcile(character("spell-attacks")))
+      expect(badged()).toEqual(["action-spell-sp-1"])
+    })
+
+    it("lists advantage in a weapon's and a spell's expanded view", async () => {
+      const spear: Equipment = {
+        id: "spear", name: "Spear of Warning", quantity: 1, weight: 3, description: "", equipped: true, type: "weapon",
+        weaponStats: { damage: "1d6", damageType: "piercing", weaponRange: "5 ft", attackAbility: "str", proficient: true },
+        modifiers: { rollAdvantage: ["this-weapon", "initiative"] },
+      }
+      const trace = makeSpell({ id: "trace", name: "Trackless Step", duration: "1 hour", skillAdvantage: ["stealth"] })
+      render(() => <ActionsModule character={fighter({ equipment: [spear], spells: [trace] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByTestId("action-card-weapon-spear-name"))
+      const weaponView = await screen.findByTestId("action-card-weapon-spear-expanded")
+      expect(within(weaponView).getByText("Attack Advantage:").parentElement).toHaveTextContent("Attack Advantage: Spear of Warning")
+      expect(within(weaponView).getByText("Grants Advantage On:").parentElement).toHaveTextContent("Grants Advantage On: This Weapon's Attacks, Initiative")
+      fireEvent.click(screen.getByTestId("action-card-action-spell-trace-name"))
+      const spellView = await screen.findByTestId("action-card-action-spell-trace-expanded")
+      expect(within(spellView).getByText("Grants Advantage On:").parentElement).toHaveTextContent("Grants Advantage On: Stealth")
+      expect(within(spellView).queryByText("Attack Advantage:")).not.toBeInTheDocument()
     })
 
     it("shows no attack badge on a custom action without an attack roll", () => {
@@ -753,6 +795,70 @@ describe("ActionsModule", () => {
       const shield = makeSpell({ id: "sh", name: "Shield of Faith", level: 1, prepared: true, castingTime: "1 bonus action or 1 reaction", concentration: true, duration: "Concentration, up to 10 minutes" })
       renderLive({ spells: [shield], activeSpellIds: ["sh"] })
       expect(screen.getAllByRole("button", { name: "End Shield of Faith" })).toHaveLength(2)
+    })
+  })
+
+  describe("features in effect", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }))
+    afterEach(() => vi.useRealTimers())
+
+    const rage: Feature = {
+      id: "rage", name: "Rage", description: "", source: "class-feature", featureType: "Action", actionKind: "bonus-action",
+      duration: "10 minutes", maxUses: 2, uses: 0, rollAdvantage: ["strength-save"],
+    }
+    const duplicity: Feature = { id: "dup", name: "Invoke Duplicity", description: "", source: "class-feature", featureType: "Action", actionKind: "action", duration: "1 minute", concentration: true }
+    const bless = makeSpell({ id: "bless", name: "Bless", concentration: true, duration: "Concentration, up to 1 minute" })
+
+    // Updated as the sheet does, reconciling by id, so each card keeps its feature. Cloned, since that
+    // writes to the objects the store was given.
+    function renderLive(overrides: Partial<Character> = {}) {
+      const [store, setStore] = createStore({ data: structuredClone(makeCharacter({ classFeatures: [rage, duplicity], spells: [bless], ...overrides })) })
+      const onUpdate = vi.fn((updated: Character) => setStore("data", reconcile(updated)))
+      render(() => <ActionsModule character={store.data} onUpdate={onUpdate} />)
+      return { onUpdate, character: () => store.data }
+    }
+    const press = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name }))
+      vi.advanceTimersByTime(CAST_FEEDBACK_MS)
+    }
+
+    it("spends a use and puts the feature in effect in one update, then ends it, giving back no use", () => {
+      const { onUpdate, character } = renderLive()
+      press("Use Rage")
+      expect(onUpdate).toHaveBeenCalledOnce()
+      expect(character().classFeatures?.[0].uses).toBe(1)
+      expect(character().activeFeatureIds).toEqual(["rage"])
+      press("End Rage")
+      expect(character().classFeatures?.[0].uses).toBe(1)
+      expect(character().activeFeatureIds).toEqual([])
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeEnabled()
+    })
+
+    it("disables Use once no uses are left", () => {
+      renderLive({ classFeatures: [{ ...rage, uses: 2 }] })
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeDisabled()
+    })
+
+    it("shares concentration with spells", () => {
+      const { character } = renderLive()
+      press("Cast Bless")
+      press("Use Invoke Duplicity")
+      expect(character()).toMatchObject({ activeSpellIds: [], activeFeatureIds: ["dup"] })
+      press("Cast Bless")
+      expect(character()).toMatchObject({ activeSpellIds: ["bless"], activeFeatureIds: [] })
+    })
+
+    it("gives a feature that doesn't last no Use button, only its uses tracker", () => {
+      renderLive({ classFeatures: [{ ...rage, duration: undefined }] })
+      expect(screen.queryByRole("button", { name: "Use Rage" })).not.toBeInTheDocument()
+      expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
+    })
+
+    it("shows its duration and what it gives advantage on in the expanded view", () => {
+      renderLive()
+      fireEvent.click(screen.getByRole("button", { name: "Rage" }))
+      expect(screen.getByRole("dialog")).toHaveTextContent("Duration: 10 minutes")
+      expect(screen.getByRole("dialog")).toHaveTextContent("Grants Advantage On: Strength Saves")
     })
   })
 
@@ -1698,12 +1804,11 @@ describe("ActionsModule", () => {
       const [character, setCharacter] = createStore(makeCharacter({ equipment: [makeWeaponEquipment()] }))
       setCharacter("abilityScores", "strength", 16)
       render(() => <ActionsModule character={character} onUpdate={vi.fn()} />)
-      const pillTrigger = () => screen.getByTestId("action-card-weapon-wpn-1-damage-badge").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(pillTrigger())
+      fireEvent.focus(screen.getByRole("group", { name: "Damage 1d8+3 slashing" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("1d8 + 3 (Str)"))
       // The derived attack is rebuilt, so its card (and the open tooltip) is replaced.
       setCharacter("abilityScores", "strength", 18)
-      fireEvent.focus(pillTrigger())
+      fireEvent.focus(screen.getByRole("group", { name: "Damage 1d8+4 slashing" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("1d8 + 4 (Str)"))
     })
 
@@ -1711,7 +1816,7 @@ describe("ActionsModule", () => {
       const character = makeCharacter({ equipment: [makeWeaponEquipment()], proficiencyBonus: 2 })
       character.abilityScores = { ...character.abilityScores, strength: 16 }
       render(() => <ActionsModule character={character} onUpdate={vi.fn()} />)
-      fireEvent.focus(screen.getByTestId("action-card-weapon-wpn-1-attack-badge").closest('[data-sem="tooltip-trigger"]')!)
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +5" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Str) + 2 (Prof)"))
     })
   })

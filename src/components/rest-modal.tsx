@@ -3,7 +3,7 @@ import FlameKindling from "lucide-solid/icons/flame-kindling"
 import Dices from "lucide-solid/icons/dices"
 
 import type { Character, Equipment } from "@/lib/character-types"
-import { getAbilityModifier, formatModifier, getEffectiveAbilityScore, getEffectiveHitDiceSize, rollHitDice, safeFeatures, getEffectiveMaxHp, reconcileEquipmentRest, activeSpellIdsAfterRest, spellsEndedByRest, RECHARGE_ON_LABELS, withSpellCastsRecharged } from "@/lib/character-utils"
+import { getAbilityModifier, formatModifier, getEffectiveAbilityScore, getEffectiveHitDiceSize, rollHitDice, safeFeatures, getEffectiveMaxHp, reconcileEquipmentRest, featuresEndedByRest, spellsEndedByRest, withEffectsEndedByRest, RECHARGE_ON_LABELS, withSpellCastsRecharged, combatAdvantageLabel } from "@/lib/character-utils"
 import { type DieSize } from "@/lib/dice"
 import { Modal, ModalContent, ModalHeader, ModalTitle, ModalFooter } from "@/components/ui/modal"
 import { Button } from "@/components/ui/button"
@@ -58,10 +58,12 @@ export function RestModal(props: RestModalProps) {
     })
   }
 
-  // The spells in effect whose duration this rest outlasts
+  // The spells and features in effect whose duration this rest outlasts
   const endingSpells = () => spellsEndedByRest(props.character, restType())
-  const activeSpellsAfter = (char: Character, rest: "short" | "long") =>
-    char.activeSpellIds ? { activeSpellIds: activeSpellIdsAfterRest(char, rest) } : {}
+  const endingFeatures = () => featuresEndedByRest(props.character, restType())
+  // Every rest ends the advantage and disadvantage added in combat
+  const endingCombatAdvantages = () => props.character.combatAdvantages ?? []
+  const combatAdvantagesAfter = (char: Character) => (char.combatAdvantages?.length ? { combatAdvantages: [] } : {})
 
   const handleClose = () => {
     setDicesToSpend(0)
@@ -71,7 +73,7 @@ export function RestModal(props: RestModalProps) {
   }
 
   const handleConfirm = () => {
-    const char = props.character
+    const char = withEffectsEndedByRest(props.character, restType())
     const attacks = char.attacks ?? []
     const bonusActions = char.bonusActions ?? []
     const reactions = char.reactions ?? []
@@ -99,7 +101,7 @@ export function RestModal(props: RestModalProps) {
         feats: resetMatching(safeFeatures(char.feats), "short-rest"),
         backgroundFeatures: resetMatching(safeFeatures(char.backgroundFeatures), "short-rest"),
         equipment: (char.equipment ?? []).map((item) => reconcileEquipmentRest(item, ["short-rest"])),
-        ...activeSpellsAfter(char, "short"),
+        ...combatAdvantagesAfter(char),
       })
       if (spent === 0) handleClose()
     } else {
@@ -120,7 +122,7 @@ export function RestModal(props: RestModalProps) {
         feats: resetMatching(safeFeatures(char.feats), "short-rest", "long-rest"),
         backgroundFeatures: resetMatching(safeFeatures(char.backgroundFeatures), "short-rest", "long-rest"),
         equipment: (char.equipment ?? []).map((item) => reconcileEquipmentRest(item, ["short-rest", "long-rest"])),
-        ...activeSpellsAfter(char, "long"),
+        ...combatAdvantagesAfter(char),
       })
       handleClose()
     }
@@ -280,6 +282,38 @@ export function RestModal(props: RestModalProps) {
                     <li class="text-sm flex items-center justify-between">
                       <span>{spell.name}</span>
                       <span class="text-xs text-muted-foreground">{spell.duration}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
+          </Show>
+
+          <Show when={endingFeatures().length > 0}>
+            <div class="space-y-2">
+              <div class="text-sm font-medium" id="rest-ending-features-heading">Ending Features</div>
+              <ul class="space-y-1" aria-labelledby="rest-ending-features-heading" data-test="rest-ending-features">
+                <For each={endingFeatures()}>
+                  {(feature) => (
+                    <li class="text-sm flex items-center justify-between">
+                      <span>{feature.name}</span>
+                      <span class="text-xs text-muted-foreground">{feature.duration}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
+          </Show>
+
+          <Show when={endingCombatAdvantages().length > 0}>
+            <div class="space-y-2">
+              <div class="text-sm font-medium" id="rest-ending-combat-advantages-heading">Ending Advantage and Disadvantage</div>
+              <ul class="space-y-1" aria-labelledby="rest-ending-combat-advantages-heading" data-test="rest-ending-combat-advantages">
+                <For each={endingCombatAdvantages()}>
+                  {(entry) => (
+                    <li class="text-sm flex items-center justify-between">
+                      <span>{combatAdvantageLabel(entry)}</span>
+                      <span class="text-xs text-muted-foreground">{entry.kind === "advantage" ? "Advantage" : "Disadvantage"}</span>
                     </li>
                   )}
                 </For>

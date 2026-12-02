@@ -29,6 +29,16 @@ describe("CalculatedValue", () => {
     expect(screen.getByText("Strength")).toBeInTheDocument()
   })
 
+  it.each([
+    ["calculated", false, "(Ability Score) · Advantage — granted by Help", "Strength 14, advantage"],
+    ["custom", true, "Custom · Advantage — granted by Help", "Strength 9, advantage"],
+  ])("shows the advantage on a %s value's roll", async (_, custom, tooltip, name) => {
+    render(() => <CalculatedValue {...baseProps({ custom, value: 9, advantage: { kinds: ["advantage"], tooltip: "Advantage — granted by Help" } })} />)
+    expect(screen.getByTestId("strength-advantage-badge")).toHaveTextContent("A")
+    fireEvent.focus(screen.getByRole("group", { name }))
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent(tooltip))
+  })
+
   it("renders an icon alongside the label when provided", () => {
     render(() => <CalculatedValue {...baseProps({ icon: <span data-test="str-icon" /> })} />)
     expect(screen.getByTestId("str-icon")).toBeInTheDocument()
@@ -89,16 +99,14 @@ describe("CalculatedValue", () => {
   describe("tooltip", () => {
     it("shows the calculated tooltip when not custom", async () => {
       render(() => <CalculatedValue {...baseProps()} />)
-      const trigger = screen.getByTestId("strength-display").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 14" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("(Ability Score)")
     })
 
     it("shows 'Custom' instead of the calculated tooltip when custom", async () => {
       render(() => <CalculatedValue {...baseProps({ custom: true, value: 16 })} />)
-      const trigger = screen.getByTestId("strength-display").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 16" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("Custom")
     })

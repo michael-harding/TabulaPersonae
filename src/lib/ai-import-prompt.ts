@@ -176,6 +176,7 @@ One entry for each class feature, species trait, feat and background feature, in
 
 - A feature used as an action gets "actionKind": "action", "bonus-action", "reaction" or "other".
 - A feature with limited uses gets "maxUses", "uses" (how many are spent, not how many are left) and "rechargeOn": "short-rest" or "long-rest".
+- A feature used as an action that lasts, such as a Barbarian's Rage, gets "duration", such as "10 minutes", and "concentration": true if it needs it.
 - A feature that makes an attack gets "attackBonus" (the sheet's to-hit number). One that calls for a saving throw gets "attackSave", such as "DEX save DC 13". Add "damage" and "damageType" (or "gain" and "gainType") where it has them.
 
 \`\`\`json

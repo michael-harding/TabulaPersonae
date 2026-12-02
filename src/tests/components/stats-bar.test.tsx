@@ -149,6 +149,149 @@ describe("StatsBar", () => {
       const { container } = render(() => <StatsBar character={withSpells(["armor", "bless"])} />)
       expect((await axe(container)).violations).toHaveLength(0)
     })
+
+    describe("advantage badges", () => {
+      const graced = [
+        spell({ id: "grace", name: "Cat's Grace", concentration: true, duration: "Concentration, up to 1 hour", skillAdvantage: ["stealth"] }),
+        spell({ id: "curse", name: "Clumsy Curse", duration: "1 minute", skillDisadvantage: ["acrobatics"] }),
+        spell({ id: "mixed", name: "Mixed Blessing", duration: "1 hour", skillAdvantage: ["arcana"], skillDisadvantage: ["stealth"] }),
+      ]
+      const withGraced = (activeSpellIds: string[]) => ({ ...makeCharacter(8, 10), spells: graced, activeSpellIds })
+
+      it("ends a spell's pill with an A badge when it gives advantage, named for a screen reader", () => {
+        render(() => <StatsBar character={withGraced(["grace"])} />)
+        expect(screen.getByTestId("status-concentration-grace-advantage-badge")).toHaveTextContent("A")
+        expect(screen.getByTestId("status-concentration-grace-advantage-badge")).toHaveAttribute("aria-hidden", "true")
+        expect(screen.getByTestId("status-concentration-grace")).toHaveTextContent("Concentrating on Cat's Grace, advantageA")
+        expect(screen.queryByTestId("status-concentration-grace-disadvantage-badge")).not.toBeInTheDocument()
+      })
+
+      it("ends a spell's pill with a D badge when it gives disadvantage", () => {
+        render(() => <StatsBar character={withGraced(["curse"])} />)
+        expect(screen.getByTestId("status-duration-curse-disadvantage-badge")).toHaveTextContent("D")
+        expect(screen.queryByTestId("status-duration-curse-advantage-badge")).not.toBeInTheDocument()
+      })
+
+      it("shows both badges, A first, for a spell that gives both", () => {
+        render(() => <StatsBar character={withGraced(["mixed"])} />)
+        const pill = screen.getByTestId("status-duration-mixed")
+        const badges = [...pill.querySelectorAll("[data-test$='-badge']")].map((badge) => badge.textContent)
+        expect(badges).toEqual(["A", "D"])
+      })
+
+      it("shows no badge for a spell that gives neither", () => {
+        render(() => <StatsBar character={withSpells(["armor"])} />)
+        expect(screen.getByTestId("status-duration-armor").querySelector("[data-test$='-badge']")).toBeNull()
+      })
+
+      it("has no accessibility violations with badges shown", async () => {
+        const { container } = render(() => <StatsBar character={withGraced(["grace", "curse", "mixed"])} />)
+        expect((await axe(container)).violations).toHaveLength(0)
+      })
+    })
+  })
+
+  describe("features in effect", () => {
+    const character = {
+      ...makeCharacter(8, 10),
+      classFeatures: [
+        { id: "rage", name: "Rage", description: "", source: "class-feature" as const, actionKind: "bonus-action" as const, duration: "10 minutes", rollAdvantage: ["strength-save" as const] },
+        { id: "duplicity", name: "Invoke Duplicity", description: "", source: "class-feature" as const, actionKind: "action" as const, duration: "1 minute", concentration: true },
+      ],
+    }
+
+    it("shows them as spells are, concentration first, with the badges of what they give", () => {
+      render(() => <StatsBar character={{ ...character, activeFeatureIds: ["rage", "duplicity"] }} />)
+      expect(screen.getByTestId("status-concentration-duplicity")).toHaveTextContent("Concentrating on Invoke Duplicity")
+      expect(screen.getByTestId("status-duration-rage")).toHaveTextContent("Active: Rage, advantageA")
+      const pills = [...screen.getByTestId("status-duration-rage").parentElement!.children]
+      expect(pills.map((pill) => pill.getAttribute("data-test"))).toEqual(["status-concentration-duplicity", "status-duration-rage"])
+    })
+
+    it("shows none that aren't in effect", () => {
+      render(() => <StatsBar character={character} />)
+      expect(screen.queryByText(/Concentrating on|Active:/)).not.toBeInTheDocument()
+    })
+
+    it("has no accessibility violations", async () => {
+      const { container } = render(() => <StatsBar character={{ ...character, activeFeatureIds: ["rage", "duplicity"] }} />)
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
+  describe("advantage and disadvantage added in combat", () => {
+    const combatAdvantages = [
+      { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
+      { name: "Distracted", kind: "disadvantage" as const, appliesTo: null },
+    ]
+    const withCombatAdvantages = { ...makeCharacter(8, 10), combatAdvantages }
+
+    it("shows each as a gold outline pill, named with its skill if it has one, ending in its badge", () => {
+      render(() => <StatsBar character={withCombatAdvantages} />)
+      const help = screen.getByTestId("status-advantage-stealth:Help")
+      expect(help).toHaveClass("border-amber-700", "text-amber-800")
+      expect(help).not.toHaveClass("bg-amber-400")
+      expect(help).toHaveTextContent("Help (Stealth), advantageA")
+      expect(screen.getByTestId("status-advantage-stealth:Help-advantage-badge")).toHaveTextContent("A")
+      expect(screen.getByTestId("status-disadvantage-reminder:Distracted")).toHaveTextContent("Distracted, disadvantageD")
+      expect(screen.getByTestId("status-disadvantage-reminder:Distracted-disadvantage-badge")).toHaveTextContent("D")
+    })
+
+    it("comes after the spells in effect and before the conditions", () => {
+      const spells = [{
+        id: "armor", name: "Mage Armor", description: "", level: 1, school: "Abjuration", castingTime: "1 action",
+        range: "Self", components: "V", duration: "8 hours", prepared: true, known: true,
+      }]
+      render(() => <StatsBar character={{ ...withCombatAdvantages, spells, activeSpellIds: ["armor"], conditions: ["Prone"] }} />)
+      const pills = screen.getByTestId("status-disadvantage-reminder:Distracted").parentElement!.children
+      expect([...pills].map((pill) => pill.getAttribute("data-test") ?? pill.textContent))
+        .toEqual(["status-duration-armor", "status-advantage-stealth:Help", "status-disadvantage-reminder:Distracted", "Prone"])
+    })
+
+    it("shows the status list with nothing else in it", () => {
+      render(() => <StatsBar character={{ ...makeCharacter(8, 10), combatAdvantages: [combatAdvantages[1]] }} />)
+      expect(screen.getByTestId("status-disadvantage-reminder:Distracted")).toBeInTheDocument()
+    })
+
+    it("has no accessibility violations", async () => {
+      const { container } = render(() => <StatsBar character={withCombatAdvantages} />)
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
+  describe("advantage on initiative and spell attacks", () => {
+    beforeEach(() => cleanupPortals())
+
+    const helped = (appliesTo: "initiative" | "attacks") => ({ combatAdvantages: [{ name: "Help", kind: "advantage" as const, appliesTo }] })
+
+    it("shows the badge beside initiative, explained in a tooltip", async () => {
+      render(() => <StatsBar character={{ ...makeCharacter(8, 10), initiative: 3, ...helped("initiative") }} />)
+      expect(screen.getByTestId("stats-bar-initiative-advantage-badge")).toHaveTextContent("A")
+      fireEvent.focus(screen.getByRole("group", { name: "Initiative +3, advantage" }))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Advantage — granted by Help"))
+    })
+
+    it("gives initiative no tooltip when nothing applies to it", () => {
+      render(() => <StatsBar character={makeCharacter(8, 10)} />)
+      expect(screen.queryByRole("group", { name: /Initiative/ })).not.toBeInTheDocument()
+    })
+
+    it("shows the badge beside the spell attack bonus, explained in its tooltip", async () => {
+      const { container } = render(() => <StatsBar character={{ ...makeSpellcaster(), ...helped("attacks") }} />)
+      expect(screen.getByTestId("stats-bar-spell-hit-advantage-badge")).toHaveTextContent("A")
+      expect((await axe(container)).violations).toHaveLength(0)
+      fireEvent.focus(screen.getByRole("group", { name: /^Spell Hit \+\d+, advantage, Spell Save DC \d+$/ }))
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent(/Advantage — granted by Help · DC:/))
+    })
+
+    it("marks a spell in effect that gives advantage on a roll", () => {
+      const spells: Spell[] = [{
+        id: "haste", name: "Haste", description: "", level: 3, school: "Transmutation", castingTime: "1 action",
+        range: "30 ft", components: "V", duration: "1 minute", prepared: true, known: true, rollAdvantage: ["dexterity-save"],
+      }]
+      render(() => <StatsBar character={{ ...makeCharacter(8, 10), spells, activeSpellIds: ["haste"] }} />)
+      expect(screen.getByTestId("status-duration-haste")).toHaveTextContent("Haste, advantageA")
+    })
   })
 
   describe("AC and initiative", () => {

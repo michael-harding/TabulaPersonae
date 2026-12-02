@@ -194,6 +194,13 @@ describe("SpellsModule", () => {
       expect(screen.queryByRole("button", { name: /^edit$/i })).not.toBeInTheDocument()
     })
 
+    it("shows advantage on spell attacks beside Spell Attack, and not beside the save DC", () => {
+      const combatAdvantages = [{ name: "Help", kind: "advantage" as const, appliesTo: "spell-attacks" as const }]
+      render(() => <SpellsModule character={makeSpellcaster({ combatAdvantages })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("spell-attack-advantage-badge")).toHaveTextContent("A")
+      expect(screen.queryByTestId("spell-save-dc-advantage-badge")).not.toBeInTheDocument()
+    })
+
     it("shows a custom-value toggle for spell attack and spell save DC in edit mode", () => {
       render(() => <SpellsModule character={makeSpellcaster()} onUpdate={vi.fn()} />)
       clickEditButton()
@@ -663,6 +670,33 @@ describe("SpellsModule", () => {
     })
   })
 
+  describe("skill advantage and disadvantage", () => {
+    const enhance = makeSpell({
+      id: "enhance", name: "Enhance Ability", level: 2, concentration: true, duration: "Concentration, up to 1 hour",
+      skillAdvantage: ["acrobatics", "stealth"], skillDisadvantage: ["perception"],
+    })
+
+    it("lists the skills the spell grants advantage and disadvantage on, noting it needs to be in effect", () => {
+      render(() => <SpellsModule character={makeCharacter({ spells: [enhance] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByText("2nd Level"))
+      const line = screen.getByTestId("spell-advantage-enhance")
+      expect(line).toHaveTextContent("Advantage: Acrobatics, Stealth")
+      expect(line).toHaveTextContent("Disadvantage: Perception")
+      expect(line).toHaveTextContent("(while in effect)")
+    })
+
+    it("drops the note while the spell is in effect", () => {
+      render(() => <SpellsModule character={makeCharacter({ spells: [enhance], activeSpellIds: ["enhance"] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByText("2nd Level"))
+      expect(screen.getByTestId("spell-advantage-enhance")).not.toHaveTextContent("(while in effect)")
+    })
+
+    it("shows no line for a spell that grants none", () => {
+      render(() => <SpellsModule character={makeCharacter({ spells: [makeSpell()] })} onUpdate={vi.fn()} />)
+      expect(screen.queryByTestId("spell-advantage-spell-1")).not.toBeInTheDocument()
+    })
+  })
+
   describe("concentration and ritual in edit form", () => {
     beforeEach(() => cleanupPortals())
 
@@ -714,7 +748,7 @@ describe("SpellsModule", () => {
       fireEvent.click(screen.getByText("1st Level"))
       const chip = screen.getByTestId("spell-granted-shield-inactive-item:item-1")
       expect(chip).toHaveClass("text-muted-foreground")
-      expect(chip.closest('[data-sem="tooltip-trigger"]')).toHaveAccessibleName("Granted: Ring of Spell Storing, Item not currently equipped/attuned")
+      expect(screen.getByRole("group", { name: "Granted: Ring of Spell Storing, Item not currently equipped/attuned" })).toContainElement(chip)
     })
 
     it("shows no chip for a spell nothing gives", () => {
@@ -742,7 +776,8 @@ describe("SpellsModule", () => {
       render(() => <SpellsModule character={makeCharacter({ level: 1, spells: [bless], classFeatures: [later] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("1st Level"))
       expect(screen.getByRole("checkbox", { name: /Prepared: Bless/ })).toBeEnabled()
-      expect(screen.getByTestId("spell-granted-bless-inactive-feature:life").closest('[data-sem="tooltip-trigger"]')).toHaveAccessibleName("Granted: Life Domain Class Feature, From level 5")
+      expect(screen.getByRole("group", { name: "Granted: Life Domain Class Feature, From level 5" }))
+        .toContainElement(screen.getByTestId("spell-granted-bless-inactive-feature:life"))
     })
 
     it("removes a deleted spell from the features and items that gave it, keeping them", () => {

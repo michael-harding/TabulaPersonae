@@ -99,6 +99,10 @@ test.describe("Tab Settings page", () => {
     await page.goto("/settings/tabs")
     await page.waitForLoadState("networkidle")
     await page.getByRole("button", { name: /add tab/i }).click()
+    // The menu button is fixed, so a full-page screenshot draws it wherever the page is scrolled to.
+    // Opening the form makes the page taller, and focusing its field may or may not scroll to the new end.
+    await expect(page.locator('[data-test="new-tab-name-input"]')).toBeFocused()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     await expect(page).toHaveScreenshot("tab-settings-add-tab-form.png", { fullPage: true })
   })
 })

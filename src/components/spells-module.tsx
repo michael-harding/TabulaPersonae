@@ -12,7 +12,7 @@ import BookOpen from "lucide-solid/icons/book-open"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { Character, Feature, Spell } from "@/lib/character-types"
-import { getSpellSaveDC, getSpellAttackBonus, getSpellSaveDCBreakdown, getSpellAttackBreakdown, formatModifier, withSpells, withSpellDeleted, getSpellGrantSources, isAlwaysPrepared, getSpellSlots, withSpentSpellSlots, findSpellcastingFeature, withFeatureSaved, getPreparedSpellsLimit, SPELL_SLOT_LEVELS, getEffectiveProficiencyBonus, isCalculated, getCustomValue, getEffectiveValue } from "@/lib/character-utils"
+import { getSpellSaveDC, getSpellAttackAdvantage, getSpellAttackBonus, getSpellSaveDCBreakdown, getSpellAttackBreakdown, formatModifier, withSpells, withSpellDeleted, getSpellGrantSources, isAlwaysPrepared, getSpellSlots, withSpentSpellSlots, findSpellcastingFeature, withFeatureSaved, getPreparedSpellsLimit, SPELL_SLOT_LEVELS, getEffectiveProficiencyBonus, isCalculated, getCustomValue, getEffectiveValue, activeSpells } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { CalculatedValue } from "@/components/ui/calculated-value"
@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { MarkdownContent } from "@/components/ui/markdown-content"
+import { InEffectAdvantageLine } from "@/components/advantage-fields"
 import { SpellSlotTracker } from "@/components/spell-slot-tracker"
 import { SpellEditModal, SPELL_LEVELS } from "@/components/spell-edit-modal"
 import { alwaysPreparedTooltip, SpellGrantChips } from "@/components/spell-grant-chips"
@@ -83,6 +84,8 @@ export function SpellsModule(props: SpellsModuleProps) {
   const sourcesOf = (spell: Spell) => grantSources().get(spell.id) ?? []
   const alwaysPrepared = (spell: Spell) => isAlwaysPrepared(grantSources().get(spell.id))
   const isPrepared = (spell: Spell) => !!spell.prepared || alwaysPrepared(spell)
+  const activeSpellIds = createMemo(() => new Set(activeSpells(props.character).map((spell) => spell.id)))
+  const inEffect = (spellId: string) => activeSpellIds().has(spellId)
   const filteredSpells = createMemo(() =>
     safeSpells().filter(
       (spell) =>
@@ -228,6 +231,7 @@ export function SpellsModule(props: SpellsModuleProps) {
                   editable={edit.isEditing()}
                   {...spellAttackField.binding()}
                   format={formatModifier}
+                  advantage={getSpellAttackAdvantage(props.character)}
                 />
               </div>
               <div class="text-center" data-test="prepared-spells">
@@ -401,6 +405,8 @@ export function SpellsModule(props: SpellsModuleProps) {
                                       <Show when={spell.attackSave}><div class="text-sm font-semibold"><span class="font-medium">Attack/Save:</span> {spell.attackSave}</div></Show>
                                       <Show when={spell.gain}><div class="text-sm font-semibold"><span class="font-medium">Gain:</span> {spell.gain}</div></Show>
                                     </div>
+                                    {/* Applies only while the spell is in effect (see activeSpells), as an item's does while equipped. */}
+                                    <InEffectAdvantageLine class="mb-2" data-test={`spell-advantage-${spell.id}`} grants={spell} inEffect={inEffect(spell.id)} />
                                     <Show when={spell.description}>
                                       <div class="mb-2">
                                         <span class="font-medium">Description:</span>

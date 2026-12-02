@@ -45,11 +45,10 @@ function clickEditButton() {
   fireEvent.click(screen.getByRole("button", { name: /edit/i }))
 }
 
-// Each CalculatedValue field renders its own focusable tooltip
-// trigger. Scoping by the field's (unique) label avoids depending on DOM order/position.
+// Each CalculatedValue field renders its own focusable tooltip trigger, named by the field's label,
+// then its value.
 function tooltipTriggerFor(label: string) {
-  const fieldContainer = screen.getByText(label).closest('[data-sem="calculated-value"]') as HTMLElement
-  return within(fieldContainer).getByRole("group")
+  return screen.getByRole("group", { name: (name) => name.startsWith(`${label} `) })
 }
 
 describe("CombatStatsModule", () => {
@@ -607,6 +606,162 @@ describe("CombatStatsModule", () => {
     })
   })
 
+  // Saved as they change, like conditions, so they can be added mid-fight without the edit form
+  describe("Advantage and Disadvantage", () => {
+    // Holds the character the module saves, as the sheet does
+    function renderStateful(initial: Character) {
+      const [character, setCharacter] = createStore(initial)
+      const onUpdate = vi.fn((next: Character) => setCharacter(reconcile(next)))
+      render(() => <CombatStatsModule character={character} onUpdate={onUpdate} />)
+      return onUpdate
+    }
+
+    it("adds an advantage with no skill by default, the skill select reading Reminder only", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      render(() => <CombatStatsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      expect(screen.queryByTestId("combat-advantage-input")).not.toBeInTheDocument()
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      expect(screen.getByTestId("combat-advantage-target")).toHaveTextContent("Reminder only")
+      await user.type(screen.getByTestId("combat-advantage-input"), "Help{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] }))
+    })
+
+    it("adds an advantage on the skill chosen beside the reason, keeping the row open while choosing", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      render(() => <CombatStatsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      await user.click(screen.getByTestId("combat-advantage-target"))
+      await user.click(screen.getByRole("option", { name: "Stealth" }))
+      expect(screen.getByTestId("combat-advantage-target")).toHaveTextContent("Stealth")
+      await user.type(screen.getByTestId("combat-advantage-input"), "Help{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: "stealth" }] }))
+    })
+
+    it("adds an advantage on a roll", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      render(() => <CombatStatsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      await user.click(screen.getByTestId("combat-advantage-target"))
+      await user.click(screen.getByRole("option", { name: "Attack Rolls" }))
+      await user.type(screen.getByTestId("combat-advantage-input"), "Help{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: "attacks" }] }))
+    })
+
+    it("shows one on initiative beside a custom initiative, leaving its value as entered", async () => {
+      const combatAdvantages = [{ name: "Surprised", kind: "disadvantage" as const, appliesTo: "initiative" as const }]
+      render(() => <CombatStatsModule character={makeCharacter({ initiative: 2, useCalculatedInitiative: false, combatAdvantages })} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("initiative-disadvantage-badge")).toHaveTextContent("D")
+      expect(screen.getByTestId("initiative-display")).toHaveTextContent("+2")
+      await expectTapTooltip(screen.getByRole("group", { name: "Initiative +2, disadvantage" }), "Custom · Disadvantage — granted by Surprised")
+    })
+
+    it("adds a disadvantage after the advantages already held", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] })} onUpdate={onUpdate} />)
+      await user.click(screen.getByTestId("combat-disadvantage-add"))
+      await user.click(screen.getByTestId("combat-disadvantage-target"))
+      await user.click(screen.getByRole("option", { name: "Perception" }))
+      await user.type(screen.getByTestId("combat-disadvantage-input"), "Distracted{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }, { name: "Distracted", kind: "disadvantage", appliesTo: "perception" }],
+      }))
+    })
+
+    it("goes back to Reminder only once one is added", async () => {
+      const user = userEvent.setup()
+      renderStateful(makeCharacter())
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      await user.click(screen.getByTestId("combat-advantage-target"))
+      await user.click(screen.getByRole("option", { name: "Stealth" }))
+      await user.type(screen.getByTestId("combat-advantage-input"), "Help{Enter}")
+      expect(screen.getByRole("button", { name: "Remove advantage Help (Stealth)" })).toBeInTheDocument()
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      expect(screen.getByTestId("combat-advantage-target")).toHaveTextContent("Reminder only")
+    })
+
+    it("goes back to Reminder only when adding one is cancelled", async () => {
+      const user = userEvent.setup()
+      const onUpdate = renderStateful(makeCharacter())
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      await user.click(screen.getByTestId("combat-advantage-target"))
+      await user.click(screen.getByRole("option", { name: "Stealth" }))
+      await user.click(screen.getByRole("button", { name: "Cancel adding advantage" }))
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      expect(screen.getByTestId("combat-advantage-target")).toHaveTextContent("Reminder only")
+      await user.type(screen.getByTestId("combat-advantage-input"), "Help{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] }))
+    })
+
+    it("allows the same reason on another skill, but not twice on the same one", async () => {
+      const user = userEvent.setup()
+      const onUpdate = renderStateful(makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] }))
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      await user.type(screen.getByTestId("combat-advantage-input"), "help{Enter}")
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(screen.getByTestId("combat-advantage-input")).toHaveValue("help")
+      await user.click(screen.getByTestId("combat-advantage-target"))
+      await user.click(screen.getByRole("option", { name: "Athletics" }))
+      await user.type(screen.getByTestId("combat-advantage-input"), "{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }, { name: "help", kind: "advantage", appliesTo: "athletics" }],
+      }))
+    })
+
+    it("lists each kind under its own label, with its skill, and removes one on a click of its chip", () => {
+      const onUpdate = vi.fn()
+      const combatAdvantages = [
+        { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
+        { name: "Distracted", kind: "disadvantage" as const, appliesTo: null },
+      ]
+      render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages })} onUpdate={onUpdate} />)
+      expect(screen.getByRole("button", { name: "Remove advantage Help (Stealth)" })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Remove disadvantage Distracted" }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [combatAdvantages[0]] }))
+    })
+
+    it("removes only the one clicked of two shown the same", () => {
+      const onStealth = { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const }
+      const reminder = { name: "Help (Stealth)", kind: "advantage" as const, appliesTo: null }
+      const onUpdate = renderStateful(makeCharacter({ combatAdvantages: [onStealth, reminder] }))
+      expect(screen.getAllByRole("button", { name: "Remove advantage Help (Stealth)" })).toHaveLength(2)
+      fireEvent.click(screen.getByTestId("combat-advantage-remove-stealth:Help"))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [reminder] }))
+      expect(screen.getByTestId("combat-advantage-remove-reminder:Help (Stealth)")).toBeInTheDocument()
+    })
+
+    it("shows None for a kind there are none of", () => {
+      render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] })} onUpdate={vi.fn()} />)
+      expect(within(screen.getByTestId("combat-advantage")).queryByText("None")).not.toBeInTheDocument()
+      expect(within(screen.getByTestId("combat-disadvantage")).getByText("None")).toBeInTheDocument()
+    })
+
+    it("shows them read-only, with no add or remove controls, on a read-only sheet", () => {
+      render(() => (
+        <ReadOnlyProvider value={true}>
+          <CombatStatsModule character={makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: "stealth" }] })} onUpdate={vi.fn()} />
+        </ReadOnlyProvider>
+      ))
+      expect(screen.getByText("Help (Stealth)")).toBeInTheDocument()
+      expect(screen.queryByTestId("combat-advantage-add")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("combat-advantage-remove-stealth:Help")).not.toBeInTheDocument()
+    })
+
+    it("has no accessibility violations with the reason and skill open", async () => {
+      const user = userEvent.setup()
+      const combatAdvantages = [
+        { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
+        { name: "Distracted", kind: "disadvantage" as const, appliesTo: null },
+      ]
+      const { container } = render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages })} onUpdate={vi.fn()} />)
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
   describe("Condition Immunities", () => {
     it("adds a condition immunity when selected from the dropdown", async () => {
       const user = userEvent.setup()
@@ -912,8 +1067,7 @@ describe("CombatStatsModule", () => {
       ))
       clickEditButton()
       // d8 Hit Die + CON mod 0 at level 1 = 8, rendered as read-only text (not an input) since calculated
-      const maximumField = screen.getByText("Maximum").closest('[data-sem="calculated-value"]') as HTMLElement
-      expect(within(maximumField).getByText("8")).toBeInTheDocument()
+      expect(within(screen.getByTestId("max-hp")).getByText("8")).toBeInTheDocument()
     })
 
     it("shows 0 when calculated with no Hit Die feature granted", () => {
@@ -924,8 +1078,7 @@ describe("CombatStatsModule", () => {
         />
       ))
       clickEditButton()
-      const maximumField = screen.getByText("Maximum").closest('[data-sem="calculated-value"]') as HTMLElement
-      expect(within(maximumField).getByText("0")).toBeInTheDocument()
+      expect(within(screen.getByTestId("max-hp")).getByText("0")).toBeInTheDocument()
     })
 
     it("shows the flat Hit Points value when the granting feature uses 'flat' mode", () => {
@@ -940,8 +1093,7 @@ describe("CombatStatsModule", () => {
         />
       ))
       clickEditButton()
-      const maximumField = screen.getByText("Maximum").closest('[data-sem="calculated-value"]') as HTMLElement
-      expect(within(maximumField).getByText("40")).toBeInTheDocument()
+      expect(within(screen.getByTestId("max-hp")).getByText("40")).toBeInTheDocument()
     })
 
     it("saves the calculated maximum, not a stale stored value, when saving without touching Max HP", () => {
@@ -1453,8 +1605,7 @@ describe("CombatStatsModule — a calculated proficiency bonus", () => {
       skills: { ...createDefaultCharacter().skills, perception: { proficient: true, expertise: false } },
     })
     render(() => <CombatStatsModule character={character} onUpdate={vi.fn()} />)
-    const passive = screen.getByText("Passive Perception").closest('[data-sem="calculated-value"]') as HTMLElement
-    expect(passive).toHaveTextContent("16")
+    expect(screen.getByTestId("passive-perception")).toHaveTextContent("16")
   })
 })
 

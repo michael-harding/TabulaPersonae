@@ -54,7 +54,7 @@ function auditNonText(page: Page, within?: string): Promise<Finding[]> {
     }
 
     // Form controls. A combobox's input has no border of its own: the box around it draws it.
-    const controls = "input:not([type=hidden],[type=color],[type=checkbox],[type=radio]),textarea,select,[role=combobox],[data-sem=checkbox] [data-test$='-control']"
+    const controls = "input:not([type=hidden],[type=color],[type=checkbox],[type=radio]),textarea,select,[role=combobox],[data-test$='-control']"
     for (const control of seen(controls)) {
       if (isDisabled(control)) continue
       const height = control.getBoundingClientRect().height
@@ -79,13 +79,16 @@ function auditNonText(page: Page, within?: string): Promise<Finding[]> {
     }
 
     // Pips: an icon on one state and not the other tells them apart without colour
-    for (const tracker of seen("[data-sem=pip-tracker]")) {
-      const hasIcon = new Map<string, boolean>()
-      for (const slot of Array.from(tracker.querySelectorAll("[data-test*='-slot-']"))) {
-        hasIcon.set(slot.getAttribute("aria-label")!, slot.querySelector("svg") != null)
-      }
+    const trackers = new Map<string, Element[]>()
+    for (const slot of seen("[data-test*='-slot-']")) {
+      // A slot's hook is its tracker's, then its place in it: "spell-slot-level-1-pips-slot-0"
+      const tracker = /^(.+)-slot-\d+$/.exec(slot.getAttribute("data-test")!)?.[1]
+      if (tracker != null) trackers.set(tracker, [...(trackers.get(tracker) ?? []), slot])
+    }
+    for (const [tracker, slots] of trackers) {
+      const hasIcon = new Map(slots.map((slot) => [slot.getAttribute("aria-label")!, slot.querySelector("svg") != null]))
       if (hasIcon.size === 2 && new Set(hasIcon.values()).size === 1) {
-        findings.push({ element: describe(tracker), check: "used and available pips differ only by colour" })
+        findings.push({ element: tracker, check: "used and available pips differ only by colour" })
       }
     }
 
@@ -273,7 +276,7 @@ test.describe("Stats bar", () => {
     await seedGuest(page, testCharacter)
     await openSheet(page, testCharacter.id)
     const alpha = await page.evaluate(() => {
-      const bar = document.querySelector("[data-sem=stats-bar]")!
+      const bar = document.querySelector("[data-test=stats-bar]")!
       return window.contrast.rgba(getComputedStyle(bar).backgroundColor)[3]
     })
     expect(alpha).toBe(1)
@@ -287,12 +290,12 @@ test.describe("Stats bar", () => {
     await openSheet(page, testCharacter.id)
     const block = { x: 300, width: 200 }
     await page.evaluate(({ x, width }) => {
-      const bar = document.querySelector("[data-sem=stats-bar]")!
+      const bar = document.querySelector("[data-test=stats-bar]")!
       const panel = document.createElement("div")
       panel.style.cssText = `position:fixed;top:0;left:${x}px;width:${width}px;height:200px;z-index:40;background:#8b5cf6`
       bar.parentElement!.insertBefore(panel, bar)
       const hideContent = document.createElement("style")
-      hideContent.textContent = "[data-sem=stats-bar] * { visibility: hidden !important }"
+      hideContent.textContent = "[data-test=stats-bar] * { visibility: hidden !important }"
       document.head.appendChild(hideContent)
     }, block)
     await finishAnimations(page)

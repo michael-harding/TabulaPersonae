@@ -3,10 +3,19 @@ import { configure } from "@testing-library/dom"
 import { vi } from "vitest"
 import { splitProps, type JSX, type ParentProps } from "solid-js"
 
+import { trackTimers } from "./pending-timers"
+
 // TESTING.md §6: tests select elements via the `data-test` attribute, not the
 // Testing Library default of `data-testid`. This repoints getByTestId/findByTestId
 // at the attribute this codebase actually uses.
 configure({ testIdAttribute: "data-test" })
+
+// A browser cancels a page's timers when the page closes. Here `window` is Node's global object, so
+// they would outlive jsdom, and one that then fires and reads `window` fails the whole run with an
+// unhandled error. Kobalte's tooltip leaves such a timer for 300ms after every close, even once
+// unmounted. Cancelled after the file, not after each test: Kobalte keeps the timer's id in a module
+// variable that only the timer resets, so cancelling it would change how later tooltips open.
+afterAll(trackTimers(globalThis))
 
 // Mock Firebase to prevent initialization errors. vi.fn so a test can make an accessor throw, the
 // way the real ones do when Firebase failed to initialize.

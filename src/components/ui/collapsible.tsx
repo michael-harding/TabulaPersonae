@@ -14,11 +14,12 @@ export const CollapsibleContent = CollapsiblePrimitive.Content
  * The rotation is the static indicator ACCESSIBILITY.md §10 requires: under reduced motion
  * the global rule in globals.css makes it instant rather than removing it.
  */
-export function CollapsibleChevron(props: { class?: string }) {
+export function CollapsibleChevron(props: { class?: string; "data-test"?: string }) {
   const context = useCollapsibleContext()
   return (
     <ChevronDown
       data-sem="collapsible-chevron"
+      data-test={props["data-test"]}
       class={cn("h-4 w-4 shrink-0 transition-transform duration-200", context.isOpen() && "rotate-180", props.class)}
       aria-hidden="true"
     />

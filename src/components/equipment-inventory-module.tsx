@@ -14,7 +14,6 @@ import Zap from "lucide-solid/icons/zap"
 import type { AbilityScores, Character, Equipment, SenseType } from "@/lib/character-types"
 import {
   SENSE_LABELS,
-  SKILL_DISPLAY_NAMES,
   BASE_ATTUNEMENT_LIMIT,
   ABILITY_ABBREVIATIONS,
   remainingUses,
@@ -29,6 +28,8 @@ import {
   getCustomValue,
   isCalculated,
   ACTION_KIND_LABELS,
+  advantageParts,
+  isItemRollAdvantageActive,
 } from "@/lib/character-utils"
 import { useCalculatedValue } from "@/hooks/use-calculated-value"
 import { CalculatedValue } from "@/components/ui/calculated-value"
@@ -52,6 +53,36 @@ import { EquipmentItemModal, hasOtherModifierFields } from "@/components/equipme
 import { spellNameResolver } from "@/lib/feature-effect-lines"
 
 const roundToOneDecimal = (n: number): number => Math.round(n * 10) / 10
+
+/**
+ * What an item gives advantage and disadvantage on. Apart from its other modifiers, which need a
+ * magic item. Skills only need it equipped, while rolls may also need it attuned: they're listed
+ * together unless only the skills apply.
+ */
+function ItemAdvantageLines(props: { item: Equipment }) {
+  const lines = () => {
+    const { skillAdvantage, skillDisadvantage, rollAdvantage, rollDisadvantage } = props.item.modifiers ?? {}
+    const skills = { skillAdvantage, skillDisadvantage }
+    const rolls = { rollAdvantage, rollDisadvantage }
+    const hook = `item-advantage-${props.item.id}`
+    if (!props.item.equipped) return [{ hook, parts: advantageParts({ ...skills, ...rolls }), inactive: "(equip to activate)" }]
+    if (isItemRollAdvantageActive(props.item)) return [{ hook, parts: advantageParts({ ...skills, ...rolls }), inactive: "" }]
+    return [
+      { hook, parts: advantageParts(skills), inactive: "" },
+      { hook: `${hook}-needs-attunement`, parts: advantageParts(rolls), inactive: "(attune to activate)" },
+    ]
+  }
+  return (
+    <For each={lines().filter((line) => line.parts.length > 0)}>
+      {(line) => (
+        <div data-sem="item-advantage" data-test={line.hook} class={`text-xs mt-1 flex flex-wrap gap-x-2 gap-y-0.5 ${line.inactive ? "text-muted-foreground italic" : "text-emerald-600 dark:text-emerald-400"}`}>
+          <For each={line.parts}>{(part) => <span>{part}</span>}</For>
+          <Show when={line.inactive}><span>{line.inactive}</span></Show>
+        </div>
+      )}
+    </For>
+  )
+}
 
 interface EquipmentInventoryModuleProps {
   character: Character
@@ -412,22 +443,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                           </Show>
                         </div>
                       </Show>
-                      {/* Skill advantage/disadvantage activates on equip alone, unlike every other
-                          modifier field above (which requires magic + attunement), so it's shown
-                          and colored independently of isItemModifierActive. */}
-                      <Show when={(item.modifiers?.skillAdvantage?.length ?? 0) > 0 || (item.modifiers?.skillDisadvantage?.length ?? 0) > 0}>
-                        <div class={`text-xs mt-1 flex flex-wrap gap-x-2 gap-y-0.5 ${item.equipped ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground italic"}`}>
-                          <Show when={(item.modifiers?.skillAdvantage?.length ?? 0) > 0}>
-                            <span>Advantage: {item.modifiers!.skillAdvantage!.map((s) => SKILL_DISPLAY_NAMES[s]).join(", ")}</span>
-                          </Show>
-                          <Show when={(item.modifiers?.skillDisadvantage?.length ?? 0) > 0}>
-                            <span>Disadvantage: {item.modifiers!.skillDisadvantage!.map((s) => SKILL_DISPLAY_NAMES[s]).join(", ")}</span>
-                          </Show>
-                          <Show when={!item.equipped}>
-                            <span>(equip to activate)</span>
-                          </Show>
-                        </div>
-                      </Show>
+                      <ItemAdvantageLines item={item} />
                       <Show when={effectiveEquipmentMaxUses(item) > 0}>
                         <div class="mt-1">
                           <Show
@@ -574,22 +590,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                       <Show when={item.description}>
                         <MarkdownContent text={item.description!} class="text-muted-foreground mt-1" />
                       </Show>
-                      {/* Skill advantage/disadvantage activates on equip alone (see
-                          getEquipmentSkillEffectTotals), so non-magic items can grant it too —
-                          shown here since this general list excludes magic items (filteredEquipment). */}
-                      <Show when={(item.modifiers?.skillAdvantage?.length ?? 0) > 0 || (item.modifiers?.skillDisadvantage?.length ?? 0) > 0}>
-                        <div class={`text-xs mt-1 flex flex-wrap gap-x-2 gap-y-0.5 ${item.equipped ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground italic"}`}>
-                          <Show when={(item.modifiers?.skillAdvantage?.length ?? 0) > 0}>
-                            <span>Advantage: {item.modifiers!.skillAdvantage!.map((s) => SKILL_DISPLAY_NAMES[s]).join(", ")}</span>
-                          </Show>
-                          <Show when={(item.modifiers?.skillDisadvantage?.length ?? 0) > 0}>
-                            <span>Disadvantage: {item.modifiers!.skillDisadvantage!.map((s) => SKILL_DISPLAY_NAMES[s]).join(", ")}</span>
-                          </Show>
-                          <Show when={!item.equipped}>
-                            <span>(equip to activate)</span>
-                          </Show>
-                        </div>
-                      </Show>
+                      <ItemAdvantageLines item={item} />
                     </div>
                     <Show when={!isReadOnly}>
                       <div class="flex items-center gap-2">

@@ -4,9 +4,10 @@ import BookOpen from "lucide-solid/icons/book-open"
 import type { Character } from "@/lib/character-types"
 import { pickFields } from "@/lib/changes"
 import { useModuleEdit } from "@/hooks/use-module-edit"
-import { getSkillModifier, getAbilityModifier, getEffectiveProficiencyBonus, isCalculated, isSenseCalculated, getCustomSense, CUSTOMIZABLE_VALUES, getPassiveScore, formatModifier, formatTerm, formatBonusTerm, formatLeadingTerm, getSavingThrowModifier, getEffectiveAbilityScores, getEquipmentModifierTotals, getActiveFeatureEffects, getEffectiveSenses, getEffectiveDamageResistances, getEffectiveDamageImmunities, getEffectiveDamageVulnerabilities, getEffectiveLanguages, getEffectiveProficiencies, getEffectiveSavingThrowProficiency, getEffectiveSkillProficiency, getEffectiveSkillAdvantage, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, SKILL_ABILITY_MAP, SKILL_DISPLAY_NAMES, ABILITY_DISPLAY_NAMES, ABILITY_TITLE_CASE as ABILITY_ABBREVIATIONS } from "@/lib/character-utils"
+import { getSkillModifier, getSavingThrowAdvantage, withAdvantageLabel, withAdvantageTooltip, getAbilityModifier, getEffectiveProficiencyBonus, isCalculated, isSenseCalculated, getCustomSense, CUSTOMIZABLE_VALUES, getPassiveScore, formatModifier, formatTerm, formatBonusTerm, formatLeadingTerm, getSavingThrowModifier, getEffectiveAbilityScores, getEquipmentModifierTotals, getActiveFeatureEffects, getEffectiveSenses, getEffectiveDamageResistances, getEffectiveDamageImmunities, getEffectiveDamageVulnerabilities, getEffectiveLanguages, getEffectiveProficiencies, getEffectiveSavingThrowProficiency, getEffectiveSkillProficiency, getEffectiveSkillAdvantage, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, SKILL_ABILITY_MAP, SKILL_DISPLAY_NAMES, ABILITY_DISPLAY_NAMES, ABILITY_TITLE_CASE as ABILITY_ABBREVIATIONS } from "@/lib/character-utils"
 import type { SkillAdvantageState } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
+import { AdvantageBadge, AdvantageBadges } from "@/components/ui/advantage-badge"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import { Chip } from "@/components/ui/chip"
 import { ToggleChip } from "@/components/ui/chip-button"
@@ -59,7 +60,7 @@ function SkillAdvantagePips(props: {
               onClick={() => props.onToggleAdvantage()}
               class={cn(TOUCH_TARGET_BOX, "cursor-pointer")}
             >
-              <span class={`inline-flex items-center justify-center w-4 h-4 rounded-full text-xs font-bold leading-none ${props.state === "advantage" ? "bg-green-600 text-white" : "border border-foreground text-foreground"}`}>A</span>
+              <AdvantageBadge kind="advantage" filled={props.state === "advantage"} />
             </button>
           </Tooltip>
           <Tooltip content={tooltip("disadvantage")}>
@@ -71,19 +72,19 @@ function SkillAdvantagePips(props: {
               onClick={() => props.onToggleDisadvantage()}
               class={cn(TOUCH_TARGET_BOX, "cursor-pointer")}
             >
-              <span class={`inline-flex items-center justify-center w-4 h-4 rounded-full text-xs font-bold leading-none ${props.state === "disadvantage" ? "bg-destructive text-destructive-foreground" : "border border-foreground text-foreground"}`}>D</span>
+              <AdvantageBadge kind="disadvantage" filled={props.state === "disadvantage"} />
             </button>
           </Tooltip>
         </div>
       </Show>
       <Show when={!props.editable && props.state === "advantage"}>
         <Tooltip content={tooltip("advantage")} triggerFocusable triggerLabel="Advantage">
-          <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-green-600 text-white text-xs font-bold leading-none">A</span>
+          <AdvantageBadge kind="advantage" />
         </Tooltip>
       </Show>
       <Show when={!props.editable && props.state === "disadvantage"}>
         <Tooltip content={tooltip("disadvantage")} triggerFocusable triggerLabel="Disadvantage">
-          <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-destructive text-destructive-foreground text-xs font-bold leading-none">D</span>
+          <AdvantageBadge kind="disadvantage" />
         </Tooltip>
       </Show>
     </>
@@ -254,6 +255,7 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
                   formula += formatBonusTerm(saveItemBonus(), "Item")
                   return formula
                 }
+                const advantage = createMemo(() => getSavingThrowAdvantage(current(), ability))
                 return (
                   <div class="flex items-center justify-between p-2 rounded border">
                     <div class="flex items-center gap-2">
@@ -281,7 +283,13 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
                         </Tooltip>
                       </Show>
                     </div>
-                    <Tooltip content={saveTooltip()} triggerFocusable triggerLabel={`${ABILITY_DISPLAY_NAMES[ability]} saving throw ${formatModifier(modifier())}`}>
+                    <Tooltip
+                      content={withAdvantageTooltip(saveTooltip(), advantage())}
+                      triggerFocusable
+                      triggerLabel={withAdvantageLabel(`${ABILITY_DISPLAY_NAMES[ability]} saving throw ${formatModifier(modifier())}`, advantage().kinds)}
+                      triggerClass="items-center gap-1"
+                    >
+                      <AdvantageBadges kinds={advantage().kinds} data-test={`saving-throw-${ability}`} />
                       <span data-test={`saving-throw-modifier-${ability}`} class="font-semibold">{formatModifier(modifier())}</span>
                     </Tooltip>
                   </div>
@@ -311,7 +319,7 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
                   return formula
                 }
                 return (
-                  <div data-sem="skill-block" class={cn("break-inside-avoid flex items-center justify-between rounded even:bg-[color-mix(in_oklch,var(--foreground)_3%,transparent)] hover:bg-[color-mix(in_oklch,var(--foreground)_5%,transparent)] [&:nth-child(3n)]:mb-3", edit.isEditing() ? "px-1" : "p-1")}>
+                  <div data-sem="skill-block" data-test={`skill-${skillKey}`} class={cn("break-inside-avoid flex items-center justify-between rounded even:bg-[color-mix(in_oklch,var(--foreground)_3%,transparent)] hover:bg-[color-mix(in_oklch,var(--foreground)_5%,transparent)] [&:nth-child(3n)]:mb-3", edit.isEditing() ? "px-1" : "p-1")}>
                     <div class="flex items-center gap-3 w-full min-w-0 transition-colors duration-150">
                       <div class="flex-1 min-w-0">
                         {/* The toggle chips drop to a second line when the column is too narrow for name + chips + A/D pips. */}

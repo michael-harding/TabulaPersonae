@@ -51,11 +51,32 @@ describe("StatBadge", () => {
     await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Int) + 3 (Prof)"))
   })
 
+  it("shows the advantage on its value's roll after the value, in its name and in its tooltip", async () => {
+    render(() => (
+      <StatBadge data-test="badge" label="Attack" value="+6" tooltip="+3 (Int) + 3 (Prof)" tooltipLabel="Attack +6"
+        advantage={{ kinds: ["advantage"], tooltip: "Advantage — granted by Help" }} />
+    ))
+    expect(screen.getByTestId("badge").children[1]).toHaveTextContent("+6A")
+    const trigger = screen.getByRole("group", { name: "Attack +6, advantage" })
+    fireEvent.focus(trigger)
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Int) + 3 (Prof) · Advantage — granted by Help"))
+  })
+
+  it("shows no badge when advantage and disadvantage cancel out, only the tooltip", async () => {
+    render(() => (
+      <StatBadge data-test="badge" label="Attack" value="+6" tooltipLabel="Attack +6" advantage={{ kinds: [], tooltip: "Cancelled" }} />
+    ))
+    expect(screen.getByTestId("badge").children[1].textContent).toBe("+6")
+    fireEvent.focus(screen.getByRole("group", { name: "Attack +6" }))
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Cancelled"))
+  })
+
   it("has no accessibility violations", async () => {
     const { container } = render(() => (
       <StatBadgeGroup>
         <StatBadge data-test="a" label="Attack" value="+6" tooltip="+3 (Int) + 3 (Prof)" tooltipLabel="Attack +6" />
         <StatBadge data-test="b" tone="damage" label="Fire" value="2d6" valueFirst />
+        <StatBadge data-test="c" label="Attack" value="+6" tooltipLabel="Attack +6" advantage={{ kinds: ["disadvantage"], tooltip: "Disadvantage" }} />
       </StatBadgeGroup>
     ))
     expect((await axe(container)).violations).toHaveLength(0)

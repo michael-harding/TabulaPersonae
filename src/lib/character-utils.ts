@@ -1,4 +1,4 @@
-import type { AbilityScores, ActionKind, AttackSaveFields, Character, Equipment, ItemModifiers, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
+import type { AbilityScores, ActionKind, AdvantageGrants, AdvantageKind, AttackSaveFields, Character, CombatAdvantage, Equipment, ItemModifiers, ItemRollTarget, RollTarget, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
 import { rollMany, parseDiceString, type DieSize } from "./dice"
 import { FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
@@ -169,6 +169,7 @@ export function inferFeatureType(actionKind: ActionKind | undefined, levelEffect
   if (effects?.creatureType) return 'Creature Type'
   if (effects?.savingThrowProficiencies?.length) return 'Saving Throw Proficiency'
   if (effects?.skillProficiencies?.length) return 'Skill Proficiency'
+  if (effects && advantageKinds(effects).length > 0) return 'Advantage/Disadvantage'
   if (effects?.otherProficiencies?.length) return 'Other Proficiency'
   if (
     effects?.speed != null ||
@@ -328,6 +329,8 @@ export interface FeatureEffectTotals {
   skillProficiencies: Partial<Record<keyof Skills, { expertise: boolean; source: string }>>
   skillAdvantageGrants: Partial<Record<keyof Skills, string[]>>
   skillDisadvantageGrants: Partial<Record<keyof Skills, string[]>>
+  rollAdvantageGrants: Partial<Record<RollTarget, string[]>>
+  rollDisadvantageGrants: Partial<Record<RollTarget, string[]>>
   /** Proficiency/resistance/etc. name -> name of the granting feature (first source wins). */
   otherProficiencies: Record<string, string>
   resistances: Record<string, string>
@@ -423,6 +426,8 @@ export function getActiveFeatureEffects(character: FeatureEffectCharacter): Feat
     skillProficiencies: {},
     skillAdvantageGrants: {},
     skillDisadvantageGrants: {},
+    rollAdvantageGrants: {},
+    rollDisadvantageGrants: {},
     otherProficiencies: {},
     resistances: {},
     immunities: {},
@@ -497,6 +502,12 @@ export function getActiveFeatureEffects(character: FeatureEffectCharacter): Feat
         }
         for (const skill of effects.skillDisadvantage ?? []) {
           (totals.skillDisadvantageGrants[skill] ??= []).push(sourceLabel)
+        }
+        for (const target of effects.rollAdvantage ?? []) {
+          (totals.rollAdvantageGrants[target] ??= []).push(sourceLabel)
+        }
+        for (const target of effects.rollDisadvantage ?? []) {
+          (totals.rollDisadvantageGrants[target] ??= []).push(sourceLabel)
         }
         for (const prof of effects.otherProficiencies ?? []) {
           if (!totals.otherProficiencies[prof]) {
@@ -640,6 +651,11 @@ export function featureListField(kind: FeatureKind): FeatureListField {
   return FEATURE_LIST_BY_KIND[kind]
 }
 
+/** Every feature the character has, in the Features tab's order. */
+export function allFeatures(character: Pick<Character, FeatureListField>): Feature[] {
+  return Object.values(FEATURE_LIST_BY_KIND).flatMap((field) => safeFeatures(character[field]))
+}
+
 /** The name a new Spellcasting feature starts with. */
 export const SPELLCASTING_FEATURE_NAME = "Spellcasting & Spell Slots"
 
@@ -654,9 +670,7 @@ export function givesSpellSlots(feature: Feature): boolean {
  * feat granting only a spellcasting ability isn't where a class's slots go).
  */
 export function findSpellcastingFeature(character: FeatureEffectCharacter): Feature | undefined {
-  const spellcasting = Object.values(FEATURE_LIST_BY_KIND)
-    .flatMap((field) => safeFeatures(character[field]))
-    .filter((feature) => feature.featureType === "Spellcasting")
+  const spellcasting = allFeatures(character).filter((feature) => feature.featureType === "Spellcasting")
   return spellcasting.find(givesSpellSlots) ?? spellcasting.find((feature) => feature.source === "class-feature")
 }
 
@@ -765,13 +779,21 @@ export interface EffectiveSkillAdvantage {
   disadvantageSources: string[]
 }
 
+/** A spell's name as a source of an effect, e.g. "Enhance Ability Spell", as featureSourceLabel names a feature. */
+export function spellSourceLabel(spell: Pick<Spell, "name">): string {
+  return `${spell.name} Spell`
+}
+
 // A manually-set advantage/disadvantage on the skill itself always wins outright, regardless of
-// what equipment or features say (e.g. a player fighting blind overrides a mundane Stealth
-// disadvantage from armor). Only when neither is manually set do pooled equipment + feature
-// sources apply, and per 5e's stacking rule, an advantage source and a disadvantage source cancel
-// each other out to "none" rather than combining.
+// what equipment, features or spells say (e.g. a player fighting blind overrides a mundane Stealth
+// disadvantage from armor). Only when neither is manually set do pooled equipment + feature +
+// spell + combat sources apply, and per 5e's stacking rule, an advantage source and a disadvantage source
+// cancel each other out to "none" rather than combining. A spell, and what a feature gives while it
+// lasts, counts only while in effect.
+// A combat advantage (see combatAdvantages) counts on its own skill, named as entered.
 export function getEffectiveSkillAdvantage(
-  character: Pick<Character, "skills" | "equipment" | "classFeatures" | "speciesTraits" | "feats" | "level">,
+  character: Pick<Character, "skills" | "equipment" | "classFeatures" | "speciesTraits" | "feats" | "level">
+    & Partial<Pick<Character, "spells" | "activeSpellIds" | "activeFeatureIds" | "combatAdvantages">>,
   skill: keyof Skills,
 ): EffectiveSkillAdvantage {
   const own = character.skills?.[skill]
@@ -780,8 +802,18 @@ export function getEffectiveSkillAdvantage(
 
   const equipTotals = getEquipmentSkillEffectTotals(character.equipment)
   const featureTotals = getActiveFeatureEffects(character)
-  const advantageSources = [...(equipTotals.advantage[skill] ?? []), ...(featureTotals.skillAdvantageGrants[skill] ?? [])]
-  const disadvantageSources = [...(equipTotals.disadvantage[skill] ?? []), ...(featureTotals.skillDisadvantageGrants[skill] ?? [])]
+  const inEffect = activeAdvantageSources(character)
+  const inEffectSources = (key: "skillAdvantage" | "skillDisadvantage") =>
+    inEffect.filter(({ grants }) => grants[key]?.includes(skill)).map(({ label }) => label)
+  const combatSources = (kind: AdvantageKind) => (character.combatAdvantages ?? [])
+    .filter((entry) => entry.kind === kind && entry.appliesTo === skill).map((entry) => entry.name)
+  // One source can cover the skill twice, e.g. a feature that names it at several levels
+  const advantageSources = dedupUnion(
+    equipTotals.advantage[skill], featureTotals.skillAdvantageGrants[skill], inEffectSources("skillAdvantage"), combatSources("advantage"),
+  )
+  const disadvantageSources = dedupUnion(
+    equipTotals.disadvantage[skill], featureTotals.skillDisadvantageGrants[skill], inEffectSources("skillDisadvantage"), combatSources("disadvantage"),
+  )
 
   if (manualAdvantage || manualDisadvantage) {
     return {
@@ -792,11 +824,170 @@ export function getEffectiveSkillAdvantage(
     }
   }
 
-  const hasAdvantage = advantageSources.length > 0
-  const hasDisadvantage = disadvantageSources.length > 0
-  const state: SkillAdvantageState = hasAdvantage && hasDisadvantage ? "none" : hasAdvantage ? "advantage" : hasDisadvantage ? "disadvantage" : "none"
+  return { state: advantageState(advantageSources, disadvantageSources), isManualOverride: false, advantageSources, disadvantageSources }
+}
 
-  return { state, isManualOverride: false, advantageSources, disadvantageSources }
+/** 5e's stacking rule: any advantage and any disadvantage cancel out, however many there are of each. */
+function advantageState(advantageSources: string[], disadvantageSources: string[]): SkillAdvantageState {
+  if (advantageSources.length > 0 && disadvantageSources.length > 0) return "none"
+  if (advantageSources.length > 0) return "advantage"
+  return disadvantageSources.length > 0 ? "disadvantage" : "none"
+}
+
+// ── Advantage on attacks, initiative and saving throws ───────────────────────────────────────
+
+/** The advantage or disadvantage on a roll, as shown beside its value. The value itself never changes. */
+export interface RollAdvantage {
+  /** The badges to show: none when nothing applies or they cancel out. Both only for a thrown weapon (see getWeaponAttackAdvantage). */
+  kinds: AdvantageKind[]
+  /** Names what gives it, also when they cancel out. Empty when nothing applies. */
+  tooltip: string
+}
+
+/** The same with the names of what gives each kind, for a list of them. Both are named when they cancel out. */
+export interface SourcedRollAdvantage extends RollAdvantage {
+  sources: Record<AdvantageKind, string[]>
+}
+
+type RollAdvantageCharacter = FeatureEffectCharacter
+  & Partial<Pick<Character, "equipment" | "spells" | "activeSpellIds" | "activeFeatureIds" | "combatAdvantages">>
+
+/**
+ * Whether an item's advantage on attacks, initiative and saving throws applies: while it's equipped
+ * and, for a magic item that requires it, attuned. An item needn't be magic to give it.
+ */
+export function isItemRollAdvantageActive(item: Pick<Equipment, "equipped" | "magic" | "requiresAttunement" | "attuned">): boolean {
+  return item.magic ? isItemModifierActive(item) : item.equipped
+}
+
+/** The advantage on a roll that any of `targets` covers; `weaponId` is the weapon an attack is made with. */
+function getRollAdvantage(character: RollAdvantageCharacter, targets: RollTarget[], weaponId?: string): SourcedRollAdvantage {
+  const covers = (granted: ItemRollTarget[] | undefined, itemId?: string) =>
+    (granted ?? []).some((target) => (target === "this-weapon" ? itemId != null && itemId === weaponId : targets.includes(target)))
+  const features = getActiveFeatureEffects(character)
+  const inEffect = activeAdvantageSources(character)
+  const sources = (kind: AdvantageKind) => {
+    const key = kind === "advantage" ? "rollAdvantage" : "rollDisadvantage"
+    const featureGrants = kind === "advantage" ? features.rollAdvantageGrants : features.rollDisadvantageGrants
+    // One source can cover the roll twice, e.g. with both attacks and weapon attacks
+    return dedupUnion(
+      (character.equipment ?? []).filter((item) => isItemRollAdvantageActive(item) && covers(item.modifiers?.[key], item.id)).map((item) => item.name),
+      targets.flatMap((target) => featureGrants[target] ?? []),
+      inEffect.filter(({ grants }) => covers(grants[key])).map(({ label }) => label),
+      (character.combatAdvantages ?? [])
+        .filter((entry) => entry.kind === kind && targets.some((target) => target === entry.appliesTo)).map((entry) => entry.name),
+    )
+  }
+  const advantage = sources("advantage")
+  const disadvantage = sources("disadvantage")
+  const given = { advantage, disadvantage }
+  const state = advantageState(advantage, disadvantage)
+  if (state === "advantage") return { kinds: [state], tooltip: `Advantage — granted by ${advantage.join(", ")}`, sources: given }
+  if (state === "disadvantage") return { kinds: [state], tooltip: `Disadvantage — granted by ${disadvantage.join(", ")}`, sources: given }
+  return {
+    kinds: [],
+    sources: given,
+    tooltip: advantage.length > 0 ? `Advantage (${advantage.join(", ")}) and disadvantage (${disadvantage.join(", ")}) cancel out` : "",
+  }
+}
+
+export function getInitiativeAdvantage(character: RollAdvantageCharacter): SourcedRollAdvantage {
+  return getRollAdvantage(character, ["initiative"])
+}
+
+export function getSavingThrowAdvantage(character: RollAdvantageCharacter, ability: keyof AbilityScores): SourcedRollAdvantage {
+  return getRollAdvantage(character, ["saving-throws", `${ability}-save`])
+}
+
+export function getSpellAttackAdvantage(character: RollAdvantageCharacter): SourcedRollAdvantage {
+  return getRollAdvantage(character, ["attacks", "spell-attacks"])
+}
+
+type WeaponAttackMode = "melee" | "ranged"
+
+// The longest reach, in feet, a single distance is read as: a reach weapon's 10, or 15 with a longer arm
+const MAX_REACH = 15
+// A normal and a long range: "20/60", "150 ft / 600 ft"
+const SPLIT_RANGE = /\d+[a-z.'\s]*\/\s*\d+/i
+const FEET_PER_MILE = 5280
+
+/** A typed range with its numbers ready to read as feet: "1,000 ft" as "1000 ft", "1 mile" as "5280 ft". */
+const rangeInFeet = (range: string) => range
+  .replace(/(\d),(?=\d{3}(?!\d))/g, "$1")
+  .replace(/(\d+(?:\.\d+)?)[\s-]*miles?\b/gi, (_match, miles: string) => `${Number(miles) * FEET_PER_MILE} ft`)
+
+/**
+ * Whether attacks at a typed range are melee, ranged or both, e.g. "5 ft" is melee, "150/600 ft"
+ * ranged and "5 ft, thrown 20/60" both. A weapon that can be `thrown` is often given only its thrown
+ * range ("20/60"), and is still a melee weapon. A range that says "ranged" is melee as well only if it
+ * also says so or gives a reach beside the range ("5 ft, ranged 20/60"). Empty when the text doesn't say.
+ */
+export function attackModesAtRange(range: string | undefined, thrown: boolean): WeaponAttackMode[] {
+  const text = rangeInFeet(range ?? "")
+  const distances = (text.replace(SPLIT_RANGE, "").match(/\d+(\.\d+)?/g) ?? []).map(Number)
+  const hasReach = distances.some((distance) => distance <= MAX_REACH)
+  const hasRange = SPLIT_RANGE.test(text) || distances.some((distance) => distance > MAX_REACH)
+  const saysRanged = /\branged\b/i.test(text)
+  const ranged = hasRange || saysRanged || /\b(thrown|miles?)\b/i.test(text)
+  const melee = /\b(melee|reach|touch)\b/i.test(text)
+    || (saysRanged ? hasReach && hasRange : hasReach || (ranged && thrown))
+  return [...(melee ? ["melee" as const] : []), ...(ranged ? ["ranged" as const] : [])]
+}
+
+/**
+ * The advantage on a weapon attack made in any of `modes`. One that can be made both ways shows the
+ * badge of each, and its tooltip and sources say which is which when they differ.
+ */
+function getWeaponModesAdvantage(character: RollAdvantageCharacter, modes: WeaponAttackMode[], weaponId?: string): SourcedRollAdvantage {
+  const inMode = (mode: WeaponAttackMode) => getRollAdvantage(character, ["attacks", "weapon-attacks", `${mode}-weapon-attacks`], weaponId)
+  if (modes.length === 0) return getRollAdvantage(character, ["attacks", "weapon-attacks"], weaponId)
+  if (modes.length === 1) return inMode(modes[0])
+  const melee = inMode("melee")
+  const ranged = inMode("ranged")
+  if (melee.tooltip === ranged.tooltip) return melee
+  // A source of only one of them is marked with it, e.g. "Reckless Attack Class Feature (melee)"
+  const sources = (kind: AdvantageKind) => dedupUnion(melee.sources[kind], ranged.sources[kind]).map((source) => {
+    if (!ranged.sources[kind].includes(source)) return `${source} (melee)`
+    return melee.sources[kind].includes(source) ? source : `${source} (ranged)`
+  })
+  return {
+    sources: { advantage: sources("advantage"), disadvantage: sources("disadvantage") },
+    kinds: ADVANTAGE_KINDS.filter((kind) => melee.kinds.includes(kind) || ranged.kinds.includes(kind)),
+    tooltip: [...(melee.tooltip ? [`Melee: ${melee.tooltip}`] : []), ...(ranged.tooltip ? [`Ranged: ${ranged.tooltip}`] : [])].join(" · "),
+  }
+}
+
+/**
+ * The advantage on attacks with a weapon. Its range says whether they're melee or ranged (see
+ * attackModesAtRange); when it doesn't, a Dexterity weapon is ranged and any other is melee.
+ */
+export function getWeaponAttackAdvantage(character: RollAdvantageCharacter, weapon: Pick<Equipment, "id" | "weaponStats">): SourcedRollAdvantage {
+  const usesDexterity = weapon.weaponStats?.attackAbility === "dex"
+  const modes = attackModesAtRange(weapon.weaponStats?.weaponRange, !usesDexterity)
+  return getWeaponModesAdvantage(character, modes.length > 0 ? modes : [usesDexterity ? "ranged" : "melee"], weapon.id)
+}
+
+/**
+ * The advantage on a feature's or custom action's attack; undefined when it makes none. One that uses
+ * the spell attack bonus is a spell attack and any other is a weapon attack, as an unarmed strike is:
+ * melee or ranged by its range, or melee when it gives none and uses Strength.
+ */
+export function getEntryAttackAdvantage(character: RollAdvantageCharacter, entry: AttackSaveFields & { range?: string }): SourcedRollAdvantage | undefined {
+  if (!entry.attackRoll) return undefined // Nothing to show advantage on, as getEntryAttack has no bonus
+  const source = entry.attackAbility ?? "strength"
+  if (source === "spellcasting") return getSpellAttackAdvantage(character)
+  const modes = attackModesAtRange(entry.range, source === "strength")
+  return getWeaponModesAdvantage(character, modes.length === 0 && source === "strength" ? ["melee"] : modes)
+}
+
+/** A value's tooltip, then what gives advantage or disadvantage on its roll. */
+export function withAdvantageTooltip(tooltip: string | undefined, advantage: RollAdvantage | undefined): string {
+  return [tooltip, advantage?.tooltip].filter((text) => !!text).join(" · ")
+}
+
+/** A value's accessible name with the badges beside it, e.g. "Initiative +2, advantage". */
+export function withAdvantageLabel(label: string, kinds: AdvantageKind[] | undefined): string {
+  return [label, ...(kinds ?? [])].join(", ")
 }
 
 // abilityScores and equipment are optional because the calculations already fall back when they
@@ -1463,6 +1654,76 @@ export const SKILL_DISPLAY_NAMES = {
   survival: "Survival",
 } as const
 
+/** Every skill, in the order the sheet lists them. */
+export const SKILL_KEYS = Object.keys(SKILL_DISPLAY_NAMES) as (keyof Skills)[]
+
+export const ADVANTAGE_KINDS: readonly AdvantageKind[] = ["advantage", "disadvantage"]
+
+const ROLL_TARGET_LABELS: Record<ItemRollTarget, string> = {
+  "this-weapon": "This Weapon's Attacks",
+  "attacks": "Attack Rolls",
+  "weapon-attacks": "Weapon Attacks",
+  "melee-weapon-attacks": "Melee Weapon Attacks",
+  "ranged-weapon-attacks": "Ranged Weapon Attacks",
+  "spell-attacks": "Spell Attacks",
+  "initiative": "Initiative",
+  "saving-throws": "Saving Throws",
+  "strength-save": "Strength Saves",
+  "dexterity-save": "Dexterity Saves",
+  "constitution-save": "Constitution Saves",
+  "intelligence-save": "Intelligence Saves",
+  "wisdom-save": "Wisdom Saves",
+  "charisma-save": "Charisma Saves",
+}
+
+/** Anything advantage or disadvantage can be given on: a roll or a skill. */
+export type AdvantageTarget = ItemRollTarget | keyof Skills
+
+const isRollTarget = <Roll extends ItemRollTarget>(target: Roll | keyof Skills): target is Roll => target in ROLL_TARGET_LABELS
+
+/** What an item's advantage can apply to, in the order the forms offer it: rolls, then skills. */
+export const ITEM_ADVANTAGE_TARGETS: readonly AdvantageTarget[] = [...(Object.keys(ROLL_TARGET_LABELS) as ItemRollTarget[]), ...SKILL_KEYS]
+
+/** The same for anything that isn't a weapon. */
+export const ADVANTAGE_TARGETS = ITEM_ADVANTAGE_TARGETS.filter((target): target is RollTarget | keyof Skills => target !== "this-weapon")
+
+export function advantageTargetLabel(target: AdvantageTarget): string {
+  return isRollTarget(target) ? ROLL_TARGET_LABELS[target] : SKILL_DISPLAY_NAMES[target]
+}
+
+/** Everything the grants give one kind on, rolls first. */
+export function advantageTargets<Roll extends ItemRollTarget>(grants: AdvantageGrants<Roll>, kind: AdvantageKind): (Roll | keyof Skills)[] {
+  return kind === "advantage"
+    ? [...(grants.rollAdvantage ?? []), ...(grants.skillAdvantage ?? [])]
+    : [...(grants.rollDisadvantage ?? []), ...(grants.skillDisadvantage ?? [])]
+}
+
+/** The fields giving one kind on exactly `targets`, in the order the forms offer them. An empty list is undefined: absent once stored. */
+export function withAdvantageTargets<Roll extends ItemRollTarget>(kind: AdvantageKind, targets: (Roll | keyof Skills)[]): AdvantageGrants<Roll> {
+  const ordered = [...targets].sort((a, b) => ITEM_ADVANTAGE_TARGETS.indexOf(a) - ITEM_ADVANTAGE_TARGETS.indexOf(b))
+  const rolls = ordered.filter((target): target is Roll => isRollTarget(target))
+  const skills = ordered.filter((target): target is Exclude<typeof target, Roll> => !isRollTarget(target))
+  const rollList = rolls.length > 0 ? rolls : undefined
+  const skillList = skills.length > 0 ? skills : undefined
+  return kind === "advantage"
+    ? { rollAdvantage: rollList, skillAdvantage: skillList }
+    : { rollDisadvantage: rollList, skillDisadvantage: skillList }
+}
+
+/**
+ * The card text for what something gives advantage or disadvantage on, e.g.
+ * ["Advantage: Initiative, Perception", "Disadvantage: Stealth"]. Empty lists are left out.
+ */
+export function advantageParts(grants: AdvantageGrants<ItemRollTarget>): string[] {
+  return advantageKinds(grants).map((kind) =>
+    `${kind === "advantage" ? "Advantage" : "Disadvantage"}: ${advantageTargets(grants, kind).map(advantageTargetLabel).join(", ")}`)
+}
+
+/** Whether something gives advantage, disadvantage or both on anything, advantage first. */
+export function advantageKinds(grants: AdvantageGrants<ItemRollTarget>): AdvantageKind[] {
+  return ADVANTAGE_KINDS.filter((kind) => advantageTargets(grants, kind).length > 0)
+}
+
 export function formatModifier(modifier: number): string {
   return modifier >= 0 ? `+${modifier}` : `${modifier}`
 }
@@ -1572,7 +1833,43 @@ export function displayedConditions(character: Pick<Character, "conditions" | "e
   return [...(character.conditions ?? []), ...(level > 0 ? [`${EXHAUSTION} ${level}`] : [])]
 }
 
-// ── Spells in effect ──────────────────────────────────────────────────────────────────────────
+// ── Advantage and disadvantage added in combat ───────────────────────────────────────────────
+
+/** A combat advantage as shown: its name, then what it applies to, if anything, e.g. "Help (Stealth)". */
+export function combatAdvantageLabel(entry: Pick<CombatAdvantage, "name" | "appliesTo">): string {
+  return entry.appliesTo == null ? entry.name : `${entry.name} (${advantageTargetLabel(entry.appliesTo)})`
+}
+
+/**
+ * What tells a combat advantage from the others of its kind, e.g. "stealth:Help". Its label doesn't:
+ * a reminder named "Help (Stealth)" is shown the same as "Help" on Stealth.
+ */
+export function combatAdvantageKey(entry: Pick<CombatAdvantage, "name" | "appliesTo">): string {
+  return `${entry.appliesTo ?? "reminder"}:${entry.name}`
+}
+
+/** The character's combat advantages of one kind, in the order added. */
+export function combatAdvantagesOfKind(character: Pick<Character, "combatAdvantages">, kind: AdvantageKind): CombatAdvantage[] {
+  return (character.combatAdvantages ?? []).filter((entry) => entry.kind === kind)
+}
+
+/** Whether the character already has the entry: the same kind, applying to the same thing, and a name differing at most in case. */
+export function hasCombatAdvantage(character: Pick<Character, "combatAdvantages">, entry: CombatAdvantage): boolean {
+  const name = entry.name.trim().toLowerCase()
+  return (character.combatAdvantages ?? []).some((existing) =>
+    existing.kind === entry.kind && existing.appliesTo === entry.appliesTo && existing.name.trim().toLowerCase() === name)
+}
+
+/** combatAdvantages keeping, of one kind, only the entries whose keys are given. The other kind's are untouched. */
+export function withCombatAdvantageKeys(
+  character: Pick<Character, "combatAdvantages">,
+  kind: AdvantageKind,
+  keys: string[],
+): CombatAdvantage[] {
+  return (character.combatAdvantages ?? []).filter((entry) => entry.kind !== kind || keys.includes(combatAdvantageKey(entry)))
+}
+
+// ── Spells and features in effect ─────────────────────────────────────────────────────────────
 
 const CONCENTRATION_LEAD = /^\s*concentration\b[\s,:;-]*/i
 
@@ -1587,52 +1884,123 @@ export function splitConcentrationDuration(text: string): { concentration: boole
     : { concentration: false, duration: text.trim() }
 }
 
-/** A spell's duration without any "Concentration" lead-in, for reading how long it lasts. */
+/** A duration without any "Concentration" lead-in, for reading how long it is. */
 const bareDuration = (duration: string | undefined) => splitConcentrationDuration(duration ?? "").duration
 
 /**
- * A spell's duration as shown on its card: the text as stored, so nothing in it is hidden, even a
- * "Concentration" lead-in that disagrees with the spell's concentration setting. Null when it has
- * none or is instantaneous.
+ * A spell's or feature's duration as shown on its card: the text as stored, so nothing in it is
+ * hidden, even a "Concentration" lead-in that disagrees with the concentration setting. Null when it
+ * has none or is instantaneous.
  */
-export function spellDurationLabel(duration: string | undefined): string | null {
+export function lastingDurationLabel(duration: string | undefined): string | null {
   const d = (duration ?? "").trim()
   return !d || bareDuration(d).toLowerCase() === "instantaneous" ? null : d
 }
 
-/** Whether a spell stays in effect once cast: it needs concentration or lasts longer than an instant. */
-export function isSustainedSpell(spell: Pick<Spell, "concentration" | "duration">): boolean {
-  return !!spell.concentration || spellDurationLabel(spell.duration) != null
+/** Whether a spell or feature stays in effect once cast or used: it needs concentration or lasts longer than an instant. */
+export function isSustained(entry: { concentration?: boolean; duration?: string }): boolean {
+  return !!entry.concentration || lastingDurationLabel(entry.duration) != null
 }
+
+/** Entries with those needing concentration first, each group keeping its order. */
+const concentrationFirst = <T extends { concentration?: boolean }>(entries: T[]): T[] =>
+  [...entries.filter((entry) => entry.concentration), ...entries.filter((entry) => !entry.concentration)]
 
 /**
  * The spells in effect, concentration first, then the others in the order they were cast. Ids of
  * deleted spells, and of spells edited so they no longer last, are left out.
  */
-export function activeSpells(character: Pick<Character, "activeSpellIds" | "spells">): Spell[] {
+export function activeSpells(character: Partial<Pick<Character, "activeSpellIds" | "spells">>): Spell[] {
   const byId = new Map((character.spells ?? []).map((spell) => [spell.id, spell]))
   const active = (character.activeSpellIds ?? [])
     .map((id) => byId.get(id))
-    .filter((spell): spell is Spell => !!spell && isSustainedSpell(spell))
-  return [...active.filter((s) => s.concentration), ...active.filter((s) => !s.concentration)]
+    .filter((spell): spell is Spell => !!spell && isSustained(spell))
+  return concentrationFirst(active)
+}
+
+type ActiveEffectCharacter = FeatureEffectCharacter & Partial<Pick<Character, "spells" | "activeSpellIds" | "activeFeatureIds">>
+
+/**
+ * The features in effect, ordered as activeSpells orders spells. Ids of deleted features are left
+ * out, as are those of features that no longer last or that the character can't use: without an
+ * action, or gained at a level not reached.
+ */
+export function activeFeatures(character: FeatureEffectCharacter & Pick<Character, "activeFeatureIds">): Feature[] {
+  const ids = character.activeFeatureIds ?? []
+  if (ids.length === 0) return []
+  const level = character.level ?? 1
+  const byId = new Map(allFeatures(character).map((feature) => [feature.id, feature]))
+  return concentrationFirst(ids
+    .map((id) => byId.get(id))
+    .filter((feature): feature is Feature => !!feature && !!feature.actionKind && (feature.level ?? 1) <= level && isSustained(feature)))
+}
+
+/** Everything in effect, concentration first, then spells before features. */
+export function activeEffects(character: ActiveEffectCharacter): (Spell | Feature)[] {
+  return concentrationFirst<Spell | Feature>([...activeSpells(character), ...activeFeatures(character)])
+}
+
+/** What each spell and feature in effect gives advantage and disadvantage on, with its name as a source. */
+function activeAdvantageSources(character: ActiveEffectCharacter): { label: string; grants: AdvantageGrants }[] {
+  return [
+    ...activeSpells(character).map((spell) => ({ label: spellSourceLabel(spell), grants: spell })),
+    ...activeFeatures(character).map((feature) => ({ label: featureSourceLabel(feature), grants: feature })),
+  ]
+}
+
+/** The spells and features in effect that need concentration. */
+const concentratedOn = (character: ActiveEffectCharacter): (Spell | Feature)[] =>
+  activeEffects(character).filter((effect) => effect.concentration)
+
+/** The character with nothing that needs concentration in effect, except `kept` if given. Only one can be held at a time, spell or feature. */
+function withConcentrationEnded<T extends ActiveEffectCharacter>(character: T, kept?: Spell | Feature): T {
+  const ended = (effect: Spell | Feature) => !!effect.concentration && effect !== kept
+  const spellIds = new Set(activeSpells(character).filter(ended).map((spell) => spell.id))
+  const featureIds = new Set(activeFeatures(character).filter(ended).map((feature) => feature.id))
+  return {
+    ...character,
+    ...(spellIds.size > 0 ? { activeSpellIds: (character.activeSpellIds ?? []).filter((id) => !spellIds.has(id)) } : {}),
+    ...(featureIds.size > 0 ? { activeFeatureIds: (character.activeFeatureIds ?? []).filter((id) => !featureIds.has(id)) } : {}),
+  }
 }
 
 /**
- * activeSpellIds once the spell is cast. A concentration spell ends any other one, since only one can
- * be held at a time. A spell that doesn't last leaves the list as it is.
+ * The character once the spell is cast: in effect, with any other concentration ended if it needs it.
+ * A spell that doesn't last changes nothing.
  */
-export function withSpellActivated(character: Pick<Character, "activeSpellIds" | "spells">, spell: Spell): string[] {
-  const ids = character.activeSpellIds ?? []
-  if (!isSustainedSpell(spell)) return ids
-  const concentrationIds = new Set(spell.concentration
-    ? (character.spells ?? []).filter((s) => s.concentration).map((s) => s.id)
-    : [])
-  return [...ids.filter((id) => id !== spell.id && !concentrationIds.has(id)), spell.id]
+export function withSpellActivated<T extends ActiveEffectCharacter>(character: T, spell: Spell): T {
+  if (!isSustained(spell)) return character
+  const next = spell.concentration ? withConcentrationEnded(character) : character
+  return { ...next, activeSpellIds: [...(next.activeSpellIds ?? []).filter((id) => id !== spell.id), spell.id] }
 }
 
-/** activeSpellIds once the spell has ended. */
-export function withSpellEnded(character: Pick<Character, "activeSpellIds">, spellId: string): string[] {
-  return (character.activeSpellIds ?? []).filter((id) => id !== spellId)
+/** The character once the spell has ended. */
+export function withSpellEnded<T extends Pick<Character, "activeSpellIds">>(character: T, spellId: string): T {
+  return { ...character, activeSpellIds: (character.activeSpellIds ?? []).filter((id) => id !== spellId) }
+}
+
+/** Whether the feature has a use left, or doesn't track them. */
+export function hasUseLeft(feature: Feature, character: ProficiencyBonusCharacter): boolean {
+  const max = effectiveMaxUses(feature, character)
+  return max <= 0 || remainingUses(feature.uses, max) > 0
+}
+
+/**
+ * The character once a lasting feature is used: one use spent, if it tracks them, and the feature in
+ * effect as withSpellActivated puts a spell. With no use left, nothing changes.
+ */
+export function withFeatureUsed(character: Character, feature: Feature): Character {
+  if (!isSustained(feature) || !hasUseLeft(feature, character)) return character
+  const spent = effectiveMaxUses(feature, character) > 0
+    ? withFeatureSaved(character, { ...feature, uses: (feature.uses ?? 0) + 1 })
+    : character
+  const next = feature.concentration ? withConcentrationEnded(spent) : spent
+  return { ...next, activeFeatureIds: [...(next.activeFeatureIds ?? []).filter((id) => id !== feature.id), feature.id] }
+}
+
+/** The character once the feature has ended. */
+export function withFeatureEnded<T extends Pick<Character, "activeFeatureIds">>(character: T, featureId: string): T {
+  return { ...character, activeFeatureIds: (character.activeFeatureIds ?? []).filter((id) => id !== featureId) }
 }
 
 /** One spell a feature's tiers give, with the settings of the tier that gives it. */
@@ -1844,16 +2212,41 @@ export function withSpellCastsRecharged<T extends Pick<Feature, "spellCastsSpent
  * longer known ends, so it isn't left in effect with no card to end it from.
  */
 export function withSpells(character: Character, spells: Spell[]): Character {
-  return withActiveSpellsReconciled({ ...character, spells })
+  return withActiveEffectsReconciled({ ...character, spells }, character)
 }
 
 /**
- * The character with every spell in effect that is no longer ready ended: one that was deleted,
- * unprepared, or only castable from a feature or item that no longer gives it (a feature removed or
- * its tier no longer reached, an item unequipped or unattuned). Without this a spell could stay in
- * effect with no action card to end it from. Returns the same object when nothing ends.
+ * The character with every spell and feature in effect that no longer has an action card to end it
+ * from ended. A spell ends when it was deleted, unprepared, or only castable from a feature or item
+ * that no longer gives it (a feature removed or its tier no longer reached, an item unequipped or
+ * unattuned); a feature when activeFeatures leaves it out. Then, if an edit left more than one in
+ * effect that needs concentration, all but one of those end (see withOneConcentration), going by the
+ * character as it was `before` the change. Returns the same object when nothing ends.
  */
-export function withActiveSpellsReconciled(character: Character): Character {
+export function withActiveEffectsReconciled(character: Character, before: Character = character): Character {
+  return withOneConcentration(withActiveFeaturesReconciled(withActiveSpellsReconciled(character)), before)
+}
+
+/**
+ * Keeps what wasn't concentrated on before, as casting or using it would, or else the last of those
+ * in effect, and ends the others.
+ */
+function withOneConcentration(character: Character, before: Character): Character {
+  const held = concentratedOn(character)
+  if (held.length <= 1) return character
+  const heldBefore = new Set(concentratedOn(before).map((effect) => effect.id))
+  const started = held.filter((effect) => !heldBefore.has(effect.id))
+  return withConcentrationEnded(character, (started.length > 0 ? started : held).at(-1))
+}
+
+function withActiveFeaturesReconciled(character: Character): Character {
+  const ids = character.activeFeatureIds ?? []
+  const usable = new Set(activeFeatures(character).map((feature) => feature.id))
+  const kept = ids.filter((id) => usable.has(id))
+  return kept.length === ids.length ? character : { ...character, activeFeatureIds: kept }
+}
+
+function withActiveSpellsReconciled(character: Character): Character {
   const ids = character.activeSpellIds
   if (!ids || ids.length === 0) return character
   const sources = getSpellGrantSources(character)
@@ -1908,11 +2301,11 @@ function namesSpell(feature: Feature, spellId: string): boolean {
 const PARSED_DURATION = /^(?:up to\s+)?(\d+)\s+(round|minute|hour)s?$/i
 
 /**
- * Which rest outlasts a spell's duration. Only "N rounds/minutes/hours" and "up to N ..." are read:
+ * Which rest outlasts a spell's or feature's duration. Only "N rounds/minutes/hours" and "up to N ..." are read:
  * rounds, minutes, and a single hour end on any rest, and up to 8 hours on a long rest. Anything
  * longer or written any other way ("Until dispelled", "10 days") ends only when the user ends it.
  */
-export function spellEndsOnRest(duration: string | undefined): "any-rest" | "long-rest" | null {
+export function durationEndsOnRest(duration: string | undefined): "any-rest" | "long-rest" | null {
   const match = PARSED_DURATION.exec(bareDuration(duration))
   if (!match) return null
   const amount = Number(match[1])
@@ -1921,18 +2314,25 @@ export function spellEndsOnRest(duration: string | undefined): "any-rest" | "lon
   return amount <= 8 ? "long-rest" : null
 }
 
-/** The spells a rest ends: those whose duration it outlasts. */
-export function spellsEndedByRest(character: Pick<Character, "activeSpellIds" | "spells">, rest: "short" | "long"): Spell[] {
-  return activeSpells(character).filter((spell) => {
-    const endsOn = spellEndsOnRest(spell.duration)
-    return endsOn === "any-rest" || (endsOn === "long-rest" && rest === "long")
-  })
+function restOutlasts(duration: string | undefined, rest: "short" | "long"): boolean {
+  const endsOn = durationEndsOnRest(duration)
+  return endsOn === "any-rest" || (endsOn === "long-rest" && rest === "long")
 }
 
-/** activeSpellIds after a rest, without the spells it ends. */
-export function activeSpellIdsAfterRest(character: Pick<Character, "activeSpellIds" | "spells">, rest: "short" | "long"): string[] {
-  const ended = new Set(spellsEndedByRest(character, rest).map((spell) => spell.id))
-  return (character.activeSpellIds ?? []).filter((id) => !ended.has(id))
+/** The spells a rest ends: those whose duration it outlasts. */
+export function spellsEndedByRest(character: Pick<Character, "activeSpellIds" | "spells">, rest: "short" | "long"): Spell[] {
+  return activeSpells(character).filter((spell) => restOutlasts(spell.duration, rest))
+}
+
+/** The features a rest ends: those whose duration it outlasts. */
+export function featuresEndedByRest(character: Parameters<typeof activeFeatures>[0], rest: "short" | "long"): Feature[] {
+  return activeFeatures(character).filter((feature) => restOutlasts(feature.duration, rest))
+}
+
+/** The character after a rest, without the spells and features it ends in effect. */
+export function withEffectsEndedByRest(character: Character, rest: "short" | "long"): Character {
+  const afterSpells = spellsEndedByRest(character, rest).reduce((next, spell) => withSpellEnded(next, spell.id), character)
+  return featuresEndedByRest(character, rest).reduce((next, feature) => withFeatureEnded(next, feature.id), afterSpells)
 }
 
 export const SENSE_TYPES: SenseType[] = ["darkvision", "blindsight", "tremorsense", "truesight"]

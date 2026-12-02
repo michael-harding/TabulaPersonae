@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js"
+import { createMemo, createSignal, Show } from "solid-js"
 import ShieldIcon from "lucide-solid/icons/shield"
 import Heart from "lucide-solid/icons/heart"
 import Plus from "lucide-solid/icons/plus"
@@ -7,8 +7,8 @@ import Skull from "lucide-solid/icons/skull"
 import CheckCircle from "lucide-solid/icons/check-circle"
 import XCircle from "lucide-solid/icons/x-circle"
 
-import type { Character } from "@/lib/character-types"
-import { getAbilityModifier, getProficiencyBonus, getEffectiveProficiencyBonus, getCustomValue, isCalculated, getPassiveScore, calculateEquippedAC, calculateInitiative, calculateMaxHitPoints, getEffectiveAbilityScore, getEffectiveSkillProficiency, formatModifier, formatTerm, formatLeadingTerm, getEffectiveMaxHp, CONDITIONS, getEffectiveMovementSpeeds, getMovementSpeedGrants, getEffectiveConditionImmunities, speciesGrantTooltip, ABILITY_TITLE_CASE, EXHAUSTION, MAX_EXHAUSTION_LEVEL, getExhaustionEffects } from "@/lib/character-utils"
+import type { AdvantageKind, Character, CombatAdvantage } from "@/lib/character-types"
+import { getAbilityModifier, getProficiencyBonus, getEffectiveProficiencyBonus, getCustomValue, isCalculated, getPassiveScore, calculateEquippedAC, calculateInitiative, calculateMaxHitPoints, getEffectiveAbilityScore, getEffectiveSkillProficiency, formatModifier, formatTerm, formatLeadingTerm, getEffectiveMaxHp, CONDITIONS, getEffectiveMovementSpeeds, getMovementSpeedGrants, getEffectiveConditionImmunities, speciesGrantTooltip, ABILITY_TITLE_CASE, EXHAUSTION, MAX_EXHAUSTION_LEVEL, getExhaustionEffects, combatAdvantageKey, combatAdvantageLabel, combatAdvantagesOfKind, hasCombatAdvantage, withCombatAdvantageKeys, ADVANTAGE_TARGETS, advantageTargetLabel, getInitiativeAdvantage } from "@/lib/character-utils"
 import { useHpDisplay } from "@/hooks/use-hp-display"
 import { useCalculatedValue } from "@/hooks/use-calculated-value"
 import { useModuleEdit } from "@/hooks/use-module-edit"
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { PipTracker } from "@/components/ui/pip-tracker"
 import { StepperInput } from "@/components/ui/stepper-input"
 import { InlineStepper } from "@/components/ui/inline-stepper"
+import { Select, SelectContent, SelectTrigger, SelectValue, type SelectOption } from "@/components/ui/select"
 import { CalculatedValue } from "@/components/ui/calculated-value"
 import { useReadOnly } from "@/lib/read-only-context"
 import { TEMP_HP_COLOR } from "@/lib/utils"
@@ -28,8 +29,71 @@ interface CombatStatsModuleProps {
   onUpdate: (character: Character) => void
 }
 
+// What a combat advantage applies to; "" is nothing on the sheet
+const COMBAT_ADVANTAGE_TARGET_OPTIONS: SelectOption[] = [
+  { value: "", label: "Reminder only" },
+  ...ADVANTAGE_TARGETS.map((target) => ({ value: target, label: advantageTargetLabel(target) })),
+]
+
+/**
+ * The advantages, or the disadvantages, added in combat: a reason typed with the skill or
+ * roll it applies to, if any, beside it. Saved as they change, in either mode.
+ */
+function CombatAdvantageList(props: { kind: AdvantageKind; character: Character; onUpdate: (character: Character) => void }) {
+  const isReadOnly = useReadOnly()
+  // Null: the next entry is only a reminder (see CombatAdvantage.appliesTo)
+  const [appliesTo, setAppliesTo] = createSignal<CombatAdvantage["appliesTo"]>(null)
+  const title = () => (props.kind === "advantage" ? "Advantage" : "Disadvantage")
+
+  const add = (name: string) => {
+    const entry: CombatAdvantage = { name, kind: props.kind, appliesTo: appliesTo() }
+    if (isReadOnly || hasCombatAdvantage(props.character, entry)) return false
+    props.onUpdate({ ...props.character, combatAdvantages: [...(props.character.combatAdvantages ?? []), entry] })
+    return true
+  }
+  // The list's values are keys, as two entries can have the same label
+  const labels = createMemo(() =>
+    new Map(combatAdvantagesOfKind(props.character, props.kind).map((entry) => [combatAdvantageKey(entry), combatAdvantageLabel(entry)])))
+  const setKeys = (keys: string[]) => {
+    if (isReadOnly) return
+    props.onUpdate({ ...props.character, combatAdvantages: withCombatAdvantageKeys(props.character, props.kind, keys) })
+  }
+
+  return (
+    <ChipListEditor
+      label={title()}
+      labelClass="text-sm text-muted-foreground"
+      itemLabel={props.kind}
+      data-test={`combat-${props.kind}`}
+      variant="outline"
+      emptyText="None"
+      editing={!isReadOnly}
+      addOpensInput
+      placeholder="Reason, e.g. Help"
+      values={[...labels().keys()]}
+      optionLabel={(key) => labels().get(key) ?? key}
+      onChange={setKeys}
+      onAdd={add}
+      onInputClose={() => setAppliesTo(null)}
+      inputAccessory={
+        <div class="w-52 shrink-0">
+          <Select
+            options={COMBAT_ADVANTAGE_TARGET_OPTIONS}
+            value={appliesTo() ?? ""}
+            onValueChange={(value) => setAppliesTo(value === "" ? null : value as CombatAdvantage["appliesTo"])}
+          >
+            <SelectTrigger data-test={`combat-${props.kind}-target`} aria-label={`${title()} on`}><SelectValue /></SelectTrigger>
+            <SelectContent />
+          </Select>
+        </div>
+      }
+    />
+  )
+}
+
 // The fields this module's edit form shows (see useModuleEdit for how Save writes them).
-// Conditions, exhaustion, condition immunities and death saves save as they change, in either mode.
+// Conditions, exhaustion, advantage and disadvantage, condition immunities and death saves save as
+// they change, in either mode.
 const toDraft = (c: Character) => ({
   hitPoints: {
     current: c.hitPoints?.current ?? 0,
@@ -460,6 +524,10 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
           </div>
         </Show>
 
+        {/* Advantage and disadvantage added in combat: each counts on the skill or roll it applies to */}
+        <CombatAdvantageList kind="advantage" character={props.character} onUpdate={props.onUpdate} />
+        <CombatAdvantageList kind="disadvantage" character={props.character} onUpdate={props.onUpdate} />
+
         {/* Condition Immunities */}
         <ChipListEditor
           label="Condition Immunities"
@@ -496,6 +564,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
               editable={edit.isEditing()}
               {...initiativeField.binding()}
               format={formatModifier}
+              advantage={getInitiativeAdvantage(props.character)}
             />
           </div>
 

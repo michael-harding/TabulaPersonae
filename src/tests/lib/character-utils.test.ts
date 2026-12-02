@@ -54,6 +54,24 @@ import {
   getEffectiveSavingThrowProficiency,
   getEffectiveSkillProficiency,
   getEffectiveSkillAdvantage,
+  advantageParts,
+  advantageKinds,
+  advantageTargets,
+  withAdvantageTargets,
+  withAdvantageLabel,
+  withAdvantageTooltip,
+  attackModesAtRange,
+  getEntryAttackAdvantage,
+  getInitiativeAdvantage,
+  getSavingThrowAdvantage,
+  getSpellAttackAdvantage,
+  getWeaponAttackAdvantage,
+  isItemRollAdvantageActive,
+  combatAdvantageLabel,
+  combatAdvantageKey,
+  combatAdvantagesOfKind,
+  hasCombatAdvantage,
+  withCombatAdvantageKeys,
   getEquipmentSkillEffectTotals,
   getAbilityScoreBaseMax,
   inferFeatureType,
@@ -61,14 +79,19 @@ import {
   effectiveMaxUses,
   effectiveEquipmentUses,
   reconcileEquipmentRest,
-  spellDurationLabel,
+  lastingDurationLabel,
   splitConcentrationDuration,
-  isSustainedSpell,
+  isSustained,
   activeSpells,
   withSpellActivated,
   withSpellEnded,
+  activeFeatures,
+  activeEffects,
+  hasUseLeft,
+  withFeatureUsed,
+  withFeatureEnded,
   withSpells,
-  withActiveSpellsReconciled,
+  withActiveEffectsReconciled,
   isSpellReady,
   getFeatureSpellGrants,
   getSpellGrantSources,
@@ -80,9 +103,10 @@ import {
   withSpellCastsRecharged,
   withSpellDeleted,
   inactiveGrantReason,
-  spellEndsOnRest,
+  durationEndsOnRest,
   spellsEndedByRest,
-  activeSpellIdsAfterRest,
+  featuresEndedByRest,
+  withEffectsEndedByRest,
   getSpellSlots,
   getPreparedSpellsLimit,
   withSpentSpellSlots,
@@ -2191,6 +2215,14 @@ describe("inferFeatureType", () => {
     expect(inferFeatureType(undefined, [{ level: 1, effects: { hitDiceSize: 0, hitPointsMode: "flat" } }])).toBe("Hit Points")
   })
 
+  it.each([
+    ["advantage", { skillAdvantage: ["perception" as const] }],
+    ["disadvantage", { skillDisadvantage: ["stealth" as const] }],
+    ["roll advantage", { rollAdvantage: ["initiative" as const] }],
+  ])("infers 'Advantage/Disadvantage' from a %s alone", (_, effects) => {
+    expect(inferFeatureType(undefined, [{ level: 1, effects }])).toBe("Advantage/Disadvantage")
+  })
+
   it("infers 'Senses' from an explicit sense value of 0", () => {
     expect(inferFeatureType(undefined, [{ level: 1, effects: { senses: { darkvision: 0 } } }])).toBe("Senses")
   })
@@ -2283,6 +2315,14 @@ describe("getEffectiveSkillAdvantage", () => {
     expect(getEffectiveSkillAdvantage(character, "perception")).toEqual({ state: "advantage", isManualOverride: false, advantageSources: ["Keen Senses Class Feature"], disadvantageSources: [] })
   })
 
+  it("names a source once when it grants the same skill at several levels", () => {
+    const levelEffects = [1, 5].map((level) => ({ level, effects: { skillAdvantage: ["stealth" as const], skillDisadvantage: ["perception" as const] } }))
+    const feature = makeFeature({ name: "Shadow Step", levelEffects })
+    const character = { skills: skillsWith({}), equipment: [], classFeatures: [feature], speciesTraits: [], feats: [], level: 5 }
+    expect(getEffectiveSkillAdvantage(character, "stealth").advantageSources).toEqual(["Shadow Step Class Feature"])
+    expect(getEffectiveSkillAdvantage(character, "perception").disadvantageSources).toEqual(["Shadow Step Class Feature"])
+  })
+
   it("cancels an equipment-granted advantage and a feature-granted disadvantage on the same skill to none", () => {
     const boots = makeMagicItem({ id: "boots", name: "Boots of Quiet", modifiers: { skillAdvantage: ["stealth"] } })
     const feature = makeFeature({ name: "Clumsy Curse", levelEffects: [{ level: 1, effects: { skillDisadvantage: ["stealth"] } }] })
@@ -2297,6 +2337,407 @@ describe("getEffectiveSkillAdvantage", () => {
     const chainmail = makeMagicItem({ magic: false, name: "Chainmail", modifiers: { skillDisadvantage: ["stealth"] } })
     const character = { skills: skillsWith({ stealth: { proficient: false, expertise: false, advantage: true } }), equipment: [chainmail], classFeatures: [], speciesTraits: [], feats: [], level: 1 }
     expect(getEffectiveSkillAdvantage(character, "stealth")).toEqual({ state: "advantage", isManualOverride: true, advantageSources: [], disadvantageSources: ["Chainmail"] })
+  })
+
+  describe("from spells", () => {
+    const catsGrace = makeEffectSpell({
+      id: "cats-grace", name: "Cat's Grace", concentration: true, duration: "Concentration, up to 1 hour",
+      skillAdvantage: ["acrobatics", "stealth"],
+    })
+    const character = (overrides: Partial<Character> = {}) => ({
+      skills: skillsWith({}), equipment: [], classFeatures: [], speciesTraits: [], feats: [], level: 1,
+      spells: [catsGrace], activeSpellIds: ["cats-grace"], ...overrides,
+    })
+
+    it("grants advantage from a spell in effect, named as a spell", () => {
+      expect(getEffectiveSkillAdvantage(character(), "stealth")).toEqual({ state: "advantage", isManualOverride: false, advantageSources: ["Cat's Grace Spell"], disadvantageSources: [] })
+    })
+
+    it("grants nothing from a spell that isn't in effect", () => {
+      expect(getEffectiveSkillAdvantage(character({ activeSpellIds: [] }), "stealth").state).toBe("none")
+    })
+
+    it("grants disadvantage from a spell in effect", () => {
+      const curse = makeEffectSpell({ id: "curse", name: "Curse", duration: "1 minute", skillDisadvantage: ["perception"] })
+      expect(getEffectiveSkillAdvantage(character({ spells: [curse], activeSpellIds: ["curse"] }), "perception"))
+        .toEqual({ state: "disadvantage", isManualOverride: false, advantageSources: [], disadvantageSources: ["Curse Spell"] })
+    })
+
+    it("cancels a spell's advantage against an item's disadvantage on the same skill", () => {
+      const chainmail = makeMagicItem({ magic: false, name: "Chainmail", modifiers: { skillDisadvantage: ["stealth"] } })
+      expect(getEffectiveSkillAdvantage(character({ equipment: [chainmail] }), "stealth")).toEqual({
+        state: "none", isManualOverride: false, advantageSources: ["Cat's Grace Spell"], disadvantageSources: ["Chainmail"],
+      })
+    })
+  })
+
+  describe("from combat advantages", () => {
+    const character = (overrides: Partial<Character> = {}) => ({
+      skills: skillsWith({}), equipment: [], classFeatures: [], speciesTraits: [], feats: [], level: 1,
+      combatAdvantages: [{ name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const }], ...overrides,
+    })
+
+    it("grants advantage on its own skill, named as entered", () => {
+      expect(getEffectiveSkillAdvantage(character(), "stealth")).toEqual({ state: "advantage", isManualOverride: false, advantageSources: ["Help"], disadvantageSources: [] })
+    })
+
+    it("grants nothing on other skills", () => {
+      expect(getEffectiveSkillAdvantage(character(), "arcana").state).toBe("none")
+    })
+
+    it("grants nothing on any skill when it has none", () => {
+      const reminder = character({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: null }] })
+      for (const skill of ["stealth", "arcana"] as const) {
+        expect(getEffectiveSkillAdvantage(reminder, skill)).toEqual({ state: "none", isManualOverride: false, advantageSources: [], disadvantageSources: [] })
+      }
+    })
+
+    it("grants disadvantage on its own skill", () => {
+      expect(getEffectiveSkillAdvantage(character({ combatAdvantages: [{ name: "Distracted", kind: "disadvantage", appliesTo: "insight" }] }), "insight"))
+        .toEqual({ state: "disadvantage", isManualOverride: false, advantageSources: [], disadvantageSources: ["Distracted"] })
+    })
+
+    it("cancels against an item's disadvantage on the same skill", () => {
+      const chainmail = makeMagicItem({ magic: false, name: "Chainmail", modifiers: { skillDisadvantage: ["stealth"] } })
+      expect(getEffectiveSkillAdvantage(character({ equipment: [chainmail] }), "stealth")).toEqual({
+        state: "none", isManualOverride: false, advantageSources: ["Help"], disadvantageSources: ["Chainmail"],
+      })
+    })
+
+    it("loses to a disadvantage set by hand on the skill", () => {
+      const skills = skillsWith({ stealth: { proficient: false, expertise: false, disadvantage: true } })
+      expect(getEffectiveSkillAdvantage(character({ skills }), "stealth")).toEqual({ state: "disadvantage", isManualOverride: true, advantageSources: ["Help"], disadvantageSources: [] })
+    })
+  })
+})
+
+describe("isItemRollAdvantageActive", () => {
+  it("needs a mundane item only equipped, whatever its attunement fields hold", () => {
+    expect(isItemRollAdvantageActive({ equipped: true, magic: false, requiresAttunement: true })).toBe(true)
+    expect(isItemRollAdvantageActive({ equipped: false })).toBe(false)
+  })
+
+  it("needs a magic item attuned as well, if it requires attunement", () => {
+    expect(isItemRollAdvantageActive({ equipped: true, magic: true, requiresAttunement: false })).toBe(true)
+    expect(isItemRollAdvantageActive({ equipped: true, magic: true, requiresAttunement: true, attuned: false })).toBe(false)
+    expect(isItemRollAdvantageActive({ equipped: true, magic: true, requiresAttunement: true, attuned: true })).toBe(true)
+  })
+})
+
+describe("advantage on initiative and saving throws", () => {
+  const character = (overrides: Partial<Character> = {}): Character => ({ ...createDefaultCharacter(), ...overrides })
+  const none = { kinds: [], tooltip: "", sources: { advantage: [], disadvantage: [] } }
+
+  it("is nothing when nothing gives it", () => {
+    expect(getInitiativeAdvantage(character())).toEqual(none)
+    expect(getSavingThrowAdvantage(character(), "dexterity")).toEqual(none)
+    expect(getSpellAttackAdvantage(character())).toEqual(none)
+  })
+
+  it("names every source: items, features, spells in effect and combat advantages", () => {
+    const haste = makeEffectSpell({ id: "haste", name: "Haste", duration: "1 minute", rollAdvantage: ["dexterity-save"] })
+    const given = character({
+      equipment: [makeMagicItem({ name: "Cloak", modifiers: { rollAdvantage: ["saving-throws"] } })],
+      classFeatures: [makeFeature({ name: "Danger Sense", levelEffects: [{ level: 1, effects: { rollAdvantage: ["dexterity-save"] } }] })],
+      spells: [haste], activeSpellIds: ["haste"],
+      combatAdvantages: [{ name: "Cover", kind: "advantage", appliesTo: "dexterity-save" }],
+    })
+    expect(getSavingThrowAdvantage(given, "dexterity"))
+      .toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Cloak, Danger Sense Class Feature, Haste Spell, Cover" })
+    expect(getSavingThrowAdvantage(given, "wisdom")).toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Cloak" })
+    expect(getInitiativeAdvantage(given)).toEqual(none)
+  })
+
+  it("ignores a feature tier not reached, a spell not in effect and an item not attuned", () => {
+    const given = character({
+      level: 1,
+      equipment: [makeMagicItem({ attuned: false, modifiers: { rollAdvantage: ["initiative"] } })],
+      classFeatures: [makeFeature({ levelEffects: [{ level: 7, effects: { rollAdvantage: ["initiative"] } }] })],
+      spells: [makeEffectSpell({ duration: "1 hour", rollAdvantage: ["initiative"] })],
+    })
+    expect(getInitiativeAdvantage(given)).toEqual(none)
+  })
+
+  it("gives disadvantage", () => {
+    const given = character({ combatAdvantages: [{ name: "Surprised", kind: "disadvantage", appliesTo: "initiative" }] })
+    expect(getInitiativeAdvantage(given)).toMatchObject({ kinds: ["disadvantage"], tooltip: "Disadvantage — granted by Surprised" })
+  })
+
+  it("cancels advantage against disadvantage, still naming both", () => {
+    const given = character({
+      classFeatures: [makeFeature({ name: "Feral Instinct", levelEffects: [{ level: 1, effects: { rollAdvantage: ["initiative"] } }] })],
+      combatAdvantages: [{ name: "Surprised", kind: "disadvantage", appliesTo: "initiative" }],
+    })
+    expect(getInitiativeAdvantage(given))
+      .toMatchObject({ kinds: [], tooltip: "Advantage (Feral Instinct Class Feature) and disadvantage (Surprised) cancel out", sources: { advantage: ["Feral Instinct Class Feature"], disadvantage: ["Surprised"] } })
+  })
+
+  it("names a source that covers the roll twice once", () => {
+    const given = character({ classFeatures: [makeFeature({ name: "Blessed", levelEffects: [{ level: 1, effects: { rollAdvantage: ["saving-throws", "wisdom-save"] } }] })] })
+    expect(getSavingThrowAdvantage(given, "wisdom").tooltip).toBe("Advantage — granted by Blessed Class Feature")
+  })
+})
+
+describe("attackModesAtRange", () => {
+  it.each([
+    ["5 ft", ["melee"]],
+    ["5 feet", ["melee"]],
+    ["5ft.", ["melee"]],
+    ["10 ft", ["melee"]],
+    ["Reach", ["melee"]],
+    ["150/600 ft", ["ranged"]],
+    ["150 ft. / 600 ft.", ["ranged"]],
+    ["5/15 ft", ["ranged"]],
+    ["120 feet", ["ranged"]],
+    ["5 ft, thrown 20/60 ft", ["melee", "ranged"]],
+    ["5 ft (20/60)", ["melee", "ranged"]],
+    ["1,000 ft", ["ranged"]],
+    ["1,000/2,500 ft", ["ranged"]],
+    ["1 mile", ["ranged"]],
+    ["1/2 mile", ["ranged"]],
+    ["half a mile", ["ranged"]],
+    ["5 ft or 2 miles", ["melee", "ranged"]],
+    ["Ranged, 15 ft", ["ranged"]],
+    ["Melee or ranged, 15 ft", ["melee", "ranged"]],
+    ["5 ft, ranged 20/60 ft", ["melee", "ranged"]],
+    ["", []],
+    [undefined, []],
+    ["Special", []],
+  ])("reads %j as %j", (range, modes) => {
+    expect(attackModesAtRange(range, false)).toEqual(modes)
+  })
+
+  it("also reads a weapon that can be thrown as melee when it gives only its thrown range", () => {
+    expect(attackModesAtRange("20/60 ft", true)).toEqual(["melee", "ranged"])
+    expect(attackModesAtRange("5 ft", true)).toEqual(["melee"])
+  })
+
+  it("takes a range that says it's ranged at its word, even for a weapon that can be thrown", () => {
+    expect(attackModesAtRange("Ranged, 15 ft", true)).toEqual(["ranged"])
+    expect(attackModesAtRange("Ranged 20/60 ft", true)).toEqual(["ranged"])
+  })
+})
+
+describe("advantage on attacks", () => {
+  const character = (appliesTo: NonNullable<Character["combatAdvantages"]>[number]["appliesTo"], overrides: Partial<Character> = {}): Character =>
+    ({ ...createDefaultCharacter(), combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo }], ...overrides })
+  const weapon = (weaponRange: string, attackAbility: "str" | "dex" | "finesse") =>
+    makeWeaponItem({ weaponStats: { damage: "1d8", damageType: "slashing", weaponRange, attackAbility, proficient: true } })
+  const longsword = weapon("5 ft", "str")
+  const longbow = weapon("150/600 ft", "dex")
+  const dagger = weapon("20/60 ft", "finesse")
+
+  it.each([
+    ["attacks", true, true, true],
+    ["weapon-attacks", true, true, false],
+    ["melee-weapon-attacks", true, false, false],
+    ["ranged-weapon-attacks", false, true, false],
+    ["spell-attacks", false, false, true],
+    ["initiative", false, false, false],
+  ] as const)("%s covers the right attacks", (target, melee, ranged, spell) => {
+    const given = character(target)
+    expect(getWeaponAttackAdvantage(given, longsword).kinds).toEqual(melee ? ["advantage"] : [])
+    expect(getWeaponAttackAdvantage(given, longbow).kinds).toEqual(ranged ? ["advantage"] : [])
+    expect(getSpellAttackAdvantage(given).kinds).toEqual(spell ? ["advantage"] : [])
+  })
+
+  it("says which way of using a thrown weapon has advantage", () => {
+    expect(getWeaponAttackAdvantage(character("melee-weapon-attacks"), dagger))
+      .toMatchObject({ kinds: ["advantage"], tooltip: "Melee: Advantage — granted by Help" })
+    expect(getWeaponAttackAdvantage(character("ranged-weapon-attacks"), dagger))
+      .toMatchObject({ kinds: ["advantage"], tooltip: "Ranged: Advantage — granted by Help" })
+    expect(getWeaponAttackAdvantage(character("attacks"), dagger))
+      .toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Help" })
+  })
+
+  it("doesn't cancel a thrown weapon's melee advantage against its ranged disadvantage", () => {
+    const given = character("melee-weapon-attacks", {
+      combatAdvantages: [
+        { name: "Reckless", kind: "advantage", appliesTo: "melee-weapon-attacks" },
+        { name: "Enemy Adjacent", kind: "disadvantage", appliesTo: "ranged-weapon-attacks" },
+      ],
+    })
+    expect(getWeaponAttackAdvantage(given, dagger)).toMatchObject({
+      kinds: ["advantage", "disadvantage"],
+      tooltip: "Melee: Advantage — granted by Reckless · Ranged: Disadvantage — granted by Enemy Adjacent",
+      sources: { advantage: ["Reckless (melee)"], disadvantage: ["Enemy Adjacent (ranged)"] },
+    })
+  })
+
+  it("marks only the sources that apply to one way of using a thrown weapon", () => {
+    const given = character("attacks", {
+      combatAdvantages: [
+        { name: "Help", kind: "advantage", appliesTo: "attacks" },
+        { name: "Reckless", kind: "advantage", appliesTo: "melee-weapon-attacks" },
+      ],
+    })
+    expect(getWeaponAttackAdvantage(given, dagger).sources).toEqual({ advantage: ["Help", "Reckless (melee)"], disadvantage: [] })
+  })
+
+  it("goes by the ability of a weapon whose range doesn't say", () => {
+    expect(getWeaponAttackAdvantage(character("melee-weapon-attacks"), weapon("", "str")).kinds).toEqual(["advantage"])
+    expect(getWeaponAttackAdvantage(character("ranged-weapon-attacks"), weapon("", "dex")).kinds).toEqual(["advantage"])
+    expect(getWeaponAttackAdvantage(character("melee-weapon-attacks"), weapon("", "dex")).kinds).toEqual([])
+  })
+
+  it("gives this-weapon only to the weapon that has it", () => {
+    const keen: Equipment = { ...longsword, id: "keen", name: "Keen Blade", modifiers: { rollAdvantage: ["this-weapon"] } }
+    const given = { ...createDefaultCharacter(), equipment: [keen, longsword] }
+    expect(getWeaponAttackAdvantage(given, keen)).toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Keen Blade" })
+    expect(getWeaponAttackAdvantage(given, longsword).kinds).toEqual([])
+    expect(getSpellAttackAdvantage(given).kinds).toEqual([])
+  })
+
+  it("treats a feature's or custom action's attack as a spell's with the spell attack bonus, else as a weapon's", () => {
+    const spellAttack = { attackRoll: true, attackAbility: "spellcasting" as const, range: "5 ft" }
+    expect(getEntryAttackAdvantage(character("spell-attacks"), spellAttack)?.kinds).toEqual(["advantage"])
+    expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), spellAttack)?.kinds).toEqual([])
+    const customAttack = { attackRoll: true, attackAbility: "custom" as const, attackBonus: 5, range: "5 ft" }
+    expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), customAttack)?.kinds).toEqual(["advantage"])
+    expect(getEntryAttackAdvantage(character("spell-attacks"), customAttack)?.kinds).toEqual([])
+  })
+
+  it("takes a Strength attack without a range as melee, and any other as neither", () => {
+    expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), { attackRoll: true })?.kinds).toEqual(["advantage"])
+    const custom = { attackRoll: true, attackAbility: "custom" as const }
+    expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), custom)?.kinds).toEqual([])
+    expect(getEntryAttackAdvantage(character("weapon-attacks"), custom)?.kinds).toEqual(["advantage"])
+  })
+
+  it("is undefined for a feature or action that makes no attack", () => {
+    expect(getEntryAttackAdvantage(character("attacks"), { saveAbility: "dexterity" })).toBeUndefined()
+  })
+})
+
+describe("withAdvantageTargets / advantageTargets", () => {
+  it("splits what's chosen into rolls and skills, each in the order offered", () => {
+    const grants = withAdvantageTargets("advantage", ["stealth", "initiative", "acrobatics", "attacks"])
+    expect(grants).toEqual({ rollAdvantage: ["attacks", "initiative"], skillAdvantage: ["acrobatics", "stealth"] })
+    expect(advantageTargets(grants, "advantage")).toEqual(["attacks", "initiative", "acrobatics", "stealth"])
+    expect(advantageTargets(grants, "disadvantage")).toEqual([])
+  })
+
+  it("leaves an empty list undefined, and the other kind's fields out", () => {
+    expect(withAdvantageTargets("disadvantage", [])).toStrictEqual({ rollDisadvantage: undefined, skillDisadvantage: undefined })
+  })
+})
+
+describe("withAdvantageTooltip / withAdvantageLabel", () => {
+  it("adds to the value's own tooltip, or stands alone without one", () => {
+    const advantage = { kinds: ["advantage" as const], tooltip: "Advantage — granted by Help" }
+    expect(withAdvantageTooltip("+2 (Dex)", advantage)).toBe("+2 (Dex) · Advantage — granted by Help")
+    expect(withAdvantageTooltip(undefined, advantage)).toBe("Advantage — granted by Help")
+    expect(withAdvantageTooltip("+2 (Dex)", { kinds: [], tooltip: "" })).toBe("+2 (Dex)")
+    expect(withAdvantageTooltip("+2 (Dex)", undefined)).toBe("+2 (Dex)")
+  })
+
+  it("names the badges after the value", () => {
+    expect(withAdvantageLabel("Attack +5", ["advantage", "disadvantage"])).toBe("Attack +5, advantage, disadvantage")
+    expect(withAdvantageLabel("Attack +5", undefined)).toBe("Attack +5")
+  })
+})
+
+describe("combatAdvantageLabel", () => {
+  it("is the name, then what it applies to, if anything", () => {
+    expect(combatAdvantageLabel({ name: "Help", appliesTo: "sleightOfHand" })).toBe("Help (Sleight of Hand)")
+    expect(combatAdvantageLabel({ name: "Help", appliesTo: "attacks" })).toBe("Help (Attack Rolls)")
+    expect(combatAdvantageLabel({ name: "Help", appliesTo: null })).toBe("Help")
+  })
+})
+
+describe("combatAdvantageKey", () => {
+  it("tells apart entries that are shown the same", () => {
+    const onStealth = { name: "Help", appliesTo: "stealth" as const }
+    const reminder = { name: "Help (Stealth)", appliesTo: null }
+    expect(combatAdvantageLabel(onStealth)).toBe(combatAdvantageLabel(reminder))
+    expect(combatAdvantageKey(onStealth)).not.toBe(combatAdvantageKey(reminder))
+  })
+})
+
+describe("combatAdvantagesOfKind", () => {
+  it("lists the entries of one kind in the order added", () => {
+    const combatAdvantages = [
+      { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
+      { name: "Distracted", kind: "disadvantage" as const, appliesTo: null },
+      { name: "Bardic Cheer", kind: "advantage" as const, appliesTo: null },
+    ]
+    expect(combatAdvantagesOfKind({ combatAdvantages }, "advantage")).toEqual([combatAdvantages[0], combatAdvantages[2]])
+    expect(combatAdvantagesOfKind({ combatAdvantages }, "disadvantage")).toEqual([combatAdvantages[1]])
+  })
+
+  it("is empty when there are none", () => {
+    expect(combatAdvantagesOfKind({}, "advantage")).toEqual([])
+  })
+})
+
+describe("hasCombatAdvantage", () => {
+  const combatAdvantages = [{ name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const }]
+
+  it("finds an entry of the same kind and skill, ignoring the name's case", () => {
+    expect(hasCombatAdvantage({ combatAdvantages }, { name: "help", kind: "advantage", appliesTo: "stealth" })).toBe(true)
+  })
+
+  it("tells entries apart by skill and by kind", () => {
+    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "advantage", appliesTo: "athletics" })).toBe(false)
+    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "advantage", appliesTo: null })).toBe(false)
+    expect(hasCombatAdvantage({ combatAdvantages }, { name: "Help", kind: "disadvantage", appliesTo: "stealth" })).toBe(false)
+  })
+
+  it("finds nothing when there are none", () => {
+    expect(hasCombatAdvantage({}, { name: "Help", kind: "advantage", appliesTo: null })).toBe(false)
+  })
+})
+
+describe("withCombatAdvantageKeys", () => {
+  const combatAdvantages = [
+    { name: "Help", kind: "advantage" as const, appliesTo: "stealth" as const },
+    { name: "Help", kind: "advantage" as const, appliesTo: null },
+    { name: "Help", kind: "disadvantage" as const, appliesTo: "stealth" as const },
+  ]
+
+  it("keeps only the entries of the kind whose keys are given, leaving the other kind as it is", () => {
+    expect(withCombatAdvantageKeys({ combatAdvantages }, "advantage", [combatAdvantageKey(combatAdvantages[1])])).toEqual([
+      { name: "Help", kind: "advantage", appliesTo: null },
+      { name: "Help", kind: "disadvantage", appliesTo: "stealth" },
+    ])
+  })
+
+  it("is empty when there are none", () => {
+    expect(withCombatAdvantageKeys({}, "advantage", [])).toEqual([])
+  })
+})
+
+describe("advantageKinds", () => {
+  it("counts rolls as well as skills", () => {
+    expect(advantageKinds({ rollAdvantage: ["initiative"], skillDisadvantage: ["stealth"] })).toEqual(["advantage", "disadvantage"])
+  })
+
+  it("names advantage, disadvantage or both, advantage first", () => {
+    expect(advantageKinds({ skillAdvantage: ["stealth"] })).toEqual(["advantage"])
+    expect(advantageKinds({ skillDisadvantage: ["stealth"] })).toEqual(["disadvantage"])
+    expect(advantageKinds({ skillDisadvantage: ["arcana"], skillAdvantage: ["stealth"] })).toEqual(["advantage", "disadvantage"])
+  })
+
+  it("is empty for empty or absent lists", () => {
+    expect(advantageKinds({ skillAdvantage: [], skillDisadvantage: [] })).toEqual([])
+    expect(advantageKinds({})).toEqual([])
+  })
+})
+
+describe("advantageParts", () => {
+  it("names rolls before skills", () => {
+    expect(advantageParts({ skillAdvantage: ["perception"], rollAdvantage: ["this-weapon", "initiative"], rollDisadvantage: ["saving-throws"] }))
+      .toEqual(["Advantage: This Weapon's Attacks, Initiative, Perception", "Disadvantage: Saving Throws"])
+  })
+
+  it("names the skills of each non-empty list, advantage first", () => {
+    expect(advantageParts({ skillAdvantage: ["perception", "sleightOfHand"], skillDisadvantage: ["stealth"] }))
+      .toEqual(["Advantage: Perception, Sleight of Hand", "Disadvantage: Stealth"])
+  })
+
+  it("leaves out an empty or absent list", () => {
+    expect(advantageParts({ skillAdvantage: [], skillDisadvantage: ["stealth"] })).toEqual(["Disadvantage: Stealth"])
+    expect(advantageParts({})).toEqual([])
   })
 })
 
@@ -2495,34 +2936,34 @@ describe("splitConcentrationDuration", () => {
   })
 })
 
-describe("spellDurationLabel", () => {
+describe("lastingDurationLabel", () => {
   // Shown as stored: a lead-in that disagrees with the concentration setting stays visible
   it("keeps a Concentration lead-in", () => {
-    expect(spellDurationLabel("Concentration, up to 1 minute")).toBe("Concentration, up to 1 minute")
-    expect(spellDurationLabel("  Concentration up to 10 minutes ")).toBe("Concentration up to 10 minutes")
+    expect(lastingDurationLabel("Concentration, up to 1 minute")).toBe("Concentration, up to 1 minute")
+    expect(lastingDurationLabel("  Concentration up to 10 minutes ")).toBe("Concentration up to 10 minutes")
   })
 
   it("is null for an instantaneous spell or none at all", () => {
-    expect(spellDurationLabel("Instantaneous")).toBeNull()
-    expect(spellDurationLabel("instantaneous")).toBeNull()
-    expect(spellDurationLabel("")).toBeNull()
-    expect(spellDurationLabel(undefined)).toBeNull()
+    expect(lastingDurationLabel("Instantaneous")).toBeNull()
+    expect(lastingDurationLabel("instantaneous")).toBeNull()
+    expect(lastingDurationLabel("")).toBeNull()
+    expect(lastingDurationLabel(undefined)).toBeNull()
   })
 
   it("keeps any other duration as written", () => {
-    expect(spellDurationLabel("Until dispelled")).toBe("Until dispelled")
+    expect(lastingDurationLabel("Until dispelled")).toBe("Until dispelled")
   })
 })
 
-describe("isSustainedSpell", () => {
+describe("isSustained", () => {
   it("is true for a concentration spell or one that lasts", () => {
-    expect(isSustainedSpell(bless)).toBe(true)
-    expect(isSustainedSpell(mageArmor)).toBe(true)
-    expect(isSustainedSpell({ concentration: true, duration: "" })).toBe(true)
+    expect(isSustained(bless)).toBe(true)
+    expect(isSustained(mageArmor)).toBe(true)
+    expect(isSustained({ concentration: true, duration: "" })).toBe(true)
   })
 
   it("is false for an instantaneous spell", () => {
-    expect(isSustainedSpell(magicMissile)).toBe(false)
+    expect(isSustained(magicMissile)).toBe(false)
   })
 })
 
@@ -2543,31 +2984,31 @@ describe("activeSpells", () => {
 
 describe("withSpellActivated", () => {
   it("adds a lasting spell", () => {
-    expect(withSpellActivated({ spells: allSpells }, mageArmor)).toEqual(["mage-armor"])
+    expect(withSpellActivated({ spells: allSpells }, mageArmor)).toEqual({ spells: allSpells, activeSpellIds: ["mage-armor"] })
   })
 
   it("ends the previous concentration spell, keeping the others", () => {
-    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["bless", "mage-armor"] }, hex)).toEqual(["mage-armor", "hex"])
+    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["bless", "mage-armor"] }, hex).activeSpellIds).toEqual(["mage-armor", "hex"])
   })
 
   it("keeps a concentration spell when a spell without concentration is cast", () => {
-    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["bless"] }, alarm)).toEqual(["bless", "alarm"])
+    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["bless"] }, alarm).activeSpellIds).toEqual(["bless", "alarm"])
   })
 
   it("doesn't list a spell twice when it's cast again", () => {
-    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["mage-armor", "alarm"] }, mageArmor)).toEqual(["alarm", "mage-armor"])
+    expect(withSpellActivated({ spells: allSpells, activeSpellIds: ["mage-armor", "alarm"] }, mageArmor).activeSpellIds).toEqual(["alarm", "mage-armor"])
   })
 
-  it("leaves the list as it is for an instantaneous spell", () => {
-    const activeSpellIds = ["bless"]
-    expect(withSpellActivated({ spells: allSpells, activeSpellIds }, magicMissile)).toBe(activeSpellIds)
+  it("returns the same character for an instantaneous spell", () => {
+    const character = { spells: allSpells, activeSpellIds: ["bless"] }
+    expect(withSpellActivated(character, magicMissile)).toBe(character)
   })
 })
 
 describe("withSpellEnded", () => {
   it("removes the spell", () => {
-    expect(withSpellEnded({ activeSpellIds: ["bless", "alarm"] }, "bless")).toEqual(["alarm"])
-    expect(withSpellEnded({}, "bless")).toEqual([])
+    expect(withSpellEnded({ activeSpellIds: ["bless", "alarm"] }, "bless")).toEqual({ activeSpellIds: ["alarm"] })
+    expect(withSpellEnded({}, "bless")).toEqual({ activeSpellIds: [] })
   })
 })
 
@@ -2772,7 +3213,7 @@ describe("withSpells", () => {
   })
 })
 
-describe("withActiveSpellsReconciled", () => {
+describe("withActiveEffectsReconciled", () => {
   const character = (overrides: Partial<Character> = {}): Character => ({ ...createDefaultCharacter(), level: 3, ...overrides })
   // Bless unprepared, castable only from the ring, which spends no charges
   const ring = (overrides: Partial<Equipment> = {}): Equipment => ({
@@ -2787,7 +3228,7 @@ describe("withActiveSpellsReconciled", () => {
 
   it("keeps a spell in effect while its item still lets it be cast, returning the same character", () => {
     const before = character({ spells: [unpreparedBless], equipment: [ring()], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(before)).toBe(before)
+    expect(withActiveEffectsReconciled(before)).toBe(before)
   })
 
   it.each([
@@ -2796,65 +3237,204 @@ describe("withActiveSpellsReconciled", () => {
     ["no longer magic", { magic: false }],
   ])("ends a spell only castable from an item that is %s", (_label, overrides) => {
     const before = character({ spells: [unpreparedBless, { ...mageArmor, prepared: true }], equipment: [ring(overrides)], activeSpellIds: ["bless", "mage-armor"] })
-    expect(withActiveSpellsReconciled(before).activeSpellIds).toEqual(["mage-armor"])
+    expect(withActiveEffectsReconciled(before).activeSpellIds).toEqual(["mage-armor"])
   })
 
   it("ends a spell only castable from an item that was deleted", () => {
     const before = character({ spells: [unpreparedBless], equipment: [], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(before).activeSpellIds).toEqual([])
+    expect(withActiveEffectsReconciled(before).activeSpellIds).toEqual([])
   })
 
   it("ends a spell a feature kept prepared once the feature is removed or its tier is no longer reached", () => {
     const withFeature = character({ spells: [unpreparedBless], classFeatures: [life(3)], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(withFeature)).toBe(withFeature)
-    expect(withActiveSpellsReconciled({ ...withFeature, classFeatures: [] }).activeSpellIds).toEqual([])
-    expect(withActiveSpellsReconciled({ ...withFeature, level: 2 }).activeSpellIds).toEqual([])
+    expect(withActiveEffectsReconciled(withFeature)).toBe(withFeature)
+    expect(withActiveEffectsReconciled({ ...withFeature, classFeatures: [] }).activeSpellIds).toEqual([])
+    expect(withActiveEffectsReconciled({ ...withFeature, level: 2 }).activeSpellIds).toEqual([])
   })
 
   it("keeps a prepared spell in effect after its item is unequipped", () => {
     const before = character({ spells: [{ ...bless, prepared: true }], equipment: [ring({ equipped: false })], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(before)).toBe(before)
+    expect(withActiveEffectsReconciled(before)).toBe(before)
   })
 
   it("drops the id of a deleted spell", () => {
     const before = character({ spells: [], activeSpellIds: ["bless"] })
-    expect(withActiveSpellsReconciled(before).activeSpellIds).toEqual([])
+    expect(withActiveEffectsReconciled(before).activeSpellIds).toEqual([])
   })
 
   it("leaves a character with nothing in effect untouched", () => {
     const before = character({ spells: [unpreparedBless] })
-    expect(withActiveSpellsReconciled(before)).toBe(before)
+    expect(withActiveEffectsReconciled(before)).toBe(before)
   })
 })
 
-describe("spellEndsOnRest", () => {
+describe("durationEndsOnRest", () => {
   it.each(["1 round", "10 rounds", "10 minutes", "1 minute", "up to 1 minute", "Concentration, up to 10 minutes", "Concentration up to 10 minutes", "1 hour", "Up To 1 Hour", "60 MINUTES"])(
     "ends %s on any rest",
-    (duration) => expect(spellEndsOnRest(duration)).toBe("any-rest"),
+    (duration) => expect(durationEndsOnRest(duration)).toBe("any-rest"),
   )
 
   it.each(["2 hours", "up to 2 hours", "Concentration, up to 8 hours", "8 hours", "8 hour"])(
     "ends %s on a long rest",
-    (duration) => expect(spellEndsOnRest(duration)).toBe("long-rest"),
+    (duration) => expect(durationEndsOnRest(duration)).toBe("long-rest"),
   )
 
   it.each(["9 hours", "24 hours", "10 days", "Until dispelled", "Special", "Instantaneous", "1 min", "1 hour or until dispelled", "", undefined])(
     "never ends %s",
-    (duration) => expect(spellEndsOnRest(duration)).toBeNull(),
+    (duration) => expect(durationEndsOnRest(duration)).toBeNull(),
   )
 })
 
 describe("spells ended by a rest", () => {
   const character = { spells: allSpells, activeSpellIds: ["bless", "mage-armor", "longstrider", "alarm"] }
 
+  const afterRest = (rest: "short" | "long") => withEffectsEndedByRest({ ...createDefaultCharacter(), ...character }, rest).activeSpellIds
+
   it("ends minute and one-hour spells on a short rest", () => {
     expect(spellsEndedByRest(character, "short").map((s) => s.id)).toEqual(["bless", "longstrider"])
-    expect(activeSpellIdsAfterRest(character, "short")).toEqual(["mage-armor", "alarm"])
+    expect(afterRest("short")).toEqual(["mage-armor", "alarm"])
   })
 
   it("also ends spells of up to 8 hours on a long rest", () => {
     expect(spellsEndedByRest(character, "long").map((s) => s.id)).toEqual(["bless", "mage-armor", "longstrider"])
-    expect(activeSpellIdsAfterRest(character, "long")).toEqual(["alarm"])
+    expect(afterRest("long")).toEqual(["alarm"])
+  })
+})
+
+// ── Features in effect ────────────────────────────────────────────────────────────────────────
+
+describe("features in effect", () => {
+  const rage = makeFeature({
+    id: "rage", name: "Rage", featureType: "Action", actionKind: "bonus-action", duration: "10 minutes", maxUses: 2, uses: 0,
+    rollAdvantage: ["strength-save"], skillAdvantage: ["athletics"],
+  })
+  const duplicity = makeFeature({ id: "duplicity", name: "Invoke Duplicity", featureType: "Action", actionKind: "action", duration: "1 minute", concentration: true })
+  const sacredWeapon = makeFeature({ id: "sacred", name: "Sacred Weapon", source: "feat", featureType: "Action", actionKind: "other", duration: "8 hours", level: 3 })
+  const secondWind = makeFeature({ id: "wind", name: "Second Wind", featureType: "Action", actionKind: "bonus-action" })
+  const character = (overrides: Partial<Character> = {}): Character => ({
+    ...createDefaultCharacter(), level: 3, skills: skillsWith({}),
+    classFeatures: [rage, duplicity, secondWind], feats: [sacredWeapon],
+    spells: allSpells.map((spell) => ({ ...spell, prepared: true })), ...overrides,
+  })
+  const ids = (entries: { id: string }[]) => entries.map((entry) => entry.id)
+
+  describe("activeFeatures", () => {
+    it("lists concentration first, then the others in the order used, from every feature list", () => {
+      expect(ids(activeFeatures(character({ activeFeatureIds: ["sacred", "rage", "duplicity"] })))).toEqual(["duplicity", "sacred", "rage"])
+    })
+
+    it("is empty without activeFeatureIds", () => {
+      expect(activeFeatures(character())).toEqual([])
+    })
+
+    it.each([
+      ["deleted", []],
+      ["that no longer lasts", [{ ...rage, duration: undefined }]],
+      ["that is now instantaneous", [{ ...rage, duration: "Instantaneous" }]],
+      ["that is no longer an action", [{ ...rage, actionKind: undefined }]],
+      ["gained at a level not reached", [{ ...rage, level: 4 }]],
+    ])("leaves out a feature %s, which reconciling then ends", (_label, classFeatures) => {
+      const before = character({ classFeatures, activeFeatureIds: ["rage", "sacred"] })
+      expect(ids(activeFeatures(before))).toEqual(["sacred"])
+      expect(withActiveEffectsReconciled(before).activeFeatureIds).toEqual(["sacred"])
+    })
+  })
+
+  it("reconciles nothing while every feature in effect can still be used", () => {
+    const before = character({ activeFeatureIds: ["rage"] })
+    expect(withActiveEffectsReconciled(before)).toBe(before)
+  })
+
+  // Only one thing can be concentrated on, also when an edit makes one already in effect need it
+  describe("when an edit leaves two things in effect that need concentration", () => {
+    const concentratingRage = { ...rage, concentration: true }
+
+    it("ends the spell concentrated on when a feature in effect starts to need concentration", () => {
+      const before = character({ activeSpellIds: ["bless", "alarm"], activeFeatureIds: ["rage"] })
+      const edited = { ...before, classFeatures: [concentratingRage, duplicity, secondWind] }
+      expect(withActiveEffectsReconciled(edited, before)).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage"] })
+    })
+
+    it("ends the feature concentrated on when a spell in effect starts to need concentration", () => {
+      const before = character({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })
+      const spells = (before.spells ?? []).map((spell) => (spell.id === "alarm" ? { ...spell, concentration: true } : spell))
+      expect(withSpells(before, spells)).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage"] })
+    })
+
+    it("keeps the last started of one kind when nothing says which is new", () => {
+      const saved = character({ classFeatures: [concentratingRage, duplicity], activeFeatureIds: ["duplicity", "rage"] })
+      expect(withActiveEffectsReconciled(saved).activeFeatureIds).toEqual(["rage"])
+    })
+  })
+
+  it("lists every effect with concentration first, then spells before features", () => {
+    expect(ids(activeEffects(character({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })))).toEqual(["duplicity", "alarm", "rage"])
+  })
+
+  describe("withFeatureUsed", () => {
+    it("spends a use and puts the feature in effect", () => {
+      const after = withFeatureUsed(character(), rage)
+      expect(after.activeFeatureIds).toEqual(["rage"])
+      expect(after.classFeatures?.find((feature) => feature.id === "rage")?.uses).toBe(1)
+    })
+
+    it("puts a feature that doesn't track uses in effect, spending none", () => {
+      const before = character()
+      const after = withFeatureUsed(before, duplicity)
+      expect(after.activeFeatureIds).toEqual(["duplicity"])
+      expect(after.classFeatures).toBe(before.classFeatures)
+    })
+
+    it("changes nothing with no use left, or for a feature that doesn't last", () => {
+      const spent = { ...rage, uses: 2 }
+      const before = character({ classFeatures: [spent, secondWind] })
+      expect(withFeatureUsed(before, spent)).toBe(before)
+      expect(withFeatureUsed(before, secondWind)).toBe(before)
+    })
+
+    it("counts uses scaled by proficiency bonus", () => {
+      const scaled: Feature = { ...rage, maxUses: undefined, maxUsesMode: "proficiency-bonus", uses: 1 }
+      expect(hasUseLeft(scaled, character())).toBe(true)
+      expect(hasUseLeft({ ...scaled, uses: 2 }, character())).toBe(false)
+    })
+
+    it("ends what was being concentrated on, spell or feature, only when it needs concentration itself", () => {
+      const other = { ...duplicity, id: "other" }
+      const before = character({ classFeatures: [rage, duplicity, other], activeSpellIds: ["bless", "alarm"], activeFeatureIds: ["rage"] })
+      expect(withFeatureUsed(before, rage).activeSpellIds).toEqual(["bless", "alarm"])
+      const concentrating = withFeatureUsed(before, duplicity)
+      expect(concentrating).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })
+      expect(withFeatureUsed(concentrating, other).activeFeatureIds).toEqual(["rage", "other"])
+    })
+
+    it("is ended by casting a concentration spell, and not by any other", () => {
+      const before = character({ activeFeatureIds: ["rage", "duplicity"] })
+      expect(withSpellActivated(before, bless)).toMatchObject({ activeSpellIds: ["bless"], activeFeatureIds: ["rage"] })
+      expect(withSpellActivated(before, alarm)).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })
+    })
+  })
+
+  it("ends a feature, giving back no use", () => {
+    const used = withFeatureUsed(character(), rage)
+    const ended = withFeatureEnded(used, "rage")
+    expect(ended.activeFeatureIds).toEqual([])
+    expect(ended.classFeatures).toBe(used.classFeatures)
+  })
+
+  it("ends on a rest that outlasts it", () => {
+    const before = character({ activeFeatureIds: ["rage", "sacred"] })
+    expect(ids(featuresEndedByRest(before, "short"))).toEqual(["rage"])
+    expect(withEffectsEndedByRest(before, "short").activeFeatureIds).toEqual(["sacred"])
+    expect(withEffectsEndedByRest(before, "long").activeFeatureIds).toEqual([])
+  })
+
+  it("gives its advantage only while in effect, named as a feature", () => {
+    const raging = character({ activeFeatureIds: ["rage"] })
+    expect(getSavingThrowAdvantage(raging, "strength")).toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Rage Class Feature" })
+    expect(getSavingThrowAdvantage(raging, "wisdom").kinds).toEqual([])
+    expect(getEffectiveSkillAdvantage(raging, "athletics")).toMatchObject({ state: "advantage", advantageSources: ["Rage Class Feature"] })
+    expect(getSavingThrowAdvantage(character(), "strength").kinds).toEqual([])
+    expect(getEffectiveSkillAdvantage(character(), "athletics").state).toBe("none")
   })
 })
 

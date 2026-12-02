@@ -5,6 +5,26 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.15.0] - 2026-12-02
+
+### Added
+- **Advantage and disadvantage on attacks, initiative and saving throws** — features, spells and items can now give advantage or disadvantage on attack rolls (all of them, or only weapon, melee weapon, ranged weapon or spell attacks), initiative, all saving throws or a single ability's, as well as on skills. A weapon can also give it on its own attacks only. Initiative, saving throws, spell attack and the attacks on action cards show an A or D badge, with a tooltip naming each source. Any advantage and any disadvantage on the same roll cancel out, and the tooltip says so. An item gives it while equipped and, on these rolls, attuned if it requires attunement; it needn't be magic
+- **Advantage/Disadvantage feature type** — gives advantage or disadvantage on chosen rolls and skills, by level tier
+- **Advantage from spells in effect** — a spell with a duration or concentration can give advantage or disadvantage, which applies only while the spell is in effect
+- **Features that last** — a feature used as an action can have a duration and need concentration, such as a Barbarian's Rage. Its action card gets a Use button that spends a use and puts it in effect, and an End button to stop it. While in effect it shows as a pill in the stats bar and gives any advantage or disadvantage set on it. Concentration is shared with spells, so starting one ends the other, and a rest ends the features whose duration it outlasts
+- **Advantage and disadvantage added in combat** — Advantage and Disadvantage lists in the Combat Stats module take a reason, such as Help, and the skill or roll it applies to, or "Reminder only" for one the sheet applies to nothing. Each shows as a pill in the stats bar, and any rest clears them
+- An action card's expanded view lists what gives its attack advantage or disadvantage, and what its own spell, feature or item gives advantage or disadvantage on
+- The rest dialog lists the features and the combat advantage and disadvantage the rest will end
+- The AI chatbot import prompt asks for the duration and concentration of features that last
+
+### Changed
+- The stats bar's pills for spells in effect show an A or D badge when the spell gives advantage or disadvantage
+- In lists with a "+ Add" chip beside their label, the chip now follows the label instead of sitting at the far right
+- A list's "Custom…" text field stays open when focus leaves it, and has a cancel button
+
+### Fixed
+- Editing a spell in effect so that two need concentration at once now ends all but one of them
+
 ## [v1.14.0] - 2026-12-01
 
 ### Added
