@@ -607,6 +607,62 @@ describe("CombatStatsModule", () => {
     })
   })
 
+  // Saved as they change, like conditions, so they can be added mid-fight without the edit form
+  describe("Advantage and Disadvantage", () => {
+    it("adds an advantage from the + Add chip, with the reason typed", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      render(() => <CombatStatsModule character={makeCharacter()} onUpdate={onUpdate} />)
+      expect(screen.queryByTestId("combat-advantage-input")).not.toBeInTheDocument()
+      await user.click(screen.getByTestId("combat-advantage-add"))
+      await user.type(screen.getByTestId("combat-advantage-input"), "Help{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [{ name: "Help", kind: "advantage" }] }))
+    })
+
+    it("adds a disadvantage after the advantages already held", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage" }] })} onUpdate={onUpdate} />)
+      await user.click(screen.getByTestId("combat-disadvantage-add"))
+      await user.type(screen.getByTestId("combat-disadvantage-input"), "Distracted{Enter}")
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        combatAdvantages: [{ name: "Help", kind: "advantage" }, { name: "Distracted", kind: "disadvantage" }],
+      }))
+    })
+
+    it("lists each kind under its own label and removes one on a click of its chip", () => {
+      const onUpdate = vi.fn()
+      const combatAdvantages = [{ name: "Help", kind: "advantage" as const }, { name: "Distracted", kind: "disadvantage" as const }]
+      render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages })} onUpdate={onUpdate} />)
+      expect(screen.getByRole("button", { name: "Remove advantage Help" })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Remove disadvantage Distracted" }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ combatAdvantages: [{ name: "Help", kind: "advantage" }] }))
+    })
+
+    it("shows None for each kind when there are none", () => {
+      render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage" }] })} onUpdate={vi.fn()} />)
+      const disadvantage = screen.getByText("Disadvantage").closest('[data-sem="chip-list-editor"]') as HTMLElement
+      expect(within(disadvantage).getByText("None")).toBeInTheDocument()
+    })
+
+    it("shows them read-only, with no add or remove controls, on a read-only sheet", () => {
+      render(() => (
+        <ReadOnlyProvider value={true}>
+          <CombatStatsModule character={makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage" }] })} onUpdate={vi.fn()} />
+        </ReadOnlyProvider>
+      ))
+      expect(screen.getByText("Help")).toBeInTheDocument()
+      expect(screen.queryByTestId("combat-advantage-add")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("combat-advantage-remove-Help")).not.toBeInTheDocument()
+    })
+
+    it("has no accessibility violations with both kinds shown", async () => {
+      const combatAdvantages = [{ name: "Help", kind: "advantage" as const }, { name: "Distracted", kind: "disadvantage" as const }]
+      const { container } = render(() => <CombatStatsModule character={makeCharacter({ combatAdvantages })} onUpdate={vi.fn()} />)
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
   describe("Condition Immunities", () => {
     it("adds a condition immunity when selected from the dropdown", async () => {
       const user = userEvent.setup()

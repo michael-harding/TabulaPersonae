@@ -55,6 +55,9 @@ import {
   getEffectiveSkillProficiency,
   getEffectiveSkillAdvantage,
   skillAdvantageParts,
+  skillAdvantageKinds,
+  combatAdvantageNames,
+  withCombatAdvantageNames,
   getEquipmentSkillEffectTotals,
   getAbilityScoreBaseMax,
   inferFeatureType,
@@ -2337,6 +2340,91 @@ describe("getEffectiveSkillAdvantage", () => {
         state: "none", isManualOverride: false, advantageSources: ["Cat's Grace Spell"], disadvantageSources: ["Chainmail"],
       })
     })
+  })
+
+  describe("from combat advantages", () => {
+    const character = (overrides: Partial<Character> = {}) => ({
+      skills: skillsWith({}), equipment: [], classFeatures: [], speciesTraits: [], feats: [], level: 1,
+      combatAdvantages: [{ name: "Help", kind: "advantage" as const }], ...overrides,
+    })
+
+    it("grants advantage on every skill, named as entered", () => {
+      for (const skill of ["stealth", "arcana", "athletics"] as const) {
+        expect(getEffectiveSkillAdvantage(character(), skill)).toEqual({ state: "advantage", isManualOverride: false, advantageSources: ["Help"], disadvantageSources: [] })
+      }
+    })
+
+    it("grants disadvantage on every skill", () => {
+      expect(getEffectiveSkillAdvantage(character({ combatAdvantages: [{ name: "Distracted", kind: "disadvantage" }] }), "insight"))
+        .toEqual({ state: "disadvantage", isManualOverride: false, advantageSources: [], disadvantageSources: ["Distracted"] })
+    })
+
+    it("cancels against an item's disadvantage on the same skill", () => {
+      const chainmail = makeMagicItem({ magic: false, name: "Chainmail", modifiers: { skillDisadvantage: ["stealth"] } })
+      expect(getEffectiveSkillAdvantage(character({ equipment: [chainmail] }), "stealth")).toEqual({
+        state: "none", isManualOverride: false, advantageSources: ["Help"], disadvantageSources: ["Chainmail"],
+      })
+    })
+
+    it("loses to a disadvantage set by hand on the skill", () => {
+      const skills = skillsWith({ stealth: { proficient: false, expertise: false, disadvantage: true } })
+      expect(getEffectiveSkillAdvantage(character({ skills }), "stealth")).toEqual({ state: "disadvantage", isManualOverride: true, advantageSources: ["Help"], disadvantageSources: [] })
+    })
+  })
+})
+
+describe("combatAdvantageNames", () => {
+  it("lists the names of one kind in the order added", () => {
+    const combatAdvantages = [
+      { name: "Help", kind: "advantage" as const },
+      { name: "Distracted", kind: "disadvantage" as const },
+      { name: "Bardic Cheer", kind: "advantage" as const },
+    ]
+    expect(combatAdvantageNames({ combatAdvantages }, "advantage")).toEqual(["Help", "Bardic Cheer"])
+    expect(combatAdvantageNames({ combatAdvantages }, "disadvantage")).toEqual(["Distracted"])
+  })
+
+  it("is empty when there are none", () => {
+    expect(combatAdvantageNames({}, "advantage")).toEqual([])
+  })
+})
+
+describe("withCombatAdvantageNames", () => {
+  const combatAdvantages = [
+    { name: "Help", kind: "advantage" as const },
+    { name: "Distracted", kind: "disadvantage" as const },
+  ]
+
+  it("adds a new name at the end", () => {
+    expect(withCombatAdvantageNames({ combatAdvantages }, "advantage", ["Help", "Bardic Cheer"])).toEqual([
+      ...combatAdvantages, { name: "Bardic Cheer", kind: "advantage" },
+    ])
+  })
+
+  it("removes a name no longer given, leaving the other kind as it is", () => {
+    expect(withCombatAdvantageNames({ combatAdvantages }, "advantage", [])).toEqual([{ name: "Distracted", kind: "disadvantage" }])
+  })
+
+  it("keeps a name of the other kind that matches one being removed", () => {
+    const both = [{ name: "Help", kind: "advantage" as const }, { name: "Help", kind: "disadvantage" as const }]
+    expect(withCombatAdvantageNames({ combatAdvantages: both }, "disadvantage", [])).toEqual([{ name: "Help", kind: "advantage" }])
+  })
+
+  it("starts the list when there is none", () => {
+    expect(withCombatAdvantageNames({}, "disadvantage", ["Distracted"])).toEqual([{ name: "Distracted", kind: "disadvantage" }])
+  })
+})
+
+describe("skillAdvantageKinds", () => {
+  it("names advantage, disadvantage or both, advantage first", () => {
+    expect(skillAdvantageKinds({ skillAdvantage: ["stealth"] })).toEqual(["advantage"])
+    expect(skillAdvantageKinds({ skillDisadvantage: ["stealth"] })).toEqual(["disadvantage"])
+    expect(skillAdvantageKinds({ skillDisadvantage: ["arcana"], skillAdvantage: ["stealth"] })).toEqual(["advantage", "disadvantage"])
+  })
+
+  it("is empty for empty or absent lists", () => {
+    expect(skillAdvantageKinds({ skillAdvantage: [], skillDisadvantage: [] })).toEqual([])
+    expect(skillAdvantageKinds({})).toEqual([])
   })
 })
 

@@ -44,6 +44,12 @@ type ChipListEditorProps<T extends string> = {
    * that swaps the menu's "+ Add" chip for the free-text input and its "+ Add" chip.
    */
   allowCustom?: boolean
+  /**
+   * Without `options`: keep the free-text input hidden until the "+ Add" chip beside the label is
+   * clicked, as the "Custom…" entry does, for a list that is always editable and would otherwise
+   * always show an empty input.
+   */
+  addOpensInput?: boolean
   /** Display text for a value, when it differs from the value itself. */
   optionLabel?: (value: T) => string
   /** Placeholder for the free-text input. */
@@ -66,18 +72,28 @@ type ChipListEditorProps<T extends string> = {
  * immunities, conditions, advantage/disadvantage. Values are removed by clicking their chip and
  * added through a single "+ Add" chip: next to the label, opening a menu, for a closed list; or
  * beside a text input for free text. A closed list that allows custom values shows one or the
- * other, never both. With `editing` false it is the matching read-only display.
+ * other, never both, and so does free text with `addOpensInput`. With `editing` false it is the
+ * matching read-only display.
  */
 export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) {
   const [newValue, setNewValue] = createSignal("")
   const [customOpen, setCustomOpen] = createSignal(false)
-  // Set while the input closes, so the menu's "+ Add" chip takes focus when it reappears.
+  // Set while the input closes, so the label's "+ Add" chip takes focus when it reappears.
   let refocusMenu = false
+  const refocusAddChip = (el: HTMLButtonElement) => {
+    if (!refocusMenu) return
+    refocusMenu = false
+    // The ref runs before the chip is in the document; focus it once it is.
+    queueMicrotask(() => el.focus())
+  }
   const editing = () => props.editing ?? true
   const variant = () => props.variant ?? "secondary"
   const text = (value: T) => props.optionLabel?.(value) ?? value
   const addLabel = () => `Add ${props.itemLabel}`
   const isEmpty = () => props.values.length === 0 && (props.grantedValues ?? []).length === 0
+  // Whether the input stays hidden until asked for: by the menu's "Custom…" entry, or by the
+  // label's "+ Add" chip with addOpensInput
+  const inputOnRequest = () => !!props.options || !!props.addOpensInput
 
   const held = (value: string) => props.values.find((existing) => sameText(existing, value))
   const add = (value: T) => props.onChange([...props.values, value])
@@ -139,12 +155,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
               <Tooltip content={addLabel()}>
                 <DropdownMenuTrigger
                   as={ChipButton}
-                  ref={(el: HTMLButtonElement) => {
-                    if (!refocusMenu) return
-                    refocusMenu = false
-                    // The ref runs before the chip is in the document; focus it once it is.
-                    queueMicrotask(() => el.focus())
-                  }}
+                  ref={refocusAddChip}
                   data-test={`${props["data-test"]}-add`}
                   action="add"
                   variant="outline"
@@ -177,6 +188,20 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+        </Show>
+        <Show when={editing() && !customOpen() && !props.options && props.addOpensInput}>
+          <Tooltip content={addLabel()}>
+            <ChipButton
+              ref={refocusAddChip}
+              data-test={`${props["data-test"]}-add`}
+              action="add"
+              variant="outline"
+              aria-label={addLabel()}
+              onClick={() => setCustomOpen(true)}
+            >
+              Add
+            </ChipButton>
+          </Tooltip>
         </Show>
       </div>
       <Show when={!isEmpty() || props.emptyText}>
@@ -213,7 +238,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
           </For>
         </div>
       </Show>
-      <Show when={editing() && (!props.options || customOpen())}>
+      <Show when={editing() && (!inputOnRequest() || customOpen())}>
         <div class="flex items-center gap-2">
           <Input
             ref={(el: HTMLInputElement) => { if (customOpen()) queueMicrotask(() => el.focus()) }}

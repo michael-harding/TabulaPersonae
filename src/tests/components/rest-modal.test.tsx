@@ -312,6 +312,43 @@ describe("RestModal", () => {
     })
   })
 
+  describe("advantage and disadvantage added in combat", () => {
+    const combatAdvantages = [{ name: "Help", kind: "advantage" as const }, { name: "Distracted", kind: "disadvantage" as const }]
+    const confirm = () => fireEvent.click(within(getDialog()).getByRole("button", { name: /confirm rest/i }))
+    const switchToLong = () => fireEvent.click(within(getDialog()).getByRole("button", { name: /long rest/i }))
+    const endingList = () => within(getDialog()).getByRole("list", { name: "Ending Advantage and Disadvantage" })
+
+    it("lists each with its kind and clears them on a short rest", () => {
+      const onRest = vi.fn()
+      openModal(makeCharacter({ combatAdvantages }), onRest)
+      expect(within(endingList()).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["HelpAdvantage", "DistractedDisadvantage"])
+      confirm()
+      expect(onRest.mock.calls[0][0].combatAdvantages).toEqual([])
+    })
+
+    it("clears them on a long rest", () => {
+      const onRest = vi.fn()
+      openModal(makeCharacter({ combatAdvantages }), onRest)
+      switchToLong()
+      expect(endingList()).toBeInTheDocument()
+      confirm()
+      expect(onRest.mock.calls[0][0].combatAdvantages).toEqual([])
+    })
+
+    it("shows no list and adds no combatAdvantages to a character without any", () => {
+      const onRest = vi.fn()
+      openModal(makeCharacter(), onRest)
+      expect(within(getDialog()).queryByText("Ending Advantage and Disadvantage")).not.toBeInTheDocument()
+      confirm()
+      expect(onRest.mock.calls[0][0]).not.toHaveProperty("combatAdvantages")
+    })
+
+    it("has no accessibility violations with the list shown", async () => {
+      openModal(makeCharacter({ combatAdvantages }))
+      expect((await axe(getDialog())).violations).toHaveLength(0)
+    })
+  })
+
   describe("long rest", () => {
     const switchToLong = () =>
       fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /long rest/i }))

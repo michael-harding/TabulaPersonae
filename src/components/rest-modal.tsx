@@ -62,6 +62,9 @@ export function RestModal(props: RestModalProps) {
   const endingSpells = () => spellsEndedByRest(props.character, restType())
   const activeSpellsAfter = (char: Character, rest: "short" | "long") =>
     char.activeSpellIds ? { activeSpellIds: activeSpellIdsAfterRest(char, rest) } : {}
+  // Every rest ends the advantage and disadvantage added in combat
+  const endingCombatAdvantages = () => props.character.combatAdvantages ?? []
+  const combatAdvantagesAfter = (char: Character) => (char.combatAdvantages?.length ? { combatAdvantages: [] } : {})
 
   const handleClose = () => {
     setDicesToSpend(0)
@@ -100,6 +103,7 @@ export function RestModal(props: RestModalProps) {
         backgroundFeatures: resetMatching(safeFeatures(char.backgroundFeatures), "short-rest"),
         equipment: (char.equipment ?? []).map((item) => reconcileEquipmentRest(item, ["short-rest"])),
         ...activeSpellsAfter(char, "short"),
+        ...combatAdvantagesAfter(char),
       })
       if (spent === 0) handleClose()
     } else {
@@ -121,6 +125,7 @@ export function RestModal(props: RestModalProps) {
         backgroundFeatures: resetMatching(safeFeatures(char.backgroundFeatures), "short-rest", "long-rest"),
         equipment: (char.equipment ?? []).map((item) => reconcileEquipmentRest(item, ["short-rest", "long-rest"])),
         ...activeSpellsAfter(char, "long"),
+        ...combatAdvantagesAfter(char),
       })
       handleClose()
     }
@@ -280,6 +285,22 @@ export function RestModal(props: RestModalProps) {
                     <li class="text-sm flex items-center justify-between">
                       <span>{spell.name}</span>
                       <span class="text-xs text-muted-foreground">{spell.duration}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
+          </Show>
+
+          <Show when={endingCombatAdvantages().length > 0}>
+            <div class="space-y-2">
+              <div class="text-sm font-medium" id="rest-ending-combat-advantages-heading">Ending Advantage and Disadvantage</div>
+              <ul class="space-y-1" aria-labelledby="rest-ending-combat-advantages-heading" data-test="rest-ending-combat-advantages">
+                <For each={endingCombatAdvantages()}>
+                  {(entry) => (
+                    <li class="text-sm flex items-center justify-between">
+                      <span>{entry.name}</span>
+                      <span class="text-xs text-muted-foreground">{entry.kind === "advantage" ? "Advantage" : "Disadvantage"}</span>
                     </li>
                   )}
                 </For>

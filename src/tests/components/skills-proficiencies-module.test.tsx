@@ -255,6 +255,14 @@ describe("SkillsProficienciesModule", () => {
       expect(screen.getByText("A")).toBeInTheDocument()
       expect(screen.queryByText("D")).not.toBeInTheDocument()
     })
+
+    it("shows an A pip on every skill for an advantage added in combat, named in its tooltip", async () => {
+      const character = makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage" }] })
+      render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
+      const pips = screen.getAllByRole("group", { name: "Advantage" })
+      expect(pips).toHaveLength(18)
+      await expectTapTooltip(pips[0], "Advantage — granted by Help")
+    })
   })
 
   describe("edit mode — skill proficiency/expertise", () => {

@@ -4,8 +4,9 @@ import Zap from "lucide-solid/icons/zap"
 import Sword from "lucide-solid/icons/sword"
 import Heart from "lucide-solid/icons/heart"
 
-import type { Character } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeSpells } from "@/lib/character-utils"
+import type { AdvantageKind, Character } from "@/lib/character-types"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeSpells, skillAdvantageKinds } from "@/lib/character-utils"
+import { AdvantageBadge } from "@/components/ui/advantage-badge"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useHpDisplay } from "@/hooks/use-hp-display"
 import { cn, SPELL_EFFECT_COLOR, TEMP_HP_COLOR } from "@/lib/utils"
@@ -17,8 +18,24 @@ import { cn, SPELL_EFFECT_COLOR, TEMP_HP_COLOR } from "@/lib/utils"
  */
 export const MENU_BUTTON_FLOATING = "fixed left-4 top-3 z-40"
 
-// The status pills: spells in effect and conditions
+// The status pills: spells in effect, advantage and disadvantage, and conditions
 const PILL = "inline-flex items-center px-1.5 py-0.5 text-xs font-medium rounded-full"
+// A pill ending in A and D badges: the badges sit closer to its edge than text would
+const PILL_WITH_BADGES = "gap-1 pr-0.5"
+
+/** The A and D badges at a pill's right, each named for a screen reader. */
+function AdvantageBadges(props: { kinds: AdvantageKind[]; pillTest: string }) {
+  return (
+    <For each={props.kinds}>
+      {(kind) => (
+        <>
+          <span class="sr-only">{`, ${kind}`}</span>
+          <AdvantageBadge data-test={`${props.pillTest}-${kind}-badge`} kind={kind} aria-hidden="true" />
+        </>
+      )}
+    </For>
+  )
+}
 
 interface StatsBarProps {
   character: Character
@@ -39,6 +56,7 @@ export function StatsBar(props: StatsBarProps) {
   )
   const conditions = createMemo(() => displayedConditions(props.character))
   const spellEffects = createMemo(() => activeSpells(props.character))
+  const combatAdvantages = () => props.character.combatAdvantages ?? []
   // Resolved once: a JSX prop is a getter that builds a new instance of the menu on every read, and
   // the bar needs it in three places
   const menu = children(() => props.menu)
@@ -98,19 +116,32 @@ export function StatsBar(props: StatsBarProps) {
               </Tooltip>
             </Show>
 
-            {/* Spells in effect, then conditions */}
-            <Show when={spellEffects().length > 0 || conditions().length > 0}>
+            {/* Spells in effect, then advantage and disadvantage added in combat, then conditions */}
+            <Show when={spellEffects().length > 0 || combatAdvantages().length > 0 || conditions().length > 0}>
               <div class="w-px h-4 bg-border shrink-0" />
               <div class="flex items-center gap-1.5 flex-wrap">
                 <For each={spellEffects()}>
-                  {(spell) => (
-                    // Solid while concentrating, outlined otherwise; the hidden lead-in says which to a screen reader
-                    <span
-                      data-test={`status-${spell.concentration ? "concentration" : "duration"}-${spell.id}`}
-                      class={cn(PILL, spell.concentration ? SPELL_EFFECT_COLOR.concentration : SPELL_EFFECT_COLOR.duration)}
-                    >
-                      <span class="sr-only">{spell.concentration ? "Concentrating on " : "Active: "}</span>
-                      {spell.name}
+                  {(spell) => {
+                    const kinds = () => skillAdvantageKinds(spell)
+                    const pillTest = () => `status-${spell.concentration ? "concentration" : "duration"}-${spell.id}`
+                    return (
+                      // Solid while concentrating, outlined otherwise; the hidden lead-in says which to a screen reader
+                      <span
+                        data-test={pillTest()}
+                        class={cn(PILL, spell.concentration ? SPELL_EFFECT_COLOR.concentration : SPELL_EFFECT_COLOR.duration, kinds().length > 0 && PILL_WITH_BADGES)}
+                      >
+                        <span class="sr-only">{spell.concentration ? "Concentrating on " : "Active: "}</span>
+                        {spell.name}
+                        <AdvantageBadges kinds={kinds()} pillTest={pillTest()} />
+                      </span>
+                    )
+                  }}
+                </For>
+                <For each={combatAdvantages()}>
+                  {(entry) => (
+                    <span data-test={`status-${entry.kind}-${entry.name}`} class={cn(PILL, SPELL_EFFECT_COLOR.duration, PILL_WITH_BADGES)}>
+                      {entry.name}
+                      <AdvantageBadges kinds={[entry.kind]} pillTest={`status-${entry.kind}-${entry.name}`} />
                     </span>
                   )}
                 </For>

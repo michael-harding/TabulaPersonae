@@ -7,6 +7,7 @@ import { useModuleEdit } from "@/hooks/use-module-edit"
 import { getSkillModifier, getAbilityModifier, getEffectiveProficiencyBonus, isCalculated, isSenseCalculated, getCustomSense, CUSTOMIZABLE_VALUES, getPassiveScore, formatModifier, formatTerm, formatBonusTerm, formatLeadingTerm, getSavingThrowModifier, getEffectiveAbilityScores, getEquipmentModifierTotals, getActiveFeatureEffects, getEffectiveSenses, getEffectiveDamageResistances, getEffectiveDamageImmunities, getEffectiveDamageVulnerabilities, getEffectiveLanguages, getEffectiveProficiencies, getEffectiveSavingThrowProficiency, getEffectiveSkillProficiency, getEffectiveSkillAdvantage, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, SKILL_ABILITY_MAP, SKILL_DISPLAY_NAMES, ABILITY_DISPLAY_NAMES, ABILITY_TITLE_CASE as ABILITY_ABBREVIATIONS } from "@/lib/character-utils"
 import type { SkillAdvantageState } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
+import { AdvantageBadge } from "@/components/ui/advantage-badge"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import { Chip } from "@/components/ui/chip"
 import { ToggleChip } from "@/components/ui/chip-button"
@@ -59,7 +60,7 @@ function SkillAdvantagePips(props: {
               onClick={() => props.onToggleAdvantage()}
               class={cn(TOUCH_TARGET_BOX, "cursor-pointer")}
             >
-              <span class={`inline-flex items-center justify-center w-4 h-4 rounded-full text-xs font-bold leading-none ${props.state === "advantage" ? "bg-green-600 text-white" : "border border-foreground text-foreground"}`}>A</span>
+              <AdvantageBadge kind="advantage" filled={props.state === "advantage"} />
             </button>
           </Tooltip>
           <Tooltip content={tooltip("disadvantage")}>
@@ -71,19 +72,19 @@ function SkillAdvantagePips(props: {
               onClick={() => props.onToggleDisadvantage()}
               class={cn(TOUCH_TARGET_BOX, "cursor-pointer")}
             >
-              <span class={`inline-flex items-center justify-center w-4 h-4 rounded-full text-xs font-bold leading-none ${props.state === "disadvantage" ? "bg-destructive text-destructive-foreground" : "border border-foreground text-foreground"}`}>D</span>
+              <AdvantageBadge kind="disadvantage" filled={props.state === "disadvantage"} />
             </button>
           </Tooltip>
         </div>
       </Show>
       <Show when={!props.editable && props.state === "advantage"}>
         <Tooltip content={tooltip("advantage")} triggerFocusable triggerLabel="Advantage">
-          <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-green-600 text-white text-xs font-bold leading-none">A</span>
+          <AdvantageBadge kind="advantage" />
         </Tooltip>
       </Show>
       <Show when={!props.editable && props.state === "disadvantage"}>
         <Tooltip content={tooltip("disadvantage")} triggerFocusable triggerLabel="Disadvantage">
-          <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-destructive text-destructive-foreground text-xs font-bold leading-none">D</span>
+          <AdvantageBadge kind="disadvantage" />
         </Tooltip>
       </Show>
     </>

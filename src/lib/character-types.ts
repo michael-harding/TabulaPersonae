@@ -366,6 +366,15 @@ export interface ActionSectionLayout {
   more?: string[]
 }
 
+export type AdvantageKind = "advantage" | "disadvantage"
+
+/** An advantage or disadvantage added by hand during combat, e.g. from the Help action. */
+export interface CombatAdvantage {
+  /** Why it applies, e.g. "Help". No two entries of the same kind share a name. */
+  name: string
+  kind: AdvantageKind
+}
+
 export interface Character {
   id: string
   name: string
@@ -485,6 +494,11 @@ export interface Character {
    * At most one is a concentration spell. Ids of deleted spells are ignored (see activeSpells).
    */
   activeSpellIds?: string[]
+  /**
+   * Advantages and disadvantages added by hand during combat, in the order added. Each counts on
+   * every skill check (see getEffectiveSkillAdvantage), and any rest clears them.
+   */
+  combatAdvantages?: CombatAdvantage[]
 
   // 2024-only
   subclass?: string

@@ -11,7 +11,7 @@ import { render, screen, fireEvent, waitFor, cleanup, cleanupPortals, expectTapT
 
 const DAMAGE_TYPES = ["Acid", "Cold", "Fire"]
 
-function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: boolean; editing?: boolean; grantedValues?: string[]; emptyText?: string; variant?: "secondary" | "outline" | "destructive" }) {
+function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: boolean; addOpensInput?: boolean; editing?: boolean; grantedValues?: string[]; emptyText?: string; variant?: "secondary" | "outline" | "destructive" }) {
   const [values, setValues] = createSignal(props.initial ?? [])
   return (
     <ChipListEditor
@@ -21,6 +21,7 @@ function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: 
       placeholder="e.g. Fire"
       options={props.options}
       allowCustom={props.allowCustom}
+      addOpensInput={props.addOpensInput}
       editing={props.editing}
       variant={props.variant}
       grantedValues={props.grantedValues}
@@ -96,6 +97,61 @@ describe("ChipListEditor", () => {
       fireEvent.keyDown(screen.getByTestId("resistances-input"), { key: "Escape" })
       expect(onDocumentKeyDown).toHaveBeenCalledTimes(1)
       document.removeEventListener("keydown", onDocumentKeyDown)
+    })
+  })
+
+  describe("free text behind the + Add chip (addOpensInput)", () => {
+    it("shows only the + Add chip beside the label until it is clicked", () => {
+      render(() => <Harness addOpensInput />)
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+      expect(screen.getAllByRole("button", { name: "Add resistance" })).toHaveLength(1)
+    })
+
+    it("swaps the chip for a focused input with its own + Add chip, and adds the typed value", async () => {
+      const user = userEvent.setup()
+      render(() => <Harness addOpensInput />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      const input = screen.getByTestId("resistances-input")
+      await waitFor(() => expect(input).toHaveFocus())
+      expect(screen.getAllByRole("button", { name: "Add resistance" })).toHaveLength(1)
+      await user.type(input, "Silvered")
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      expect(screen.getByRole("button", { name: "Remove resistance Silvered" })).toBeInTheDocument()
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    })
+
+    it("adds on Enter, then returns to the label's + Add chip and focuses it", async () => {
+      const user = userEvent.setup()
+      render(() => <Harness addOpensInput />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      await user.type(screen.getByTestId("resistances-input"), "Silvered{Enter}")
+      expect(screen.getByRole("button", { name: "Remove resistance Silvered" })).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole("button", { name: "Add resistance" })).toHaveFocus())
+    })
+
+    it("closes on Escape without adding, and refocuses the + Add chip", async () => {
+      const user = userEvent.setup()
+      render(() => <Harness addOpensInput />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      const input = screen.getByTestId("resistances-input")
+      await user.type(input, "Silv")
+      fireEvent.keyDown(input, { key: "Escape" })
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+      expect(screen.queryByText("Silv")).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole("button", { name: "Add resistance" })).toHaveFocus())
+    })
+
+    it("has no + Add chip when not editing", () => {
+      render(() => <Harness addOpensInput editing={false} initial={["Fire"]} />)
+      expect(screen.queryByRole("button", { name: "Add resistance" })).not.toBeInTheDocument()
+      expect(screen.getByText("Fire")).toBeInTheDocument()
+    })
+
+    it("has no accessibility violations with the input open", async () => {
+      const user = userEvent.setup()
+      const { container } = render(() => <Harness addOpensInput initial={["Fire"]} />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      expect((await axe(container)).violations).toHaveLength(0)
     })
   })
 

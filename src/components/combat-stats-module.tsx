@@ -7,8 +7,8 @@ import Skull from "lucide-solid/icons/skull"
 import CheckCircle from "lucide-solid/icons/check-circle"
 import XCircle from "lucide-solid/icons/x-circle"
 
-import type { Character } from "@/lib/character-types"
-import { getAbilityModifier, getProficiencyBonus, getEffectiveProficiencyBonus, getCustomValue, isCalculated, getPassiveScore, calculateEquippedAC, calculateInitiative, calculateMaxHitPoints, getEffectiveAbilityScore, getEffectiveSkillProficiency, formatModifier, formatTerm, formatLeadingTerm, getEffectiveMaxHp, CONDITIONS, getEffectiveMovementSpeeds, getMovementSpeedGrants, getEffectiveConditionImmunities, speciesGrantTooltip, ABILITY_TITLE_CASE, EXHAUSTION, MAX_EXHAUSTION_LEVEL, getExhaustionEffects } from "@/lib/character-utils"
+import type { AdvantageKind, Character } from "@/lib/character-types"
+import { getAbilityModifier, getProficiencyBonus, getEffectiveProficiencyBonus, getCustomValue, isCalculated, getPassiveScore, calculateEquippedAC, calculateInitiative, calculateMaxHitPoints, getEffectiveAbilityScore, getEffectiveSkillProficiency, formatModifier, formatTerm, formatLeadingTerm, getEffectiveMaxHp, CONDITIONS, getEffectiveMovementSpeeds, getMovementSpeedGrants, getEffectiveConditionImmunities, speciesGrantTooltip, ABILITY_TITLE_CASE, EXHAUSTION, MAX_EXHAUSTION_LEVEL, getExhaustionEffects, combatAdvantageNames, withCombatAdvantageNames } from "@/lib/character-utils"
 import { useHpDisplay } from "@/hooks/use-hp-display"
 import { useCalculatedValue } from "@/hooks/use-calculated-value"
 import { useModuleEdit } from "@/hooks/use-module-edit"
@@ -29,7 +29,8 @@ interface CombatStatsModuleProps {
 }
 
 // The fields this module's edit form shows (see useModuleEdit for how Save writes them).
-// Conditions, exhaustion, condition immunities and death saves save as they change, in either mode.
+// Conditions, exhaustion, advantage and disadvantage, condition immunities and death saves save as
+// they change, in either mode.
 const toDraft = (c: Character) => ({
   hitPoints: {
     current: c.hitPoints?.current ?? 0,
@@ -150,6 +151,11 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
   const setExhaustionLevel = (exhaustionLevel: number) => {
     if (isReadOnly) return
     props.onUpdate({ ...props.character, exhaustionLevel })
+  }
+
+  const setCombatAdvantages = (kind: AdvantageKind, names: string[]) => {
+    if (isReadOnly) return
+    props.onUpdate({ ...props.character, combatAdvantages: withCombatAdvantageNames(props.character, kind, names) })
   }
 
   const setConditionImmunities = (conditionImmunities: string[]) => {
@@ -459,6 +465,34 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
             </p>
           </div>
         </Show>
+
+        {/* Advantage and disadvantage added in combat: each counts on every skill check */}
+        <ChipListEditor
+          label="Advantage"
+          labelClass="text-sm text-muted-foreground"
+          itemLabel="advantage"
+          data-test="combat-advantage"
+          variant="outline"
+          emptyText="None"
+          editing={!isReadOnly}
+          addOpensInput
+          placeholder="Reason, e.g. Help"
+          values={combatAdvantageNames(props.character, "advantage")}
+          onChange={(names) => setCombatAdvantages("advantage", names)}
+        />
+        <ChipListEditor
+          label="Disadvantage"
+          labelClass="text-sm text-muted-foreground"
+          itemLabel="disadvantage"
+          data-test="combat-disadvantage"
+          variant="outline"
+          emptyText="None"
+          editing={!isReadOnly}
+          addOpensInput
+          placeholder="Reason, e.g. Distracted"
+          values={combatAdvantageNames(props.character, "disadvantage")}
+          onChange={(names) => setCombatAdvantages("disadvantage", names)}
+        />
 
         {/* Condition Immunities */}
         <ChipListEditor

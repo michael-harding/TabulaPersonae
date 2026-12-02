@@ -1,4 +1,4 @@
-import type { AbilityScores, ActionKind, AttackSaveFields, Character, Equipment, ItemModifiers, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
+import type { AbilityScores, ActionKind, AdvantageKind, AttackSaveFields, Character, CombatAdvantage, Equipment, ItemModifiers, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, HitPointsMode, SenseType, Skills, Spell, SpellSlotLevel, UseableEntry } from "./character-types"
 import { rollMany, parseDiceString, type DieSize } from "./dice"
 import { FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
@@ -774,11 +774,12 @@ export function spellSourceLabel(spell: Pick<Spell, "name">): string {
 // A manually-set advantage/disadvantage on the skill itself always wins outright, regardless of
 // what equipment, features or spells say (e.g. a player fighting blind overrides a mundane Stealth
 // disadvantage from armor). Only when neither is manually set do pooled equipment + feature +
-// spell sources apply, and per 5e's stacking rule, an advantage source and a disadvantage source
+// spell + combat sources apply, and per 5e's stacking rule, an advantage source and a disadvantage source
 // cancel each other out to "none" rather than combining. A spell counts only while it's in effect.
+// A combat advantage (see combatAdvantages) counts on every skill, named as entered.
 export function getEffectiveSkillAdvantage(
   character: Pick<Character, "skills" | "equipment" | "classFeatures" | "speciesTraits" | "feats" | "level">
-    & Partial<Pick<Character, "spells" | "activeSpellIds">>,
+    & Partial<Pick<Character, "spells" | "activeSpellIds" | "combatAdvantages">>,
   skill: keyof Skills,
 ): EffectiveSkillAdvantage {
   const own = character.skills?.[skill]
@@ -792,9 +793,11 @@ export function getEffectiveSkillAdvantage(
     spells.filter((spell) => spell[key]?.includes(skill)).map(spellSourceLabel)
   const advantageSources = [
     ...(equipTotals.advantage[skill] ?? []), ...(featureTotals.skillAdvantageGrants[skill] ?? []), ...spellSources("skillAdvantage"),
+    ...combatAdvantageNames(character, "advantage"),
   ]
   const disadvantageSources = [
     ...(equipTotals.disadvantage[skill] ?? []), ...(featureTotals.skillDisadvantageGrants[skill] ?? []), ...spellSources("skillDisadvantage"),
+    ...combatAdvantageNames(character, "disadvantage"),
   ]
 
   if (manualAdvantage || manualDisadvantage) {
@@ -1599,6 +1602,35 @@ export function getExhaustionEffects(edition: "2014" | "2024", level: number): s
 export function displayedConditions(character: Pick<Character, "conditions" | "exhaustionLevel">): string[] {
   const level = character.exhaustionLevel ?? 0
   return [...(character.conditions ?? []), ...(level > 0 ? [`${EXHAUSTION} ${level}`] : [])]
+}
+
+// ── Advantage and disadvantage added in combat ───────────────────────────────────────────────
+
+/** The names of the character's combat advantages of one kind, in the order added. */
+export function combatAdvantageNames(character: Pick<Character, "combatAdvantages">, kind: AdvantageKind): string[] {
+  return (character.combatAdvantages ?? []).filter((entry) => entry.kind === kind).map((entry) => entry.name)
+}
+
+/**
+ * combatAdvantages with those of one kind set to the given names: entries still named stay where
+ * they are, new names go at the end, and the other kind's entries are untouched.
+ */
+export function withCombatAdvantageNames(
+  character: Pick<Character, "combatAdvantages">,
+  kind: AdvantageKind,
+  names: string[],
+): CombatAdvantage[] {
+  const kept = (character.combatAdvantages ?? []).filter((entry) => entry.kind !== kind || names.includes(entry.name))
+  const keptNames = new Set(kept.filter((entry) => entry.kind === kind).map((entry) => entry.name))
+  return [...kept, ...names.filter((name) => !keptNames.has(name)).map((name) => ({ name, kind }))]
+}
+
+/** Whether a spell or feature gives advantage, disadvantage or both on any skill, advantage first. */
+export function skillAdvantageKinds(effects: Pick<FeatureEffects, "skillAdvantage" | "skillDisadvantage">): AdvantageKind[] {
+  return [
+    ...(effects.skillAdvantage?.length ? ["advantage" as const] : []),
+    ...(effects.skillDisadvantage?.length ? ["disadvantage" as const] : []),
+  ]
 }
 
 // ── Spells in effect ──────────────────────────────────────────────────────────────────────────
