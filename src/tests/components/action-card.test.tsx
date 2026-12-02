@@ -457,6 +457,30 @@ describe("ActionCard", () => {
       expect(within(view).getByText("Granted By:").parentElement).toHaveTextContent("Granted By: Ring of Shielding, Fey Touched Feat")
     })
 
+    it("lists what gives the attack advantage and disadvantage, and what the card's own spell or item gives", async () => {
+      render(() => (
+        <ActionCard {...makeProps({
+          attackBonus: 5,
+          attackAdvantage: { kinds: [], tooltip: "Cancelled", sources: { advantage: ["Help", "Reckless (melee)"], disadvantage: ["Prone"] } },
+          advantageGrants: { rollAdvantage: ["initiative"], skillAdvantage: ["perception"], skillDisadvantage: ["stealth"] },
+        })} />
+      ))
+      expect(screen.queryByText("Attack Advantage:")).not.toBeInTheDocument()
+      expand()
+      const row = (label: string) => within(expandedView()).getByText(label).parentElement
+      expect(row("Attack Advantage:")).toHaveTextContent("Attack Advantage: Help, Reckless (melee)")
+      expect(row("Attack Disadvantage:")).toHaveTextContent("Attack Disadvantage: Prone")
+      expect(row("Grants Advantage On:")).toHaveTextContent("Grants Advantage On: Initiative, Perception")
+      expect(row("Grants Disadvantage On:")).toHaveTextContent("Grants Disadvantage On: Stealth")
+      expect((await axe(expandedView())).violations).toHaveLength(0)
+    })
+
+    it("leaves out advantage and disadvantage when there are none", () => {
+      render(() => <ActionCard {...makeProps({ attackBonus: 5, attackAdvantage: { kinds: [], tooltip: "", sources: { advantage: [], disadvantage: [] } }, advantageGrants: {} })} />)
+      expand()
+      expect(within(expandedView()).queryByText(/advantage/i)).not.toBeInTheDocument()
+    })
+
     it("leaves out Granted By for a spell no source grants", () => {
       render(() => <ActionCard {...makeProps({ spellLevel: 1, grantedBy: [] })} />)
       expand()

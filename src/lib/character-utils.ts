@@ -841,6 +841,11 @@ export interface RollAdvantage {
   tooltip: string
 }
 
+/** The same with the names of what gives each kind, for a list of them. Both are named when they cancel out. */
+export interface SourcedRollAdvantage extends RollAdvantage {
+  sources: Record<AdvantageKind, string[]>
+}
+
 type RollAdvantageCharacter = FeatureEffectCharacter
   & Partial<Pick<Character, "equipment" | "spells" | "activeSpellIds" | "combatAdvantages">>
 
@@ -853,7 +858,7 @@ export function isItemRollAdvantageActive(item: Pick<Equipment, "equipped" | "ma
 }
 
 /** The advantage on a roll that any of `targets` covers; `weaponId` is the weapon an attack is made with. */
-function getRollAdvantage(character: RollAdvantageCharacter, targets: RollTarget[], weaponId?: string): RollAdvantage {
+function getRollAdvantage(character: RollAdvantageCharacter, targets: RollTarget[], weaponId?: string): SourcedRollAdvantage {
   const covers = (granted: ItemRollTarget[] | undefined, itemId?: string) =>
     (granted ?? []).some((target) => (target === "this-weapon" ? itemId != null && itemId === weaponId : targets.includes(target)))
   const features = getActiveFeatureEffects(character)
@@ -872,24 +877,26 @@ function getRollAdvantage(character: RollAdvantageCharacter, targets: RollTarget
   }
   const advantage = sources("advantage")
   const disadvantage = sources("disadvantage")
+  const given = { advantage, disadvantage }
   const state = advantageState(advantage, disadvantage)
-  if (state === "advantage") return { kinds: [state], tooltip: `Advantage — granted by ${advantage.join(", ")}` }
-  if (state === "disadvantage") return { kinds: [state], tooltip: `Disadvantage — granted by ${disadvantage.join(", ")}` }
+  if (state === "advantage") return { kinds: [state], tooltip: `Advantage — granted by ${advantage.join(", ")}`, sources: given }
+  if (state === "disadvantage") return { kinds: [state], tooltip: `Disadvantage — granted by ${disadvantage.join(", ")}`, sources: given }
   return {
     kinds: [],
+    sources: given,
     tooltip: advantage.length > 0 ? `Advantage (${advantage.join(", ")}) and disadvantage (${disadvantage.join(", ")}) cancel out` : "",
   }
 }
 
-export function getInitiativeAdvantage(character: RollAdvantageCharacter): RollAdvantage {
+export function getInitiativeAdvantage(character: RollAdvantageCharacter): SourcedRollAdvantage {
   return getRollAdvantage(character, ["initiative"])
 }
 
-export function getSavingThrowAdvantage(character: RollAdvantageCharacter, ability: keyof AbilityScores): RollAdvantage {
+export function getSavingThrowAdvantage(character: RollAdvantageCharacter, ability: keyof AbilityScores): SourcedRollAdvantage {
   return getRollAdvantage(character, ["saving-throws", `${ability}-save`])
 }
 
-export function getSpellAttackAdvantage(character: RollAdvantageCharacter): RollAdvantage {
+export function getSpellAttackAdvantage(character: RollAdvantageCharacter): SourcedRollAdvantage {
   return getRollAdvantage(character, ["attacks", "spell-attacks"])
 }
 
@@ -915,16 +922,22 @@ export function attackModesAtRange(range: string | undefined, thrown: boolean): 
 
 /**
  * The advantage on a weapon attack made in any of `modes`. One that can be made both ways shows the
- * badge of each, and its tooltip says which is which when they differ.
+ * badge of each, and its tooltip and sources say which is which when they differ.
  */
-function getWeaponModesAdvantage(character: RollAdvantageCharacter, modes: WeaponAttackMode[], weaponId?: string): RollAdvantage {
+function getWeaponModesAdvantage(character: RollAdvantageCharacter, modes: WeaponAttackMode[], weaponId?: string): SourcedRollAdvantage {
   const inMode = (mode: WeaponAttackMode) => getRollAdvantage(character, ["attacks", "weapon-attacks", `${mode}-weapon-attacks`], weaponId)
   if (modes.length === 0) return getRollAdvantage(character, ["attacks", "weapon-attacks"], weaponId)
   if (modes.length === 1) return inMode(modes[0])
   const melee = inMode("melee")
   const ranged = inMode("ranged")
   if (melee.tooltip === ranged.tooltip) return melee
+  // A source of only one of them is marked with it, e.g. "Reckless Attack Class Feature (melee)"
+  const sources = (kind: AdvantageKind) => dedupUnion(melee.sources[kind], ranged.sources[kind]).map((source) => {
+    if (!ranged.sources[kind].includes(source)) return `${source} (melee)`
+    return melee.sources[kind].includes(source) ? source : `${source} (ranged)`
+  })
   return {
+    sources: { advantage: sources("advantage"), disadvantage: sources("disadvantage") },
     kinds: ADVANTAGE_KINDS.filter((kind) => melee.kinds.includes(kind) || ranged.kinds.includes(kind)),
     tooltip: [...(melee.tooltip ? [`Melee: ${melee.tooltip}`] : []), ...(ranged.tooltip ? [`Ranged: ${ranged.tooltip}`] : [])].join(" · "),
   }
@@ -934,7 +947,7 @@ function getWeaponModesAdvantage(character: RollAdvantageCharacter, modes: Weapo
  * The advantage on attacks with a weapon. Its range says whether they're melee or ranged (see
  * attackModesAtRange); when it doesn't, a Dexterity weapon is ranged and any other is melee.
  */
-export function getWeaponAttackAdvantage(character: RollAdvantageCharacter, weapon: Pick<Equipment, "id" | "weaponStats">): RollAdvantage {
+export function getWeaponAttackAdvantage(character: RollAdvantageCharacter, weapon: Pick<Equipment, "id" | "weaponStats">): SourcedRollAdvantage {
   const usesDexterity = weapon.weaponStats?.attackAbility === "dex"
   const modes = attackModesAtRange(weapon.weaponStats?.weaponRange, !usesDexterity)
   return getWeaponModesAdvantage(character, modes.length > 0 ? modes : [usesDexterity ? "ranged" : "melee"], weapon.id)
@@ -945,7 +958,7 @@ export function getWeaponAttackAdvantage(character: RollAdvantageCharacter, weap
  * the spell attack bonus is a spell attack and any other is a weapon attack, as an unarmed strike is:
  * melee or ranged by its range, or melee when it gives none and uses Strength.
  */
-export function getEntryAttackAdvantage(character: RollAdvantageCharacter, entry: AttackSaveFields & { range?: string }): RollAdvantage | undefined {
+export function getEntryAttackAdvantage(character: RollAdvantageCharacter, entry: AttackSaveFields & { range?: string }): SourcedRollAdvantage | undefined {
   if (!entry.attackRoll) return undefined // Nothing to show advantage on, as getEntryAttack has no bonus
   const source = entry.attackAbility ?? "strength"
   if (source === "spellcasting") return getSpellAttackAdvantage(character)

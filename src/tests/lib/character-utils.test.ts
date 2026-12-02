@@ -2411,7 +2411,7 @@ describe("isItemRollAdvantageActive", () => {
 
 describe("advantage on initiative and saving throws", () => {
   const character = (overrides: Partial<Character> = {}): Character => ({ ...createDefaultCharacter(), ...overrides })
-  const none = { kinds: [], tooltip: "" }
+  const none = { kinds: [], tooltip: "", sources: { advantage: [], disadvantage: [] } }
 
   it("is nothing when nothing gives it", () => {
     expect(getInitiativeAdvantage(character())).toEqual(none)
@@ -2428,8 +2428,8 @@ describe("advantage on initiative and saving throws", () => {
       combatAdvantages: [{ name: "Cover", kind: "advantage", appliesTo: "dexterity-save" }],
     })
     expect(getSavingThrowAdvantage(given, "dexterity"))
-      .toEqual({ kinds: ["advantage"], tooltip: "Advantage — granted by Cloak, Danger Sense Class Feature, Haste Spell, Cover" })
-    expect(getSavingThrowAdvantage(given, "wisdom")).toEqual({ kinds: ["advantage"], tooltip: "Advantage — granted by Cloak" })
+      .toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Cloak, Danger Sense Class Feature, Haste Spell, Cover" })
+    expect(getSavingThrowAdvantage(given, "wisdom")).toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Cloak" })
     expect(getInitiativeAdvantage(given)).toEqual(none)
   })
 
@@ -2445,7 +2445,7 @@ describe("advantage on initiative and saving throws", () => {
 
   it("gives disadvantage", () => {
     const given = character({ combatAdvantages: [{ name: "Surprised", kind: "disadvantage", appliesTo: "initiative" }] })
-    expect(getInitiativeAdvantage(given)).toEqual({ kinds: ["disadvantage"], tooltip: "Disadvantage — granted by Surprised" })
+    expect(getInitiativeAdvantage(given)).toMatchObject({ kinds: ["disadvantage"], tooltip: "Disadvantage — granted by Surprised" })
   })
 
   it("cancels advantage against disadvantage, still naming both", () => {
@@ -2454,7 +2454,7 @@ describe("advantage on initiative and saving throws", () => {
       combatAdvantages: [{ name: "Surprised", kind: "disadvantage", appliesTo: "initiative" }],
     })
     expect(getInitiativeAdvantage(given))
-      .toEqual({ kinds: [], tooltip: "Advantage (Feral Instinct Class Feature) and disadvantage (Surprised) cancel out" })
+      .toMatchObject({ kinds: [], tooltip: "Advantage (Feral Instinct Class Feature) and disadvantage (Surprised) cancel out", sources: { advantage: ["Feral Instinct Class Feature"], disadvantage: ["Surprised"] } })
   })
 
   it("names a source that covers the roll twice once", () => {
@@ -2514,11 +2514,11 @@ describe("advantage on attacks", () => {
 
   it("says which way of using a thrown weapon has advantage", () => {
     expect(getWeaponAttackAdvantage(character("melee-weapon-attacks"), dagger))
-      .toEqual({ kinds: ["advantage"], tooltip: "Melee: Advantage — granted by Help" })
+      .toMatchObject({ kinds: ["advantage"], tooltip: "Melee: Advantage — granted by Help" })
     expect(getWeaponAttackAdvantage(character("ranged-weapon-attacks"), dagger))
-      .toEqual({ kinds: ["advantage"], tooltip: "Ranged: Advantage — granted by Help" })
+      .toMatchObject({ kinds: ["advantage"], tooltip: "Ranged: Advantage — granted by Help" })
     expect(getWeaponAttackAdvantage(character("attacks"), dagger))
-      .toEqual({ kinds: ["advantage"], tooltip: "Advantage — granted by Help" })
+      .toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Help" })
   })
 
   it("doesn't cancel a thrown weapon's melee advantage against its ranged disadvantage", () => {
@@ -2528,10 +2528,21 @@ describe("advantage on attacks", () => {
         { name: "Enemy Adjacent", kind: "disadvantage", appliesTo: "ranged-weapon-attacks" },
       ],
     })
-    expect(getWeaponAttackAdvantage(given, dagger)).toEqual({
+    expect(getWeaponAttackAdvantage(given, dagger)).toMatchObject({
       kinds: ["advantage", "disadvantage"],
       tooltip: "Melee: Advantage — granted by Reckless · Ranged: Disadvantage — granted by Enemy Adjacent",
+      sources: { advantage: ["Reckless (melee)"], disadvantage: ["Enemy Adjacent (ranged)"] },
     })
+  })
+
+  it("marks only the sources that apply to one way of using a thrown weapon", () => {
+    const given = character("attacks", {
+      combatAdvantages: [
+        { name: "Help", kind: "advantage", appliesTo: "attacks" },
+        { name: "Reckless", kind: "advantage", appliesTo: "melee-weapon-attacks" },
+      ],
+    })
+    expect(getWeaponAttackAdvantage(given, dagger).sources).toEqual({ advantage: ["Help", "Reckless (melee)"], disadvantage: [] })
   })
 
   it("goes by the ability of a weapon whose range doesn't say", () => {
@@ -2543,7 +2554,7 @@ describe("advantage on attacks", () => {
   it("gives this-weapon only to the weapon that has it", () => {
     const keen: Equipment = { ...longsword, id: "keen", name: "Keen Blade", modifiers: { rollAdvantage: ["this-weapon"] } }
     const given = { ...createDefaultCharacter(), equipment: [keen, longsword] }
-    expect(getWeaponAttackAdvantage(given, keen)).toEqual({ kinds: ["advantage"], tooltip: "Advantage — granted by Keen Blade" })
+    expect(getWeaponAttackAdvantage(given, keen)).toMatchObject({ kinds: ["advantage"], tooltip: "Advantage — granted by Keen Blade" })
     expect(getWeaponAttackAdvantage(given, longsword).kinds).toEqual([])
     expect(getSpellAttackAdvantage(given).kinds).toEqual([])
   })

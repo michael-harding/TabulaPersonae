@@ -364,6 +364,24 @@ describe("ActionsModule", () => {
       expect(badged()).toEqual(["action-spell-sp-1"])
     })
 
+    it("lists advantage in a weapon's and a spell's expanded view", async () => {
+      const spear: Equipment = {
+        id: "spear", name: "Spear of Warning", quantity: 1, weight: 3, description: "", equipped: true, type: "weapon",
+        weaponStats: { damage: "1d6", damageType: "piercing", weaponRange: "5 ft", attackAbility: "str", proficient: true },
+        modifiers: { rollAdvantage: ["this-weapon", "initiative"] },
+      }
+      const trace = makeSpell({ id: "trace", name: "Trackless Step", duration: "1 hour", skillAdvantage: ["stealth"] })
+      render(() => <ActionsModule character={fighter({ equipment: [spear], spells: [trace] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByTestId("action-card-weapon-spear-name"))
+      const weaponView = await screen.findByTestId("action-card-weapon-spear-expanded")
+      expect(within(weaponView).getByText("Attack Advantage:").parentElement).toHaveTextContent("Attack Advantage: Spear of Warning")
+      expect(within(weaponView).getByText("Grants Advantage On:").parentElement).toHaveTextContent("Grants Advantage On: This Weapon's Attacks, Initiative")
+      fireEvent.click(screen.getByTestId("action-card-action-spell-trace-name"))
+      const spellView = await screen.findByTestId("action-card-action-spell-trace-expanded")
+      expect(within(spellView).getByText("Grants Advantage On:").parentElement).toHaveTextContent("Grants Advantage On: Stealth")
+      expect(within(spellView).queryByText("Attack Advantage:")).not.toBeInTheDocument()
+    })
+
     it("shows no attack badge on a custom action without an attack roll", () => {
       render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackRoll: undefined, attackAbility: undefined, attackBonus: undefined })] })} onUpdate={vi.fn()} />)
       expect(screen.queryByTestId("action-card-attack-atk-1-attack-badge")).not.toBeInTheDocument()

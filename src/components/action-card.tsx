@@ -12,7 +12,8 @@ import { StepperInput } from "@/components/ui/stepper-input"
 import { Popover, PopoverTrigger, PopoverContent, PopoverTitle } from "@/components/ui/popover"
 import { Select, SelectContent, SelectTrigger, SelectValue, type SelectOption } from "@/components/ui/select"
 import { MarkdownContent } from "@/components/ui/markdown-content"
-import { formatModifier, ordinal, remainingUses, spellDurationLabel, spentFromRemaining, TEMP_HP_GAIN_TYPE, RECHARGE_ON_LABELS, type RollAdvantage } from "@/lib/character-utils"
+import type { AdvantageGrants, AdvantageKind, ItemRollTarget } from "@/lib/character-types"
+import { formatModifier, ordinal, remainingUses, spellDurationLabel, spentFromRemaining, TEMP_HP_GAIN_TYPE, RECHARGE_ON_LABELS, advantageTargetLabel, advantageTargets, type SourcedRollAdvantage } from "@/lib/character-utils"
 import { scaleDiceExpression } from "@/lib/dice"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 
@@ -118,8 +119,10 @@ export interface ActionCardProps {
   attackBonus?: number
   /** Breakdown of a calculated attackBonus, shown as its tooltip. */
   attackBonusTooltip?: string
-  /** The advantage on the attack roll, shown with attackBonus. */
-  attackAdvantage?: RollAdvantage
+  /** The advantage on the attack roll: shown with attackBonus, and what gives it in the expanded view. */
+  attackAdvantage?: SourcedRollAdvantage
+  /** What the spell or item itself gives advantage and disadvantage on, shown in the expanded view. */
+  advantageGrants?: AdvantageGrants<ItemRollTarget>
   range?: string
   /** The save's label ("DEX Save") when attackSaveDC is given; otherwise text shown as written. */
   attackSave?: string
@@ -520,6 +523,9 @@ export function ActionCard(props: ActionCardProps) {
 
   const hasControls = () => hasUsesTracker() || hasCastButton()
 
+  const attackSources = (kind: AdvantageKind) => (props.attackAdvantage?.sources[kind] ?? []).join(", ")
+  const grantedOn = (kind: AdvantageKind) => advantageTargets(props.advantageGrants ?? {}, kind).map(advantageTargetLabel).join(", ")
+
   const detailRow = (label: string, value: JSX.Element) => <div><span class="font-medium">{label}:</span> {value}</div>
 
   return (
@@ -689,6 +695,11 @@ export function ActionCard(props: ActionCardProps) {
             <Show when={props.components}>{detailRow("Components", props.components)}</Show>
             <Show when={props.duration}>{detailRow("Duration", props.duration)}</Show>
             <Show when={props.trigger}>{detailRow("Trigger", props.trigger)}</Show>
+            {/* What affects this attack, then what the spell or item gives */}
+            <Show when={attackSources("advantage")}>{detailRow("Attack Advantage", attackSources("advantage"))}</Show>
+            <Show when={attackSources("disadvantage")}>{detailRow("Attack Disadvantage", attackSources("disadvantage"))}</Show>
+            <Show when={grantedOn("advantage")}>{detailRow("Grants Advantage On", grantedOn("advantage"))}</Show>
+            <Show when={grantedOn("disadvantage")}>{detailRow("Grants Disadvantage On", grantedOn("disadvantage"))}</Show>
             {/* Only with an amount: the forms keep "recurs" only with one, but older saves may not */}
             <Show when={props.damageRecurring && props.damage}>{detailRow("Damage", `${damageText()}, recurs each turn`)}</Show>
             <Show when={props.gainRecurring && props.gain}>{detailRow("Gain", `${gainText()}, recurs each turn`)}</Show>

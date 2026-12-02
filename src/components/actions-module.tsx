@@ -663,6 +663,7 @@ export function ActionsModule(props: ActionsModuleProps) {
         attackBonus={spell.attackRoll ? spellAttackBonus() : undefined}
         attackBonusTooltip={spell.attackRoll ? spellAttackTooltip() : undefined}
         attackAdvantage={spell.attackRoll ? spellAttackAdvantage() : undefined}
+        advantageGrants={spell}
         // A save that starts with an ability gets the character's DC; any other text is shown as written
         attackSave={spellSaveLabel(spell.attackSave) ?? spell.attackSave}
         attackSaveDC={spellSaveLabel(spell.attackSave) ? spellSaveDC() : undefined}
@@ -761,6 +762,7 @@ export function ActionsModule(props: ActionsModuleProps) {
   // The item details an item's card shows in its expanded view
   const itemDetails = (item: Equipment | null) => ({
     rarity: RARITY_OPTIONS.find((o) => o.value === item?.rarity)?.label,
+    advantageGrants: item?.modifiers,
     requiresAttunement: item?.requiresAttunement,
     attuned: item?.attuned,
     // A consumable without charges counts its quantity as its uses, already shown as Max Uses
