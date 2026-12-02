@@ -12,7 +12,7 @@ import BookOpen from "lucide-solid/icons/book-open"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { Character, Feature, Spell } from "@/lib/character-types"
-import { getSpellSaveDC, getSpellAttackAdvantage, getSpellAttackBonus, getSpellSaveDCBreakdown, getSpellAttackBreakdown, formatModifier, withSpells, withSpellDeleted, getSpellGrantSources, isAlwaysPrepared, getSpellSlots, withSpentSpellSlots, findSpellcastingFeature, withFeatureSaved, getPreparedSpellsLimit, SPELL_SLOT_LEVELS, getEffectiveProficiencyBonus, isCalculated, getCustomValue, getEffectiveValue, activeSpells, advantageParts } from "@/lib/character-utils"
+import { getSpellSaveDC, getSpellAttackAdvantage, getSpellAttackBonus, getSpellSaveDCBreakdown, getSpellAttackBreakdown, formatModifier, withSpells, withSpellDeleted, getSpellGrantSources, isAlwaysPrepared, getSpellSlots, withSpentSpellSlots, findSpellcastingFeature, withFeatureSaved, getPreparedSpellsLimit, SPELL_SLOT_LEVELS, getEffectiveProficiencyBonus, isCalculated, getCustomValue, getEffectiveValue, activeSpells } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { CalculatedValue } from "@/components/ui/calculated-value"
@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip } from "@/components/ui/tooltip"
 import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { MarkdownContent } from "@/components/ui/markdown-content"
+import { InEffectAdvantageLine } from "@/components/advantage-fields"
 import { SpellSlotTracker } from "@/components/spell-slot-tracker"
 import { SpellEditModal, SPELL_LEVELS } from "@/components/spell-edit-modal"
 import { alwaysPreparedTooltip, SpellGrantChips } from "@/components/spell-grant-chips"
@@ -405,12 +406,7 @@ export function SpellsModule(props: SpellsModuleProps) {
                                       <Show when={spell.gain}><div class="text-sm font-semibold"><span class="font-medium">Gain:</span> {spell.gain}</div></Show>
                                     </div>
                                     {/* Applies only while the spell is in effect (see activeSpells), as an item's does while equipped. */}
-                                    <Show when={advantageParts(spell).length > 0}>
-                                      <div data-test={`spell-advantage-${spell.id}`} class={`text-xs mb-2 flex flex-wrap gap-x-2 gap-y-0.5 ${inEffect(spell.id) ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground italic"}`}>
-                                        <For each={advantageParts(spell)}>{(part) => <span>{part}</span>}</For>
-                                        <Show when={!inEffect(spell.id)}><span>(while in effect)</span></Show>
-                                      </div>
-                                    </Show>
+                                    <InEffectAdvantageLine class="mb-2" data-test={`spell-advantage-${spell.id}`} grants={spell} inEffect={inEffect(spell.id)} />
                                     <Show when={spell.description}>
                                       <div class="mb-2">
                                         <span class="font-medium">Description:</span>

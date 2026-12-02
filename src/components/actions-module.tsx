@@ -9,7 +9,7 @@ import Backpack from "lucide-solid/icons/backpack"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { AttackSaveFields as AttackSaveData, Character, ActionKind, ActionType, ActionSectionKey, ActionSectionLayout, Attack, Equipment, Feature, Spell, SpellSlotLevel } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, getSpellAttackAdvantage, getEntryAttackAdvantage, getWeaponAttackAdvantage, effectiveMaxUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustainedSpell, withSpellActivated, withSpellEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, getSpellAttackAdvantage, getEntryAttackAdvantage, getWeaponAttackAdvantage, effectiveMaxUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustained, withSpellActivated, withSpellEnded, activeFeatures, hasUseLeft, withFeatureUsed, withFeatureEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { Button } from "@/components/ui/button"
@@ -552,7 +552,6 @@ export function ActionsModule(props: ActionsModuleProps) {
   // casts or an item's charges (a cantrip spends nothing). A spell that lasts is put in effect. One
   // update: two would each start from the same character, and the second would undo the first.
   const castSpell = (spell: Spell, option: CastOption | undefined) => {
-    const sustained = isSustainedSpell(spell)
     let spent = props.character
     if (option?.free) {
       const source = freeCastSources(grantSources().get(spell.id)).find((candidate) => freeCastValue(candidate) === option.value)
@@ -563,16 +562,14 @@ export function ActionsModule(props: ActionsModuleProps) {
       if (!slots || slots.used >= slots.total) return
       spent = withSpentSpellSlots(props.character, option.level as SpellSlotLevel, slots.used + 1)
     }
-    if (spent === props.character && !sustained) return
-    props.onUpdate({
-      ...spent,
-      ...(sustained ? { activeSpellIds: withSpellActivated(props.character, spell) } : {}),
-    })
+    const next = withSpellActivated(spent, spell)
+    if (next !== props.character) props.onUpdate(next)
   }
   const endSpell = (spellId: string) => {
-    props.onUpdate({ ...props.character, activeSpellIds: withSpellEnded(props.character, spellId) })
+    props.onUpdate(withSpellEnded(props.character, spellId))
   }
   const activeSpellIds = createMemo(() => new Set(activeSpells(props.character).map((spell) => spell.id)))
+  const activeFeatureIds = createMemo(() => new Set(activeFeatures(props.character).map((feature) => feature.id)))
 
   // Blank optional fields are omitted rather than stored as "" or false
   const normalizeActionForm = (data: ActionFormData) => ({
@@ -686,7 +683,7 @@ export function ActionsModule(props: ActionsModuleProps) {
         // A cantrip has no cast options and spends nothing
         castable={() => spell.level === 0}
         // A cantrip is only cast here when it lasts, to put it in effect
-        onCast={spell.level > 0 || isSustainedSpell(spell) ? (option) => castSpell(spell, option) : undefined}
+        onCast={spell.level > 0 || isSustained(spell) ? (option) => castSpell(spell, option) : undefined}
         active={activeSpellIds().has(spell.id)}
         onEnd={() => endSpell(spell.id)}
         castOptions={spell.level > 0 ? castOptions : undefined}
@@ -717,6 +714,9 @@ export function ActionsModule(props: ActionsModuleProps) {
       badgeLabel={FEATURE_KIND_LABELS[feature.source] ?? feature.source}
       atLevel={feature.level}
       range={feature.range}
+      concentration={feature.concentration}
+      duration={feature.duration}
+      advantageGrants={feature}
       {...attackSaveBadges(feature)}
       damage={feature.damage}
       damageType={feature.damageType}
@@ -730,6 +730,12 @@ export function ActionsModule(props: ActionsModuleProps) {
       maxUses={effectiveMaxUses(feature, props.character)}
       rechargeOn={feature.rechargeOn}
       onUsesChange={(v) => handleFeatureUsesChange(feature, v)}
+      // Only a feature that lasts is used here, to put it in effect; any other's uses are spent on the tracker
+      activation="use"
+      onCast={isSustained(feature) ? () => props.onUpdate(withFeatureUsed(props.character, feature)) : undefined}
+      castable={() => hasUseLeft(feature, props.character)}
+      active={activeFeatureIds().has(feature.id)}
+      onEnd={() => props.onUpdate(withFeatureEnded(props.character, feature.id))}
       onEdit={() => setEditingFeature(feature)}
       reorder={reorder}
     />

@@ -34,8 +34,8 @@ export const HOVER_ACCENT = "hover:bg-accent hover:text-accent-foreground"
 // contrast; this is the fill and the border.
 export const TEMP_HP_COLOR = { bar: "bg-blue-500", border: "border-blue-500" } as const
 
-// Spells in effect, as status bar pills: solid gold while concentrating, gold outline for any other
-// lasting spell. Text meets 4.5:1, and each pill's edge 3:1 against the bar, in both themes: on the
+// Spells and features in effect, as status bar pills: solid gold while concentrating, gold outline for
+// any other that lasts. Text meets 4.5:1, and each pill's edge 3:1 against the bar, in both themes: on the
 // light bar the gold fill alone is too pale, so the solid pill gets the outline's darker rim too.
 // theme-contrast.test.ts checks these pairs.
 export const SPELL_EFFECT_COLOR = {

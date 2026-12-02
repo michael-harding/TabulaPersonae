@@ -12,9 +12,8 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Combobox } from "@/components/ui/combobox"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { DamageFields, GainFields } from "@/components/effect-fields"
-import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isSustainedSpell, ADVANTAGE_TARGETS, type SpellGrantSource } from "@/lib/character-utils"
-import { AdvantageFields } from "@/components/advantage-fields"
-import { GroupBox } from "@/components/ui/group-box"
+import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isSustained, type SpellGrantSource } from "@/lib/character-utils"
+import { InEffectAdvantageFields } from "@/components/advantage-fields"
 import { Tooltip } from "@/components/ui/tooltip"
 import { alwaysPreparedTooltip, SpellGrantChips } from "@/components/spell-grant-chips"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
@@ -254,14 +253,8 @@ export function SpellForm(props: SpellFormProps) {
       </div>
 
       {/* Only a spell that lasts is ever in effect, so only it can grant these (see activeSpells) */}
-      <Show when={isSustainedSpell(formData())}>
-        <GroupBox class="space-y-3" aria-labelledby="spell-advantage-heading" aria-describedby="spell-advantage-hint" data-test="spell-advantage-group">
-          <div>
-            <div id="spell-advantage-heading" class="text-sm font-medium">Advantage/Disadvantage</div>
-            <p id="spell-advantage-hint" class="text-xs text-muted-foreground">Applies only while the spell is in effect.</p>
-          </div>
-          <AdvantageFields idPrefix="spell" options={ADVANTAGE_TARGETS} value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} />
-        </GroupBox>
+      <Show when={isSustained(formData())}>
+        <InEffectAdvantageFields idPrefix="spell" subject="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} />
       </Show>
 
       <ModalFooter>
@@ -316,7 +309,7 @@ export function spellToForm(spell: Spell): SpellFormData {
  * rather than stored as "" or false.
  */
 export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
-  const sustained = isSustainedSpell(form)
+  const sustained = isSustained(form)
   return {
     ...base,
     id: base?.id ?? crypto.randomUUID(),

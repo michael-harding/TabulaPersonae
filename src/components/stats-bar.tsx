@@ -5,7 +5,7 @@ import Sword from "lucide-solid/icons/sword"
 import Heart from "lucide-solid/icons/heart"
 
 import type { AdvantageKind, Character } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeSpells, advantageKinds, combatAdvantageLabel, getInitiativeAdvantage, getSpellAttackAdvantage, withAdvantageLabel, withAdvantageTooltip } from "@/lib/character-utils"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellAttackTooltip, getEffectiveSpellSaveDCTooltip, formatModifier, getEffectiveValue, getEffectiveSpellcastingAbility, displayedConditions, activeEffects, advantageKinds, combatAdvantageLabel, getInitiativeAdvantage, getSpellAttackAdvantage, withAdvantageLabel, withAdvantageTooltip } from "@/lib/character-utils"
 import { AdvantageBadges } from "@/components/ui/advantage-badge"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useHpDisplay } from "@/hooks/use-hp-display"
@@ -18,7 +18,7 @@ import { cn, SPELL_EFFECT_COLOR, TEMP_HP_COLOR } from "@/lib/utils"
  */
 export const MENU_BUTTON_FLOATING = "fixed left-4 top-3 z-40"
 
-// The status pills: spells in effect, advantage and disadvantage, and conditions
+// The status pills: spells and features in effect, advantage and disadvantage, and conditions
 const PILL = "inline-flex items-center px-1.5 py-0.5 text-xs font-medium rounded-full"
 // A pill ending in A and D badges: the badges sit closer to its edge than text would
 const PILL_WITH_BADGES = "gap-1 pr-0.5"
@@ -53,7 +53,7 @@ export function StatsBar(props: StatsBarProps) {
     `Spell Hit: ${withAdvantageTooltip(getEffectiveSpellAttackTooltip(props.character), spellAttackAdvantage())} · DC: ${getEffectiveSpellSaveDCTooltip(props.character)}`
   )
   const conditions = createMemo(() => displayedConditions(props.character))
-  const spellEffects = createMemo(() => activeSpells(props.character))
+  const effects = createMemo(() => activeEffects(props.character))
   const combatAdvantages = () => props.character.combatAdvantages ?? []
   // Resolved once: a JSX prop is a getter that builds a new instance of the menu on every read, and
   // the bar needs it in three places
@@ -126,22 +126,22 @@ export function StatsBar(props: StatsBarProps) {
               </Tooltip>
             </Show>
 
-            {/* Spells in effect, then advantage and disadvantage added in combat, then conditions */}
-            <Show when={spellEffects().length > 0 || combatAdvantages().length > 0 || conditions().length > 0}>
+            {/* Spells and features in effect, then advantage and disadvantage added in combat, then conditions */}
+            <Show when={effects().length > 0 || combatAdvantages().length > 0 || conditions().length > 0}>
               <div class="w-px h-4 bg-border shrink-0" />
               <div class="flex items-center gap-1.5 flex-wrap">
-                <For each={spellEffects()}>
-                  {(spell) => {
-                    const kinds = () => advantageKinds(spell)
-                    const pillTest = () => `status-${spell.concentration ? "concentration" : "duration"}-${spell.id}`
+                <For each={effects()}>
+                  {(effect) => {
+                    const kinds = () => advantageKinds(effect)
+                    const pillTest = () => `status-${effect.concentration ? "concentration" : "duration"}-${effect.id}`
                     return (
                       // Solid while concentrating, outlined otherwise; the hidden lead-in says which to a screen reader
                       <span
                         data-test={pillTest()}
-                        class={cn(PILL, spell.concentration ? SPELL_EFFECT_COLOR.concentration : SPELL_EFFECT_COLOR.duration, kinds().length > 0 && PILL_WITH_BADGES)}
+                        class={cn(PILL, effect.concentration ? SPELL_EFFECT_COLOR.concentration : SPELL_EFFECT_COLOR.duration, kinds().length > 0 && PILL_WITH_BADGES)}
                       >
-                        <span class="sr-only">{spell.concentration ? "Concentrating on " : "Active: "}</span>
-                        {spell.name}
+                        <span class="sr-only">{effect.concentration ? "Concentrating on " : "Active: "}</span>
+                        {effect.name}
                         <PillAdvantageBadges kinds={kinds()} pillTest={pillTest()} />
                       </span>
                     )

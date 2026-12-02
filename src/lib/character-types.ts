@@ -327,11 +327,17 @@ export type FeatureTypeValue =
 /** How a feature's max uses are counted; absent means 'flat'. */
 export type MaxUsesMode = 'flat' | 'per-level' | 'proficiency-bonus'
 
-export interface Feature extends UseableEntry, DamageFields, GainFields, AttackSaveFields {
+// Its own advantage and disadvantage lists, unlike those of its levelEffects, apply only while it's in
+// effect (see activeFeatures)
+export interface Feature extends UseableEntry, DamageFields, GainFields, AttackSaveFields, AdvantageGrants {
   source: FeatureKind
   actionKind?: ActionKind
   type?: ActionType
   range?: string
+  /** How long an action feature lasts once used, e.g. "10 minutes"; absent means it doesn't last. */
+  duration?: string
+  /** Whether an action feature needs concentration while it lasts, shared with the character's spells. */
+  concentration?: boolean
   level?: number
   // 'per-level' means maxUses is ignored and the effective cap is maxUsesPerLevel * character.level
   // — same "rate × current total level" math as FeatureEffects.hpBonusPerLevel, computed fresh at
@@ -512,9 +518,12 @@ export interface Character {
   exhaustionLevel?: number
   /**
    * Ids of the spells in effect: concentration or duration spells that were cast and haven't ended.
-   * At most one is a concentration spell. Ids of deleted spells are ignored (see activeSpells).
+   * At most one of these and activeFeatureIds needs concentration. Ids of deleted spells are ignored
+   * (see activeSpells).
    */
   activeSpellIds?: string[]
+  /** Ids of the features in effect: lasting ones that were used and haven't ended (see activeFeatures). */
+  activeFeatureIds?: string[]
   /**
    * Advantages and disadvantages added by hand during combat, in the order added. Each counts on
    * the skill or roll it applies to, if any (see getEffectiveSkillAdvantage and RollAdvantage), and any

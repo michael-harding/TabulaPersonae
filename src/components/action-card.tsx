@@ -1,7 +1,9 @@
 import { createEffect, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js"
+import { Dynamic } from "solid-js/web"
 import RefreshCw from "lucide-solid/icons/refresh-cw"
 import WandSparkles from "lucide-solid/icons/wand-sparkles"
 import X from "lucide-solid/icons/x"
+import Zap from "lucide-solid/icons/zap"
 
 import { useReadOnly } from "@/lib/read-only-context"
 import { Chip } from "@/components/ui/chip"
@@ -13,7 +15,7 @@ import { Popover, PopoverTrigger, PopoverContent, PopoverTitle } from "@/compone
 import { Select, SelectContent, SelectTrigger, SelectValue, type SelectOption } from "@/components/ui/select"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import type { AdvantageGrants, AdvantageKind, ItemRollTarget } from "@/lib/character-types"
-import { formatModifier, ordinal, remainingUses, spellDurationLabel, spentFromRemaining, TEMP_HP_GAIN_TYPE, RECHARGE_ON_LABELS, advantageTargetLabel, advantageTargets, type SourcedRollAdvantage } from "@/lib/character-utils"
+import { formatModifier, ordinal, remainingUses, lastingDurationLabel, spentFromRemaining, TEMP_HP_GAIN_TYPE, RECHARGE_ON_LABELS, advantageTargetLabel, advantageTargets, type SourcedRollAdvantage } from "@/lib/character-utils"
 import { scaleDiceExpression } from "@/lib/dice"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 
@@ -121,7 +123,7 @@ export interface ActionCardProps {
   attackBonusTooltip?: string
   /** The advantage on the attack roll: shown with attackBonus, and what gives it in the expanded view. */
   attackAdvantage?: SourcedRollAdvantage
-  /** What the spell or item itself gives advantage and disadvantage on, shown in the expanded view. */
+  /** What the spell, feature or item itself gives advantage and disadvantage on, shown in the expanded view. */
   advantageGrants?: AdvantageGrants<ItemRollTarget>
   range?: string
   /** The save's label ("DEX Save") when attackSaveDC is given; otherwise text shown as written. */
@@ -159,19 +161,21 @@ export interface ActionCardProps {
   /** Marks the uses tracker's available pips. The tracker's own default unless given. */
   pipIcon?: PipIcon
 
-  // Casting — mutually exclusive with the uses tracker
-  /** Whether a spell with no cast options (a cantrip) can be cast. */
+  // Casting a spell, or using a feature that lasts
+  /** What the button that does it is called: "cast" for a spell, the default, or "use" for a feature. */
+  activation?: "cast" | "use"
+  /** Whether an entry with no cast options (a cantrip, or a feature) can be cast or used. */
   castable?: () => boolean
-  /** Casts the spell, paid for with the chosen option; undefined for a spell with none (a cantrip). */
+  /** Casts the spell, paid for with the chosen option; undefined for an entry with none (a cantrip, or a feature). */
   onCast?: (option: CastOption | undefined) => void
   /**
    * How the spell can be paid for: its free casts first, then a slot of its own level and each higher
    * one the character has. The card offers a choice when there's more than one.
    */
   castOptions?: () => CastOption[]
-  /** Whether the spell is in effect: cast, lasting, and not yet ended. Its Cast button becomes an end button. */
+  /** Whether it's in effect: cast or used, lasting, and not yet ended. Its Cast button becomes an end button. */
   active?: boolean
-  /** Ends the spell while it's in effect. */
+  /** Ends it while it's in effect. */
   onEnd?: () => void
 
   // Edit button — opens the entry's own add/edit form
@@ -217,14 +221,17 @@ export function ActionCard(props: ActionCardProps) {
   }
   const badgeText = () => spellLevelLabel() ?? props.badgeLabel
 
-  const durationLabel = () => spellDurationLabel(props.duration)
+  const durationLabel = () => lastingDurationLabel(props.duration)
+  const activation = () => props.activation ?? "cast"
+  const activationLabel = () => (activation() === "use" ? "Use" : "Cast")
 
   const isTempHp = () => props.gainType === TEMP_HP_GAIN_TYPE
 
   const hasCastButton = () => !!props.onCast && !isReadOnly
-  // While the spell is in effect its Cast button becomes an end button, once a cast's feedback is over
+  // While it's in effect its Cast button becomes an end button, once a cast's feedback is over
   const hasEndButton = () => hasCastButton() && !!props.active && !!props.onEnd && !justCast()
-  const hasUsesTracker = () => (props.maxUses ?? 0) > 0 && !props.onCast
+  // A spell's uses are its slots and free casts, which the cast choices show
+  const hasUsesTracker = () => (props.maxUses ?? 0) > 0 && (!props.onCast || activation() === "use")
 
   const castChoices = () => props.castOptions?.() ?? []
   // A choice that's no longer offered (its source was unequipped, say) falls back to the default
@@ -270,7 +277,7 @@ export function ActionCard(props: ActionCardProps) {
     props.onEnd?.()
     focusSwapButton(at)
   }
-  const castStatus = () => (justCast() ? `${props.name} cast` : justEnded() ? `${props.name} ended` : "")
+  const castStatus = () => (justCast() ? `${props.name} ${activation() === "use" ? "used" : "cast"}` : justEnded() ? `${props.name} ended` : "")
 
   // The trigger shows what Cast will spend: the feature or item that pays, with what's left of it, or
   // a slot level. An item's cost per cast, when more than one charge, is in the list. A free choice
@@ -473,7 +480,7 @@ export function ActionCard(props: ActionCardProps) {
                 class="h-11 w-11 p-0"
                 ref={(el) => (swapButtons[at(inExpanded)].end = el)}
                 data-test={hook("end-button", inExpanded)}
-                // Named for the spell, like the Cast button it replaces
+                // Named like the Cast button it replaces
                 aria-label={`End ${props.name}`}
                 onClick={() => end(at(inExpanded))}
               >
@@ -494,28 +501,28 @@ export function ActionCard(props: ActionCardProps) {
           </Show>
           <Button
             ref={(el) => (swapButtons[at(inExpanded)].cast = el)}
-            // For a moment after a cast it fills with the sheet colour and shows the wand over its
+            // For a moment after a cast it fills with the sheet colour and shows an icon over its
             // hidden label, which keeps its width. Not disabled meanwhile, even when that cast spent the last slot: the
             // feedback would show faded. cast() ignores presses until it ends.
             variant={justCast() ? "default" : "outline"}
             size="sm"
             class="h-11 px-3"
-            data-test={hook("cast-button", inExpanded)}
-            // Named for the spell: in a list of cards, "Cast" alone could be any of them
-            aria-label={`Cast ${props.name}`}
+            data-test={hook(`${activation()}-button`, inExpanded)}
+            // Named for the spell or feature: in a list of cards, "Cast" alone could be any of them
+            aria-label={`${activationLabel()} ${props.name}`}
             disabled={!justCast() && !canCast()}
             onClick={cast}
           >
-            <span class={justCast() ? "invisible" : undefined}>Cast</span>
+            <span class={justCast() ? "invisible" : undefined}>{activationLabel()}</span>
             <Show when={justCast()}>
-              <WandSparkles class="absolute inset-0 m-auto" aria-hidden="true" data-test={hook("cast-icon", inExpanded)} />
+              <Dynamic component={activation() === "use" ? Zap : WandSparkles} class="absolute inset-0 m-auto" aria-hidden="true" data-test={hook(`${activation()}-icon`, inExpanded)} />
             </Show>
           </Button>
           </Show>
           {/* Always present, so its text is announced when a cast fills it or the spell ends (ACCESSIBILITY.md §12).
               One in the card and one in the expanded view: the open view hides the card from
               assistive technology, so only one is ever heard */}
-          <span class="sr-only" aria-live="polite" data-test={hook("cast-status", inExpanded)}>{castStatus()}</span>
+          <span class="sr-only" aria-live="polite" data-test={hook(`${activation()}-status`, inExpanded)}>{castStatus()}</span>
         </div>
       </Show>
     </>
@@ -695,7 +702,7 @@ export function ActionCard(props: ActionCardProps) {
             <Show when={props.components}>{detailRow("Components", props.components)}</Show>
             <Show when={props.duration}>{detailRow("Duration", props.duration)}</Show>
             <Show when={props.trigger}>{detailRow("Trigger", props.trigger)}</Show>
-            {/* What affects this attack, then what the spell or item gives */}
+            {/* What affects this attack, then what the spell, feature or item gives */}
             <Show when={attackSources("advantage")}>{detailRow("Attack Advantage", attackSources("advantage"))}</Show>
             <Show when={attackSources("disadvantage")}>{detailRow("Attack Disadvantage", attackSources("disadvantage"))}</Show>
             <Show when={grantedOn("advantage")}>{detailRow("Grants Advantage On", grantedOn("advantage"))}</Show>

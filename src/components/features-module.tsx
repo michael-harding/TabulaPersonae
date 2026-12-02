@@ -11,8 +11,8 @@ import Dices from "lucide-solid/icons/dices"
 import Layers from "lucide-solid/icons/layers"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
-import type { AbilityScores, Character, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, ActionKind, ActionType, Skills, HitPointsMode, MaxUsesMode, Spell, SpellSlotLevel, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
-import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent } from "@/lib/character-utils"
+import type { AbilityScores, Character, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, ActionKind, ActionType, Skills, HitPointsMode, MaxUsesMode, Spell, SpellSlotLevel, AdvantageGrants, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
+import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent, activeFeatures, isSustained } from "@/lib/character-utils"
 import { DIE_SIZES } from "@/lib/dice"
 import { featureEffectLines, spellcastingAbilityOf, spellNameResolver } from "@/lib/feature-effect-lines"
 import { effectFeatureType, isRequiredFeature, isRequiredFeatureType } from "@/lib/required-features"
@@ -20,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
 import { CheckableChip } from "@/components/ui/chip-button"
-import { AdvantageFields } from "@/components/advantage-fields"
+import { AdvantageFields, InEffectAdvantageFields, InEffectAdvantageLine } from "@/components/advantage-fields"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import { Input } from "@/components/ui/input"
 import { NumericInput } from "@/components/ui/numeric-input"
@@ -136,7 +136,7 @@ function isTieredEffectType(t: FeatureTypeValue): boolean {
   return (TIERED_EFFECT_TYPES as string[]).includes(t)
 }
 
-export interface FeatureFormData extends DamageValues, GainValues, AttackSaveValues {
+export interface FeatureFormData extends DamageValues, GainValues, AttackSaveValues, AdvantageGrants {
   name: string
   highlights: string
   description: string
@@ -144,6 +144,8 @@ export interface FeatureFormData extends DamageValues, GainValues, AttackSaveVal
   actionKind: ActionKind | ''
   type: string
   range: string
+  duration: string
+  concentration: boolean
   uses: number
   maxUses: number
   maxUsesMode: MaxUsesMode
@@ -155,7 +157,8 @@ export interface FeatureFormData extends DamageValues, GainValues, AttackSaveVal
 
 // An Action feature's own fields, cleared whenever the feature type changes
 const ACTION_FIELD_DEFAULTS = {
-  type: '', range: '', ...ATTACK_SAVE_DEFAULTS,
+  type: '', range: '', duration: '', concentration: false, ...ATTACK_SAVE_DEFAULTS,
+  skillAdvantage: undefined, skillDisadvantage: undefined, rollAdvantage: undefined, rollDisadvantage: undefined,
   damage: '', damageType: '', damageRecurring: false, gain: '', gainType: '', gainRecurring: false,
   uses: 0, maxUses: 0, maxUsesMode: 'flat', maxUsesPerLevel: 0, rechargeOn: '',
 } satisfies Partial<FeatureFormData>
@@ -174,6 +177,12 @@ export function featureToForm(feature: Feature): FeatureFormData {
     actionKind: feature.actionKind ?? '',
     type: feature.type ?? '',
     range: feature.range ?? '',
+    duration: feature.duration ?? '',
+    concentration: feature.concentration ?? false,
+    skillAdvantage: feature.skillAdvantage,
+    skillDisadvantage: feature.skillDisadvantage,
+    rollAdvantage: feature.rollAdvantage,
+    rollDisadvantage: feature.rollDisadvantage,
     ...attackSaveToForm(feature),
     damage: feature.damage ?? '',
     damageType: feature.damageType ?? '',
@@ -204,6 +213,7 @@ export function hasSpellFreeCasts(levelEffects: readonly FeatureLevelEffect[]): 
 export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & Pick<Feature, 'source'>): Feature {
   const action = !!form.actionKind
   const spells = form.featureType === 'Spells'
+  const sustained = action && isSustained(form)
   return {
     ...base,
     id: base.id ?? crypto.randomUUID(),
@@ -214,6 +224,13 @@ export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & 
     actionKind: form.actionKind || undefined,
     type: (action && form.type) ? form.type as ActionType : undefined,
     range: (action && form.range) ? form.range : undefined,
+    duration: (action && form.duration.trim()) || undefined,
+    concentration: (action && form.concentration) || undefined,
+    // A feature that doesn't last hides the lists, so they aren't kept where they can't be seen or apply.
+    skillAdvantage: sustained ? form.skillAdvantage : undefined,
+    skillDisadvantage: sustained ? form.skillDisadvantage : undefined,
+    rollAdvantage: sustained ? form.rollAdvantage : undefined,
+    rollDisadvantage: sustained ? form.rollDisadvantage : undefined,
     ...attackSaveFromForm(action ? form : ATTACK_SAVE_DEFAULTS),
     damage: (action && form.damage) ? form.damage : undefined,
     damageType: (action && form.damageType) ? form.damageType : undefined,
@@ -953,6 +970,28 @@ function FeatureForm(props: FeatureFormProps) {
                 placeholder="5 ft, 30 ft, Touch, Self"
               />
             </div>
+            <div class="space-y-1">
+              <Label for="feature-duration">Duration</Label>
+              <Input
+                id="feature-duration"
+                data-test="feature-duration-input"
+                value={formData().duration}
+                onInput={(e) => setFormData((d) => ({ ...d, duration: e.currentTarget.value }))}
+                placeholder="1 minute, 10 minutes, 1 hour"
+              />
+            </div>
+            <Checkbox
+              data-test="feature-concentration-checkbox"
+              checked={formData().concentration}
+              onChange={(checked: boolean) => setFormData((d) => ({ ...d, concentration: checked }))}
+              label="Concentration"
+              labelClass="text-sm font-medium leading-none cursor-pointer"
+              containerClass="gap-3 min-h-[44px]"
+            />
+            {/* Only a feature that lasts is ever in effect, so only it can grant these (see activeFeatures) */}
+            <Show when={isSustained(formData())}>
+              <InEffectAdvantageFields idPrefix="feature" subject="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} />
+            </Show>
             <AttackSaveFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} />
             <DamageFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} placeholder="e.g. 2d6" />
             <GainFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} placeholder="e.g. 1d10" />
@@ -1260,6 +1299,8 @@ export function FeaturesModule(props: FeaturesModuleProps) {
   const isActiveHitDieSource = (feature: Feature) =>
     getActiveFeatureEffects(props.character).hitDiceSizeSourceFeatureId === feature.id
 
+  const activeFeatureIds = createMemo(() => new Set(activeFeatures(props.character).map((feature) => feature.id)))
+
   const handleSpentHitDiceChange = (v: number) => {
     props.onUpdate({ ...props.character, spentHitDice: v })
   }
@@ -1341,6 +1382,12 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                               <Show when={feature.range}>
                                 <Chip variant="outline" class="text-xs">Range: {feature.range}</Chip>
                               </Show>
+                              <Show when={feature.concentration}>
+                                <Chip variant="outline" class="text-xs">Concentration</Chip>
+                              </Show>
+                              <Show when={feature.duration}>
+                                <Chip variant="outline" class="text-xs">Duration: {feature.duration}</Chip>
+                              </Show>
                               <Show when={feature.rechargeOn}>
                                 <Chip variant="outline" class="text-xs">{RECHARGE_ON_LABELS[feature.rechargeOn!]}</Chip>
                               </Show>
@@ -1397,6 +1444,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                               )
                             })()}
                           </Show>
+                          <InEffectAdvantageLine data-test={`feature-advantage-${feature.id}`} grants={feature} inEffect={activeFeatureIds().has(feature.id)} />
                           <Show when={feature.description}>
                             <MarkdownContent text={feature.description!} class="text-muted-foreground" />
                           </Show>
