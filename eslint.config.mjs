@@ -86,6 +86,18 @@ export default tseslint.config(
     },
   },
   {
+    // CONSTITUTION.md §7: tests select by `data-test`, which is unique within the page. `data-sem`
+    // isn't, so selecting by it can find the wrong element. Only a selector with a value is
+    // matched: a test may still strip every `[data-sem]` to reproduce the production DOM.
+    files: ['src/tests/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', NULLISH_STRICT_EQUALITY, {
+        selector: ':matches(Literal[value=/\\[data-sem\\s*[~|^$*]?=/], TemplateElement[value.raw=/\\[data-sem\\s*[~|^$*]?=/])',
+        message: '`data-sem` need not be unique, so tests must not select by it; use a role and name, or `data-test`.',
+      }],
+    },
+  },
+  {
     files: ['**/*.{tsx,jsx}'],
     plugins: { solid },
     rules: {

@@ -285,9 +285,10 @@ describe("Select", () => {
       })
 
       it("gives its parts no test hooks when it has none itself", () => {
-        renderSources("truncate", null)
+        const { container } = renderSources("truncate", null)
         fireEvent.click(screen.getByRole("combobox"))
-        expect(screen.getByRole("listbox").closest("[data-sem=select]")!.querySelector("[data-test]")).toBeNull()
+        expect(container).toContainElement(screen.getByRole("listbox"))
+        expect(container.querySelector("[data-test]")).toBeNull()
       })
     })
   })

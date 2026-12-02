@@ -215,10 +215,11 @@ describe("AbilityScoresModule", () => {
       const wisCheckbox = screen.getByRole("checkbox", { name: /wisdom saving throw/i })
       expect(wisCheckbox).toBeDisabled()
       expect(wisCheckbox).toBeChecked()
-      fireEvent.focus(wisCheckbox.closest('[data-sem="tooltip-trigger"]') ?? wisCheckbox)
+      const trigger = screen.getByRole("group", { name: "Wisdom saving throw proficient" })
+      expect(trigger).toContainElement(wisCheckbox)
+      fireEvent.focus(trigger)
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("Granted by Divine Sense Class Feature")
-      expect(wisCheckbox.closest('[data-sem="tooltip-trigger"]')).toHaveAccessibleName("Wisdom saving throw proficient")
     })
 
     it("does not call onUpdate when cancel is clicked", () => {
@@ -272,15 +273,13 @@ describe("AbilityScoresModule", () => {
 
     it("names the score and saving throw triggers with the ability, which sits outside them", () => {
       render(() => <AbilityScoresModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      expect(screen.getByTestId("strength-score-value").closest('[data-sem="tooltip-trigger"]')).toHaveAccessibleName("Strength 16, modifier +3")
-      expect(screen.getByTestId("strength-saving-throw-value").closest('[data-sem="tooltip-trigger"]')).toHaveAccessibleName("Strength saving throw +6, proficient")
+      expect(screen.getByRole("group", { name: "Strength 16, modifier +3" })).toContainElement(screen.getByTestId("strength-score-value"))
+      expect(screen.getByRole("group", { name: "Strength saving throw +6, proficient" })).toContainElement(screen.getByTestId("strength-saving-throw-value"))
     })
 
     it("shows ability modifier formula in tooltip when card is focused", async () => {
       render(() => <AbilityScoresModule character={makeCharacter()} onUpdate={vi.fn()} />)
-      // STR card's score tooltip trigger wraps the strength-score-value content node
-      const trigger = screen.getByTestId("strength-score-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 16, modifier +3" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("(16 − 10) / 2 = +3")
     })
@@ -288,8 +287,7 @@ describe("AbilityScoresModule", () => {
     it("shows saving throw formula in tooltip when the saving throw section is focused", async () => {
       render(() => <AbilityScoresModule character={makeCharacter()} onUpdate={vi.fn()} />)
       // STR is the only proficient saving throw in makeCharacter
-      const trigger = screen.getByTestId("strength-saving-throw-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength saving throw +6, proficient" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       // STR 16 → +3, Prof +3 → total +6
       expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Str) + 3 (Prof)")
@@ -297,9 +295,7 @@ describe("AbilityScoresModule", () => {
 
     it("adds the level's proficiency bonus to a saving throw when it is calculated, not the stored one", async () => {
       render(() => <AbilityScoresModule character={makeCharacter({ level: 9, proficiencyBonus: 3, useCalculatedProficiencyBonus: true })} onUpdate={vi.fn()} />)
-      const trigger = screen.getByTestId("strength-saving-throw-value").closest('[data-sem="tooltip-trigger"]')!
-      expect(trigger).toHaveAccessibleName("Strength saving throw +7, proficient")
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength saving throw +7, proficient" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Str) + 4 (Prof)"))
     })
 
@@ -307,10 +303,8 @@ describe("AbilityScoresModule", () => {
       render(() => <AbilityScoresModule character={makeCharacter()} onUpdate={vi.fn()} />)
       clickEditButton()
       // Each ability's "Effective" CalculatedValue control renders its own focusable tooltip trigger.
-      // getAllByRole("group") would also match CalculatedValue's internal edit-mode grouping element,
-      // doubling the count — scope to the tooltip-trigger wrapper specifically instead.
-      const triggers = document.querySelectorAll('[data-sem="tooltip-trigger"][tabindex="0"]')
-      expect(triggers).toHaveLength(6)
+      // Other groups in the form (each saving throw's checkbox) take no tab stop themselves.
+      expect(screen.getAllByRole("group").filter((group) => group.tabIndex === 0)).toHaveLength(6)
     })
   })
 
@@ -332,8 +326,7 @@ describe("AbilityScoresModule", () => {
         equipment: [makeMagicItem({ name: "Belt of Giant Strength", modifiers: { abilityScores: { strength: 2 } } })],
       })
       render(() => <AbilityScoresModule character={character} onUpdate={vi.fn()} />)
-      const trigger = screen.getByTestId("strength-score-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 18, modifier +4" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("16 base + 2 (Belt of Giant Strength) = 18")
     })
@@ -354,8 +347,7 @@ describe("AbilityScoresModule", () => {
         ],
       })
       render(() => <AbilityScoresModule character={character} onUpdate={vi.fn()} />)
-      const trigger = screen.getByTestId("strength-score-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 19, modifier +4" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("16 base + 2 (Belt of Giant Strength) + 1 (Gauntlets of Ogre Power) = 19")
     })
@@ -365,8 +357,7 @@ describe("AbilityScoresModule", () => {
         speciesTraits: [{ id: "f1", name: "Hill Dwarf Toughness", description: "", source: "species-trait", levelEffects: [{ level: 1, effects: { abilityScores: { strength: 2 } } }] }],
       })
       render(() => <AbilityScoresModule character={character} onUpdate={vi.fn()} />)
-      const trigger = screen.getByTestId("strength-score-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 18, modifier +4" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("16 base + 2 (Hill Dwarf Toughness Species Trait) = 18")
     })
@@ -377,8 +368,7 @@ describe("AbilityScoresModule", () => {
         classFeatures: [{ id: "f2", name: "Ability Score Improvement", description: "", source: "class-feature", levelEffects: [{ level: 1, effects: { abilityScores: { strength: 1 } } }] }],
       })
       render(() => <AbilityScoresModule character={character} onUpdate={vi.fn()} />)
-      const trigger = screen.getByTestId("strength-score-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 19, modifier +4" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("16 base + 1 (Ability Score Improvement Class Feature) + 2 (Hill Dwarf Toughness Species Trait) = 19")
     })
@@ -389,8 +379,7 @@ describe("AbilityScoresModule", () => {
         speciesTraits: [{ id: "f1", name: "Hill Dwarf Toughness", description: "", source: "species-trait", levelEffects: [{ level: 1, effects: { abilityScores: { strength: 1 } } }] }],
       })
       render(() => <AbilityScoresModule character={character} onUpdate={vi.fn()} />)
-      const trigger = screen.getByTestId("strength-score-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 19, modifier +4" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("16 base + 2 (Belt of Giant Strength) + 1 (Hill Dwarf Toughness Species Trait) = 19")
     })
@@ -460,8 +449,7 @@ describe("AbilityScoresModule", () => {
         equipment: [makeMagicItem({ modifiers: { abilityScoreFloors: { wisdom: 18 } } })],
       })
       render(() => <AbilityScoresModule character={character} onUpdate={vi.fn()} />)
-      const trigger = screen.getByTestId("wisdom-score-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Wisdom 18, modifier +4" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent(/floor 18/i)
       expect(screen.getByRole("tooltip")).toHaveTextContent("(18 − 10) / 2 = +4")
@@ -482,8 +470,7 @@ describe("AbilityScoresModule", () => {
         equipment: [makeMagicItem({ modifiers: { abilityScoreMaxCaps: { strength: 7 } } })],
       })
       render(() => <AbilityScoresModule character={character} onUpdate={vi.fn()} />)
-      const trigger = screen.getByTestId("strength-score-value").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 7, modifier -2" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent(/cap 7/i)
       expect(screen.getByRole("tooltip")).toHaveTextContent("(7 − 10) / 2 = -2")

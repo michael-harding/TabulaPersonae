@@ -72,11 +72,9 @@ function skillTrigger(skill: string) {
   return screen.getByTestId(`skill-modifier-${skill}`).parentElement as HTMLElement
 }
 
-// Passive sense fields render via the shared CalculatedValue component, which doesn't expose a
-// per-field data-test on its tooltip trigger — scope by the field's (unique) label instead.
+// A CalculatedValue's tooltip trigger is named by the field's label, then its value
 function passiveTrigger(label: string) {
-  const fieldContainer = screen.getByText(label).closest('[data-sem="calculated-value"]') as HTMLElement
-  return within(fieldContainer).getByRole("group")
+  return screen.getByRole("group", { name: (name) => name.startsWith(`${label} `) })
 }
 
 // Skill order in SKILL_DISPLAY_NAMES (matches component's Object.keys order):
@@ -912,9 +910,7 @@ describe("SkillsProficienciesModule", () => {
         speciesTraits: [feature],
       })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
-      const card = screen.getByText("Darkvision").closest('[data-sem="calculated-value"]')!
-      const trigger = within(card as HTMLElement).getByRole("group")
-      fireEvent.focus(trigger)
+      fireEvent.focus(within(screen.getByTestId("sense-darkvision")).getByRole("group"))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("+ 10 (Eyes of the Eagle) + 60 (Superior Darkvision Species Trait)")
     })
@@ -930,9 +926,7 @@ describe("SkillsProficienciesModule", () => {
       }
       const character = makeCharacter({ speciesTraits: [featureA], feats: [featureB] })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
-      const card = screen.getByText("Darkvision").closest('[data-sem="calculated-value"]')!
-      const trigger = within(card as HTMLElement).getByRole("group")
-      fireEvent.focus(trigger)
+      fireEvent.focus(within(screen.getByTestId("sense-darkvision")).getByRole("group"))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("+ 30 (Keen Senses Species Trait) + 60 (Devil's Sight Feat)")
     })
@@ -945,9 +939,7 @@ describe("SkillsProficienciesModule", () => {
         ],
       })
       render(() => <SkillsProficienciesModule character={character} onUpdate={vi.fn()} />)
-      const card = screen.getByText("Darkvision").closest('[data-sem="calculated-value"]')!
-      const trigger = within(card as HTMLElement).getByRole("group")
-      fireEvent.focus(trigger)
+      fireEvent.focus(within(screen.getByTestId("sense-darkvision")).getByRole("group"))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("+ 30 (Eyes of the Eagle) + 60 (Goggles of Night)")
     })

@@ -33,7 +33,7 @@ describe("Tooltip", () => {
         <span>Hover me</span>
       </Tooltip>
     ))
-    const trigger = screen.getByText("Hover me").closest('[data-sem="tooltip-trigger"]')!
+    const trigger = screen.getByRole("group", { name: "Hover me" })
 
     fireEvent.focus(trigger)
     await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
@@ -55,7 +55,7 @@ describe("Tooltip", () => {
         <span>Hover me</span>
       </Tooltip>
     ))
-    const trigger = screen.getByText("Hover me").closest('[data-sem="tooltip-trigger"]')!
+    const trigger = screen.getByRole("group", { name: "Hover me" })
     fireEvent.focus(trigger)
     await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
     expect(screen.getByTestId("tooltip-strong")).toBeInTheDocument()
@@ -67,9 +67,8 @@ describe("Tooltip", () => {
         <span>Hover me</span>
       </Tooltip>
     ))
-    const trigger = screen.getByText("Hover me").closest('[data-sem="tooltip-trigger"]')!
+    const trigger = screen.getByRole("group", { name: "Hover me" })
     expect(trigger).toHaveAttribute("tabindex", "0")
-    expect(trigger).toHaveAttribute("role", "group")
   })
 
   it("names a focusable trigger by its own text", () => {
@@ -92,15 +91,13 @@ describe("Tooltip", () => {
   })
 
   it("leaves the trigger non-focusable with no role when triggerFocusable is not set", () => {
-    render(() => (
+    const { container } = render(() => (
       <Tooltip content="More info">
         <span>Hover me</span>
       </Tooltip>
     ))
-    const trigger = screen.getByText("Hover me").closest('[data-sem="tooltip-trigger"]')!
-    expect(trigger).not.toHaveAttribute("tabindex")
-    expect(trigger).not.toHaveAttribute("role")
-    expect(trigger).not.toHaveAttribute("aria-labelledby")
+    expect(screen.getByText("Hover me")).toBeInTheDocument()
+    expect(container.querySelector("[tabindex], [role], [aria-labelledby]")).toBeNull()
   })
 
   it("applies triggerClass to the trigger and class to the content", async () => {
@@ -109,7 +106,7 @@ describe("Tooltip", () => {
         <span>Hover me</span>
       </Tooltip>
     ))
-    const trigger = screen.getByText("Hover me").closest('[data-sem="tooltip-trigger"]')!
+    const trigger = screen.getByRole("group", { name: "Hover me" })
     expect(trigger).toHaveClass("custom-trigger")
 
     fireEvent.focus(trigger)
@@ -127,7 +124,7 @@ describe("Tooltip", () => {
           <button type="button" data-test="elsewhere">Elsewhere</button>
         </>
       ))
-      return screen.getByText("Tap me").closest('[data-sem="tooltip-trigger"]')!
+      return screen.getByRole("group", { name: "Tap me" })
     }
     // See the blur test above for why `aria-describedby`, not `role="tooltip"`, signals "closed".
     const expectOpen = (trigger: Element) => waitFor(() => expect(trigger).toHaveAttribute("aria-describedby"))
@@ -193,27 +190,25 @@ describe("Tooltip", () => {
     })
 
     it("does not pin when the child has its own click action", () => {
-      render(() => (
+      const { container } = render(() => (
         <Tooltip content="Edit">
           <button type="button">Edit</button>
         </Tooltip>
       ))
-      const trigger = screen.getByText("Edit").closest('[data-sem="tooltip-trigger"]')!
       fireEvent.click(screen.getByText("Edit"))
-      expect(trigger).not.toHaveAttribute("aria-describedby")
+      expect(container.querySelector("[aria-describedby]")).toBeNull()
     })
 
     it("pins without taking a tab stop when only toggleOnClick is set", async () => {
-      render(() => (
+      const { container } = render(() => (
         <Tooltip content="Granted by Rage" toggleOnClick>
           <button type="button" aria-disabled="true">Prof</button>
         </Tooltip>
       ))
-      const trigger = screen.getByText("Prof").closest('[data-sem="tooltip-trigger"]')!
-      expect(trigger).not.toHaveAttribute("tabindex")
+      expect(container.querySelector("[tabindex]")).toBeNull()
 
       fireEvent.click(screen.getByText("Prof"))
-      await expectOpen(trigger)
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Granted by Rage"))
     })
   })
 
@@ -223,7 +218,7 @@ describe("Tooltip", () => {
         <span>Hover me</span>
       </Tooltip>
     ))
-    const trigger = screen.getByText("Hover me").closest('[data-sem="tooltip-trigger"]')!
+    const trigger = screen.getByRole("group", { name: "Hover me" })
     fireEvent.focus(trigger)
     await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
 

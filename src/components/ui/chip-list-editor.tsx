@@ -166,7 +166,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
 
   return (
     <div class={props.heading ? "space-y-3" : "space-y-1"} data-sem="chip-list-editor" data-test={props["data-test"]}>
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
         <Show when={props.heading} fallback={<Label class={cn("text-xs", props.labelClass)}>{props.label}</Label>}>
           <h2 class={cn("font-semibold", props.labelClass)}>{props.label}</h2>
         </Show>

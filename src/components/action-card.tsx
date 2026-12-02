@@ -715,7 +715,7 @@ export function ActionCard(props: ActionCardProps) {
           </div>
 
           <Show when={props.highlights}>
-            {(highlights) => <MarkdownContent text={highlights()} class="text-xs" />}
+            {(highlights) => <MarkdownContent text={highlights()} class="text-xs" data-test={hook("highlights", true)} />}
           </Show>
           <Show when={props.description}>
             <div class="border-t pt-2">

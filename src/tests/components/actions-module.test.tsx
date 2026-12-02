@@ -169,12 +169,11 @@ describe("ActionsModule", () => {
       })
     }
     const badge = (part: string) => screen.getByTestId(`action-card-action-spell-sp-1-${part}`)
-    const tooltipTrigger = (part: string) => badge(part).closest('[data-sem="tooltip-trigger"]')!
 
     it("shows the character's spell attack bonus on a spell with an attack roll, explained in a tooltip", async () => {
       render(() => <ActionsModule character={makeSpellcaster({ spells: [makeSpell({ attackRoll: true })] })} onUpdate={vi.fn()} />)
       expect(badge("attack-badge")).toHaveTextContent("Attack+6")
-      fireEvent.focus(tooltipTrigger("attack-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +6" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Int) + 3 (Prof)"))
     })
 
@@ -186,7 +185,7 @@ describe("ActionsModule", () => {
     it("shows a save ability with the character's spell save DC, explained in a tooltip", async () => {
       render(() => <ActionsModule character={makeSpellcaster({ spells: [makeSpell({ attackSave: "dex" })] })} onUpdate={vi.fn()} />)
       expect(badge("attack-save-badge")).toHaveTextContent("DEX SaveDC 14")
-      fireEvent.focus(tooltipTrigger("attack-save-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "DEX Save DC 14" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 3 (Int)"))
     })
 
@@ -206,7 +205,7 @@ describe("ActionsModule", () => {
       render(() => <ActionsModule character={character} onUpdate={vi.fn()} />)
       expect(badge("attack-badge")).toHaveTextContent("Attack+9")
       expect(badge("attack-save-badge")).toHaveTextContent("WIS SaveDC 17")
-      fireEvent.focus(tooltipTrigger("attack-save-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "WIS Save DC 17" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom"))
     })
 
@@ -214,8 +213,9 @@ describe("ActionsModule", () => {
     it("gives a save written out from its ability the character's DC, keeping the text", async () => {
       render(() => <ActionsModule character={makeSpellcaster({ spells: [makeSpell({ attackSave: "STR/Athletics" })] })} onUpdate={vi.fn()} />)
       expect(badge("attack-save-badge")).toHaveTextContent("STR/AthleticsDC 14")
-      expect(screen.getByRole("group", { name: "STR/Athletics DC 14" })).toContainElement(badge("attack-save-badge"))
-      fireEvent.focus(tooltipTrigger("attack-save-badge"))
+      const trigger = screen.getByRole("group", { name: "STR/Athletics DC 14" })
+      expect(trigger).toContainElement(badge("attack-save-badge"))
+      fireEvent.focus(trigger)
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 3 (Int)"))
     })
 
@@ -228,7 +228,7 @@ describe("ActionsModule", () => {
     it("shows Attack/Save text that names no ability as written, without a DC or tooltip", () => {
       render(() => <ActionsModule character={makeSpellcaster({ spells: [makeSpell({ attackSave: "Special" })] })} onUpdate={vi.fn()} />)
       expect(badge("attack-save-badge")).toHaveTextContent("Attack/SaveSpecial")
-      expect(badge("attack-save-badge").closest('[data-sem="tooltip-trigger"]')).toBeNull()
+      expect(screen.queryByRole("group")).not.toBeInTheDocument()
     })
   })
 
@@ -314,13 +314,12 @@ describe("ActionsModule", () => {
       abilityScores: { ...createDefaultCharacter().abilityScores, strength: 16, constitution: 14 },
       ...overrides,
     })
-    const trigger = (testId: string) => screen.getByTestId(testId).closest('[data-sem="tooltip-trigger"]')!
 
     it("calculates a feature's attack bonus from its ability, explained in a tooltip", async () => {
       const feature: Feature = { id: "ft-1", name: "Unarmed Strike", description: "", source: "class-feature", actionKind: "action", attackRoll: true, attackAbility: "strength" }
       render(() => <ActionsModule character={fighter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("action-card-feature-ft-1-attack-badge")).toHaveTextContent("Attack+6")
-      fireEvent.focus(trigger("action-card-feature-ft-1-attack-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +6" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Str) + 3 (Prof)"))
     })
 
@@ -328,14 +327,14 @@ describe("ActionsModule", () => {
       const feature: Feature = { id: "ft-1", name: "Breath Weapon", description: "", source: "species-trait", actionKind: "action", saveAbility: "dexterity", saveDCAbility: "constitution" }
       render(() => <ActionsModule character={fighter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("action-card-feature-ft-1-attack-save-badge")).toHaveTextContent("DEX SaveDC 13")
-      fireEvent.focus(trigger("action-card-feature-ft-1-attack-save-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "DEX Save DC 13" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 2 (Con)"))
     })
 
     it("shows a custom action's +0 attack bonus as entered, with a Custom tooltip", async () => {
       render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackBonus: 0 })] })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("action-card-attack-atk-1-attack-badge")).toHaveTextContent("Attack+0")
-      fireEvent.focus(trigger("action-card-attack-atk-1-attack-badge"))
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +0" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Custom"))
     })
 
@@ -1805,12 +1804,11 @@ describe("ActionsModule", () => {
       const [character, setCharacter] = createStore(makeCharacter({ equipment: [makeWeaponEquipment()] }))
       setCharacter("abilityScores", "strength", 16)
       render(() => <ActionsModule character={character} onUpdate={vi.fn()} />)
-      const pillTrigger = () => screen.getByTestId("action-card-weapon-wpn-1-damage-badge").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(pillTrigger())
+      fireEvent.focus(screen.getByRole("group", { name: "Damage 1d8+3 slashing" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("1d8 + 3 (Str)"))
       // The derived attack is rebuilt, so its card (and the open tooltip) is replaced.
       setCharacter("abilityScores", "strength", 18)
-      fireEvent.focus(pillTrigger())
+      fireEvent.focus(screen.getByRole("group", { name: "Damage 1d8+4 slashing" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("1d8 + 4 (Str)"))
     })
 
@@ -1818,7 +1816,7 @@ describe("ActionsModule", () => {
       const character = makeCharacter({ equipment: [makeWeaponEquipment()], proficiencyBonus: 2 })
       character.abilityScores = { ...character.abilityScores, strength: 16 }
       render(() => <ActionsModule character={character} onUpdate={vi.fn()} />)
-      fireEvent.focus(screen.getByTestId("action-card-weapon-wpn-1-attack-badge").closest('[data-sem="tooltip-trigger"]')!)
+      fireEvent.focus(screen.getByRole("group", { name: "Attack +5" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("+3 (Str) + 2 (Prof)"))
     })
   })

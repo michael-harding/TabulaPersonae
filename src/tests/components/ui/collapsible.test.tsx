@@ -93,67 +93,67 @@ describe("Collapsible", () => {
 })
 
 describe("CollapsibleChevron", () => {
-  const chevron = (container: HTMLElement) => container.querySelector('[data-sem="collapsible-chevron"]')
+  const chevron = () => screen.getByTestId("details-chevron")
 
   function renderChevron(defaultOpen = false) {
     return render(() => (
       <Collapsible defaultOpen={defaultOpen}>
-        <CollapsibleTrigger>Toggle details<CollapsibleChevron /></CollapsibleTrigger>
+        <CollapsibleTrigger>Toggle details<CollapsibleChevron data-test="details-chevron" /></CollapsibleTrigger>
         <CollapsibleContent>Hidden details</CollapsibleContent>
       </Collapsible>
     ))
   }
 
   it("points down while closed", () => {
-    const { container } = renderChevron()
-    expect(chevron(container)).not.toHaveClass("rotate-180")
+    renderChevron()
+    expect(chevron()).not.toHaveClass("rotate-180")
   })
 
   it("points up while open", () => {
-    const { container } = renderChevron(true)
-    expect(chevron(container)).toHaveClass("rotate-180")
+    renderChevron(true)
+    expect(chevron()).toHaveClass("rotate-180")
   })
 
   it("rotates each time the trigger toggles the section", () => {
-    const { container } = renderChevron()
+    renderChevron()
     const trigger = screen.getByRole("button", { name: "Toggle details" })
     fireEvent.click(trigger)
-    expect(chevron(container)).toHaveClass("rotate-180")
+    expect(chevron()).toHaveClass("rotate-180")
     fireEvent.click(trigger)
-    expect(chevron(container)).not.toHaveClass("rotate-180")
+    expect(chevron()).not.toHaveClass("rotate-180")
   })
 
   it("follows a controlled open state changed from outside", () => {
     const [open, setOpen] = createSignal(false)
-    const { container } = render(() => (
+    render(() => (
       <Collapsible open={open()}>
-        <CollapsibleTrigger>Toggle details<CollapsibleChevron /></CollapsibleTrigger>
+        <CollapsibleTrigger>Toggle details<CollapsibleChevron data-test="details-chevron" /></CollapsibleTrigger>
         <CollapsibleContent>Hidden details</CollapsibleContent>
       </Collapsible>
     ))
     setOpen(true)
-    expect(chevron(container)).toHaveClass("rotate-180")
+    expect(chevron()).toHaveClass("rotate-180")
   })
 
   // A flex header row crowded by a long title, a count chip and an add button would otherwise
   // squeeze the icon smaller on a narrow screen.
   it("does not shrink in a crowded row", () => {
-    const { container } = renderChevron()
-    expect(chevron(container)).toHaveClass("shrink-0", "h-4", "w-4")
+    renderChevron()
+    expect(chevron()).toHaveClass("shrink-0", "h-4", "w-4")
   })
 
   it("is hidden from assistive technology, as aria-expanded already conveys the state", () => {
-    const { container } = renderChevron()
-    expect(chevron(container)).toHaveAttribute("aria-hidden", "true")
+    renderChevron()
+    expect(chevron()).toHaveAttribute("aria-hidden", "true")
   })
 
   it("keeps a class passed in, such as ml-auto to push it to the row's end", () => {
-    const { container } = render(() => (
+    render(() => (
       <Collapsible>
-        <CollapsibleTrigger>Toggle details<CollapsibleChevron class="ml-auto" /></CollapsibleTrigger>
+        <CollapsibleTrigger>Toggle details<CollapsibleChevron class="ml-auto" data-test="details-chevron" /></CollapsibleTrigger>
       </Collapsible>
     ))
-    expect(chevron(container)).toHaveClass("ml-auto", "shrink-0")
+    expect(chevron()).toHaveClass("ml-auto", "shrink-0")
   })
 
   // Kobalte's ui-expanded: and similar variants come from a Tailwind plugin this project does

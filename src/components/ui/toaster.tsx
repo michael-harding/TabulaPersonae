@@ -13,7 +13,7 @@ export function Toaster() {
   const others = () => toasts().filter((t) => t.variant !== "destructive")
 
   const renderToast = (t: ToasterToast) => (
-    <Toast variant={t.variant} class="mb-2">
+    <Toast variant={t.variant} class="mb-2" data-test={`toast-${t.id}`}>
       <div class="grid gap-1">
         {t.title && <ToastTitle>{t.title}</ToastTitle>}
         {t.description && <ToastDescription>{t.description}</ToastDescription>}

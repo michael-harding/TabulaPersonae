@@ -286,7 +286,7 @@ export const OVERLAYS: OverlayCase[] = [
     name: "toast", open: async (page) => {
       await byTest(page, "sidebar-menu-trigger").click()
       await byTest(page, "sidebar-menu").getByRole("button", { name: `Export ${testCharacter.name}` }).click()
-      return page.locator('[data-sem="toast"]')
+      return page.locator('[data-test^="toast-"]')
     },
   },
 ]

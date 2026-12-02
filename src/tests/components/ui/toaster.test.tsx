@@ -60,20 +60,17 @@ describe("Toaster", () => {
   it("applies the destructive variant class when variant='destructive'", () => {
     render(() => <Toaster />)
     const { toast } = useToast()
-    toast({ title: "Something went wrong", variant: "destructive" })
-    const title = screen.getByText("Something went wrong")
-    const toastEl = title.closest('[data-sem="toast"]')
-    expect(toastEl).toHaveClass("destructive", "border-destructive")
+    const id = toast({ title: "Something went wrong", variant: "destructive" })
+    expect(screen.getByTestId(`toast-${id}`)).toHaveClass("destructive", "border-destructive")
   })
 
   it("removes a toast when its close button is clicked", () => {
     render(() => <Toaster />)
     const { toast } = useToast()
-    toast({ title: "Dismiss me" })
+    const id = toast({ title: "Dismiss me" })
     expect(screen.getByText("Dismiss me")).toBeInTheDocument()
 
-    const toastEl = screen.getByText("Dismiss me").closest('[data-sem="toast"]')!
-    fireEvent.click(within(toastEl as HTMLElement).getByRole("button"))
+    fireEvent.click(within(screen.getByTestId(`toast-${id}`)).getByRole("button"))
     expect(screen.queryByText("Dismiss me")).not.toBeInTheDocument()
   })
 
@@ -105,9 +102,9 @@ describe("Toaster", () => {
   it("lets taps through to the page, except on a toast", () => {
     render(() => <Toaster />)
     const { toast } = useToast()
-    toast({ title: "Saved" })
+    const id = toast({ title: "Saved" })
     expect(screen.getByRole("region", { name: "Notifications" })).toHaveClass("pointer-events-none")
-    expect(screen.getByText("Saved").closest('[data-sem="toast"]')).toHaveClass("pointer-events-auto")
+    expect(screen.getByTestId(`toast-${id}`)).toHaveClass("pointer-events-auto")
   })
 
   it("announces a toast politely", () => {
@@ -129,12 +126,11 @@ describe("Toaster", () => {
   it("announces each toast through one live region only", () => {
     render(() => <Toaster />)
     const { toast } = useToast()
-    toast({ title: "Saved" })
-    toast({ title: "Something went wrong", variant: "destructive" })
+    const ids = [toast({ title: "Saved" }), toast({ title: "Something went wrong", variant: "destructive" })]
     const region = screen.getByRole("region", { name: "Notifications" })
     expect(region).not.toHaveAttribute("aria-live")
-    for (const title of ["Saved", "Something went wrong"]) {
-      const toastEl = screen.getByText(title).closest('[data-sem="toast"]')!
+    for (const id of ids) {
+      const toastEl = screen.getByTestId(`toast-${id}`)
       expect(toastEl).not.toHaveAttribute("role")
       expect(toastEl.querySelector("[aria-live], [role=status], [role=alert]")).toBeNull()
       expect(toastEl.parentElement!.closest("[aria-live]")!.parentElement!.closest("[aria-live]")).toBeNull()

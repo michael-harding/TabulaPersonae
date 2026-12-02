@@ -263,7 +263,7 @@ describe("ActionCard", () => {
       render(() => <ActionCard {...makeProps({ gain: "1d4", damage: "2d6", attackSave: "CON Save", attackSaveDC: 13, attackBonus: 5 })} />)
       const card = screen.getByTestId("action-card-test")
       const order = ["attack-badge", "attack-save-badge", "damage-badge", "gain-badge"].map((part) => screen.getByTestId(`action-card-test-${part}`))
-      expect([...card.querySelectorAll('[data-sem="stat-badge"]')]).toEqual(order)
+      expect(within(card).getAllByTestId(/-badge$/)).toEqual(order)
     })
 
     it("shows the Attack/Save badge in the expanded view rather than as a detail row", () => {
@@ -520,7 +520,8 @@ describe("ActionCard", () => {
     it("shows the highlights at the size of the text around them", () => {
       render(() => <ActionCard {...makeProps({ highlights: "Big **boom**", description: "Details", castingTime: "1 action" })} />)
       expand()
-      const highlights = within(expandedView()).getByText("boom").closest("[data-sem='markdown-content']")!
+      const highlights = screen.getByTestId("action-card-test-expanded-highlights")
+      expect(highlights).toHaveTextContent("Big boom")
       expect(highlights).toHaveClass("text-xs")
       expect(highlights).not.toHaveClass("text-sm")
     })

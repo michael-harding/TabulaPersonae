@@ -1,5 +1,5 @@
 > **Document Authority**: This document is the authoritative testing standard for this repository. It supplements `CONSTITUTION.md` §7; where the two conflict, `CONSTITUTION.md` rules.
-> **Last updated:** 2026-11-04
+> **Last updated:** 2026-12-02
 
 ---
 
@@ -89,6 +89,7 @@ When data shapes in `src/lib/` change, apply the following steps in the same cha
 
 - Tests must use `data-test` attributes as selectors when targeting specific UI elements.
 - Tests must not rely on CSS class names, element IDs, or DOM structure as selectors.
+- Tests must not select by `data-sem`, which need not be unique within the page. Enforced by ESLint (`no-restricted-syntax`).
 - `data-test` values must be descriptive, unique within the page, and must be stripped from production builds.
 
 This decouples test selectors from styling and layout decisions: a component can be restyled or restructured without breaking tests, provided `data-test` values are preserved.

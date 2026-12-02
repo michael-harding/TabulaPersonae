@@ -16,16 +16,17 @@ import { finishAnimations, test, expect } from "./test"
 //                  browsers don't hit-test the clipped corners of rounded controls — a 44×44
 //                  rounded button or 44px round swatch is a full-size target.
 //
-// Exempt, as ACCESSIBILITY.md §13 records: tooltip-only triggers (data-sem="tooltip-trigger"),
-// which reveal context for a value shown beside them and are not controls. A real control inside a
-// tooltip is still audited.
+// Exempt, as ACCESSIBILITY.md §13 records: tooltip-only triggers, which reveal context for a value
+// shown beside them and are not controls. None of the selectors below match one (it is a plain
+// element or a group), while a real control inside a tooltip is still audited.
 
 const INTERACTIVE = [
   "button", "a[href]", "input:not([type=hidden])", "select", "textarea", "summary",
   "[role=button]", "[role=tab]", "[role=checkbox]", "[role=switch]", "[role=combobox]",
   "[role=menuitem]", "[role=menuitemcheckbox]", "[role=menuitemradio]", "[role=option]", "[role=radio]", "[role=link]",
-  // Kobalte's Checkbox keeps its real <input> visually hidden; the clickable thing is the root.
-  "[data-sem=checkbox]",
+  // Kobalte's Checkbox keeps its real <input> visually hidden; the clickable thing is the root,
+  // which the audit marks with this.
+  "[data-audit-checkbox]",
 ].join(",")
 
 interface Violation { kind: "stolen" | "undersized"; element: string; other?: string }
@@ -56,11 +57,15 @@ async function auditTouchTargets(page: Page, within?: string): Promise<Violation
       if (!seen.has(key)) { seen.add(key); violations.push(v) }
     }
 
+    // A checkbox root's hook is that of the square inside it, without "-control"
+    for (const square of Array.from(document.querySelectorAll("[data-test$='-control']"))) {
+      const hook = square.getAttribute("data-test")!.slice(0, -"-control".length)
+      square.closest(`[data-test="${CSS.escape(hook)}"]`)?.setAttribute("data-audit-checkbox", "")
+    }
+
     const scope = within == null ? document : document.querySelector(within)
     if (scope == null) throw new Error(`Nothing to audit: ${within} is not on the page`)
     for (const el of Array.from(scope.querySelectorAll(selector))) {
-      // Tooltip-only triggers are context, not controls (see the note at the top).
-      if (el.matches("[data-sem=tooltip-trigger]")) continue
       // Visually-hidden native inputs (e.g. inside a styled <label>) delegate to their label.
       if (el.closest("[aria-hidden=true], [inert]")) continue
       // Disabled controls aren't targets (and have pointer-events: none), so there's nothing to hit.

@@ -99,16 +99,14 @@ describe("CalculatedValue", () => {
   describe("tooltip", () => {
     it("shows the calculated tooltip when not custom", async () => {
       render(() => <CalculatedValue {...baseProps()} />)
-      const trigger = screen.getByTestId("strength-display").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 14" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("(Ability Score)")
     })
 
     it("shows 'Custom' instead of the calculated tooltip when custom", async () => {
       render(() => <CalculatedValue {...baseProps({ custom: true, value: 16 })} />)
-      const trigger = screen.getByTestId("strength-display").closest('[data-sem="tooltip-trigger"]')!
-      fireEvent.focus(trigger)
+      fireEvent.focus(screen.getByRole("group", { name: "Strength 16" }))
       await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument())
       expect(screen.getByRole("tooltip")).toHaveTextContent("Custom")
     })

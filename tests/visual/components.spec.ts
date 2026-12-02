@@ -95,7 +95,7 @@ test.describe("Spells in effect", () => {
   for (const theme of ["light", "dark"] as const) {
     test(`stats bar pills — ${theme}`, async ({ page }) => {
       await openSheet(page, spellsInEffect, { theme })
-      await expect(page.locator('[data-sem="stats-bar"]')).toHaveScreenshot(`stats-bar-spells-in-effect-${theme}.png`)
+      await expect(page.locator('[data-test="stats-bar"]')).toHaveScreenshot(`stats-bar-spells-in-effect-${theme}.png`)
     })
   }
 

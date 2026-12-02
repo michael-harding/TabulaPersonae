@@ -748,7 +748,7 @@ describe("SpellsModule", () => {
       fireEvent.click(screen.getByText("1st Level"))
       const chip = screen.getByTestId("spell-granted-shield-inactive-item:item-1")
       expect(chip).toHaveClass("text-muted-foreground")
-      expect(chip.closest('[data-sem="tooltip-trigger"]')).toHaveAccessibleName("Granted: Ring of Spell Storing, Item not currently equipped/attuned")
+      expect(screen.getByRole("group", { name: "Granted: Ring of Spell Storing, Item not currently equipped/attuned" })).toContainElement(chip)
     })
 
     it("shows no chip for a spell nothing gives", () => {
@@ -776,7 +776,8 @@ describe("SpellsModule", () => {
       render(() => <SpellsModule character={makeCharacter({ level: 1, spells: [bless], classFeatures: [later] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("1st Level"))
       expect(screen.getByRole("checkbox", { name: /Prepared: Bless/ })).toBeEnabled()
-      expect(screen.getByTestId("spell-granted-bless-inactive-feature:life").closest('[data-sem="tooltip-trigger"]')).toHaveAccessibleName("Granted: Life Domain Class Feature, From level 5")
+      expect(screen.getByRole("group", { name: "Granted: Life Domain Class Feature, From level 5" }))
+        .toContainElement(screen.getByTestId("spell-granted-bless-inactive-feature:life"))
     })
 
     it("removes a deleted spell from the features and items that gave it, keeping them", () => {

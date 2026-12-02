@@ -21,7 +21,7 @@ const axeSource = `${axe.source}\n;axe.configure(${JSON.stringify({
  * page stopped, not on the bar. Page-wide scans leave it out; it is scanned on its own, over the
  * sheet it sits on, in contrast.spec.ts ("Stats bar").
  */
-export const STATS_BAR = "[data-sem=stats-bar]"
+export const STATS_BAR = "[data-test=stats-bar]"
 
 /**
  * The axe scan every E2E spec uses, so they all apply the same rules. It leaves out the stats bar

@@ -45,11 +45,10 @@ function clickEditButton() {
   fireEvent.click(screen.getByRole("button", { name: /edit/i }))
 }
 
-// Each CalculatedValue field renders its own focusable tooltip
-// trigger. Scoping by the field's (unique) label avoids depending on DOM order/position.
+// Each CalculatedValue field renders its own focusable tooltip trigger, named by the field's label,
+// then its value.
 function tooltipTriggerFor(label: string) {
-  const fieldContainer = screen.getByText(label).closest('[data-sem="calculated-value"]') as HTMLElement
-  return within(fieldContainer).getByRole("group")
+  return screen.getByRole("group", { name: (name) => name.startsWith(`${label} `) })
 }
 
 describe("CombatStatsModule", () => {
@@ -1068,8 +1067,7 @@ describe("CombatStatsModule", () => {
       ))
       clickEditButton()
       // d8 Hit Die + CON mod 0 at level 1 = 8, rendered as read-only text (not an input) since calculated
-      const maximumField = screen.getByText("Maximum").closest('[data-sem="calculated-value"]') as HTMLElement
-      expect(within(maximumField).getByText("8")).toBeInTheDocument()
+      expect(within(screen.getByTestId("max-hp")).getByText("8")).toBeInTheDocument()
     })
 
     it("shows 0 when calculated with no Hit Die feature granted", () => {
@@ -1080,8 +1078,7 @@ describe("CombatStatsModule", () => {
         />
       ))
       clickEditButton()
-      const maximumField = screen.getByText("Maximum").closest('[data-sem="calculated-value"]') as HTMLElement
-      expect(within(maximumField).getByText("0")).toBeInTheDocument()
+      expect(within(screen.getByTestId("max-hp")).getByText("0")).toBeInTheDocument()
     })
 
     it("shows the flat Hit Points value when the granting feature uses 'flat' mode", () => {
@@ -1096,8 +1093,7 @@ describe("CombatStatsModule", () => {
         />
       ))
       clickEditButton()
-      const maximumField = screen.getByText("Maximum").closest('[data-sem="calculated-value"]') as HTMLElement
-      expect(within(maximumField).getByText("40")).toBeInTheDocument()
+      expect(within(screen.getByTestId("max-hp")).getByText("40")).toBeInTheDocument()
     })
 
     it("saves the calculated maximum, not a stale stored value, when saving without touching Max HP", () => {
@@ -1609,8 +1605,7 @@ describe("CombatStatsModule — a calculated proficiency bonus", () => {
       skills: { ...createDefaultCharacter().skills, perception: { proficient: true, expertise: false } },
     })
     render(() => <CombatStatsModule character={character} onUpdate={vi.fn()} />)
-    const passive = screen.getByText("Passive Perception").closest('[data-sem="calculated-value"]') as HTMLElement
-    expect(passive).toHaveTextContent("16")
+    expect(screen.getByTestId("passive-perception")).toHaveTextContent("16")
   })
 })
 
