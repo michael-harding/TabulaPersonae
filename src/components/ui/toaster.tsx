@@ -3,8 +3,7 @@ import { For } from "solid-js"
 import { useToast, type ToasterToast } from "@/hooks/use-toast"
 import { Toast, ToastClose, ToastDescription, ToastTitle } from "@/components/ui/toast"
 
-// Newest at the anchored edge: the bottom of the stack at the top of a phone screen, the top of
-// the stack in the bottom corner on wider screens
+// Newest at the anchored edge: the top of a phone screen, the bottom corner of a wider one
 const STACK = "flex flex-col-reverse sm:flex-col"
 
 export function Toaster() {
@@ -22,11 +21,9 @@ export function Toaster() {
     </Toast>
   )
 
-  // WCAG 4.1.3: toasts appear without taking focus, so they are announced through live regions,
-  // which have to be in the page before a toast is added to them (ACCESSIBILITY.md §12). A failure
-  // is announced at once; anything else waits for the reader to finish. Each toast is in exactly
-  // one region and has no live role of its own, so it is announced once. Named, the section is
-  // also a landmark, so toasts (rendered after <main>) stay reachable by landmark navigation.
+  // Toasts don't take focus, so they are announced through live regions that exist before a toast is added
+  // (WCAG 4.1.3, ACCESSIBILITY.md §12). Naming the section makes it a landmark, so that toasts stay
+  // reachable.
   return (
     <section
       data-sem="toaster"

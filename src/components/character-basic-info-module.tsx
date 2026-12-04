@@ -41,7 +41,6 @@ const ALIGNMENTS = [
   "Lawful Evil","Neutral Evil","Chaotic Evil",
 ].map((a) => ({ value: a, label: a }))
 
-// The fields this module's edit form shows (see useModuleEdit for how Save writes them)
 const toDraft = (c: Character) => ({
   name: c.name || "",
   level: c.level,
@@ -68,11 +67,10 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
 
   const unsavedChanges = useUnsavedChanges()
   const [levelUpOpen, setLevelUpOpen] = createSignal(false)
-  // The level up is worked out from the character as saved, and changes values the tab's forms
-  // show, so their unsaved changes are saved or discarded first, closing those forms
+  // A level up starts from the saved character and changes values the tab's forms show, so their unsaved
+  // changes are settled first
   const openLevelUp = () => unsavedChanges.confirm(() => setLevelUpOpen(true))
-  // The level up is saved at once, apart from the form. If the form is open with nothing unsaved,
-  // it shows the new level, as saved
+  // Keeps an open form from still showing the old level
   const handleLevelUp = (updated: Character) => {
     props.onUpdate(updated)
     edit.showSaved({ level: updated.level })
@@ -82,7 +80,7 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
     <EditableModule
       data-sem="character-basic-info-module"
       data-test="character-basic-info-module"
-      icon={<User class="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={<User class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Character Information"
       isEditing={edit.isEditing()}
       onEdit={edit.start}

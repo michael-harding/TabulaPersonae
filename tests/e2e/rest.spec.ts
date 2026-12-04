@@ -14,9 +14,9 @@ import { test, expect } from "./test"
 //   HP 38/44 with 5 temporary; 1 of 5 hit dice spent
 const resting: Character = {
   ...testCharacter,
-  bonusActions: [
-    ...testCharacter.bonusActions,
-    { id: "ba-second-wind", name: "Second Wind", type: "ability", description: "Regain 1d10 + level HP.", uses: 1, maxUses: 1, rechargeOn: "short-rest" },
+  classFeatures: [
+    ...(testCharacter.classFeatures ?? []),
+    { id: "ba-second-wind", name: "Second Wind", source: "class-feature", featureType: "Action", actionKind: "bonus-action", description: "Regain 1d10 + level HP.", spentUses: 1, maxUses: 1, rechargeOn: "short-rest" },
   ],
 }
 
@@ -27,7 +27,7 @@ async function rest(page: Page, kind: "short" | "long") {
 }
 
 const usesOf = (character: Character, name: string) =>
-  [...character.bonusActions, ...character.otherActions].find((a) => a.name === name)?.uses
+  character.classFeatures?.find((feature) => feature.name === name)?.spentUses
 
 test.describe("Short rest", () => {
   test("@mobile recharges short-rest uses only", async ({ page }) => {

@@ -46,26 +46,22 @@ import {
 import { formatFeatureEffectsLine, spellNameResolver } from "./feature-effect-lines"
 import { effectFeatureType, FEATURE_LIST_FIELDS } from "./required-features"
 
-/** The levels a level up from `from` to `to` gains, in order: from + 1 through to. */
 export function levelsGained(from: number, to: number): number[] {
   const levels: number[] = []
   for (let level = from + 1; level <= to; level++) levels.push(level)
   return levels
 }
 
-/** The tier that sets how a character's Max HP is calculated, and the feature it belongs to. */
 export interface HitPointsSource {
   feature: Feature
-  /** The tier's index in feature.levelEffects. */
   tierIndex: number
   effects: FeatureEffects
   mode: HitPointsMode
 }
 
 /**
- * The tier calculateMaxHitPoints reads its mode and values from at the character's level: the last
- * qualifying tier that sets them, in the order getActiveFeatureEffects folds the features. Null when
- * no tier sets them, so Max HP is calculated per level from the hit die alone.
+ * Must find the tier calculateMaxHitPoints uses: the last qualifying one that sets them, in the order
+ * getActiveFeatureEffects folds the features. Null when none does, and Max HP comes from the hit die alone.
  */
 export function findHitPointsSource(character: Character): HitPointsSource | null {
   const level = character.level ?? 1
@@ -86,13 +82,12 @@ export function findHitPointsSource(character: Character): HitPointsSource | nul
   return source
 }
 
-/** What the player enters in the Level Up modal. */
 export interface LevelUpInput {
   level: number
-  /** The new Max HP, for a Hit Points feature with a single value. */
+  /** Only for a Hit Points feature with a single value. */
   flatHitPoints: number
-  /** The roll for each level gained, by level, for a Hit Points feature with rolled values. */
-  rolledHitPoints: Record<number, number>
+  /** Only for a Hit Points feature with rolled values. */
+  rolledHitPointsByLevel: Record<number, number>
 }
 
 function withTierEffects(feature: Feature, tierIndex: number, effects: FeatureEffects): Feature {
@@ -102,11 +97,7 @@ function withTierEffects(feature: Feature, tierIndex: number, effects: FeatureEf
   }
 }
 
-/**
- * The character at its new level: the Hit Points feature given the new single value or the rolls
- * for the levels gained, and current HP raised by the Max HP gained (see applyLevelChange).
- * Everything else that depends on level is calculated from it, so nothing else is written.
- */
+/** Everything else that depends on level is calculated from it, so nothing else is written. */
 export function applyLevelUp(character: Character, input: LevelUpInput): Character {
   const fromLevel = character.level ?? 1
   const level = clampCharacterLevel(input.level)
@@ -116,14 +107,13 @@ export function applyLevelUp(character: Character, input: LevelUpInput): Charact
   if (source?.mode === "flat") {
     next = withFeatureSaved(next, withTierEffects(source.feature, source.tierIndex, {
       ...source.effects,
-      // Max HP is at least 1 (see getEffectiveMaxHp)
       hitPointsFlatValue: Math.max(1, input.flatHitPoints),
     }))
   } else if (source?.mode === "rolled") {
     const rolls = [...(source.effects.hitPointsRolledLevels ?? [])]
     while (rolls.length < level) rolls.push(0)
     for (const gained of levelsGained(fromLevel, level)) {
-      const roll = input.rolledHitPoints[gained]
+      const roll = input.rolledHitPointsByLevel[gained]
       if (roll != null) rolls[gained - 1] = Math.max(0, roll)
     }
     next = withFeatureSaved(next, withTierEffects(source.feature, source.tierIndex, { ...source.effects, hitPointsRolledLevels: rolls }))
@@ -139,7 +129,6 @@ export const LEVEL_UP_CHANGE_GROUPS: readonly LevelUpChangeGroup[] = [
   "Hit Points", "Combat", "Ability Scores", "Saving Throws", "Skills", "Senses", "Spellcasting", "Feature Uses", "Attacks", "Inventory",
 ]
 
-/** A value the level up changes, as the sheet will show it. */
 export interface LevelUpChange {
   id: string
   group: LevelUpChangeGroup
@@ -148,22 +137,17 @@ export interface LevelUpChange {
   after: string
 }
 
-/** A value the player set by hand, which the level up leaves as it is although it would change. */
 export interface LevelUpManualValue {
   id: string
   label: string
   value: string
-  /** Why it needs updating. */
   reason: string
 }
 
-/** A feature that gains something in the levels gained: becoming available, or a new tier. */
 export interface LevelUpGainedFeature {
   id: string
   name: string
-  /** e.g. "Class Feature" */
   kind: string
-  /** What it gains at each level, in level order. */
   gains: { level: number; text: string }[]
 }
 
@@ -171,17 +155,13 @@ export interface LevelUpSummary {
   changes: LevelUpChange[]
   manualValues: LevelUpManualValue[]
   gainedFeatures: LevelUpGainedFeature[]
-  /** The levels gained at which the character gets an Ability Score Improvement or a feat. */
   abilityScoreImprovementLevels: number[]
-  /** Whether the character casts spells at its new level, so may have new spells and cantrips to choose. */
   spellcasting: boolean
 }
 
 /**
- * One value the sheet shows that can depend on level. `value` is what the sheet calculates. A value
- * with a calculated/custom toggle has `custom` and `customValue`: while it is custom the sheet shows
- * the value the player entered, which a level up leaves alone, so a change to the calculated value
- * becomes a reminder to update it by hand instead.
+ * While `custom`, a level up leaves the value alone, so a change to the calculated one becomes a reminder to
+ * update it by hand.
  */
 interface TrackedValue {
   id: string
@@ -194,10 +174,6 @@ interface TrackedValue {
 
 const feet = (distance: number) => `${distance} ft`
 
-/**
- * A value with a calculated/custom toggle, read through CUSTOMIZABLE_VALUES like everything else
- * that shows it, so the summary and the sheet agree on which values are custom.
- */
 function customizable(
   key: CustomizableValueKey,
   id: string,
@@ -246,8 +222,8 @@ function skillModifier(character: Character, skill: keyof Skills): number {
   )
 }
 
-// Each value is worked out with the same getters, and the same calculated/custom defaults, as the
-// module that shows it, so the summary says what the sheet will show.
+// Uses the same getters and defaults as the module that shows each value, so that the summary says what the
+// sheet will show
 function trackedValues(before: Character, after: Character): TrackedValue[] {
   const values: TrackedValue[] = [
     {
@@ -306,7 +282,6 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
     customizable("carryingCapacity", "carrying-capacity", "Inventory", "Carrying Capacity", (lb) => `${lb} lb`),
   ]
 
-  // A feature's max uses can follow level or proficiency bonus (see effectiveMaxUses)
   for (const field of FEATURE_LIST_FIELDS) {
     for (const feature of safeFeatures(before[field])) {
       if ((feature.maxUsesMode ?? "flat") === "flat") continue
@@ -317,7 +292,6 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
     }
   }
 
-  // Equipped weapons' attacks, which add the proficiency bonus and ability modifier
   const weaponIds = new Set([...getEquippedWeaponAttacks(before), ...getEquippedWeaponAttacks(after)].map((attack) => attack.id))
   for (const id of weaponIds) {
     const attackOf = (c: Character) => getEquippedWeaponAttacks(c).find((attack) => attack.id === id)
@@ -328,8 +302,7 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
     )
   }
 
-  // Features' and custom actions' attack bonuses and save DCs calculated from an ability or the spell
-  // values; custom ones are listed by handEnteredAttacks instead
+  // Custom ones are listed by handEnteredAttacks instead
   const entryIds = new Set([...actionEntries(before), ...actionEntries(after)].map((entry) => entry.id))
   for (const id of entryIds) {
     const entryOf = (c: Character) => actionEntries(c).find((entry) => entry.id === id)
@@ -344,7 +317,7 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
     if (entry.saveAbility && entry.saveDCAbility !== "custom") {
       values.push({
         id: `save-dc-${id}`, group: "Attacks", label: `${entry.name} Save DC`,
-        value: (c) => { const e = entryOf(c); const save = e && getEntrySave(c, e); return save ? String(save.dc) : "" },
+        value: (c) => { const e = entryOf(c); const save = e && getEntrySave(c, e); return save?.dc != null ? String(save.dc) : "" },
       })
     }
   }
@@ -352,28 +325,20 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
   return values
 }
 
-/** The custom actions and features that can make an attack roll or call for a save. */
 function actionEntries(character: Character): (AttackSaveFields & Pick<Feature, "id" | "name" | "highlights">)[] {
   return [
-    ...(character.attacks ?? []),
-    ...(character.bonusActions ?? []),
-    ...(character.reactions ?? []),
-    ...(character.otherActions ?? []),
     ...FEATURE_LIST_FIELDS.flatMap((field) => safeFeatures(character[field])),
   ]
 }
 
-// A DC typed into text ("DEX save DC 13, half on a success"), as opposed to one worked out from a formula
 const TYPED_DC = /\bDC\s*\d+/i
 
-/** The lines of an entry's highlights that name a typed DC. */
 const typedDCLines = (highlights: string | undefined) =>
   (highlights ?? "").split("\n").map((line) => line.trim()).filter((line) => TYPED_DC.test(line))
 
 /**
- * Actions and features with a custom attack bonus or save DC, or a DC typed into their highlights
- * (where an Attack/Save that no save could hold was moved, and a PDF's weapon save that names no
- * ability is kept): they don't follow the proficiency bonus, so they need updating when it changes.
+ * These don't follow the proficiency bonus. Highlights can hold a typed DC too, where migrateTypedAttacks
+ * and the PDF import put text that no save could hold.
  */
 function handEnteredAttacks(character: Character): LevelUpManualValue[] {
   const values: LevelUpManualValue[] = []
@@ -401,7 +366,6 @@ function gainedFeatures(character: Character, fromLevel: number, toLevel: number
   for (const field of FEATURE_LIST_FIELDS) {
     for (const feature of safeFeatures(character[field])) {
       const gains: { level: number; text: string }[] = []
-      // An action feature with an "At Level" becomes available at that level
       if (feature.level != null && gainedAt(feature.level)) gains.push({ level: feature.level, text: "Becomes available" })
       const type = effectFeatureType(feature.featureType ?? "Custom")
       for (const tier of feature.levelEffects ?? []) {
@@ -415,11 +379,6 @@ function gainedFeatures(character: Character, fromLevel: number, toLevel: number
   return gained.sort((a, b) => a.gains[0].level - b.gains[0].level)
 }
 
-/**
- * What a level up changes, from the character before it to the character after it (applyLevelUp):
- * every value the sheet shows that changes, the features gaining something, the values the player
- * set by hand that now need updating, and the choices the player makes themselves.
- */
 export function getLevelUpSummary(before: Character, after: Character): LevelUpSummary {
   const fromLevel = before.level ?? 1
   const toLevel = after.level ?? 1

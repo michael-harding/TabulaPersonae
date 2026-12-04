@@ -13,7 +13,6 @@ interface StepperInputProps {
   onAtMin?: () => void
   "aria-label"?: string
   readOnly?: boolean
-  /** Page-unique; prefixes the decrease/increase button ids. */
   "data-test": string
 }
 
@@ -25,8 +24,8 @@ export function StepperInput(props: StepperInputProps) {
     return v
   }
 
-  // The −/+ buttons are already a full 44×44, so Button's centred ::after hit-area extension is
-  // switched off: with one side's border removed it would sit off-centre and overlap the input.
+  // The buttons are already a full 44×44, so Button's ::after hit area is switched off: with one side's
+  // border removed it would sit off-centre and overlap the input
   return (
     <div data-sem="stepper-input" data-test={props["data-test"]} class="flex items-stretch">
       <Show when={!props.readOnly}>

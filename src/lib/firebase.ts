@@ -20,8 +20,7 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-// The Firebase Local Emulator Suite the e2e tests run against. The ports must match the
-// "emulators" section of firebase.json.
+// The ports must match the "emulators" section of firebase.json
 const EMULATOR_HOST = '127.0.0.1';
 const AUTH_EMULATOR_PORT = 9099;
 const FIRESTORE_EMULATOR_PORT = 8080;
@@ -35,22 +34,20 @@ interface FirebaseServices {
   db: Firestore;
 }
 
-// Initialization can fail (missing or invalid configuration). The failure is kept instead of
-// being thrown while this module loads, so the app can still start and run on local storage; the
-// accessors below throw it at the point Firebase is actually needed.
+// The failure is kept rather than thrown while this module loads, so that the app can still run on local
+// storage
 function initFirebase(): FirebaseServices | Error {
   try {
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    // One cache and one queue of unsent writes shared by every open tab. Signing out deletes that
-    // cache (clearFirestoreCache), so the check for unsynced changes that precedes it has to see
-    // what the other tabs have written — which a tab with its own cache could not.
+    // Shared by every open tab. Signing out deletes the cache, so the check for unsynced changes before it
+    // has to see what the other tabs have written.
     const db = initializeFirestore(app, {
       localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     });
     if (useEmulators) {
-      // Emulator data lives under a `demo-` project, which Firebase never connects to a real one.
-      // Any other id means real configuration reached a test run, so nothing is connected at all.
+      // Firebase never connects a `demo-` project to a real one. Any other id means real configuration
+      // reached a test run.
       if (!firebaseConfig.projectId?.startsWith('demo-')) {
         throw new Error(`The Firebase emulators need a demo- project id (got "${firebaseConfig.projectId}")`);
       }
@@ -71,22 +68,20 @@ function requireServices(): FirebaseServices {
   return services;
 }
 
-/** The Firebase Auth instance. Throws if Firebase failed to initialize. */
+/** Throws if Firebase failed to initialize. */
 export function getFirebaseAuth(): Auth {
   return requireServices().auth;
 }
 
-/** The Firestore instance. Throws if Firebase failed to initialize. */
+/** Throws if Firebase failed to initialize. */
 export function getDb(): Firestore {
   return requireServices().db;
 }
 
 /**
- * Deletes Firestore's offline copy of the signed-in user's data from this device, including any
- * writes that have not reached the server. Firestore only allows this on an instance that has
- * been shut down, so the page must be reloaded before Firestore is used again. The cache is shared
- * with every other open tab, and Firestore shuts itself down in those too when it is deleted, so
- * they need the same reload (see AuthProvider).
+ * Also deletes writes that have not reached the server. Firestore has to be shut down first, and shuts
+ * itself down in every other open tab too, so each tab must be reloaded before using it again (see
+ * AuthProvider).
  */
 export async function clearFirestoreCache(): Promise<void> {
   const { db } = requireServices();

@@ -25,23 +25,15 @@ export type SelectIcon = Component<{ class?: string; "aria-hidden"?: "true" }>
 
 export interface SelectOption {
   value: string
-  /** What the list and the trigger show. Plain text, so it can appear in both places at once. */
   label: string
-  /**
-   * Shown right after the label, in the list and in the trigger, e.g. a count. Never cut short with
-   * the label when the trigger limits its width (SelectValue's labelClass).
-   */
+  /** Never cut short with the label when labelClass limits its width. */
   suffix?: string
-  /** Shown after the label, in the list and in the trigger. Decorative, so hidden from assistive technology. */
+  /** Decorative, so hidden from assistive technology. */
   icon?: SelectIcon
-  /** Dims the option, in the list and in the trigger. Pair it with an icon or srHint: color alone carries no meaning. */
+  /** Pair it with an icon or srHint: color alone carries no meaning. */
   muted?: boolean
-  /** Read by screen readers after the label, e.g. why the option is muted. */
   srHint?: string
-  /**
-   * A second line in the list only, never in the trigger, e.g. where a choice comes from and how
-   * many are left. Read with the option, so it's real text, not decoration.
-   */
+  /** Shown in the list only, never in the trigger. */
   detail?: string
 }
 
@@ -54,28 +46,21 @@ interface SelectContextType {
   disabled: () => boolean
   options: () => SelectOption[]
   optionFor: (value: string | undefined) => SelectOption | undefined
-  // The keyboard-highlighted value. Derived rather than imperatively set on open, so it's always
-  // consistent with the current options.
   activeValue: () => string | undefined
   setActiveValue: (value: string | undefined) => void
   optionId: (value: string) => string
   listEl: () => HTMLUListElement | undefined
   setListEl: (el: HTMLUListElement | undefined) => void
-  // The list's id, for the trigger's aria-controls
   listId: string
-  // The trigger, which is what gives the list its accessible name
   triggerEl: () => HTMLButtonElement | undefined
   setTriggerEl: (el: HTMLButtonElement | undefined) => void
-  // The element wrapping the trigger and the popup, for telling inside clicks from outside ones.
-  // Held as a ref because `data-sem` is stripped from production builds and can't be queried.
+  // A ref, because `data-sem` is stripped from production builds and can't be queried
   rootEl: () => HTMLDivElement | undefined
-  // The trigger's data-test, which the hooks of the select's parts are named after so they stay
-  // unique on a page with many selects (TESTING.md §6). None without one, as in production builds.
+  // Undefined in production builds, which strip data-test
   testId: () => string | undefined
   setTestId: (id: string | undefined) => void
 }
 
-/** A test hook named after the select's own, or none when the select has no hook. */
 function partHook(testId: string | undefined, part: string) {
   return testId ? `${testId}-${part}` : undefined
 }
@@ -112,8 +97,6 @@ export function Select(props: SelectRootProps) {
   const byValue = createMemo(() => new Map(props.options.map((o) => [o.value, o])))
   const optionFor = (v: string | undefined) => (v == null ? undefined : byValue().get(v))
 
-  // Falls back to the current value's option, then the first, whenever nothing has been
-  // explicitly highlighted yet (just opened, or the explicit pick is no longer an option).
   const activeValue = createMemo(() => {
     const options = props.options
     if (options.length === 0) return undefined
@@ -123,8 +106,7 @@ export function Select(props: SelectRootProps) {
     return current != null && byValue().has(current) ? current : options[0].value
   })
 
-  // Closing the popup by any path (select, outside click, Escape, Tab) also drops the explicit
-  // keyboard highlight, so the next open starts fresh instead of resuming a stale pick.
+  // However it closes, the next open must not resume a stale highlight
   const setOpen = (next: boolean) => {
     setOpenInternal(next)
     if (!next) setExplicitActive(undefined)
@@ -136,8 +118,7 @@ export function Select(props: SelectRootProps) {
     setOpen(false)
   }
 
-  // Scoped to this select: several selects on a page can share option values. Option values can
-  // also contain spaces (e.g. "Saving Throw Proficiency"), which HTML5 id attributes may not.
+  // Includes the select's own id, because several selects on a page can share option values
   const optionId = (v: string) => `${baseId}-option-${optionSlug(v)}`
 
   return (
@@ -157,7 +138,7 @@ export function Select(props: SelectRootProps) {
   )
 }
 
-/** An option value as it can appear in an id or a test hook: without spaces. */
+/** Option values can contain spaces, which an id can't. */
 function optionSlug(value: string) {
   return value.replace(/\s+/g, "-")
 }
@@ -190,8 +171,7 @@ export function SelectTrigger(props: ComponentProps<"button"> & { "data-test"?: 
       }
       moveActive(e.key === "ArrowDown" ? 1 : -1)
     } else if (e.key === "Enter" || e.key === " ") {
-      // Only intercept once something is highlighted — otherwise let the native button click
-      // (fired on Enter/Space by default) open/close the popup as usual.
+      // With nothing highlighted, the button's own click opens and closes the popup
       if (ctx.open() && ctx.activeValue() != null) {
         e.preventDefault()
         ctx.onValueChange(ctx.activeValue()!)
@@ -199,10 +179,9 @@ export function SelectTrigger(props: ComponentProps<"button"> & { "data-test"?: 
     } else if (e.key === "Escape") {
       if (ctx.open()) {
         e.preventDefault()
-        // Stop this Escape from also closing a surrounding Modal — only the dropdown should close.
-        // stopPropagation alone isn't enough: Solid delegates keydown via a single document-level
-        // listener, and a Modal's own Escape handling may be a separate document-level listener on
-        // the same node — only stopImmediatePropagation reliably blocks a same-node sibling listener.
+        // Keeps this Escape from also closing a surrounding Modal. Solid delegates keydown to a document
+        // listener, and the Modal's handler may be another listener on that same node, which only
+        // stopImmediatePropagation blocks.
         e.stopImmediatePropagation()
         ctx.setOpen(false)
       }
@@ -212,10 +191,8 @@ export function SelectTrigger(props: ComponentProps<"button"> & { "data-test"?: 
   }
 
   return (
-    // A select-only combobox (ARIA 1.2): the button keeps focus and points at the highlighted
-    // option with aria-activedescendant, which the plain button role does not allow. Unlike a
-    // button, a combobox is not named by its content, so every use needs a label (a <Label for>
-    // or an aria-label) — the value it shows is its value, not its name.
+    // A select-only combobox (ARIA 1.2), because the button role does not allow aria-activedescendant. A
+    // combobox is not named by its content, so every use needs a <Label for> or an aria-label.
     <button
       ref={ctx.setTriggerEl}
       type="button"
@@ -241,10 +218,6 @@ export function SelectTrigger(props: ComponentProps<"button"> & { "data-test"?: 
   )
 }
 
-/**
- * An option's label, suffix, screen-reader hint and icon, shared by the list item and the trigger.
- * labelClass styles the label alone, e.g. to cut a long one short in a narrow trigger.
- */
 function OptionContent(props: { option: SelectOption; labelClass?: string }) {
   const ctx = useSelect()
   return (
@@ -262,9 +235,8 @@ function OptionContent(props: { option: SelectOption; labelClass?: string }) {
 }
 
 /**
- * The chosen option, shown in the trigger. labelClass styles its label only, never the suffix:
- * a trigger that must stay narrow can cut the label short while its count stays readable. CSS
- * truncation keeps the whole label in the DOM, so it's still read in full.
+ * labelClass styles the label only, so that a narrow trigger can cut it short while the suffix stays
+ * readable.
  */
 export function SelectValue(props: { placeholder?: string; labelClass?: string }) {
   const ctx = useSelect()
@@ -273,9 +245,8 @@ export function SelectValue(props: { placeholder?: string; labelClass?: string }
     <span class={cn("flex-1 text-left", selected()?.muted && "text-muted-foreground")}>
       <Show
         when={selected()}
-        // Every "" across this app's usages represents "nothing selected", not a real value — ??
-        // alone wouldn't fall through to the placeholder for "", since "" isn't nullish. A value no
-        // option lists (e.g. imported data) is shown as-is rather than hidden by the placeholder.
+        // "" means nothing selected, so it must fall through to the placeholder. A value no option lists
+        // (imported data) is shown as it is.
         fallback={ctx.value() || props.placeholder || ctx.placeholder() || ""}
       >
         {(option) => <OptionContent option={option()} labelClass={props.labelClass} />}
@@ -288,8 +259,7 @@ export function SelectContent(props: Omit<ComponentProps<"ul">, "children">) {
   const [local, others] = splitProps(props, ["class"])
   const ctx = useSelect()
 
-  // "Outside" means outside the whole select, trigger included. Counting the trigger as outside
-  // made a second click on it close the list on mousedown, then reopen it on click.
+  // Counting the trigger as outside would close the list on mousedown, then reopen it on click
   const handleOutsideClick = (e: MouseEvent) => {
     if (!ctx.rootEl()?.contains(e.target as Node)) {
       ctx.setOpen(false)
@@ -299,12 +269,8 @@ export function SelectContent(props: Omit<ComponentProps<"ul">, "children">) {
   onMount(() => document.addEventListener("mousedown", handleOutsideClick))
   onCleanup(() => document.removeEventListener("mousedown", handleOutsideClick))
 
-  // The list must stay where it can be seen: inside the viewport and any scrolling container the
-  // select sits in (a modal, an expanded card). Like every select it opens below the trigger,
-  // left-aligned with it. Only when that doesn't fit does it move: above the trigger when there's
-  // more room there, as a native select does, and aligned with the trigger's right edge when it runs
-  // past the right edge (a narrow trigger near the edge of a phone screen). It never scrolls the page,
-  // which would move the trigger out from under the pointer.
+  // Opens below the trigger and left-aligned with it unless that doesn't fit. Never scrolls the page, which
+  // would move the trigger out from under the pointer.
   const [placement, setPlacement] = createSignal({ above: false, alignEnd: false })
   createEffect(() => {
     const list = ctx.open() ? ctx.listEl() : undefined
@@ -322,16 +288,14 @@ export function SelectContent(props: Omit<ComponentProps<"ul">, "children">) {
   })
 
   return (
-    // Not positioned itself, so the list is placed against the whole select: its trigger's edges
+    // Not positioned itself, so that the list is placed against the whole select
     <div>
-      {/* Options mount only while open: a closed select costs one trigger, however long its list. */}
+      {/* Mounted only while open, so that a closed select costs one trigger however long its list */}
       <Show when={ctx.open()}>
         <ul
           ref={ctx.setListEl}
           id={ctx.listId}
           role="listbox"
-          // Named the same way as its trigger: by the trigger's aria-label when it has one,
-          // otherwise by the trigger itself, which a <Label for> names.
           aria-label={ctx.triggerEl()?.getAttribute("aria-label") ?? undefined}
           aria-labelledby={ctx.triggerEl()?.hasAttribute("aria-label") ? undefined : ctx.triggerEl()?.id}
           class={cn(
@@ -349,7 +313,6 @@ export function SelectContent(props: Omit<ComponentProps<"ul">, "children">) {
   )
 }
 
-/** The part of the viewport that the element's scrolling containers, if any, leave visible. */
 function visibleBounds(el: Element) {
   const bounds = { top: 0, bottom: document.documentElement.clientHeight, right: document.documentElement.clientWidth }
   for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
@@ -374,9 +337,8 @@ function SelectItem(props: { option: SelectOption }) {
       role="option"
       aria-selected={isSelected()}
       onClick={() => ctx.onValueChange(props.option.value)}
-      // mousemove, not mouseenter/mouseover: keyboard nav scrolls the list under a stationary
-      // cursor, and browsers fire synthetic mouseenter on whatever ends up underneath — but only
-      // real cursor movement fires mousemove, so this avoids hover silently fighting the keyboard.
+      // Not mouseenter: keyboard navigation scrolls the list under a still cursor, and the synthetic
+      // mouseenter that browsers then fire would fight the keyboard
       onMouseMove={() => ctx.setActiveValue(props.option.value)}
       class={cn(
         "menu-item relative flex min-h-11 w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground hover:bg-accent hover:text-accent-foreground",

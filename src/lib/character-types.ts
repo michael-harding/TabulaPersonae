@@ -1,61 +1,46 @@
-// D&D Character Data Types
-
 import { createStartingFeatures } from "./required-features"
 
 export interface CharacterEntry {
   id: string
   name: string
   description: string
-  /** Markdown summary shown on the entry's action card; the full description is in its expanded view. */
+  /** Markdown. */
   highlights?: string
 }
 
-/**
- * Damage an entry deals. `damageRecurring` marks damage that repeats, e.g. at the start of each of
- * the target's turns.
- */
 export interface DamageFields {
   damage?: string
   damageType?: string
   damageRecurring?: boolean
 }
 
-/**
- * What an entry restores or grants, e.g. "2d4+2" with gainType "Healing" or "Temp HP".
- * `gainRecurring` marks a gain that repeats each turn.
- */
 export interface GainFields {
   gain?: string
   gainType?: string
   gainRecurring?: boolean
 }
 
-/**
- * Where an attack bonus or save DC comes from: the character's spell attack bonus or spell save DC,
- * an ability score (plus the proficiency bonus), or a number typed in, which is used as entered.
- */
+/** An ability score also adds the proficiency bonus. A custom value is used as entered. */
 export type AttackSource = 'spellcasting' | keyof AbilityScores | 'custom'
 
-/** An action's attack roll and the saving throw it calls for, each calculated from its source. */
 export interface AttackSaveFields {
-  /** Whether it makes an attack roll; absent means none (so an attack bonus of +0 can be stored). */
+  /** Separate from attackBonus, so that a bonus of +0 can be stored. */
   attackRoll?: boolean
-  /** Where the attack bonus comes from; absent means 'strength' (the form's default). */
+  /** Absent means 'strength'. */
   attackAbility?: AttackSource
-  /** For an ability score attackAbility: whether the proficiency bonus is added; absent means it is. */
+  /** Absent means true. Only for an ability score attackAbility. */
   attackProficient?: boolean
-  /** For a 'custom' attackAbility: the whole attack bonus, as entered. Nothing is added to it. */
+  /** Only for a 'custom' attackAbility. Nothing is added to it. */
   attackBonus?: number
-  /** The saving throw the target makes; absent means it calls for none. */
   saveAbility?: keyof AbilityScores
-  /** Where the save DC comes from; absent means 'constitution'. An ability score gives 8 + Prof + its modifier. */
-  saveDCAbility?: AttackSource
-  /** For a 'custom' saveDCAbility: the DC, as entered. */
+  /** Absent means 'constitution'. 'none' is for a save with no DC of the character's, such as a creature's own save. */
+  saveDCAbility?: AttackSource | 'none'
+  /** Only for a 'custom' saveDCAbility. Nothing is added to it. */
   saveDC?: number
 }
 
 export interface UseableEntry extends CharacterEntry {
-  uses?: number
+  spentUses?: number
   maxUses?: number
   rechargeOn?: 'short-rest' | 'long-rest'
 }
@@ -107,20 +92,17 @@ export type SenseType = "darkvision" | "blindsight" | "tremorsense" | "truesight
 
 export type AdvantageKind = "advantage" | "disadvantage"
 
-/**
- * A d20 roll, other than a skill check, that something can give advantage or disadvantage on.
- * "attacks" and "saving-throws" are every one of them; the rest narrow it down.
- */
+/** "attacks" and "saving-throws" cover every one of theirs; the rest are narrower. Skill checks are separate. */
 export type RollTarget =
   | "attacks" | "weapon-attacks" | "melee-weapon-attacks" | "ranged-weapon-attacks" | "spell-attacks"
   | "initiative" | "saving-throws" | `${keyof AbilityScores}-save`
 
-/** "this-weapon" is attacks made with the weapon that has it, so only a weapon can. */
+/** "this-weapon" is only for a weapon's own attacks. */
 export type ItemRollTarget = RollTarget | "this-weapon"
 
 /**
- * What something gives advantage and disadvantage on. Nothing is in both lists of a pair, each list
- * is in the order the forms offer it (see withAdvantageTargets), and an empty one is absent.
+ * Nothing is in both lists of a pair, each list is in the order the forms offer it (see
+ * withAdvantageTargets), and an empty one is absent.
  */
 export interface AdvantageGrants<Roll extends ItemRollTarget = RollTarget> {
   skillAdvantage?: (keyof Skills)[]
@@ -129,13 +111,12 @@ export interface AdvantageGrants<Roll extends ItemRollTarget = RollTarget> {
   rollDisadvantage?: Roll[]
 }
 
-// The skill lists apply whenever the item is equipped, and the roll lists too once it's attuned, if
-// it requires that (see isItemRollAdvantageActive). Neither needs a magic item, unlike every field
-// below (see isItemModifierActive).
+// The advantage lists don't need a magic item (see isItemRollAdvantageActive), unlike every field below (see
+// isItemModifierActive)
 export interface ItemModifiers extends AdvantageGrants<ItemRollTarget> {
   armorClass?: number
   initiative?: number
-  // Flat bonus to a weapon's own attack and damage rolls, e.g. 1 for a +1 weapon. Weapons only.
+  // Added to the weapon's own attack and damage rolls
   weaponBonus?: number
   savingThrows?: Partial<Record<keyof AbilityScores, number>>
   abilityScores?: Partial<Record<keyof AbilityScores, number>>
@@ -155,30 +136,25 @@ export interface ItemModifiers extends AdvantageGrants<ItemRollTarget> {
   abilityScoreMaxCaps?: Partial<Record<keyof AbilityScores, number>>
   languages?: string[]
   proficiencies?: string[]
-  /** Spells the item gives while its modifiers apply (see isItemModifierActive). Magic items only. */
+  /** Magic items only. */
   grantedSpells?: ItemSpellGrant[]
 }
 
 /**
- * A spell a magic item lets its wearer cast from the item. The spell itself is an ordinary entry of
- * `character.spells`; this only names it. Casting it with the character's own slots still depends on
- * the spell being prepared: the item adds only the casts paid for by the item.
+ * Adds only the casts the item pays for. Casting the spell with the character's own slots still needs it
+ * prepared.
  */
 export interface ItemSpellGrant {
   spellId: string
-  /** What a cast from the item spends: 0 is free, N spends N of the item's charges. */
-  charges: number
+  chargesPerCast: number
 }
 
-// Top-level damage and gain apply to a non-weapon item used as an action (e.g. Alchemist's Fire, a
-// Potion of Healing). A weapon's damage lives in weaponStats instead.
-export interface Equipment extends Omit<UseableEntry, "uses">, DamageFields, GainFields {
-  // Charges spent on a rechargeable magic item, bounded by maxUses, reset by rechargeOn.
-  // Kept distinct from consumedUses below since an item can need both independently (e.g. a
-  // magic consumable that both recharges on a rest and is also consumed via an action).
-  charges?: number
-  // Quantity consumed via an action, bounded by quantity, decremented on any rest regardless
-  // of rechargeOn.
+// Top-level damage and gain are for a non-weapon item used as an action. A weapon's damage is in
+// weaponStats.
+export interface Equipment extends Omit<UseableEntry, "spentUses">, DamageFields, GainFields {
+  // Separate from consumedUses, since a magic consumable can need both
+  spentCharges?: number
+  // Quantity consumed by actions, which any rest takes off `quantity`, regardless of rechargeOn
   consumedUses?: number
   quantity: number
   weight: number
@@ -204,25 +180,25 @@ export interface Equipment extends Omit<UseableEntry, "uses">, DamageFields, Gai
   actionKind?: ActionKind
 }
 
-// Its advantage and disadvantage apply only while it's in effect (see activeSpells)
+// The advantage lists apply only while the spell is in effect (see activeSpells)
 export interface Spell extends CharacterEntry, DamageFields, GainFields, AdvantageGrants {
   level: number;
   school: string;
   castingTime: string;
+  /** Only for a spell cast as a reaction. */
+  trigger?: string;
   range: string;
   components: string;
   duration: string;
-  /** Whether casting it makes a spell attack roll. Independent of attackSave: a spell can call for both. */
+  /** Independent of attackSave: a spell can call for both. */
   attackRoll?: boolean;
-  /** A save ability abbreviation ("DEX"), whose DC is the character's; older or imported text is kept as written. */
+  /** An ability abbreviation ("DEX"). Older or imported text is kept as written. */
   attackSave?: string;
   prepared: boolean;
   known: boolean;
   atHigherLevel?: string;
-  /** Damage added per slot level above the spell's own, e.g. "1d6". */
-  damagePerLevel?: string;
-  /** Gain added per slot level above the spell's own, e.g. "1d8". */
-  gainPerLevel?: string;
+  damagePerSlotLevel?: string;
+  gainPerSlotLevel?: string;
   concentration?: boolean;
   ritual?: boolean;
 }
@@ -230,31 +206,27 @@ export interface Spell extends CharacterEntry, DamageFields, GainFields, Advanta
 export type FeatureKind = 'class-feature' | 'species-trait' | 'feat' | 'background'
 export type ActionKind = 'action' | 'bonus-action' | 'reaction' | 'other'
 
-/** How a "Hit Points" feature's Max HP contribution is computed — see FeatureEffects.hitPointsMode. */
 export type HitPointsMode = 'flat' | 'per-level' | 'rolled'
 
-/** A spell slot's level, 1st to 9th. */
 export type SpellSlotLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 
 export interface FeatureEffects extends AdvantageGrants {
-  /** 'Spellcasting': set once for the whole feature, so every row carries it (see the Spellcasting form). */
+  /** Every tier carries it, since it's set once for the whole feature. */
   spellcastingAbility?: keyof AbilityScores
   hitDiceSize?: number
   hitPointsMode?: HitPointsMode
   hitPointsFlatValue?: number
   hitPointsPerLevelAmount?: number
   /**
-   * hitPointsMode 'rolled': one recorded value per level, indexed positionally (index 0 = level 1,
-   * index 1 = level 2, ...) — there's exactly one roll per level, so level is never a separate
-   * editable field. CON mod is added separately by calculateMaxHitPoints, not baked into the value.
-   * 0 (or a missing index) means "not yet recorded" — a real die roll is always >= 1.
+   * By position: index 0 is level 1. 0 or a missing index is a roll not recorded yet. Excludes the
+   * Constitution modifier.
    */
   hitPointsRolledLevels?: number[]
   savingThrowProficiencies?: (keyof AbilityScores)[]
   skillProficiencies?: { skill: keyof Skills; expertise?: boolean }[]
   otherProficiencies?: string[]
   size?: string
-  /** e.g. "Humanoid" (see CREATURE_TYPES); a homebrew type is kept as written. */
+  /** One of CREATURE_TYPES or a homebrew type. */
   creatureType?: string
   speed?: number
   flySpeed?: number
@@ -275,32 +247,18 @@ export interface FeatureEffects extends AdvantageGrants {
   abilityScoreBaseMax?: Partial<Record<keyof AbilityScores, number>>
   hpBonusPerLevel?: number
   /**
-   * 'Spellcasting': how many slots of each level the character has. Unlike every other effect, a
-   * feature's tiers don't add up: each one is a row of the class's spell slot table, so the highest
-   * tier the character has reached gives the totals, none when it has none (see getActiveFeatureEffects).
+   * Each tier is a row of the class's table, so unlike other effects the tiers don't add up: only the
+   * highest one reached counts.
    */
   spellSlots?: Partial<Record<SpellSlotLevel, number>>
-  /**
-   * 'Prepared Spells': how many spells the character can prepare. Like spellSlots, each tier is a row
-   * of the class's table, so only the highest tier reached counts; separate features add up.
-   */
+  /** As with spellSlots, only the highest tier reached counts. */
   preparedSpells?: number
-  /**
-   * 'Ability Score Improvement': the character levels at which it gains an Ability Score Improvement
-   * or another feat, in ascending order. Set once for the whole feature, on its single tier.
-   */
   abilityScoreImprovementLevels?: number[]
-  /**
-   * 'Spells': the ids of the spells (entries of `character.spells`) this tier gives. Tiers add up;
-   * a spell named again in a later tier takes that tier's settings below (see getSpellGrantSources).
-   */
-  grantedSpells?: string[]
-  /** 'Spells': this tier's spells can be cast with the character's spell slots, and are always prepared. */
-  grantedSpellsSlots?: boolean
-  /**
-   * 'Spells': how many times each of this tier's spells can be cast without a slot, per the
-   * feature's rechargeOn. Each spell has its own count (see Feature.spellCastsSpent).
-   */
+  /** Tiers add up. A spell named again in a later tier takes that tier's settings below. */
+  grantedSpellIds?: string[]
+  /** These spells are always prepared as well. */
+  grantedSpellsUseSlots?: boolean
+  /** For each spell, per recharge. */
   grantedSpellsFreeCasts?: number
 }
 
@@ -309,96 +267,62 @@ export interface FeatureLevelEffect {
   effects: FeatureEffects
 }
 
-/** The types every character has exactly one feature of (see required-features.ts). */
 export type RequiredFeatureType = 'Hit Points' | 'Ability Score Improvement' | 'Creature Type' | 'Size'
 
-// Values double as their own display labels. They're persisted, so they stay human-readable
-// strings rather than short codes like "skill-proficiency". A "<type> (legacy)" value is a feature
-// of a required type other than the required one, from before that type was required; it works
-// exactly like its required type but can't be picked for a new feature. 'Custom' has no mechanical
-// effect: just a name, highlights and description.
+// Persisted, and shown as labels. A "(legacy)" type works like its required type but can't be picked for a
+// new feature.
 export type FeatureTypeValue =
-  | 'Custom' | 'Action' | 'Spellcasting' | 'Prepared Spells' | 'Hit Points' | 'Ability Score Improvement' | 'Size' | 'Creature Type'
+  | 'Custom' | 'Action' | 'Spellcasting' | 'Hit Points' | 'Ability Score Improvement' | 'Size' | 'Creature Type'
   | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Advantage/Disadvantage' | 'Other Proficiency'
   | 'Speed' | 'Senses' | 'Damage Resistance/Immunity/Vulnerability' | 'Condition Immunity' | 'Language' | 'Carrying Capacity'
-  | 'Ability Scores' | 'Max HP Bonus' | 'Spells'
+  | 'Ability Scores' | 'Max HP Bonus' | 'Granted Spells'
   | `${RequiredFeatureType} (legacy)`
 
-/** How a feature's max uses are counted; absent means 'flat'. */
 export type MaxUsesMode = 'flat' | 'per-level' | 'proficiency-bonus'
 
-// Its own advantage and disadvantage lists, unlike those of its levelEffects, apply only while it's in
-// effect (see activeFeatures)
+// Its own advantage lists, unlike those of its levelEffects, apply only while it's in effect (see
+// activeFeatures)
 export interface Feature extends UseableEntry, DamageFields, GainFields, AttackSaveFields, AdvantageGrants {
   source: FeatureKind
   actionKind?: ActionKind
   type?: ActionType
+  /** Only for a 'reaction' actionKind. */
+  trigger?: string
   range?: string
-  /** How long an action feature lasts once used, e.g. "10 minutes"; absent means it doesn't last. */
+  /** Absent for a feature that doesn't last. */
   duration?: string
-  /** Whether an action feature needs concentration while it lasts, shared with the character's spells. */
   concentration?: boolean
   level?: number
-  // 'per-level' means maxUses is ignored and the effective cap is maxUsesPerLevel * character.level
-  // — same "rate × current total level" math as FeatureEffects.hpBonusPerLevel, computed fresh at
-  // read time rather than baked in, so leveling up never requires manually editing the feature.
-  // 'proficiency-bonus' likewise ignores maxUses: the cap is the character's effective proficiency
-  // bonus (getEffectiveProficiencyBonus), read fresh so it follows level-ups and a custom bonus.
+  // Absent means 'flat'. The other modes ignore maxUses.
   maxUsesMode?: MaxUsesMode
   maxUsesPerLevel?: number
-  // Absent only on a feature from before the field existed, until migrateCharacter backfills it.
-  // A feature with no mechanical type is 'Custom' (stored data from before Custom may still hold
-  // '', which migrateCharacter retypes).
-  featureType?: FeatureTypeValue
-  // Every tier whose level threshold the character has reached contributes to the totals in
-  // getActiveFeatureEffects — not just the highest one. A tier at level 1 and another at level 4
-  // both apply once the character is level 4 or higher (see getQualifyingLevelEffects).
-  levelEffects?: FeatureLevelEffect[]
   /**
-   * 'Spells': free casts spent since the feature last recharged, by spell id. Reset by a rest
-   * matching rechargeOn, like `uses`. Ids of spells the feature no longer gives are ignored.
+   * The feature whose uses this one spends, such as Channel Divinity. Ignored when that feature has no limited
+   * uses or no longer exists, and when this one has limited uses of its own.
    */
-  spellCastsSpent?: Record<string, number>
+  usesFromFeatureId?: string
+  // Absent only until migrateCharacter backfills it
+  featureType?: FeatureTypeValue
+  // Every tier the character has reached applies, not only the highest
+  levelEffects?: FeatureLevelEffect[]
+  /** Ids of spells the feature no longer gives are ignored. */
+  spentFreeCastsBySpellId?: Record<string, number>
 }
 
-interface ActionBase extends UseableEntry, DamageFields, GainFields, AttackSaveFields {
-  type: ActionType
-  range?: string
-  trigger?: string
-}
-
-export type Attack = ActionBase
-
-export type BonusAction = ActionBase
-
-export interface Reaction extends ActionBase {
-  trigger: string
-}
-
-export type OtherAction = ActionBase
-
-/** A section of the Actions module. */
 export type ActionSectionKey = 'action' | 'bonus-action' | 'reaction' | 'other'
 
-/**
- * The order of an Actions section's cards: those shown in the section (`main`), then those set
- * aside under its collapsed "More" list (`more`). Each card is named by its key, `<source>:<id>`
- * (see action-layout.ts). A card in neither list goes at the end of main.
- */
+/** Keys are `<source>:<id>` (see action-layout.ts). A card in neither list goes at the end of main. */
 export interface ActionSectionLayout {
   main?: string[]
   more?: string[]
 }
 
-/**
- * An advantage or disadvantage added by hand during combat, e.g. from the Help action. No two
- * entries share a kind, a name and what they apply to.
- */
+/** No two entries share a kind, a name and what they apply to. */
 export interface CombatAdvantage {
-  /** Why it applies, e.g. "Help". */
+  /** e.g. "Help". */
   name: string
   kind: AdvantageKind
-  /** The skill or roll it applies to. Null for one the sheet applies to nothing, kept only as a reminder. */
+  /** Null for a reminder, which the sheet applies to nothing. */
   appliesTo: keyof Skills | RollTarget | null
 }
 
@@ -466,10 +390,6 @@ export interface Character {
   useCalculatedSpellSaveDC?: boolean
   spellAttackBonus: number
   useCalculatedSpellAttackBonus?: boolean
-  /**
-   * Slots spent at each level since the last long rest. How many the character has comes from its
-   * Spellcasting features, so a level it has no slots of has none spent (see getSpellSlots).
-   */
   spentSpellSlots?: Partial<Record<SpellSlotLevel, number>>
 
   languages: string[]
@@ -479,11 +399,7 @@ export interface Character {
   damageVulnerabilities?: string[]
   conditionImmunities?: string[]
 
-  attacks: Attack[]
-  bonusActions: BonusAction[]
-  reactions: Reaction[]
-  otherActions: OtherAction[]
-  /** How the Actions module lays out each of its sections (see ActionSectionLayout). Missing: every card in main, in the default order. */
+  /** Missing: every card in main, in the default order. */
   actionLayout?: Partial<Record<ActionSectionKey, ActionSectionLayout>>
 
   personalityTraits: string
@@ -496,10 +412,9 @@ export interface Character {
   heroicInspiration?: boolean
 
   sheetColor?: string
-  /** The sheet's page colour, as hex (see src/lib/sheet-background.ts). Missing: the theme's own. */
+  /** Hex. Missing: the theme's own. */
   sheetBackground?: string
 
-  // Both editions
   edition?: "2014" | "2024"
   spentHitDice?: number
   hitDiceSize?: number
@@ -512,33 +427,21 @@ export interface Character {
   skin?: string
   hair?: string
 
-  // Active conditions (both editions)
   conditions?: string[]
-  /** Levels of Exhaustion, 0–6 (absent means 0). Not one of `conditions`, which have no levels. */
+  /** 0–6. Separate from `conditions`, which have no levels. */
   exhaustionLevel?: number
-  /**
-   * Ids of the spells in effect: concentration or duration spells that were cast and haven't ended.
-   * At most one of these and activeFeatureIds needs concentration. Ids of deleted spells are ignored
-   * (see activeSpells).
-   */
+  /** At most one of these and activeFeatureIds needs concentration. Ids of deleted spells are ignored. */
   activeSpellIds?: string[]
-  /** Ids of the features in effect: lasting ones that were used and haven't ended (see activeFeatures). */
   activeFeatureIds?: string[]
-  /**
-   * Advantages and disadvantages added by hand during combat, in the order added. Each counts on
-   * the skill or roll it applies to, if any (see getEffectiveSkillAdvantage and RollAdvantage), and any
-   * rest clears them.
-   */
+  /** Any rest clears them. */
   combatAdvantages?: CombatAdvantage[]
 
-  // 2024-only
   subclass?: string
   classFeatures?: Feature[]
   speciesTraits?: Feature[]
   feats?: Feature[]
   backgroundFeatures?: Feature[]
 
-  // 2014-only
   spellcastingClass?: string
   alliesAndOrganizations?: string
   treasure?: string
@@ -634,10 +537,6 @@ export function createDefaultCharacter(): Character {
     damageVulnerabilities: [],
     conditionImmunities: [],
 
-    attacks: [],
-    bonusActions: [],
-    reactions: [],
-    otherActions: [],
 
     personalityTraits: "",
     ideals: "",
@@ -662,7 +561,6 @@ export function createDefaultCharacter(): Character {
 
     subclass: "",
     useCalculatedSenses: { darkvision: true, blindsight: true, tremorsense: true, truesight: true },
-    // The required Hit Points, Creature Type and Size, and a starter Speed and Languages
     ...createStartingFeatures(),
     feats: [],
     backgroundFeatures: [],

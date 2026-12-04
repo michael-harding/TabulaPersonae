@@ -4,7 +4,6 @@ import Backpack from "lucide-solid/icons/backpack"
 import Plus from "lucide-solid/icons/plus"
 import Edit from "lucide-solid/icons/edit"
 import Trash2 from "lucide-solid/icons/trash-2"
-import Search from "lucide-solid/icons/search"
 import Scale from "lucide-solid/icons/scale"
 import Gem from "lucide-solid/icons/gem"
 import Coins from "lucide-solid/icons/coins"
@@ -36,7 +35,7 @@ import { CalculatedValue } from "@/components/ui/calculated-value"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import { InlineStepper } from "@/components/ui/inline-stepper"
 import { cascadeDecrement } from "@/lib/currency-utils"
@@ -55,9 +54,8 @@ import { spellNameResolver } from "@/lib/feature-effect-lines"
 const roundToOneDecimal = (n: number): number => Math.round(n * 10) / 10
 
 /**
- * What an item gives advantage and disadvantage on. Apart from its other modifiers, which need a
- * magic item. Skills only need it equipped, while rolls may also need it attuned: they're listed
- * together unless only the skills apply.
+ * Skills only need the item equipped, while rolls may also need it attuned, so the two are listed together
+ * unless only the skills apply.
  */
 function ItemAdvantageLines(props: { item: Equipment }) {
   const lines = () => {
@@ -96,7 +94,6 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
   const [editingItem, setEditingItem] = createSignal<Equipment | null>(null)
 
   const safeEquipment = () => props.character.equipment || []
-  const magicItems = () => safeEquipment().filter((item) => item.magic)
   const attunedCount = () => safeEquipment().filter((item) => item.attuned).length
 
   const attunementLimitField = useCalculatedValue({
@@ -131,13 +128,13 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
   })
   const overCarryingCapacity = () => totalWeight() > carryingCapacityField.resolvedValue()
 
-  const filteredEquipment = () =>
-    safeEquipment().filter(
-      (item) =>
-        !item.magic &&
-        (item.name.toLowerCase().includes(searchTerm().toLowerCase()) ||
-          item.description?.toLowerCase().includes(searchTerm().toLowerCase())),
-    )
+  const matchingItems = () => {
+    const term = searchTerm().toLowerCase()
+    return safeEquipment().filter((item) => item.name.toLowerCase().includes(term) || item.description?.toLowerCase().includes(term))
+  }
+  const filteredMagicItems = () => matchingItems().filter((item) => item.magic)
+  const filteredEquipment = () => matchingItems().filter((item) => !item.magic)
+  const onlyMagicItemsMatch = () => searchTerm() !== "" && filteredEquipment().length === 0 && filteredMagicItems().length > 0
   const totalWeight = () => roundToOneDecimal(safeEquipment().reduce((total, item) => total + (item.weight || 0) * item.quantity, 0))
   const equippedItems = () => safeEquipment().filter((item) => item.equipped)
 
@@ -198,7 +195,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
       equipment: safeEquipment().map((item) => {
         if (item.id !== itemId) return item
         const clamped = Math.max(0, Math.min(uses, effectiveEquipmentMaxUses(item)))
-        return hasChargesTracking(item) ? { ...item, charges: clamped } : { ...item, consumedUses: clamped }
+        return hasChargesTracking(item) ? { ...item, spentCharges: clamped } : { ...item, consumedUses: clamped }
       }),
     }
     props.onUpdate(updated)
@@ -207,12 +204,12 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
   return (
     <Card data-sem="equipment-inventory-module">
       <CardHeader>
-        <CardTitle class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <Package class="h-5 w-5 text-primary" aria-hidden="true" />
+        <CardTitle class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-1 items-center gap-2">
+            <Package class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
             Equipment & Inventory
           </div>
-          <div class="flex items-center gap-2">
+          <div class="ml-auto flex items-center gap-2">
             <Chip variant="outline" class="gap-1">
               <Scale class="h-3 w-3" aria-hidden="true" />
               {totalWeight()} lbs
@@ -227,7 +224,6 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
         </CardTitle>
       </CardHeader>
       <CardContent class="space-y-4">
-        {/* Carrying Capacity */}
         <div data-test="carrying-capacity-row" class="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>Carrying Capacity: {totalWeight()} /</span>
           <CalculatedValue data-test="carrying-capacity"
@@ -245,7 +241,6 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
           </Show>
         </div>
 
-        {/* Coins */}
         <div>
           <h2 class="font-semibold mb-2 text-sm flex items-center gap-2">
             <Coins class="h-4 w-4 text-primary" aria-hidden="true" />
@@ -289,7 +284,24 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
 
         <Separator />
 
-        {/* Magic Items */}
+        <SearchInput data-test="equipment-search-input" subject="equipment" value={searchTerm()} onChange={setSearchTerm} />
+
+        <Show when={equippedItems().length > 0}>
+          <div>
+            <h2 class="font-semibold mb-2 text-sm text-muted-foreground">Currently Equipped</h2>
+            <div class="flex flex-wrap gap-1 mb-4">
+              <For each={equippedItems()}>
+                {(item) => (
+                  <Chip variant="secondary" class="text-xs">
+                    {item.name}{item.quantity > 1 && ` (${item.quantity})`}
+                  </Chip>
+                )}
+              </For>
+            </div>
+            <Separator />
+          </div>
+        </Show>
+
         <div data-sem="magic-items-section" data-test="magic-items-section">
           <h2 class="font-semibold text-sm flex items-center gap-2 mb-2">
             <Gem class="h-4 w-4 text-primary" aria-hidden="true" />
@@ -311,9 +323,9 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
               </Tooltip>
             </Show>
           </div>
-          <Show when={magicItems().length > 0}>
+          <Show when={filteredMagicItems().length > 0}>
             <div class="space-y-2">
-              <For each={magicItems()}>
+              <For each={filteredMagicItems()}>
                 {(item) => (
                   <div class="flex items-center justify-between border rounded-md px-3 py-2">
                     <div class="flex-1 min-w-0">
@@ -496,178 +508,152 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
           </Show>
         </div>
 
-        <Separator />
+        <Show when={!onlyMagicItemsMatch()}>
+          <Separator />
 
-        <div class="relative">
-          <Search class="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <Input
-            data-test="equipment-search-input"
-            placeholder="Search equipment..."
-            value={searchTerm()}
-            onInput={(e) => setSearchTerm(e.currentTarget.value)}
-            class="pl-10"
-          />
-        </div>
-
-        <Show when={equippedItems().length > 0}>
-          <div>
-            <h2 class="font-semibold mb-2 text-sm text-muted-foreground">Currently Equipped</h2>
-            <div class="flex flex-wrap gap-1 mb-4">
-              <For each={equippedItems()}>
+          <div class="space-y-2">
+            <Show
+              when={filteredEquipment().length > 0}
+              fallback={
+                <div class="text-center py-8 text-muted-foreground">
+                  {searchTerm() ? "No items match your search." : "No equipment added yet."}
+                </div>
+              }
+            >
+              <For each={filteredEquipment()}>
                 {(item) => (
-                  <Chip variant="secondary" class="text-xs">
-                    {item.name}{item.quantity > 1 && ` (${item.quantity})`}
-                  </Chip>
-                )}
-              </For>
-            </div>
-            <Separator />
-          </div>
-        </Show>
-
-        <div class="space-y-2">
-          <Show
-            when={filteredEquipment().length > 0}
-            fallback={
-              <div class="text-center py-8 text-muted-foreground">
-                {searchTerm() ? "No items match your search." : "No equipment added yet."}
-              </div>
-            }
-          >
-            <For each={filteredEquipment()}>
-              {(item) => (
-                <div class="border rounded-lg p-3 space-y-2">
-                  <div class="flex items-start justify-between">
-                    <div class="flex-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <div class="flex items-center gap-2">
-                          {/* The item name is the equipped checkbox's label (wrapped in the card's heading). */}
-                          <Show when={!isReadOnly} fallback={<h3 data-test={`equipment-item-name-${item.id}`} class="font-medium">{item.name}</h3>}>
-                            <Tooltip content="Toggle equipped">
-                              <Checkbox
-                                data-test={`equipment-toggle-equipped-${item.id}`}
-                                checked={item.equipped || false}
-                                onChange={() => toggleEquipped(item.id)}
-                                aria-label={`Toggle equipped: ${item.name}`}
-                                flush
-                                label={item.name}
-                                labelHeading="h3"
-                                labelTestId={`equipment-item-name-${item.id}`}
-                                labelClass="font-medium cursor-pointer select-none"
-                              />
-                            </Tooltip>
+                  <div class="border rounded-lg p-3 space-y-2">
+                    <div class="flex items-start justify-between">
+                      <div class="flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <div class="flex items-center gap-2">
+                            <Show when={!isReadOnly} fallback={<h3 data-test={`equipment-item-name-${item.id}`} class="font-medium">{item.name}</h3>}>
+                              <Tooltip content="Toggle equipped">
+                                <Checkbox
+                                  data-test={`equipment-toggle-equipped-${item.id}`}
+                                  checked={item.equipped || false}
+                                  onChange={() => toggleEquipped(item.id)}
+                                  aria-label={`Toggle equipped: ${item.name}`}
+                                  flush
+                                  label={item.name}
+                                  labelHeading="h3"
+                                  labelTestId={`equipment-item-name-${item.id}`}
+                                  labelClass="font-medium cursor-pointer select-none"
+                                />
+                              </Tooltip>
+                            </Show>
+                          </div>
+                          <Show when={item.type && item.type !== "other"}>
+                            <Chip variant="outline" class="text-xs capitalize">{item.type}</Chip>
+                          </Show>
+                          <Show when={item.actionKind}>
+                            <Chip variant="outline" class="text-xs flex items-center gap-1">
+                              <Zap class="h-3 w-3" aria-hidden="true" />
+                              {ACTION_KIND_LABELS[item.actionKind!]}
+                            </Chip>
+                          </Show>
+                          <Show when={item.magic}>
+                            <Chip variant="outline" class="text-xs gap-1">
+                              <Gem class="h-3 w-3" aria-hidden="true" />
+                              Magic
+                            </Chip>
+                          </Show>
+                          <Show when={item.equipped}>
+                            <Chip variant="secondary" class="text-xs">Equipped</Chip>
                           </Show>
                         </div>
-                        <Show when={item.type && item.type !== "other"}>
-                          <Chip variant="outline" class="text-xs capitalize">{item.type}</Chip>
+                        <Show when={item.weaponStats}>
+                          <p class="text-xs text-muted-foreground mt-1">
+                            {item.weaponStats!.damage} {item.weaponStats!.damageType} · {item.weaponStats!.weaponRange}
+                          </p>
                         </Show>
-                        <Show when={item.actionKind}>
-                          <Chip variant="outline" class="text-xs flex items-center gap-1">
-                            <Zap class="h-3 w-3" aria-hidden="true" />
-                            {ACTION_KIND_LABELS[item.actionKind!]}
-                          </Chip>
+                        <Show when={item.armorStats}>
+                          <p class="text-xs text-muted-foreground mt-1">
+                            {item.armorStats!.armorType === "shield" ? "AC +2 · shield" : `AC ${item.armorStats!.baseAC} · ${item.armorStats!.armorType}`}
+                          </p>
                         </Show>
-                        <Show when={item.magic}>
-                          <Chip variant="outline" class="text-xs gap-1">
-                            <Gem class="h-3 w-3" aria-hidden="true" />
-                            Magic
-                          </Chip>
+                        <Show when={item.description}>
+                          <MarkdownContent text={item.description!} class="text-muted-foreground mt-1" />
                         </Show>
-                        <Show when={item.equipped}>
-                          <Chip variant="secondary" class="text-xs">Equipped</Chip>
+                        <ItemAdvantageLines item={item} />
+                      </div>
+                      <Show when={!isReadOnly}>
+                        <div class="flex items-center gap-2">
+                          <Tooltip content={`Edit ${item.name}`}>
+                            <Button data-test={`equipment-edit-${item.id}`} variant="ghost" size="sm" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
+                              <Edit class="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          </Tooltip>
+                          <Tooltip content={`Delete ${item.name}`}>
+                            <ConfirmButton data-test={`equipment-delete-${item.id}`} variant="ghost" size="sm" verb="Delete" subject={item.name} onConfirm={() => handleDeleteItem(item.id)}>
+                              <Trash2 class="h-4 w-4" aria-hidden="true" />
+                            </ConfirmButton>
+                          </Tooltip>
+                        </div>
+                      </Show>
+                    </div>
+
+                    <div class="flex items-center justify-between text-sm text-muted-foreground">
+                      <div class="flex items-center gap-4">
+                        <div class="flex items-center gap-2">
+                          <Label class="text-xs">Qty:</Label>
+                          <Show
+                            when={!isReadOnly}
+                            fallback={<span class="w-8 text-center">{item.quantity}</span>}
+                          >
+                            <InlineStepper
+                              data-test={`equipment-quantity-${item.id}`}
+                              label={`${item.name} quantity`}
+                              value={item.quantity}
+                              min={1}
+                              onChange={(v) => updateQuantity(item.id, v)}
+                            />
+                          </Show>
+                        </div>
+                        <Show when={item.weight && item.weight > 0}>
+                          <div>
+                            Weight: {roundToOneDecimal((item.weight ?? 0) * item.quantity)} lbs
+                            {item.quantity > 1 && ` (${item.weight} each)`}
+                          </div>
                         </Show>
                       </div>
-                      <Show when={item.weaponStats}>
-                        <p class="text-xs text-muted-foreground mt-1">
-                          {item.weaponStats!.damage} {item.weaponStats!.damageType} · {item.weaponStats!.weaponRange}
-                        </p>
-                      </Show>
-                      <Show when={item.armorStats}>
-                        <p class="text-xs text-muted-foreground mt-1">
-                          {item.armorStats!.armorType === "shield" ? "AC +2 · shield" : `AC ${item.armorStats!.baseAC} · ${item.armorStats!.armorType}`}
-                        </p>
-                      </Show>
-                      <Show when={item.description}>
-                        <MarkdownContent text={item.description!} class="text-muted-foreground mt-1" />
-                      </Show>
-                      <ItemAdvantageLines item={item} />
                     </div>
-                    <Show when={!isReadOnly}>
-                      <div class="flex items-center gap-2">
-                        <Tooltip content={`Edit ${item.name}`}>
-                          <Button data-test={`equipment-edit-${item.id}`} variant="ghost" size="sm" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
-                            <Edit class="h-4 w-4" aria-hidden="true" />
-                          </Button>
-                        </Tooltip>
-                        <Tooltip content={`Delete ${item.name}`}>
-                          <ConfirmButton data-test={`equipment-delete-${item.id}`} variant="ghost" size="sm" verb="Delete" subject={item.name} onConfirm={() => handleDeleteItem(item.id)}>
-                            <Trash2 class="h-4 w-4" aria-hidden="true" />
-                          </ConfirmButton>
-                        </Tooltip>
+                    <Show when={item.type === "consumable" && effectiveEquipmentMaxUses(item) > 0}>
+                      <div>
+                        <Show
+                          when={effectiveEquipmentMaxUses(item) <= 5}
+                          fallback={
+                            <StepperInput data-test={`equipment-uses-stepper-${item.id}`}
+                              value={remainingUses(effectiveEquipmentUses(item), effectiveEquipmentMaxUses(item))}
+                              min={0}
+                              max={effectiveEquipmentMaxUses(item)}
+                              onChange={(v) => updateItemUses(item.id, spentFromRemaining(v, effectiveEquipmentMaxUses(item)))}
+                              readOnly={isReadOnly}
+                              aria-label={`${item.name} uses remaining`}
+                            />
+                          }
+                        >
+                          <PipTracker
+                            data-test={`equipment-uses-${item.id}`}
+                            icon={Backpack}
+                            total={effectiveEquipmentMaxUses(item)}
+                            used={effectiveEquipmentUses(item)}
+                            onToggle={(v) => updateItemUses(item.id, v)}
+                            usedTitle="Used (click to restore)"
+                            availableTitle="Available (click to use)"
+                            usedLabel="Used"
+                            availableLabel="Available"
+                            readOnly={isReadOnly}
+                          />
+                        </Show>
                       </div>
                     </Show>
                   </div>
-
-                  <div class="flex items-center justify-between text-sm text-muted-foreground">
-                    <div class="flex items-center gap-4">
-                      <div class="flex items-center gap-2">
-                        <Label class="text-xs">Qty:</Label>
-                        <Show
-                          when={!isReadOnly}
-                          fallback={<span class="w-8 text-center">{item.quantity}</span>}
-                        >
-                          <InlineStepper
-                            data-test={`equipment-quantity-${item.id}`}
-                            label={`${item.name} quantity`}
-                            value={item.quantity}
-                            min={1}
-                            onChange={(v) => updateQuantity(item.id, v)}
-                          />
-                        </Show>
-                      </div>
-                      <Show when={item.weight && item.weight > 0}>
-                        <div>
-                          Weight: {roundToOneDecimal((item.weight ?? 0) * item.quantity)} lbs
-                          {item.quantity > 1 && ` (${item.weight} each)`}
-                        </div>
-                      </Show>
-                    </div>
-                  </div>
-                  <Show when={item.type === "consumable" && effectiveEquipmentMaxUses(item) > 0}>
-                    <div>
-                      <Show
-                        when={effectiveEquipmentMaxUses(item) <= 5}
-                        fallback={
-                          <StepperInput data-test={`equipment-uses-stepper-${item.id}`}
-                            value={remainingUses(effectiveEquipmentUses(item), effectiveEquipmentMaxUses(item))}
-                            min={0}
-                            max={effectiveEquipmentMaxUses(item)}
-                            onChange={(v) => updateItemUses(item.id, spentFromRemaining(v, effectiveEquipmentMaxUses(item)))}
-                            readOnly={isReadOnly}
-                            aria-label={`${item.name} uses remaining`}
-                          />
-                        }
-                      >
-                        <PipTracker
-                          data-test={`equipment-uses-${item.id}`}
-                          icon={Backpack}
-                          total={effectiveEquipmentMaxUses(item)}
-                          used={effectiveEquipmentUses(item)}
-                          onToggle={(v) => updateItemUses(item.id, v)}
-                          usedTitle="Used (click to restore)"
-                          availableTitle="Available (click to use)"
-                          usedLabel="Used"
-                          availableLabel="Available"
-                          readOnly={isReadOnly}
-                        />
-                      </Show>
-                    </div>
-                  </Show>
-                </div>
-              )}
-            </For>
-          </Show>
-        </div>
+                )}
+              </For>
+            </Show>
+          </div>
+        </Show>
       </CardContent>
 
       <EquipmentItemModal

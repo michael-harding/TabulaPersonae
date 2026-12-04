@@ -9,9 +9,9 @@ export const PopoverArrow = PopoverPrimitive.Arrow
 export const PopoverTitle = PopoverPrimitive.Title
 
 const MOTION = {
-  // Grows from its own center: for a popover beside its trigger
+  // For a popover beside its trigger
   zoom: "animate-in fade-in-0 zoom-in-95 data-[closed]:animate-out data-[closed]:fade-out-0 data-[closed]:zoom-out-95",
-  // Fades in place: for a popover pinned over its anchor, whose edges must not drift as it opens
+  // For a popover pinned over its anchor, whose edges must not drift as it opens
   fade: "animate-in fade-in-0 data-[closed]:animate-out data-[closed]:fade-out-0",
 }
 

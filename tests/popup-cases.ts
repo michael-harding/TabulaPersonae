@@ -17,10 +17,13 @@ async function openFeatureType(page: Page) {
   await dialog(page).locator('[data-test="feature-type-select"]').click()
 }
 
-/** Opens a section's add form: the Actions module shows its Add buttons only in edit mode. */
-async function addAction(page: Page, dataTest: string) {
+/** Opens a form from the Reactions section: the Actions module shows its Add buttons only in edit mode. */
+export async function addReaction(page: Page, choice: "class-feature" | "spell" = "class-feature") {
   await click(page, "actions-module-edit")
-  await click(page, dataTest)
+  await click(page, "add-reaction-button")
+  await click(page, `add-reaction-button-${choice}`)
+  // The form opens once the menu has closed
+  await expect(dialog(page)).toBeVisible()
 }
 
 async function openLevelUp(page: Page) {
@@ -50,24 +53,16 @@ export interface ModalCase {
 }
 
 export const MODALS: ModalCase[] = [
-  { name: "action-add", tab: "Combat", open: (page) => addAction(page, "add-action-button") },
-  { name: "bonus-action-add", tab: "Combat", open: (page) => addAction(page, "add-bonus-action-button"), coveredBy: "action-add" },
-  { name: "reaction-add", tab: "Combat", open: (page) => addAction(page, "add-reaction-button") },
+  // The forms of an Action feature and a spell, with the Trigger only a reaction has
+  { name: "reaction-add", tab: "Combat", open: (page) => addReaction(page) },
+  { name: "reaction-add-spell", tab: "Combat", open: (page) => addReaction(page, "spell") },
   // The form validation state every add/edit form shares (src/components/ui/form-validation.tsx):
-  // the error summary and field messages after Add is pressed with the required fields empty.
+  // the error summary and field messages after Save is pressed with the required fields empty.
   {
     name: "reaction-add-errors", tab: "Combat", open: async (page) => {
-      await addAction(page, "add-reaction-button")
-      await dialog(page).locator('[data-test="action-form-submit"]').click()
+      await addReaction(page)
+      await dialog(page).getByRole("button", { name: "Save" }).click()
       await expect(dialog(page).locator('[data-test="form-error-summary"]')).toBeVisible()
-    },
-  },
-  { name: "other-add", tab: "Combat", open: (page) => addAction(page, "add-other-button"), coveredBy: "action-add" },
-  {
-    // Edit is in the card's expanded view
-    name: "action-edit", tab: "Combat", open: async (page) => {
-      await click(page, "action-card-attack-atk1-name")
-      await click(page, "action-card-attack-atk1-expanded-edit-button")
     },
   },
   { name: "feature-add", tab: "Features", open: (page) => click(page, "add-feature-class-feature") },
@@ -82,6 +77,24 @@ export const MODALS: ModalCase[] = [
       await click(page, "feature-edit-cf3")
       await dialog(page).locator('[data-test="feature-duration-input"]').fill("10 minutes")
       await expect(dialog(page).locator('[data-test="feature-advantage-group"]')).toBeVisible()
+      await dialog(page).evaluate((el) => el.scrollTo(0, 0))
+    },
+  },
+  // Spending another feature's uses hides this one's own
+  {
+    name: "feature-edit-uses-source", tab: "Features",
+    character: {
+      ...testCharacter,
+      classFeatures: [
+        ...(testCharacter.classFeatures ?? []),
+        { id: "cd", name: "Channel Divinity", description: "", source: "class-feature", featureType: "Action", actionKind: "other", maxUses: 2 },
+      ],
+    },
+    open: async (page) => {
+      await click(page, "feature-edit-cf3")
+      await click(page, "feature-uses-source-select")
+      await page.getByRole("option", { name: "Channel Divinity" }).click()
+      await expect(dialog(page).locator('[data-test="feature-max-uses-input"]')).toHaveCount(0)
       await dialog(page).evaluate((el) => el.scrollTo(0, 0))
     },
   },
@@ -148,6 +161,8 @@ export const MODALS: ModalCase[] = [
       await page.goto("/")
       await click(page, "sidebar-menu-trigger")
       await page.locator('[data-test="sidebar-menu"]').getByRole("button", { name: "Import Character" }).click()
+      // The dialog opens once the sidebar, a dialog too, has closed
+      await expect(page.locator('[data-test="import-dialog"]')).toBeVisible()
     },
   },
   // From the footer, which every page shows
@@ -175,16 +190,15 @@ const FEATURE_TYPE_COVERED_BY: Record<string, string | null> = {
   "Condition Immunity": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"),
   "Custom": "feature-add", // a new feature starts as Custom
   "Damage Resistance/Immunity/Vulnerability": null,
+  "Granted Spells": null, // a spell chip list, a slots checkbox and a free casts count per level
   "Language": null,
   "Max HP Bonus": null,
   "Other Proficiency": featureTypeBaseline("Language"), // a text input and Add per level
-  "Prepared Spells": null,
   "Saving Throw Proficiency": null,
   "Senses": featureTypeBaseline("Speed"), // a grid of number inputs per level
   "Skill Proficiency": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"), // a chip-list row per level
   "Speed": null,
   "Spellcasting": "spell-slots", // the Edit Slots case opens the fixture's Spellcasting feature
-  "Spells": null, // a spell chip list, a slots checkbox and a free casts count per level
 }
 
 export const FEATURE_TYPES = Object.keys(FEATURE_TYPE_COVERED_BY)
@@ -251,8 +265,15 @@ export const OVERLAYS: OverlayCase[] = [
     },
   },
   {
+    name: "action-add-menu", tab: "Combat", open: async (page) => {
+      await byTest(page, "actions-module-edit").click()
+      await byTest(page, "add-action-button").click()
+      return page.getByRole("menu")
+    },
+  },
+  {
     name: "action-card-expanded", tab: "Combat", open: async (page) => {
-      await byTest(page, "action-card-attack-atk1-name").click()
+      await byTest(page, "action-card-feature-atk1-name").click()
       return page.getByRole("dialog")
     },
   },

@@ -1,23 +1,22 @@
 import { type Locator, type Page } from "@playwright/test"
 
 import { testCharacter } from "../visual/fixtures"
-import type { Attack, Character, Equipment } from "../../src/lib/character-types"
+import type { Character, Equipment, Feature } from "../../src/lib/character-types"
 import { openSheet, reload, seedGuest, storedCharacter } from "./helpers"
 import { test, expect } from "./test"
 
 // Reordering the Actions module's cards and setting them aside under "More", in edit mode. The unit
 // tests replace the drag library, so this is where real pointer drags are checked.
 
-const attack = (id: string, name: string): Attack => ({ id, name, type: "attack", attackRoll: true, attackAbility: "custom", attackBonus: 5, damage: "1d6", damageType: "Slashing", range: "5 ft", description: "" })
+const attack = (id: string, name: string): Feature => ({ id, name, source: "class-feature", featureType: "Action", actionKind: "action", type: "Attack", attackRoll: true, attackAbility: "custom", attackBonus: 5, damage: "1d6", damageType: "Slashing", range: "5 ft", description: "" })
 
-// Only three custom actions in the Actions section: no weapons, spells, features or items to sort around
+// Only three features in the Actions section: no weapons, spells, items or other features to sort around
 const character: Character = {
   ...testCharacter,
   id: "actions-layout-char",
-  attacks: [attack("a1", "Longsword"), attack("a2", "Dagger"), attack("a3", "Shove")],
   spells: [],
   equipment: [],
-  classFeatures: [],
+  classFeatures: [attack("a1", "Longsword"), attack("a2", "Dagger"), attack("a3", "Shove")],
   speciesTraits: [],
   feats: [],
   backgroundFeatures: [],
@@ -35,15 +34,15 @@ const parts = (page: Page, divider: string) =>
   module(page).evaluate((root, dividerHook) => {
     const divider = root.querySelector(`[data-test="${dividerHook}"]`)
     const main: string[] = [], more: string[] = []
-    for (const li of root.querySelectorAll<HTMLElement>('li[data-test^="action-card-attack-"]')) {
+    for (const li of root.querySelectorAll<HTMLElement>('li[data-test^="action-card-feature-"]')) {
       const after = divider != null && (divider.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-      ;(after ? more : main).push(li.dataset.test!.replace("action-card-attack-", ""))
+      ;(after ? more : main).push(li.dataset.test!.replace("action-card-feature-", ""))
     }
     return { main, more }
   }, divider)
-const handle = (page: Page, id: string) => page.locator(`[data-test="actions-action-card-custom:${id}-handle"]`)
+const handle = (page: Page, id: string) => page.locator(`[data-test="actions-action-card-feature:${id}-handle"]`)
 
-const card = (page: Page, id: string) => page.locator(`[data-test="action-card-attack-${id}"]`)
+const card = (page: Page, id: string) => page.locator(`[data-test="action-card-feature-${id}"]`)
 const moreList = (page: Page) => page.locator('[data-test="actions-action-more-list"]')
 
 /**
@@ -79,7 +78,7 @@ test.describe("Actions card layout", () => {
     await page.locator('[data-test="actions-module-save"]').click()
     await reload(page)
     await expect.poll(() => parts(page, "actions-action-more-toggle")).toEqual({ main: ["a2", "a3", "a1"], more: [] })
-    expect((await storedCharacter(page, character.id)).actionLayout).toEqual({ action: { main: ["a2", "a3", "a1"].map((id) => `custom:${id}`), more: [] } })
+    expect((await storedCharacter(page, character.id)).actionLayout).toEqual({ action: { main: ["a2", "a3", "a1"].map((id) => `feature:${id}`), more: [] } })
   })
 
   test("dragging a card into the empty More list sets it aside, collapsed once saved", async ({ page }) => {
@@ -105,23 +104,23 @@ test.describe("Actions card layout", () => {
     const toggle = page.locator('[data-test="actions-action-more-toggle"]')
     await expect(toggle).toHaveAttribute("aria-expanded", "false")
     await expect(toggle).toContainText("More actions")
-    await expect(page.locator('[data-test="action-card-attack-a2"]')).toHaveCount(0)
-    expect((await storedCharacter(page, character.id)).actionLayout).toEqual({ action: { main: ["custom:a1", "custom:a3"], more: ["custom:a2"] } })
+    await expect(page.locator('[data-test="action-card-feature-a2"]')).toHaveCount(0)
+    expect((await storedCharacter(page, character.id)).actionLayout).toEqual({ action: { main: ["feature:a1", "feature:a3"], more: ["feature:a2"] } })
 
     await toggle.click()
-    await expect(page.locator('[data-test="action-card-attack-a2"]')).toBeVisible()
+    await expect(page.locator('[data-test="action-card-feature-a2"]')).toBeVisible()
   })
 
   test("@mobile reorders and sets aside a card from the keyboard alone", async ({ page }) => {
     await open(page)
-    const later = page.locator('[data-test="actions-action-card-custom:a3-later"]')
+    const later = page.locator('[data-test="actions-action-card-feature:a3-later"]')
 
     // The last shown card's Move later takes it across to More, and focus stays on the button
     await later.focus()
     await page.keyboard.press("Enter")
     await expect.poll(() => parts(page, "actions-action-more-heading")).toEqual({ main: ["a1", "a2"], more: ["a3"] })
     // At the end of the section, Move later is disabled, so focus moves to Move earlier
-    await expect(page.locator('[data-test="actions-action-card-custom:a3-earlier"]')).toBeFocused()
+    await expect(page.locator('[data-test="actions-action-card-feature:a3-earlier"]')).toBeFocused()
 
     // The handle's menu: Enter opens it on its first item, Move to start
     await handle(page, "a2").focus()
@@ -132,11 +131,11 @@ test.describe("Actions card layout", () => {
     await expect(handle(page, "a2")).toBeFocused()
 
     await page.keyboard.press("Control+Enter")
-    await expect.poll(async () => (await storedCharacter(page, character.id)).actionLayout).toEqual({ action: { main: ["custom:a2", "custom:a1"], more: ["custom:a3"] } })
+    await expect.poll(async () => (await storedCharacter(page, character.id)).actionLayout).toEqual({ action: { main: ["feature:a2", "feature:a1"], more: ["feature:a3"] } })
   })
 
   test("dragging a card out of More leaves the shown cards in main while it's carried", async ({ page }) => {
-    await open(page, { action: { main: ["custom:a1", "custom:a2"], more: ["custom:a3"] } })
+    await open(page, { action: { main: ["feature:a1", "feature:a2"], more: ["feature:a3"] } })
 
     await carry(page, card(page, "a3"), card(page, "a1"))
     // Before it's let go: in main, and main's own cards still there, none of them pushed into More
@@ -145,7 +144,7 @@ test.describe("Actions card layout", () => {
 
     await expect.poll(() => parts(page, "actions-action-more-heading")).toEqual({ main: ["a3", "a1", "a2"], more: [] })
     await page.locator('[data-test="actions-module-save"]').click()
-    await expect.poll(async () => (await storedCharacter(page, character.id)).actionLayout).toEqual({ action: { main: ["custom:a3", "custom:a1", "custom:a2"], more: [] } })
+    await expect.poll(async () => (await storedCharacter(page, character.id)).actionLayout).toEqual({ action: { main: ["feature:a3", "feature:a1", "feature:a2"], more: [] } })
   })
 
   // Crossing into the other list moves the card's element, and for a moment solid-dnd reports the card
@@ -159,7 +158,7 @@ test.describe("Actions card layout", () => {
       weaponStats: { damage: "1d8", damageType: "Slashing", weaponRange: "5 ft", attackAbility: "str", proficient: true },
     })
     const equipment = [...testCharacter.equipment, weapon("w1", "Flame Tongue"), weapon("w2", "Dagger")]
-    await seedGuest(page, { ...testCharacter, equipment, actionLayout: { action: { more: ["custom:atk1"] } } }, { expandSections: true })
+    await seedGuest(page, { ...testCharacter, equipment, actionLayout: { action: { more: ["feature:atk1"] } } }, { expandSections: true })
     await openSheet(page, testCharacter.id)
     await page.locator('[data-test="actions-module-edit"]').click()
     const heading = page.locator('[data-test="actions-action-more-heading"]')
@@ -190,7 +189,7 @@ test.describe("Actions card layout", () => {
 
   test("Cancel puts the cards back as they were", async ({ page }) => {
     await open(page)
-    await page.locator('[data-test="actions-action-card-custom:a1-later"]').click()
+    await page.locator('[data-test="actions-action-card-feature:a1-later"]').click()
     await expect.poll(() => parts(page, "actions-action-more-heading")).toEqual({ main: ["a2", "a1", "a3"], more: [] })
 
     await page.locator('[data-test="actions-module-cancel"]').click()

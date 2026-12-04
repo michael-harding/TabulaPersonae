@@ -5,6 +5,37 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.16.0] - 2026-12-04
+
+### Added
+- **Add menu in Actions** — each section's Add button now opens a menu to add a class feature, species trait, feat, spell or item, with its form already set to that kind of action. A spell starts prepared and an item starts equipped, so the new card shows up there at once. Other offers no spell, as no casting time puts one there. What you add is saved at once, even while the module is being edited
+- **Features that spend another feature's uses** — a new Spends Uses Of setting lets a feature such as Conjure Undead spend the uses of another, such as Channel Divinity. Its action card shows the other feature's remaining uses and spends one on Use, and the Features tab names the feature it draws on
+- **Triggers on reactions** — a feature used as a reaction, or a spell cast as one, can have a trigger, shown on its card and in the Actions module. The AI chatbot import prompt asks for it
+- **Recent Characters** — the sidebar menu lists up to five recently saved characters for switching between sheets, and marks the page you're on
+- **Saves without a DC** — a feature's Save DC can be None, for a save the character doesn't set the DC of, such as a creature's own. Its card shows the save with no DC
+- The spell and equipment search fields have a clear button, and Escape clears them too
+- Tables in Markdown text, such as notes and descriptions, have borders and a header row, and scroll sideways when they're too wide
+
+### Changed
+- **Custom actions are now features** — the separate custom attacks, bonus actions, reactions and other actions are gone. On existing characters each becomes a Class Feature used as an action of the same kind, keeping its uses, attack, save, damage and place in the card order
+- PDF import turns weapon rows into equipped weapon items, with the ability, proficiency and magic bonuses taken back out of the sheet's totals since the app adds them itself. Totals it can't explain, such as from a fighting style, are kept in the item's highlights. A row for an attack cantrip fills in that spell's damage, and a row with a saving throw becomes a Class Feature
+- The Prepared Spells feature type is now part of Spellcasting, so each level holds both the number of prepared spells and the spell slots, like a row of a class table. Existing Prepared Spells features become Spellcasting features and keep their numbers
+- The Spells feature type is now called Granted Spells
+- Equipment search now covers magic items too, and it and Currently Equipped move above the Magic Items list
+- The spell form groups its fields into details, damage and gain, and At Higher Level follows the description
+- Characters kept on this device are listed most recently saved first, as signed-in characters already were
+
+### Fixed
+- Modules, forms and dialogs fit a 320px-wide screen without scrolling sideways, with headers wrapping rather than pushing their buttons off screen
+- Closing a dialog returns focus to the button that opened it
+- Pressing Enter in a text field of the feature form no longer saves the feature and closes the form
+- Action cards show the start of a description as formatted Markdown rather than its raw text
+- An action type that doesn't fit beside the card's name wraps above it
+- Clicking a use's icon on an action card no longer opens the card as well
+- Links and code in Markdown text, and the AI chatbot prompt, have enough contrast to read in both themes
+- Importing several characters at once, or signing in with characters saved on this device, keeps their order
+- Going to another character while one is still loading no longer shows the first character at the second one's address
+
 ## [v1.15.0] - 2026-12-02
 
 ### Added

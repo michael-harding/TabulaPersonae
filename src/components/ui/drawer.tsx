@@ -6,23 +6,14 @@ import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /**
- * A panel that slides in from the left edge, above the page: the app's sidebar menu.
- *
- * Built on Kobalte's Dialog, so it is a modal dialog. Focus is intentionally trapped inside the
- * panel while it is open (ACCESSIBILITY.md §4), and Escape, a click on the overlay, or the visible
- * close button closes it and returns focus to whatever opened it.
- *
- * The close button is at the panel's top left, exactly where every page puts the menu button that
- * opens it (MENU_BUTTON_FLOATING in stats-bar.tsx), and looks like it: a second click without
- * moving the pointer closes the drawer.
- *
- * Named "drawer" rather than "sheet": a sheet here is a character sheet.
+ * Focus is intentionally trapped in the panel while it is open (ACCESSIBILITY.md §4). Escape, a click on the
+ * overlay or the close button closes it and returns focus to whatever opened it.
+ * Named "drawer" because a sheet here is a character sheet.
  */
 /**
- * The look of the buttons that open and close the drawer: the app's global navigation control, so
- * a large icon (24px) with no border, highlighted on hover. 32px, with buttonVariants' 44px hit
- * area. Both buttons use it so they match exactly, one over the other. Merge more classes with cn,
- * so that a position (fixed, absolute) replaces the relative that buttonVariants' TOUCH_TARGET sets.
+ * Shared by the buttons that open and close the drawer, which sit exactly one over the other so that a
+ * second click closes it (see MENU_BUTTON_FLOATING). Merge classes with cn, so that a position replaces
+ * TOUCH_TARGET's `relative`.
  */
 export const DRAWER_TOGGLE = cn(buttonVariants({ variant: "ghost", size: "icon" }), "h-8 w-8 bg-background [&_svg]:size-6")
 
@@ -44,10 +35,7 @@ function DrawerOverlay(props: ComponentProps<typeof DialogPrimitive.Overlay>) {
   )
 }
 
-/**
- * The panel. Its children scroll inside it when they are taller than the viewport, so put the
- * DrawerHeader first and everything else after it.
- */
+/** Put the DrawerHeader first: everything after it scrolls. */
 export function DrawerContent(props: ComponentProps<typeof DialogPrimitive.Content> & { children?: JSX.Element }) {
   const [local, others] = splitProps(props, ["class", "children"])
   return (
@@ -61,7 +49,7 @@ export function DrawerContent(props: ComponentProps<typeof DialogPrimitive.Conte
         )}
         {...others}
       >
-        {/* First, so it is first in the tab order as it is on screen */}
+        {/* First, so that it is first in the tab order as it is on screen */}
         <DialogPrimitive.CloseButton
           data-test="drawer-close"
           aria-label="Close"
@@ -75,9 +63,6 @@ export function DrawerContent(props: ComponentProps<typeof DialogPrimitive.Conte
   )
 }
 
-/**
- * The row beside the close button: its content starts to the button's right and is centred on it.
- */
 export function DrawerHeader(props: ComponentProps<"div">) {
   const [local, others] = splitProps(props, ["class"])
   return <div class={cn("flex min-h-14 items-center gap-2 py-3 pl-16 pr-4", local.class)} {...others} />

@@ -111,7 +111,6 @@ export default function Home() {
                     {(character) => {
                       const ac = createMemo(() => getEffectiveValue(character, "armorClass"))
                       return (
-                      // Each card in its character's sheet colour: the border, name and icon are primary
                       <Card
                         data-test={`character-card-${character.id}`}
                         class="cursor-pointer hover:shadow-lg transition-shadow relative group flex flex-col"
@@ -130,12 +129,10 @@ export default function Home() {
                           <Trash2 class="h-4 w-4" aria-hidden="true" />
                         </ConfirmButton>
 
-                        {/* Highlighted on hover to show it opens the sheet. The name keeps its sheet colour: as large
-                            text it needs 3:1, which every shade has on the accent. The muted lines below are small
-                            text, which needs 4.5:1 that muted grey lacks on the accent, so they take the accent's
-                            foreground while the link is hovered. Its own group (not the Card's): the delete button
-                            sits outside the link, so hovering it shows only its own highlight. It grows to fill the
-                            card, which a taller card in the same grid row stretches. */}
+                        {/* The name is large text, which needs only 3:1, so it keeps its sheet colour on the
+                            hover highlight. The muted lines are small text, which needs 4.5:1, so they take
+                            the accent's foreground. The link is its own group, not the Card's, because the
+                            delete button sits outside it. */}
                         <A
                           href={`/character/${character.id}`}
                           class={cn("group/link block flex-1 rounded-[calc(var(--radius)-1px)] transition-colors", HOVER_ACCENT)}

@@ -81,6 +81,20 @@ describe("useStorageManager — unauthenticated (user: null)", () => {
     expect(storedCharacters()).toEqual([updated])
   })
 
+  // As getCharactersFromFirebase orders an account's
+  it("getCharacters returns the most recently saved first", async () => {
+    const second = { ...testCharacter, id: "char-2", name: "Gandalf" }
+    const third = { ...testCharacter, id: "char-3", name: "Bilbo" }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([testCharacter, second]))
+    const manager = renderManager()
+
+    await manager.saveCharacter(second)
+    expect((await manager.getCharacters()).map((c) => c.id)).toEqual(["char-2", "char-1"])
+
+    await manager.saveCharacter(third)
+    expect((await manager.getCharacters()).map((c) => c.id)).toEqual(["char-3", "char-2", "char-1"])
+  })
+
   it("deleteCharacter removes from localStorage", async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify([testCharacter]))
     const manager = renderManager()
@@ -100,7 +114,7 @@ describe("useStorageManager — unauthenticated (user: null)", () => {
     const results = await Promise.all([testCharacter, second, third].map((character) => manager.saveCharacter(character)))
 
     expect(results).toEqual([true, true, true])
-    expect(storedCharacters()).toEqual([testCharacter, second, third])
+    expect(storedCharacters()).toEqual([third, second, testCharacter])
   })
 
   it("keeps a character saved while another is being deleted", async () => {

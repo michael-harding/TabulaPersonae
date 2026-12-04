@@ -24,18 +24,13 @@ import { SidebarMenu } from "@/components/sidebar-menu"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 import { SortableGroup, SortableHandle, SortableList, SortableMoveButton, createSortableItem, moveItem, type SortableItem } from "@/components/ui/sortable"
 
-/**
- * The controls that move a row of a vertical list: the drag handle, whose menu makes every move, and
- * up/down buttons. On phones there's no room for the buttons beside a tab's own controls, so they
- * show from sm up only, and the menu is how a row moves there.
- */
+/** On phones there's no room for the up/down buttons, so the handle's menu is how a row moves there. */
 function RowMoveControls(props: {
   item: SortableItem
   name: string
   index: number
   count: number
   onMove: (to: number) => void
-  /** Prefixes the hooks of the controls; the handle's is `${hookPrefix}drag-handle-${hookSuffix}`. */
   hookPrefix: string
   hookSuffix: string
 }) {
@@ -74,10 +69,8 @@ function RowMoveControls(props: {
   )
 }
 
-// --- Sortable module row ---
-
 interface SortableModuleRowProps {
-  /** The tab the row is in: a module can be in more than one, and its hooks must stay unique. */
+  /** A module can be in more than one tab, so its hooks need this to stay unique. */
   tabId: string
   moduleId: ModuleId
   index: number
@@ -115,8 +108,6 @@ function SortableModuleRow(props: SortableModuleRowProps) {
   )
 }
 
-// --- Sortable tab row ---
-
 interface SortableTabRowProps {
   tab: TabConfig
   index: number
@@ -142,7 +133,6 @@ function SortableTabRow(props: SortableTabRowProps) {
   createEffect(() => {
     if (!renaming()) setRenameValue(props.tab.label)
   })
-  // Each rename starts with no message showing
   createEffect(on(renaming, () => renameValidation.reset(), { defer: true }))
 
   const moduleIds = () => props.tab.modules
@@ -176,15 +166,14 @@ function SortableTabRow(props: SortableTabRowProps) {
         <div class="flex items-center gap-2 px-3 py-1">
           <RowMoveControls item={item} name={props.tab.label} index={props.index} count={props.count} onMove={props.onMove} hookPrefix="tab-" hookSuffix={props.tab.id} />
 
-          {/* Tab label or rename form */}
           <Show
             when={renaming()}
             fallback={
               <span class="flex-1 font-medium truncate">{props.tab.label}</span>
             }
           >
-            {/* A single field: the lighter validation form (see FieldError). noValidate keeps the
-                browser's own required-field popup out of the way. */}
+            {/* noValidate: the browser's own required-field popup would pre-empt the error UI (see
+                FieldError) */}
             <form
               onSubmit={(e) => { e.preventDefault(); submitRename() }}
               noValidate
@@ -219,7 +208,6 @@ function SortableTabRow(props: SortableTabRowProps) {
             </form>
           </Show>
 
-          {/* Action buttons — hidden while renaming */}
           <Show when={!renaming()}>
             <div class="flex items-center shrink-0">
               <button
@@ -256,7 +244,6 @@ function SortableTabRow(props: SortableTabRowProps) {
 
         <CollapsibleContent>
           <div class="px-4 pb-4 space-y-4 border-t pt-3">
-            {/* Module list */}
             <div>
               <p class="text-xs font-medium text-muted-foreground uppercase tracking-wide">Modules</p>
               <Show
@@ -284,7 +271,6 @@ function SortableTabRow(props: SortableTabRowProps) {
               </Show>
             </div>
 
-            {/* Available modules to add */}
             <Show when={availableModules().length > 0}>
               <div class="space-y-2">
                 <p class="text-xs font-medium text-muted-foreground uppercase tracking-wide">Add Module</p>
@@ -311,16 +297,13 @@ function SortableTabRow(props: SortableTabRowProps) {
   )
 }
 
-// --- Main TabSettings page ---
-
 export default function TabSettings() {
   const navigate = useNavigate()
   const { tabConfig, saveTabConfig } = useTabConfig()
   const storageManager = useStorageManager()
   const { user, skipAuth, loading: authLoading } = useAuth()
 
-  // For the menu, to export them all. Loaded only once
-  // sign-in has settled, as Home does: before that the storage is the device's, not the account's.
+  // Loaded only once sign-in has settled: before that the storage is the device's, not the account's
   const [characters, setCharacters] = createSignal<Character[]>([])
   createEffect(() => {
     if (authLoading()) return
@@ -356,7 +339,6 @@ export default function TabSettings() {
 
   const addTabValidation = useFormValidation(() => [requiredText("new-tab-name", "Tab name", newTabLabel())])
   let newTabInput: HTMLInputElement | undefined
-  // Each time the form opens, it starts with no message showing
   createEffect(on(addingTab, () => addTabValidation.reset(), { defer: true }))
 
   const addTab = () => {
@@ -417,14 +399,13 @@ export default function TabSettings() {
     <div data-sem="tab-settings-route">
       <SidebarMenu characters={characters()} class={MENU_BUTTON_FLOATING} />
 
-      {/* Below md the column reaches the left edge, so it starts below the floating menu button
-          rather than putting the Back button under it */}
+      {/* Below md the column reaches the left edge, where the floating menu button would cover the Back
+          button */}
       <div class="max-w-2xl mx-auto px-4 pt-16 pb-8 md:pt-8 space-y-6">
         <div>
           <button
             type="button"
             onClick={() => navigate(-1)}
-            // 44px tall; the negative margin offsets the padding so "‹ Back" stays where it was.
             class="-mx-2 -my-3 flex min-h-11 items-center gap-1 px-2 text-sm text-primary hover:underline"
             data-test="back-button"
           >
@@ -440,7 +421,6 @@ export default function TabSettings() {
           </p>
         </div>
 
-        {/* Tab list — outer sortable */}
         <SortableGroup onMove={onTabMove} describe={describeTab} data-test="tabs">
           <SortableList id="tabs" ids={tabIds()} class="space-y-2">
             <For each={tabs()}>
@@ -464,7 +444,6 @@ export default function TabSettings() {
           </SortableList>
         </SortableGroup>
 
-        {/* Add tab */}
         <Show
           when={addingTab()}
           fallback={
@@ -474,8 +453,7 @@ export default function TabSettings() {
             </Button>
           }
         >
-          {/* A single field: the lighter validation form (see FieldError). noValidate keeps the
-              browser's own required-field popup out of the way. */}
+          {/* noValidate: the browser's own required-field popup would pre-empt the error UI (see FieldError) */}
           <form
             onSubmit={(e) => { e.preventDefault(); addTab() }}
             noValidate

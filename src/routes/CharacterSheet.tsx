@@ -47,16 +47,13 @@ export default function CharacterSheet() {
   const [characters, setCharacters] = createSignal<Character[]>([])
   const [isLoading, setIsLoading] = createSignal(true)
   const [isRestOpen, setIsRestOpen] = createSignal(false)
-  // Leaving a tab or the sheet unmounts its modules, and a rest changes the character under their
-  // edit forms: all of these wait until the player has saved or discarded the tab's unsaved changes
+  // Leaving a tab or the sheet unmounts its modules, and a rest changes the character under their forms, so
+  // all of these wait until the player has settled the tab's unsaved changes
   const unsavedChanges = createUnsavedChangesGuard()
-  // The sheet's own redirects, when there is no character to stay on: the user has signed out (in
-  // another tab, or their session ended), or the character was not found. They go unasked, as the
-  // character's changes can no longer be saved to where it came from.
+  // The sheet's own redirects go unasked: there is no longer a character to save the changes to
   const REDIRECT = { sheetRedirect: true }
   const redirect = (to: string) => navigate(to, { state: REDIRECT })
-  // Every other way off the sheet within the app: links, the Configure tabs button, the browser's
-  // Back and Forward. Held back while the player is asked, then made again.
+  // Every other way off the sheet within the app, including the browser's Back and Forward
   useBeforeLeave((event) => {
     if (event.defaultPrevented || event.options?.state === REDIRECT) return
     if (unsavedChanges.askIfChanged(() => event.retry(true))) event.preventDefault()
@@ -72,9 +69,14 @@ export default function CharacterSheet() {
     }
     const id = params.id
     const sm = storageManager()
+    // A link in the sidebar, or the browser's Back, changes the id without remounting the sheet. A load still
+    // running for the last id must then change nothing, or its character would be shown and saved under this URL
+    let isCurrent = true
+    onCleanup(() => { isCurrent = false })
     setIsLoading(true)
     sm.getCharacters()
       .then(async (allChars) => {
+        if (!isCurrent) return
         setCharacters(allChars)
         const found = allChars.find((c) => c.id === id)
         if (found) {
@@ -82,6 +84,7 @@ export default function CharacterSheet() {
         } else {
           // Fallback for characters created offline and not yet in the query cache
           const single = await sm.getCharacter(id!)
+          if (!isCurrent) return
           if (single) {
             setCharStore("data", reconcile(single))
           } else {
@@ -90,7 +93,7 @@ export default function CharacterSheet() {
         }
       })
       .catch((error) => console.error("Failed to load character:", error))
-      .finally(() => setIsLoading(false))
+      .finally(() => { if (isCurrent) setIsLoading(false) })
   })
 
   createEffect(() => {
@@ -109,9 +112,8 @@ export default function CharacterSheet() {
   // None of these wait for the save before showing its result: offline, a signed-in user's write
   // stays pending until the server answers (see notifyIfFailed).
   const updateCharacter = (updated: Character) => {
-    // Any change to spells, features, equipment or level can leave a spell or feature in effect that
-    // can no longer be cast or used, and so has no action card to end it from, or two in effect that
-    // need concentration
+    // Any change can leave a spell or feature in effect with no action card to end it from, or two in effect
+    // that need concentration
     let next = withActiveEffectsReconciled(updated, charStore.data ?? updated)
     if (next.hitPoints.current === 1) {
       next = { ...next, deathSaves: { successes: 0, failures: 0 } }

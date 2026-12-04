@@ -365,6 +365,19 @@ describe("FeaturesModule", () => {
       )
     })
 
+    it("keeps the modal open, with nothing saved, when Enter is pressed in a text field", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getByRole("button", { name: /add class feature/i }))
+
+      await user.type(screen.getByTestId("feature-name-input"), "Action Surge{Enter}")
+
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(screen.getByRole("dialog")).toBeInTheDocument()
+      expect(screen.getByTestId("feature-name-input")).toHaveValue("Action Surge")
+    })
+
     it("new class feature has actionKind='action' when Action is selected", () => {
       const onUpdate = vi.fn()
       render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
@@ -660,6 +673,51 @@ describe("FeaturesModule", () => {
       expect(screen.getByLabelText(/max uses/i)).toHaveValue(5)
     })
 
+    describe("spending another feature's uses", () => {
+      const channelDivinity = makeFeature({ id: "cd", name: "Channel Divinity", featureType: "Action", actionKind: "other", maxUses: 2 })
+      const conjureUndead = makeFeature({ id: "undead", name: "Conjure Undead", featureType: "Action", actionKind: "action", duration: "1 hour" })
+      const openEditor = (name: string, classFeatures: Feature[], feats: Feature[] = []) => {
+        const onUpdate = vi.fn()
+        render(() => <FeaturesModule character={makeCharacter({ classFeatures, feats })} onUpdate={onUpdate} />)
+        fireEvent.click(screen.getByRole("button", { name: `Edit ${name}` }))
+        const modal = screen.getByRole("dialog")
+        return { onUpdate, modal, source: within(modal).getByRole("combobox", { name: "Spends Uses Of" }) }
+      }
+
+      it("offers the other features with limited uses, and hides this one's own when one is chosen", async () => {
+        const luck = makeFeature({ id: "luck", name: "Lucky", source: "feat", maxUsesMode: "proficiency-bonus" })
+        const { onUpdate, modal, source } = openEditor("Conjure Undead", [channelDivinity, { ...conjureUndead, maxUses: 3, spentUses: 1, rechargeOn: "long-rest" }, makeFeature()], [luck])
+        expect(source).toHaveTextContent("This feature")
+        fireEvent.click(source)
+        expect(within(modal).getAllByRole("option").map((option) => option.textContent)).toEqual(["This feature", "Channel Divinity", "Lucky"])
+        fireEvent.click(within(modal).getByRole("option", { name: "Channel Divinity" }))
+        for (const label of [/uses spent/i, /uses scaling/i, /max uses/i, /recharge on/i]) expect(within(modal).queryByLabelText(label)).not.toBeInTheDocument()
+        expect((await axe(modal)).violations).toHaveLength(0)
+        fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+        expect(onUpdate.mock.calls[0][0].classFeatures[1]).toMatchObject({ usesFromFeatureId: "cd", maxUses: undefined, spentUses: undefined, rechargeOn: undefined })
+      })
+
+      it("says what is listed when no other feature has limited uses", () => {
+        const { modal } = openEditor("Channel Divinity", [channelDivinity, conjureUndead])
+        expect(within(modal).getByTestId("feature-uses-source-hint")).toBeInTheDocument()
+      })
+
+      it("shows this feature's own uses again when the chosen one no longer exists", () => {
+        const { onUpdate, modal, source } = openEditor("Conjure Undead", [{ ...conjureUndead, usesFromFeatureId: "deleted" }])
+        expect(source).toHaveTextContent("This feature")
+        const maxUses = within(modal).getByLabelText(/max uses/i)
+        fireEvent.input(maxUses, { target: { value: "3" } })
+        fireEvent.blur(maxUses)
+        fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+        expect(onUpdate.mock.calls[0][0].classFeatures[0]).toMatchObject({ maxUses: 3, usesFromFeatureId: undefined })
+      })
+
+      it("names the feature whose uses it spends in the list", () => {
+        render(() => <FeaturesModule character={makeCharacter({ classFeatures: [channelDivinity, { ...conjureUndead, usesFromFeatureId: "cd" }] })} onUpdate={vi.fn()} />)
+        expect(screen.getByText("Uses: Channel Divinity")).toBeInTheDocument()
+      })
+    })
+
     describe("repeatable max uses per level", () => {
       it("shows Max Uses (flat) by default and Max Uses per Level after switching Uses Scaling", () => {
         render(() => <FeaturesModule character={makeCharacter()} onUpdate={vi.fn()} />)
@@ -866,6 +924,31 @@ describe("FeaturesModule", () => {
       }))
     })
 
+    it("saves a saving throw with no DC", () => {
+      const onUpdate = vi.fn()
+      render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
+      const modal = openActionForm()
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Saving Throw" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Constitution" }))
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Save DC" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "None" }))
+      expect(within(modal).queryByLabelText("DC")).not.toBeInTheDocument()
+      fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        classFeatures: expect.arrayContaining([expect.objectContaining({
+          name: "Breath Weapon", saveAbility: "constitution", saveDCAbility: "none", saveDC: undefined,
+        })]),
+      }))
+    })
+
+    it("shows None when editing a saving throw with no DC", () => {
+      render(() => <FeaturesModule character={makeCharacter({ classFeatures: [makeFeature({
+        featureType: "Action", actionKind: "action", saveAbility: "constitution", saveDCAbility: "none",
+      })] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: /edit action surge/i }))
+      expect(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Save DC" })).toHaveTextContent("None")
+    })
+
     it("pre-fills the new fields when editing", () => {
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [makeFeature({
         featureType: "Action", actionKind: "action", highlights: "Short", attackRoll: true, attackAbility: "custom", attackBonus: 5,
@@ -936,9 +1019,10 @@ describe("FeaturesModule", () => {
 
     it("drops action fields when the feature has no action kind", () => {
       const feature = featureFromForm({
-        ...actionForm, featureType: "Custom", actionKind: "", attackRoll: true, attackAbility: "custom", attackBonus: 4, saveAbility: "dexterity",
+        ...actionForm, featureType: "Custom", actionKind: "", usesFromFeatureId: "cd", attackRoll: true, attackAbility: "custom", attackBonus: 4, saveAbility: "dexterity",
         damage: "2d6", damageRecurring: true, gain: "1d10",
       }, { source: "class-feature" })
+      expect(feature.usesFromFeatureId).toBeUndefined()
       expect(feature.attackRoll).toBeUndefined()
       expect(feature.attackBonus).toBeUndefined()
       expect(feature.saveAbility).toBeUndefined()
@@ -956,6 +1040,37 @@ describe("FeaturesModule", () => {
     it("omits blank highlights and keeps them on any feature", () => {
       expect(featureFromForm({ ...actionForm, highlights: "  " }, { source: "feat" }).highlights).toBeUndefined()
       expect(featureFromForm({ ...defaultFeatureForm, name: "Tough", highlights: " +2 HP/level " }, { source: "feat" }).highlights).toBe("+2 HP/level")
+    })
+
+    it("keeps a trigger only on a reaction", () => {
+      const form = { ...actionForm, trigger: " When hit " }
+      expect(featureFromForm({ ...form, actionKind: "reaction" }, { source: "feat" }).trigger).toBe("When hit")
+      expect(featureFromForm({ ...form, actionKind: "reaction", trigger: " " }, { source: "feat" }).trigger).toBeUndefined()
+      expect(featureFromForm({ ...form, actionKind: "action" }, { source: "feat" }).trigger).toBeUndefined()
+    })
+
+    const dodge = makeFeature({ id: "dodge", name: "Uncanny Dodge", featureType: "Action", actionKind: "reaction", trigger: "When hit" })
+
+    it("lists a reaction's trigger, and saves a change to it", () => {
+      const onUpdate = vi.fn()
+      render(() => <FeaturesModule character={makeCharacter({ classFeatures: [dodge] })} onUpdate={onUpdate} />)
+      expect(screen.getByTestId("feature-trigger-dodge")).toHaveTextContent("Trigger: When hit")
+      fireEvent.click(screen.getByRole("button", { name: "Edit Uncanny Dodge" }))
+      const modal = screen.getByRole("dialog")
+      expect(within(modal).getByLabelText("Trigger")).toHaveValue("When hit")
+      fireEvent.input(within(modal).getByLabelText("Trigger"), { target: { value: "When an attacker hits" } })
+      fireEvent.click(within(modal).getByRole("button", { name: "Save" }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ classFeatures: [expect.objectContaining({ id: "dodge", trigger: "When an attacker hits" })] }))
+    })
+
+    it("offers a Trigger only for a reaction", () => {
+      render(() => <FeaturesModule character={makeCharacter({ classFeatures: [dodge] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Edit Uncanny Dodge" }))
+      const modal = screen.getByRole("dialog")
+      expect(within(modal).getByLabelText("Trigger")).toBeInTheDocument()
+      fireEvent.click(within(modal).getByTestId("feature-action-kind-select"))
+      fireEvent.click(within(modal).getByRole("option", { name: "Action" }))
+      expect(within(modal).queryByLabelText("Trigger")).not.toBeInTheDocument()
     })
 
     it("round-trips through featureToForm", () => {
@@ -983,7 +1098,7 @@ describe("FeaturesModule", () => {
       fireEvent.click(typeSelect)
       const types = screen.getAllByRole("option").map((option) => option.textContent ?? "")
       expect(types).toEqual([...types].sort((a, b) => a.localeCompare(b)))
-      expect(types).toContain("Spells")
+      expect(types).toContain("Granted Spells")
       expect(within(screen.getByRole("option", { selected: true })).getByText("Custom")).toBeInTheDocument()
     })
 
@@ -1604,7 +1719,7 @@ describe("FeaturesModule", () => {
         const modal = pickSpellcasting()
         expect(within(modal).getByRole("combobox", { name: /^spellcasting ability$/i })).toHaveTextContent("None")
         expect(within(modal).getByTestId("spellcasting-hint")).toBeInTheDocument()
-        expect(within(modal).getByLabelText(/^name$/i)).toHaveValue("Spellcasting & Spell Slots")
+        expect(within(modal).getByLabelText(/^name$/i)).toHaveValue("Spellcasting")
         for (const ordinal of ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"]) {
           expect(within(modal).getByRole("spinbutton", { name: `${ordinal} level slots` })).toHaveValue(0)
         }
@@ -1622,7 +1737,7 @@ describe("FeaturesModule", () => {
         setSlots(modal, 0, 2, "0")
         fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
         expect(saved(onUpdate)).toMatchObject({
-          name: "Spellcasting & Spell Slots", featureType: "Spellcasting", actionKind: undefined, level: undefined,
+          name: "Spellcasting", featureType: "Spellcasting", actionKind: undefined, level: undefined,
           levelEffects: [{ level: 1, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 2 } } }],
         })
       })
@@ -1654,10 +1769,32 @@ describe("FeaturesModule", () => {
         ])
       })
 
+      it("saves how many spells can be prepared beside the slots, copying both into a new level", () => {
+        const onUpdate = vi.fn()
+        render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
+        const modal = pickSpellcasting()
+        const setPrepared = (tier: number, value: string) => {
+          const input = within(modal).getByTestId(`level-effect-${tier}-prepared-spells`)
+          fireEvent.input(input, { target: { value } })
+          fireEvent.keyDown(input, { key: "Enter" })
+        }
+        expect(within(modal).getByRole("spinbutton", { name: "Prepared Spells" })).toHaveValue(0)
+        setPrepared(0, "4")
+        setSlots(modal, 0, 1, "2")
+        fireEvent.click(within(modal).getByRole("button", { name: /add level/i }))
+        expect(within(modal).getByTestId("level-effect-1-prepared-spells")).toHaveValue(4)
+        setPrepared(1, "5")
+        fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+        expect(saved(onUpdate).levelEffects).toEqual([
+          { level: 1, effects: { preparedSpells: 4, spellSlots: { 1: 2 } } },
+          { level: 2, effects: { preparedSpells: 5, spellSlots: { 1: 2 } } },
+        ])
+      })
+
       it("saves the ability onto every row, and clearing it takes it off every row", () => {
         const onUpdate = vi.fn()
         const feature = makeFeature({
-          name: "Spellcasting & Spell Slots",
+          name: "Spellcasting",
           featureType: "Spellcasting",
           levelEffects: [
             { level: 1, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 2 } } },
@@ -1665,7 +1802,7 @@ describe("FeaturesModule", () => {
           ],
         })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={onUpdate} />)
-        fireEvent.click(screen.getByRole("button", { name: /edit spellcasting & spell slots/i }))
+        fireEvent.click(screen.getByRole("button", { name: /edit spellcasting/i }))
         const modal = screen.getByRole("dialog")
         expect(within(modal).getByRole("combobox", { name: /^spellcasting ability$/i })).toHaveTextContent("Wisdom")
         setAbility(modal, "Intelligence")
@@ -1673,7 +1810,7 @@ describe("FeaturesModule", () => {
         expect(saved(onUpdate).levelEffects?.map((tier) => tier.effects.spellcastingAbility)).toEqual(["intelligence", "intelligence"])
 
         onUpdate.mockClear()
-        fireEvent.click(screen.getByRole("button", { name: /edit spellcasting & spell slots/i }))
+        fireEvent.click(screen.getByRole("button", { name: /edit spellcasting/i }))
         setAbility(screen.getByRole("dialog"), "None")
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /save/i }))
         expect(saved(onUpdate).levelEffects?.every((tier) => !("spellcastingAbility" in tier.effects))).toBe(true)
@@ -1699,74 +1836,22 @@ describe("FeaturesModule", () => {
 
       it("summarises the ability once and each row on the feature's card", () => {
         const feature = makeFeature({
-          name: "Spellcasting & Spell Slots",
+          name: "Spellcasting",
           featureType: "Spellcasting",
           levelEffects: [
             { level: 1, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 2 } } },
-            { level: 3, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 4, 2: 2 } } },
+            { level: 3, effects: { spellcastingAbility: "wisdom", preparedSpells: 6, spellSlots: { 1: 4, 2: 2 } } },
           ],
         })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
         expect(screen.getAllByText(/Spellcasting Ability: WIS/)).toHaveLength(1)
         expect(screen.getByText("Spellcasting Ability: WIS").textContent).toBe("Spellcasting Ability: WIS")
         expect(screen.getByText("Spell Slots: 2 × 1st").textContent).toBe("Level 1: Spell Slots: 2 × 1st")
-        expect(screen.getByText("Spell Slots: 4 × 1st, 2 × 2nd").textContent).toBe("Level 3: Spell Slots: 4 × 1st, 2 × 2nd")
+        expect(screen.getByText("Prepared Spells: 6 · Spell Slots: 4 × 1st, 2 × 2nd").textContent).toBe("Level 3: Prepared Spells: 6 · Spell Slots: 4 × 1st, 2 × 2nd")
       })
     })
 
-    describe("Prepared Spells (a count by level)", () => {
-      const pickPreparedSpells = () => {
-        fireEvent.click(screen.getByRole("button", { name: /add class feature/i }))
-        const modal = screen.getByRole("dialog")
-        fireEvent.click(within(modal).getByRole("combobox", { name: /feature type/i }))
-        fireEvent.click(within(modal).getByRole("option", { name: "Prepared Spells" }))
-        return modal
-      }
-      const setCount = (modal: HTMLElement, tier: number, value: string) => {
-        const input = within(modal).getByTestId(`level-effect-${tier}-prepared-spells`)
-        fireEvent.input(input, { target: { value } })
-        fireEvent.keyDown(input, { key: "Enter" })
-      }
-      const saved = (onUpdate: ReturnType<typeof vi.fn>) => (onUpdate.mock.calls[0][0] as Character).classFeatures!.at(-1)!
-
-      it("is offered, named after its type, with the hint and a level 1 row", () => {
-        render(() => <FeaturesModule character={makeCharacter()} onUpdate={vi.fn()} />)
-        const modal = pickPreparedSpells()
-        expect(within(modal).getByLabelText(/^name$/i)).toHaveValue("Prepared Spells")
-        expect(within(modal).getByTestId("prepared-spells-hint")).toBeInTheDocument()
-        expect(within(modal).getByTestId("level-effect-0-level-input")).toHaveValue(1)
-        expect(within(modal).getByTestId("level-effect-0-prepared-spells")).toHaveValue(0)
-      })
-
-      it("starts a new level as the next row of the table, and saves every row", () => {
-        const onUpdate = vi.fn()
-        render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
-        const modal = pickPreparedSpells()
-        setCount(modal, 0, "4")
-        fireEvent.click(within(modal).getByRole("button", { name: /add level/i }))
-        expect(within(modal).getByTestId("level-effect-1-level-input")).toHaveValue(2)
-        expect(within(modal).getByTestId("level-effect-1-prepared-spells")).toHaveValue(4)
-        setCount(modal, 1, "5")
-        fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
-        expect(saved(onUpdate)).toEqual(expect.objectContaining({
-          featureType: "Prepared Spells",
-          levelEffects: [{ level: 1, effects: { preparedSpells: 4 } }, { level: 2, effects: { preparedSpells: 5 } }],
-        }))
-      })
-
-      it("shows each row's count on its card", () => {
-        const feature = makeFeature({
-          name: "Prepared Spells",
-          featureType: "Prepared Spells",
-          levelEffects: [{ level: 1, effects: { preparedSpells: 4 } }, { level: 2, effects: { preparedSpells: 5 } }],
-        })
-        render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
-        expect(screen.getByText("Prepared Spells: 4")).toBeInTheDocument()
-        expect(screen.getByText("Prepared Spells: 5")).toBeInTheDocument()
-      })
-    })
-
-    describe("Spells (spells the feature gives, by level)", () => {
+    describe("Granted Spells (spells the feature gives, by level)", () => {
       const spell = (id: string, name: string, level = 1): Spell => ({
         id, name, level, school: "Evocation", castingTime: "1 action", range: "Self", components: "V", duration: "Instantaneous", description: "", prepared: false, known: true,
       })
@@ -1775,7 +1860,7 @@ describe("FeaturesModule", () => {
         fireEvent.click(screen.getByRole("button", { name: /add feat$/i }))
         const modal = screen.getByRole("dialog")
         fireEvent.click(within(modal).getByRole("combobox", { name: /feature type/i }))
-        fireEvent.click(within(modal).getByRole("option", { name: "Spells" }))
+        fireEvent.click(within(modal).getByRole("option", { name: "Granted Spells" }))
         return modal
       }
       const setFreeCasts = (modal: HTMLElement, tier: number, value: string) => {
@@ -1817,9 +1902,9 @@ describe("FeaturesModule", () => {
         fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
         expect(saved(onUpdate)).toEqual(expect.objectContaining({
           name: "Fey Touched",
-          featureType: "Spells",
+          featureType: "Granted Spells",
           rechargeOn: "short-rest",
-          levelEffects: [{ level: 1, effects: { grantedSpells: ["bless", "cure"], grantedSpellsSlots: true, grantedSpellsFreeCasts: 1 } }],
+          levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless", "cure"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 } }],
         }))
       })
 
@@ -1857,17 +1942,17 @@ describe("FeaturesModule", () => {
         expect(saved(onUpdate).rechargeOn).toBeUndefined()
       })
 
-      it("saves no recharge for a Spells feature stored with one but no free casts", () => {
-        const base = makeFeature({ featureType: "Spells", rechargeOn: "long-rest", levelEffects: [{ level: 1, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true } }] })
+      it("saves no recharge for a Granted Spells feature stored with one but no free casts", () => {
+        const base = makeFeature({ featureType: "Granted Spells", rechargeOn: "long-rest", levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] })
         expect(featureFromForm(featureToForm(base), base).rechargeOn).toBeUndefined()
       })
 
       it("lists each level's spells on the card, by name", () => {
         const feature = makeFeature({
-          id: "life", name: "Life Domain", featureType: "Spells",
+          id: "life", name: "Life Domain", featureType: "Granted Spells",
           levelEffects: [
-            { level: 1, effects: { grantedSpells: ["bless", "cure"], grantedSpellsSlots: true } },
-            { level: 3, effects: { grantedSpells: ["aid", "gone"], grantedSpellsFreeCasts: 2 } },
+            { level: 1, effects: { grantedSpellIds: ["bless", "cure"], grantedSpellsUseSlots: true } },
+            { level: 3, effects: { grantedSpellIds: ["aid", "gone"], grantedSpellsFreeCasts: 2 } },
           ],
         })
         render(() => <FeaturesModule character={makeCharacter({ spells, classFeatures: [feature] })} onUpdate={vi.fn()} />)
@@ -1878,8 +1963,8 @@ describe("FeaturesModule", () => {
       it("tracks each spell's free casts on the card, spending and restoring them", () => {
         const onUpdate = vi.fn()
         const feature = makeFeature({
-          id: "fey", name: "Fey Touched", source: "feat", featureType: "Spells", rechargeOn: "long-rest", spellCastsSpent: { bless: 1 },
-          levelEffects: [{ level: 1, effects: { grantedSpells: ["bless", "cure"], grantedSpellsFreeCasts: 1 } }, { level: 9, effects: { grantedSpells: ["aid"], grantedSpellsFreeCasts: 1 } }],
+          id: "fey", name: "Fey Touched", source: "feat", featureType: "Granted Spells", rechargeOn: "long-rest", spentFreeCastsBySpellId: { bless: 1 },
+          levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless", "cure"], grantedSpellsFreeCasts: 1 } }, { level: 9, effects: { grantedSpellIds: ["aid"], grantedSpellsFreeCasts: 1 } }],
         })
         render(() => <FeaturesModule character={makeCharacter({ level: 3, spells, feats: [feature] })} onUpdate={onUpdate} />)
         expect(screen.getByTestId("feature-spell-casts-fey-bless")).toHaveTextContent("Bless")
@@ -1887,14 +1972,14 @@ describe("FeaturesModule", () => {
         // A tier not reached gives no free casts yet
         expect(screen.queryByTestId("feature-spell-casts-fey-aid")).not.toBeInTheDocument()
         fireEvent.click(within(screen.getByTestId("feature-spell-casts-fey-cure")).getByRole("button", { name: "Cure Wounds free cast available (click to use)" }))
-        expect((onUpdate.mock.calls[0][0] as Character).feats![0].spellCastsSpent).toEqual({ bless: 1, cure: 1 })
+        expect((onUpdate.mock.calls[0][0] as Character).feats![0].spentFreeCastsBySpellId).toEqual({ bless: 1, cure: 1 })
       })
 
-      it("drops the spent free casts when the feature stops being a Spells feature", () => {
-        const base = makeFeature({ featureType: "Spells", spellCastsSpent: { bless: 1 } })
+      it("drops the spent free casts when the feature stops being a Granted Spells feature", () => {
+        const base = makeFeature({ featureType: "Granted Spells", spentFreeCastsBySpellId: { bless: 1 } })
         const saved = featureFromForm({ ...featureToForm(base), featureType: "Custom", levelEffects: [] }, base)
-        expect(saved).not.toHaveProperty("spellCastsSpent", expect.anything())
-        expect(featureFromForm(featureToForm(base), base).spellCastsSpent).toEqual({ bless: 1 })
+        expect(saved).not.toHaveProperty("spentFreeCastsBySpellId", expect.anything())
+        expect(featureFromForm(featureToForm(base), base).spentFreeCastsBySpellId).toEqual({ bless: 1 })
       })
     })
 
@@ -2533,7 +2618,7 @@ describe("FeaturesModule", () => {
       fireEvent.click(within(modal).getByRole("option", { name: "Action" }))
       expect(within(modal).queryByRole("combobox", { name: /^spellcasting ability$/i })).not.toBeInTheDocument()
       expect(within(modal).getByRole("combobox", { name: /Action Kind/i })).toBeInTheDocument()
-      // Name is pre-filled with Spellcasting's "Spellcasting & Spell Slots" default, which picking
+      // Name is pre-filled with the type's name, which picking
       // Action keeps — overwrite it with a custom name
       fireEvent.input(within(modal).getByLabelText(/^name$/i), { target: { value: "Test" } })
       fireEvent.click(within(modal).getByRole("combobox", { name: /Action Kind/i }))
@@ -2591,7 +2676,7 @@ describe("FeaturesModule", () => {
 
   describe("uses tracker in feature card", () => {
     it("shows pip tracker when feature has maxUses > 0", () => {
-      const feature = makeFeature({ actionKind: "action", maxUses: 3, uses: 0 })
+      const feature = makeFeature({ actionKind: "action", maxUses: 3, spentUses: 0 })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(3)
     })
@@ -2603,27 +2688,27 @@ describe("FeaturesModule", () => {
     })
 
     it("reflects used pips correctly", () => {
-      const feature = makeFeature({ actionKind: "action", maxUses: 3, uses: 1 })
+      const feature = makeFeature({ actionKind: "action", maxUses: 3, spentUses: 1 })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getAllByLabelText("Charge spent (click to restore)")).toHaveLength(1)
       expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
     })
 
     it("marks each available use with a sparkle", () => {
-      const feature = makeFeature({ actionKind: "action", maxUses: 3, uses: 0 })
+      const feature = makeFeature({ actionKind: "action", maxUses: 3, spentUses: 0 })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getAllByLabelText("Charge available (click to use)")[0].querySelector(".lucide-sparkle")).not.toBeNull()
     })
 
     it("calls onUpdate with updated uses when pip is clicked", () => {
       const onUpdate = vi.fn()
-      const feature = makeFeature({ id: "f-1", actionKind: "action", maxUses: 3, uses: 0 })
+      const feature = makeFeature({ id: "f-1", actionKind: "action", maxUses: 3, spentUses: 0 })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={onUpdate} />)
       fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           classFeatures: expect.arrayContaining([
-            expect.objectContaining({ id: "f-1", uses: 1 }),
+            expect.objectContaining({ id: "f-1", spentUses: 1 }),
           ]),
         })
       )
@@ -2631,13 +2716,13 @@ describe("FeaturesModule", () => {
 
     describe("repeatable (per-level) max uses", () => {
       it("computes the pip total as maxUsesPerLevel * character level", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 1, uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 1, spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 3 })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(3)
       })
 
       it("shows a stepper instead of pips once the per-level total exceeds 5", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 5, uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 5, spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 3 })} onUpdate={vi.fn()} />)
         expect(screen.queryByLabelText("Charge available (click to use)")).not.toBeInTheDocument()
         expect(screen.getByRole("button", { name: /increase/i })).toBeInTheDocument()
@@ -2645,7 +2730,7 @@ describe("FeaturesModule", () => {
       })
 
       it("recalculates the total when character level changes, with no edit to the feature itself", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 1, uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 1, spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 4 })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(4)
       })
@@ -2653,13 +2738,13 @@ describe("FeaturesModule", () => {
 
     describe("proficiency-bonus max uses", () => {
       it("shows one pip per point of the calculated proficiency bonus", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "proficiency-bonus", uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "proficiency-bonus", spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 9, useCalculatedProficiencyBonus: true })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(4)
       })
 
       it("follows a custom proficiency bonus", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "proficiency-bonus", uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "proficiency-bonus", spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 1, useCalculatedProficiencyBonus: false, proficiencyBonus: 5 })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(5)
       })

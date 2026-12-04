@@ -72,6 +72,12 @@ describe("spellFromForm", () => {
     expect(spell.highlights).toBeUndefined()
   })
 
+  it("keeps a trigger only on a spell cast as a reaction", () => {
+    expect(spellFromForm(makeForm({ castingTime: "1 reaction", trigger: " When hit " })).trigger).toBe("When hit")
+    expect(spellFromForm(makeForm({ castingTime: "1 reaction", trigger: " " })).trigger).toBeUndefined()
+    expect(spellFromForm(makeForm({ castingTime: "1 action", trigger: "When hit" }), makeSpell({ trigger: "When hit" })).trigger).toBeUndefined()
+  })
+
   it("keeps a recurring flag only with an amount", () => {
     const spell = spellFromForm(makeForm({ damage: " ", damageRecurring: true, gain: "", gainRecurring: true }))
     expect(spell.damageRecurring).toBeUndefined()
@@ -79,10 +85,10 @@ describe("spellFromForm", () => {
   })
 
   it("stores the per-level damage and gain, omitting blank ones", () => {
-    expect(spellFromForm(makeForm({ damagePerLevel: " 1d6 ", gainPerLevel: "1d8" }))).toMatchObject({ damagePerLevel: "1d6", gainPerLevel: "1d8" })
-    const blank = spellFromForm(makeForm({ damagePerLevel: "  ", gainPerLevel: "" }))
-    expect(blank.damagePerLevel).toBeUndefined()
-    expect(blank.gainPerLevel).toBeUndefined()
+    expect(spellFromForm(makeForm({ damagePerSlotLevel: " 1d6 ", gainPerSlotLevel: "1d8" }))).toMatchObject({ damagePerSlotLevel: "1d6", gainPerSlotLevel: "1d8" })
+    const blank = spellFromForm(makeForm({ damagePerSlotLevel: "  ", gainPerSlotLevel: "" }))
+    expect(blank.damagePerSlotLevel).toBeUndefined()
+    expect(blank.gainPerSlotLevel).toBeUndefined()
   })
 
   it("stores attackRoll only when set", () => {
@@ -124,19 +130,19 @@ describe("spellToForm", () => {
       level: 3, damage: "8d6", damageType: "Fire", damageRecurring: true,
       gain: "2d4", gainType: "Temp HP", gainRecurring: true, highlights: "Big *boom*",
       concentration: true, ritual: false, attackRoll: true, attackSave: "DEX save", atHigherLevel: "+1d6",
-      damagePerLevel: "1d6", gainPerLevel: "1d4", duration: "1 minute", skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
+      damagePerSlotLevel: "1d6", gainPerSlotLevel: "1d4", duration: "1 minute", skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
     })
     expect(spellFromForm(spellToForm(spell), spell)).toEqual(expect.objectContaining({
       id: spell.id, level: 3, damage: "8d6", damageType: "Fire", damageRecurring: true,
       gain: "2d4", gainType: "Temp HP", gainRecurring: true, highlights: "Big *boom*",
-      attackRoll: true, attackSave: "DEX save", damagePerLevel: "1d6", gainPerLevel: "1d4",
+      attackRoll: true, attackSave: "DEX save", damagePerSlotLevel: "1d6", gainPerSlotLevel: "1d4",
       skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
     }))
   })
 
   it("fills blanks for a spell saved before the new fields existed", () => {
     const form = spellToForm(makeSpell())
-    expect(form).toMatchObject({ damageType: "", damageRecurring: false, gainType: "", gainRecurring: false, highlights: "", attackRoll: false, damagePerLevel: "", gainPerLevel: "" })
+    expect(form).toMatchObject({ damageType: "", damageRecurring: false, gainType: "", gainRecurring: false, highlights: "", attackRoll: false, damagePerSlotLevel: "", gainPerSlotLevel: "" })
   })
 })
 
@@ -161,12 +167,32 @@ describe("SpellEditModal", () => {
 
   it("edits the damage and gain added per higher slot level", () => {
     const onSave = vi.fn()
-    render(() => <SpellEditModal open spell={makeSpell({ level: 3, damagePerLevel: "1d6" })} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
+    render(() => <SpellEditModal open spell={makeSpell({ level: 3, damagePerSlotLevel: "1d6" })} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
     expect(screen.getByLabelText("Damage per Higher Level")).toHaveValue("1d6")
     fireEvent.input(screen.getByLabelText("Damage per Higher Level"), { target: { value: "2d6" } })
     fireEvent.input(screen.getByLabelText("Gain per Higher Level"), { target: { value: "1d8" } })
     fireEvent.click(screen.getByTestId("spell-form-submit"))
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ damagePerLevel: "2d6", gainPerLevel: "1d8" }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ damagePerSlotLevel: "2d6", gainPerSlotLevel: "1d8" }))
+  })
+
+  it("groups the spell's details, damage and gain", () => {
+    render(() => <SpellEditModal open spell={makeSpell()} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
+    const details = screen.getByRole("group", { name: "Spell Details" })
+    const damage = screen.getByRole("group", { name: "Spell Damage" })
+    const gain = screen.getByRole("group", { name: "Spell Gain" })
+    for (const label of ["Level", "School", "Casting Time", "Range", "Components", "Duration", "Concentration", "Ritual"]) {
+      expect(within(details).getByLabelText(label)).toBeInTheDocument()
+    }
+    expect(within(damage).getByRole("textbox", { name: "Damage per Higher Level" })).toBeInTheDocument()
+    expect(within(gain).getByRole("textbox", { name: "Gain per Higher Level" })).toBeInTheDocument()
+  })
+
+  it("edits At Higher Level", () => {
+    const onSave = vi.fn()
+    render(() => <SpellEditModal open spell={makeSpell()} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
+    fireEvent.input(screen.getByLabelText("At Higher Level"), { target: { value: "+1d6 per level" } })
+    fireEvent.click(screen.getByTestId("spell-form-submit"))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ atHigherLevel: "+1d6 per level" }))
   })
 
   it("keeps its actions in the sticky modal footer", () => {
@@ -208,6 +234,17 @@ describe("SpellEditModal", () => {
     expect(screen.getByRole("combobox", { name: "Attack/Save" })).toHaveValue("Dex Save")
     fireEvent.click(screen.getByTestId("spell-form-submit"))
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ attackSave: "Dex Save" }))
+  })
+
+  it("offers a Trigger only while the casting time is a reaction", () => {
+    const onSave = vi.fn()
+    render(() => <SpellEditModal open spell={makeSpell()} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
+    expect(screen.queryByLabelText("Trigger")).not.toBeInTheDocument()
+    fireEvent.focus(screen.getByRole("combobox", { name: "Casting Time" }))
+    fireEvent.click(screen.getByRole("option", { name: "1 reaction" }))
+    fireEvent.input(screen.getByLabelText("Trigger"), { target: { value: "When you are hit" } })
+    fireEvent.click(screen.getByTestId("spell-form-submit"))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ castingTime: "1 reaction", trigger: "When you are hit" }))
   })
 
   it("does not save a spell without a name, and says why", () => {

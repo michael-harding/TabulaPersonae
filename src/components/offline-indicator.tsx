@@ -55,8 +55,7 @@ export function OfflineIndicator() {
     return formatAge(state.updatedAt)
   })
 
-  // Unauthenticated users use localStorage, which is inherently offline-capable
-  // with no sync needed — indicator is only meaningful for Firebase-backed sessions
+  // A guest's localStorage has nothing to sync
   return (
     <Show when={!!user() && status() !== 'online'}>
       <button

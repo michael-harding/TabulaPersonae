@@ -32,7 +32,6 @@ interface LevelUpModalProps {
 const rollFieldId = (level: number) => `level-up-rolled-hp-${level}`
 const NEW_HP_FIELD_ID = "level-up-new-hp"
 
-/** Value changes, each as "label: before → after". */
 function ChangeList(props: { changes: LevelUpChange[] }) {
   return (
     <ul class="space-y-1">
@@ -57,8 +56,8 @@ export function LevelUpModal(props: LevelUpModalProps) {
   return (
     <Modal open={props.open} onOpenChange={props.onOpenChange}>
       <ModalContent data-sem="level-up-modal" data-test="level-up-modal" class="max-w-lg">
-        {/* Only while open: the summary is worked out from the whole character, so a closed modal
-            mustn't redo it on every change to the sheet, and each opening starts afresh */}
+        {/* Only while open: the summary is worked out from the whole character, so a closed modal mustn't
+            redo it on every change to the sheet */}
         <Show when={props.open}>
           <LevelUpForm
             character={props.character}
@@ -84,12 +83,10 @@ function LevelUpForm(props: LevelUpFormProps) {
   const currentLevel = () => props.character.level ?? 1
   const minLevel = () => clampCharacterLevel(currentLevel() + 1)
   const [level, setLevel] = createSignal(untrack(minLevel))
-  // Starts from the single value the Hit Points feature already has at the new level
   const [flatHitPoints, setFlatHitPoints] = createSignal(
     untrack(() => findHitPointsSource({ ...props.character, level: level() })?.effects.hitPointsFlatValue ?? 0),
   )
-  // Rolls entered for the levels gained, by level. A level with none entered keeps any roll the
-  // Hit Points feature already has for it, so changing the new level doesn't lose what was typed.
+  // Kept by level, so that changing the new level doesn't lose what was typed
   const [rolls, setRolls] = createSignal<Record<number, number>>({})
 
   const leveled = () => ({ ...props.character, level: level() })
@@ -103,7 +100,7 @@ function LevelUpForm(props: LevelUpFormProps) {
   const input = createMemo((): LevelUpInput => ({
     level: level(),
     flatHitPoints: flatHitPoints(),
-    rolledHitPoints: Object.fromEntries(gained().map((gainedLevel) => [gainedLevel, rollFor(gainedLevel)])),
+    rolledHitPointsByLevel: Object.fromEntries(gained().map((gainedLevel) => [gainedLevel, rollFor(gainedLevel)])),
   }))
   const leveledUp = createMemo(() => applyLevelUp(props.character, input()))
   const summary = createMemo(() => getLevelUpSummary(props.character, leveledUp()))
@@ -116,7 +113,6 @@ function LevelUpForm(props: LevelUpFormProps) {
   )
   const hasChoices = () => summary().abilityScoreImprovementLevels.length > 0 || summary().spellcasting
 
-  // Max HP is at least 1, and a roll is a die result: at least 1, and no more than the hit die
   const validation = useFormValidation(() => {
     if (hitPointsMode() === "flat") {
       return [flatHitPoints() < 1 && { fieldId: NEW_HP_FIELD_ID, message: "New HP must be at least 1" }]
@@ -270,7 +266,7 @@ function LevelUpForm(props: LevelUpFormProps) {
               <For each={summary().manualValues}>
                 {(value) => (
                   <li data-test={`level-up-manual-${value.id}`} class="flex items-baseline justify-between gap-4 text-sm">
-                    {/* Both sides wrap: a value can be a line of typed text ("DEX save DC 13, half on a success") */}
+                    {/* A value can be a whole line of typed text, so both sides wrap */}
                     <span class="min-w-0 [overflow-wrap:anywhere]">{value.label}</span>
                     <span class="min-w-0 text-right text-muted-foreground [overflow-wrap:anywhere]">{value.reason}: {value.value}</span>
                   </li>

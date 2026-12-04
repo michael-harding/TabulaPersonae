@@ -12,6 +12,7 @@ import { readLocalCharacters, writeLocalCharacters } from './local-user-data'
 
 interface StorageAdapter {
   saveCharacter(character: Character): Promise<boolean>
+  /** The most recently saved first. */
   getCharacters(): Promise<Character[]>
   getCharacter(id: string): Promise<Character | null>
   deleteCharacter(id: string): Promise<boolean>
@@ -23,16 +24,7 @@ class LocalStorageAdapter implements StorageAdapter {
   // would drop the others' characters.
   async saveCharacter(character: Character): Promise<boolean> {
     try {
-      const characters = readLocalCharacters()
-      const existingIndex = characters.findIndex((c) => c.id === character.id)
-
-      if (existingIndex >= 0) {
-        characters[existingIndex] = character
-      } else {
-        characters.push(character)
-      }
-
-      writeLocalCharacters(characters)
+      writeLocalCharacters([character, ...readLocalCharacters().filter((c) => c.id !== character.id)])
       return true
     } catch (error) {
       console.error('Failed to save character to localStorage:', error)
@@ -64,7 +56,6 @@ const localAdapter = new LocalStorageAdapter()
 export function useStorageManager() {
   const { user } = useAuth()
 
-  // createMemo re-runs whenever user() changes, returning a new storage interface
   const storageManager = createMemo(() => {
     const u = user()
 

@@ -29,9 +29,8 @@ function reconcileAbilityScoreOverrides(character: Character): Character {
   return touched ? { ...character, useCalculatedAbilityScores: nextFlags } : character
 }
 
-// The values with a calculated/custom toggle stored at the top level of the character, under the
-// same name as their CUSTOMIZABLE_VALUES key. Maximum HP is nested in hitPoints, so it has its own
-// functions below; the movement speeds are left to character-migrations.ts.
+// Maximum HP is nested in hitPoints, so it has its own functions below. The movement speeds are left to
+// character-migrations.ts.
 const SCALAR_FIELDS = [
   "armorClass",
   "initiative",
@@ -54,8 +53,7 @@ function reconcileScalarField(character: Character, field: ScalarField): Charact
   return { ...character, [spec.toggle]: value === spec.calculated(character) }
 }
 
-// Maximum HP is nested in hitPoints, so it can't be a ScalarFieldSpec. Compared without
-// temporaryMaximum, which calculateMaxHitPoints leaves out as well.
+// Compared without temporaryMaximum, which calculateMaxHitPoints leaves out as well
 function reconcileMaximumHp(character: Character): Character {
   const maximum = character.hitPoints?.maximum
   if (!isFiniteNumber(maximum)) return character
@@ -70,17 +68,9 @@ function freshenMaximumHp(character: Character): Character {
 }
 
 /**
- * Refreshes every field the character currently has marked calculated (explicitly, or by the same
- * default the sheet falls back to when the toggle is absent) to match a live
- * recompute — meant to run right before a character leaves the app (export). The stored value of
- * a calculated field like spellSaveDC is only rewritten when an edit form that shows it is saved
- * (e.g. the Spells module's Spell Save DC), so it can silently drift from a fresh
- * recompute — a level-up, an ability score change — while the toggle itself stays correctly
- * "calculated" and the live UI keeps displaying the right number regardless (display always
- * recomputes live, never reads the stale stored value directly). That drift is invisible until the
- * character is exported and re-imported: reconcileScalarField above has no way to know the toggle
- * was right and the stored number was just stale, so it infers "custom" from the mismatch alone.
- * Freshening at export time means the exported snapshot never contains that contradiction.
+ * For use before export. The stored value of a calculated field is rewritten only when its form is saved, so
+ * it can go stale while the sheet shows the right number. Importing it would then find a mismatch and take
+ * the field for custom.
  */
 export function freshenCalculatedFields(character: Character): Character {
   let next = character
@@ -94,14 +84,9 @@ export function freshenCalculatedFields(character: Character): Character {
 }
 
 /**
- * For a character arriving from outside the app (JSON re-import, PDF scrape),
- * infer whether each calculated/custom stat should be treated as calculated
- * or custom by comparing the imported value against what the app would
- * currently calculate. Runs once, at import time only — never on normal load,
- * so it can't fight a user's later deliberate toggle changes.
- *
- * Takes a `Character`, not raw file contents: every import path runs migrateCharacter first
- * (see sidebar-menu.tsx), which is where untyped data becomes a `Character`.
+ * Infers whether each value is calculated or custom by comparing it with the calculation. Only for import,
+ * so that it can't fight a later deliberate toggle. The character must already have been through
+ * migrateCharacter.
  */
 export function reconcileImportedCharacter(imported: Character): Character {
   try {

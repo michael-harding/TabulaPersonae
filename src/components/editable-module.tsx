@@ -19,13 +19,12 @@ interface EditableModuleProps extends ParentProps {
   onCancel: () => void
   headerExtra?: JSX.Element
   /**
-   * Controls that act at once, apart from the edit form (Level Up). Shown before the Edit button,
-   * or Cancel and Save, the same in view and edit mode, so they don't seem part of the form.
+   * For controls that act at once, such as Level Up. They look the same in view and edit mode, so that they
+   * don't seem part of the form.
    */
   headerActions?: JSX.Element
   contentClass?: string
   "data-sem"?: string
-  /** Page-unique; also prefixes the edit/save/cancel/content ids. */
   "data-test": string
 }
 
@@ -47,14 +46,14 @@ export function EditableModule(props: EditableModuleProps) {
   return (
     <Card data-sem={props["data-sem"]} data-test={props["data-test"]} onKeyDown={handleKeyDown}>
       <CardHeader>
-        <CardTitle class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
+        <CardTitle class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-1 items-center gap-2">
             {props.icon}
             {props.title}
             {!props.isEditing && props.headerExtra}
           </div>
           <Show when={!isReadOnly}>
-            <div class="flex gap-1">
+            <div class="ml-auto flex gap-1">
             {props.headerActions}
             {props.isEditing ? (
               <div class="flex gap-1">

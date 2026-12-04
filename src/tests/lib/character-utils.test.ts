@@ -88,6 +88,8 @@ import {
   activeFeatures,
   activeEffects,
   hasUseLeft,
+  featuresWithLimitedUses,
+  featureUsesSource,
   withFeatureUsed,
   withFeatureEnded,
   withSpells,
@@ -399,6 +401,10 @@ describe("Character Utils", () => {
     it("calculates a save DC as 8 + Prof + an ability modifier, Constitution when no ability is stored", () => {
       expect(getEntrySave(makeFighter(), { saveAbility: "dexterity" })).toEqual({ label: "DEX Save", dc: 13, tooltip: "8 + 3 (Prof) + 2 (Con)" })
       expect(getEntrySave(makeFighter(), { saveAbility: "strength", saveDCAbility: "strength" })).toEqual({ label: "STR Save", dc: 14, tooltip: "8 + 3 (Prof) + 3 (Str)" })
+    })
+
+    it("has no DC or tooltip for a save whose DC is none, ignoring a stored custom DC", () => {
+      expect(getEntrySave(makeFighter(), { saveAbility: "constitution", saveDCAbility: "none", saveDC: 13 })).toEqual({ label: "CON Save" })
     })
   })
 
@@ -2588,7 +2594,7 @@ describe("advantage on attacks", () => {
     expect(getSpellAttackAdvantage(given).kinds).toEqual([])
   })
 
-  it("treats a feature's or custom action's attack as a spell's with the spell attack bonus, else as a weapon's", () => {
+  it("treats a feature's attack as a spell's with the spell attack bonus, else as a weapon's", () => {
     const spellAttack = { attackRoll: true, attackAbility: "spellcasting" as const, range: "5 ft" }
     expect(getEntryAttackAdvantage(character("spell-attacks"), spellAttack)?.kinds).toEqual(["advantage"])
     expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), spellAttack)?.kinds).toEqual([])
@@ -2803,7 +2809,7 @@ describe("effectiveEquipmentMaxUses", () => {
 
 describe("effectiveEquipmentUses", () => {
   it("returns charges for an item with charges tracking configured", () => {
-    const item = makeMagicItem({ magic: true, maxUses: 5, charges: 2, consumedUses: 9 })
+    const item = makeMagicItem({ magic: true, maxUses: 5, spentCharges: 2, consumedUses: 9 })
     expect(effectiveEquipmentUses(item)).toBe(2)
   })
 
@@ -2836,14 +2842,14 @@ describe("reconcileEquipmentRest", () => {
   })
 
   it("hard-resets charges to 0 without touching quantity for a matching non-consumable item", () => {
-    const item = makeMagicItem({ type: "other", quantity: 1, charges: 2, maxUses: 3, rechargeOn: "short-rest" })
+    const item = makeMagicItem({ type: "other", quantity: 1, spentCharges: 2, maxUses: 3, rechargeOn: "short-rest" })
     const result = reconcileEquipmentRest(item, ["short-rest"])
-    expect(result.charges).toBe(0)
+    expect(result.spentCharges).toBe(0)
     expect(result.quantity).toBe(1)
   })
 
   it("leaves a non-consumable item untouched when restTypes does not include its rechargeOn", () => {
-    const item = makeMagicItem({ type: "other", quantity: 1, charges: 2, maxUses: 3, rechargeOn: "long-rest" })
+    const item = makeMagicItem({ type: "other", quantity: 1, spentCharges: 2, maxUses: 3, rechargeOn: "long-rest" })
     const result = reconcileEquipmentRest(item, ["short-rest"])
     expect(result).toEqual(item)
   })
@@ -2864,18 +2870,18 @@ describe("reconcileEquipmentRest", () => {
   it("reconciles charges and consumedUses independently on the same magic consumable in one call", () => {
     const item = makeMagicItem({
       type: "consumable", magic: true, maxUses: 7, rechargeOn: "long-rest",
-      quantity: 1, charges: 3, consumedUses: 1,
+      quantity: 1, spentCharges: 3, consumedUses: 1,
     })
 
     const shortRest = reconcileEquipmentRest(item, ["short-rest"])
     expect(shortRest.quantity).toBe(0) // consumedUses always decrements quantity, regardless of rest type
     expect(shortRest.consumedUses).toBe(0)
-    expect(shortRest.charges).toBe(3) // rechargeOn is long-rest only, so a short rest leaves charges untouched
+    expect(shortRest.spentCharges).toBe(3) // rechargeOn is long-rest only, so a short rest leaves charges untouched
 
     const longRest = reconcileEquipmentRest(item, ["long-rest"])
     expect(longRest.quantity).toBe(0)
     expect(longRest.consumedUses).toBe(0)
-    expect(longRest.charges).toBe(0) // matching rest type resets charges too, independent of the quantity effect above
+    expect(longRest.spentCharges).toBe(0) // matching rest type resets charges too, independent of the quantity effect above
   })
 })
 
@@ -3027,36 +3033,36 @@ describe("isSpellReady", () => {
 describe("spells granted by features and items", () => {
   const character = (overrides: Partial<Character> = {}): Character => ({ ...createDefaultCharacter(), level: 5, ...overrides })
   const spellsFeature = (levelEffects: Feature["levelEffects"], overrides: Partial<Feature> = {}): Feature => ({
-    id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells", levelEffects, ...overrides,
+    id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Granted Spells", levelEffects, ...overrides,
   })
   const wand = (overrides: Partial<Equipment> = {}): Equipment => ({
     id: "wand", name: "Wand of Healing", quantity: 1, weight: 1, description: "", equipped: true, type: "other", magic: true,
-    maxUses: 7, charges: 2, rechargeOn: "long-rest", modifiers: { grantedSpells: [{ spellId: "cure", charges: 2 }] },
+    maxUses: 7, spentCharges: 2, rechargeOn: "long-rest", modifiers: { grantedSpells: [{ spellId: "cure", chargesPerCast: 2 }] },
     ...overrides,
   })
 
   describe("getFeatureSpellGrants", () => {
     it("adds up every tier reached, and lists a later tier's spells as not active yet", () => {
       const feature = spellsFeature([
-        { level: 5, effects: { grantedSpells: ["revivify"], grantedSpellsSlots: true } },
-        { level: 1, effects: { grantedSpells: ["bless", "cure"], grantedSpellsSlots: true } },
-        { level: 7, effects: { grantedSpells: ["guardian"], grantedSpellsSlots: true } },
+        { level: 5, effects: { grantedSpellIds: ["revivify"], grantedSpellsUseSlots: true } },
+        { level: 1, effects: { grantedSpellIds: ["bless", "cure"], grantedSpellsUseSlots: true } },
+        { level: 7, effects: { grantedSpellIds: ["guardian"], grantedSpellsUseSlots: true } },
       ])
       expect(getFeatureSpellGrants(feature, 5)).toEqual([
-        { spellId: "bless", level: 1, active: true, slots: true, freeCasts: 0 },
-        { spellId: "cure", level: 1, active: true, slots: true, freeCasts: 0 },
-        { spellId: "revivify", level: 5, active: true, slots: true, freeCasts: 0 },
-        { spellId: "guardian", level: 7, active: false, slots: true, freeCasts: 0 },
+        { spellId: "bless", level: 1, active: true, castableWithSlots: true, freeCasts: 0 },
+        { spellId: "cure", level: 1, active: true, castableWithSlots: true, freeCasts: 0 },
+        { spellId: "revivify", level: 5, active: true, castableWithSlots: true, freeCasts: 0 },
+        { spellId: "guardian", level: 7, active: false, castableWithSlots: true, freeCasts: 0 },
       ])
     })
 
     it("gives a spell named again in a later tier reached that tier's settings", () => {
       const feature = spellsFeature([
-        { level: 1, effects: { grantedSpells: ["mark"], grantedSpellsSlots: true, grantedSpellsFreeCasts: 2 } },
-        { level: 5, effects: { grantedSpells: ["mark"], grantedSpellsSlots: true, grantedSpellsFreeCasts: 3 } },
-        { level: 9, effects: { grantedSpells: ["mark"], grantedSpellsSlots: true, grantedSpellsFreeCasts: 4 } },
+        { level: 1, effects: { grantedSpellIds: ["mark"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 2 } },
+        { level: 5, effects: { grantedSpellIds: ["mark"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 3 } },
+        { level: 9, effects: { grantedSpellIds: ["mark"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 4 } },
       ])
-      expect(getFeatureSpellGrants(feature, 6)).toEqual([{ spellId: "mark", level: 5, active: true, slots: true, freeCasts: 3 }])
+      expect(getFeatureSpellGrants(feature, 6)).toEqual([{ spellId: "mark", level: 5, active: true, castableWithSlots: true, freeCasts: 3 }])
     })
 
     it("has none for a feature without spells", () => {
@@ -3067,7 +3073,7 @@ describe("spells granted by features and items", () => {
   describe("getSpellGrantSources", () => {
     it("names each feature and magic item giving a spell, features first", () => {
       const sources = getSpellGrantSources(character({
-        classFeatures: [spellsFeature([{ level: 1, effects: { grantedSpells: ["cure"], grantedSpellsSlots: true } }])],
+        classFeatures: [spellsFeature([{ level: 1, effects: { grantedSpellIds: ["cure"], grantedSpellsUseSlots: true } }])],
         equipment: [wand()],
       }))
       expect(sources.get("cure")).toEqual([
@@ -3078,7 +3084,7 @@ describe("spells granted by features and items", () => {
 
     it("counts a feature's free casts per spell", () => {
       const sources = getSpellGrantSources(character({
-        feats: [spellsFeature([{ level: 1, effects: { grantedSpells: ["misty", "bless"], grantedSpellsFreeCasts: 1 } }], { id: "fey", name: "Fey Touched", source: "feat", spellCastsSpent: { misty: 1 } })],
+        feats: [spellsFeature([{ level: 1, effects: { grantedSpellIds: ["misty", "bless"], grantedSpellsFreeCasts: 1 } }], { id: "fey", name: "Fey Touched", source: "feat", spentFreeCastsBySpellId: { misty: 1 } })],
       }))
       expect(sources.get("misty")![0].free).toEqual({ cost: 1, total: 1, remaining: 0 })
       expect(sources.get("bless")![0].free).toEqual({ cost: 1, total: 1, remaining: 1 })
@@ -3086,7 +3092,7 @@ describe("spells granted by features and items", () => {
     })
 
     it("marks a feature tier not reached as inactive, with its level", () => {
-      const sources = getSpellGrantSources(character({ level: 2, classFeatures: [spellsFeature([{ level: 3, effects: { grantedSpells: ["aid"], grantedSpellsSlots: true } }])] }))
+      const sources = getSpellGrantSources(character({ level: 2, classFeatures: [spellsFeature([{ level: 3, effects: { grantedSpellIds: ["aid"], grantedSpellsUseSlots: true } }])] }))
       expect(sources.get("aid")).toEqual([expect.objectContaining({ active: false, fromLevel: 3, alwaysPrepared: true })])
       expect(isAlwaysPrepared(sources.get("aid"))).toBe(false)
     })
@@ -3101,8 +3107,8 @@ describe("spells granted by features and items", () => {
     })
 
     it("doesn't count the casts of an item spell that spends no charges, or of an item without charges", () => {
-      expect(getSpellGrantSources(character({ equipment: [wand({ modifiers: { grantedSpells: [{ spellId: "cure", charges: 0 }] } })] })).get("cure")![0].free).toEqual({ cost: 0 })
-      expect(getSpellGrantSources(character({ equipment: [wand({ maxUses: undefined, charges: undefined })] })).get("cure")![0].free).toEqual({ cost: 0 })
+      expect(getSpellGrantSources(character({ equipment: [wand({ modifiers: { grantedSpells: [{ spellId: "cure", chargesPerCast: 0 }] } })] })).get("cure")![0].free).toEqual({ cost: 0 })
+      expect(getSpellGrantSources(character({ equipment: [wand({ maxUses: undefined, spentCharges: undefined })] })).get("cure")![0].free).toEqual({ cost: 0 })
     })
   })
 
@@ -3143,14 +3149,14 @@ describe("spells granted by features and items", () => {
 
   describe("withFreeCastSpent", () => {
     it("spends one of a feature's casts of that spell", () => {
-      const fey = spellsFeature([{ level: 1, effects: { grantedSpells: ["misty"], grantedSpellsFreeCasts: 2 } }], { id: "fey", source: "feat", spellCastsSpent: { misty: 1 } })
+      const fey = spellsFeature([{ level: 1, effects: { grantedSpellIds: ["misty"], grantedSpellsFreeCasts: 2 } }], { id: "fey", source: "feat", spentFreeCastsBySpellId: { misty: 1 } })
       const after = withFreeCastSpent(character({ feats: [fey] }), { kind: "feature", sourceId: "fey" }, "misty")
-      expect(after.feats![0].spellCastsSpent).toEqual({ misty: 2 })
+      expect(after.feats![0].spentFreeCastsBySpellId).toEqual({ misty: 2 })
     })
 
     it("spends an item's charges for the cost, never past its maximum", () => {
-      expect(withFreeCastSpent(character({ equipment: [wand()] }), { kind: "item", sourceId: "wand", free: { cost: 2 } }, "cure").equipment[0].charges).toBe(4)
-      expect(withFreeCastSpent(character({ equipment: [wand({ charges: 6 })] }), { kind: "item", sourceId: "wand", free: { cost: 2 } }, "cure").equipment[0].charges).toBe(7)
+      expect(withFreeCastSpent(character({ equipment: [wand()] }), { kind: "item", sourceId: "wand", free: { cost: 2 } }, "cure").equipment[0].spentCharges).toBe(4)
+      expect(withFreeCastSpent(character({ equipment: [wand({ spentCharges: 6 })] }), { kind: "item", sourceId: "wand", free: { cost: 2 } }, "cure").equipment[0].spentCharges).toBe(7)
     })
 
     it("changes nothing for a cast that spends no charges", () => {
@@ -3160,8 +3166,8 @@ describe("spells granted by features and items", () => {
   })
 
   it("restores a feature's free casts with withSpellCastsRecharged", () => {
-    const fey = spellsFeature([], { spellCastsSpent: { misty: 1 } })
-    expect(withSpellCastsRecharged(fey)).not.toHaveProperty("spellCastsSpent")
+    const fey = spellsFeature([], { spentFreeCastsBySpellId: { misty: 1 } })
+    expect(withSpellCastsRecharged(fey)).not.toHaveProperty("spentFreeCastsBySpellId")
     const fresh = spellsFeature([])
     expect(withSpellCastsRecharged(fresh)).toBe(fresh)
   })
@@ -3170,18 +3176,18 @@ describe("spells granted by features and items", () => {
     const cure = { id: "cure", name: "Cure Wounds", level: 1, school: "Abjuration", castingTime: "1 action", range: "Touch", components: "V, S", duration: "Instantaneous", description: "", prepared: true, known: true }
 
     it("removes the spell from the list, the features' tiers and spent casts, and the items, keeping them", () => {
-      const life = spellsFeature([{ level: 1, effects: { grantedSpells: ["bless", "cure"], grantedSpellsFreeCasts: 1 } }], { spellCastsSpent: { cure: 1, bless: 1 } })
+      const life = spellsFeature([{ level: 1, effects: { grantedSpellIds: ["bless", "cure"], grantedSpellsFreeCasts: 1 } }], { spentFreeCastsBySpellId: { cure: 1, bless: 1 } })
       const after = withSpellDeleted(character({ spells: [cure], classFeatures: [life], equipment: [wand()], activeSpellIds: ["cure"] }), "cure")
       expect(after.spells).toEqual([])
       expect(after.activeSpellIds).toEqual([])
-      expect(after.classFeatures![0].levelEffects![0].effects.grantedSpells).toEqual(["bless"])
-      expect(after.classFeatures![0].spellCastsSpent).toEqual({ bless: 1 })
+      expect(after.classFeatures![0].levelEffects![0].effects.grantedSpellIds).toEqual(["bless"])
+      expect(after.classFeatures![0].spentFreeCastsBySpellId).toEqual({ bless: 1 })
       expect(after.equipment[0].modifiers).toEqual({})
       expect(after.equipment[0].id).toBe("wand")
     })
 
     it("leaves features and items that never named the spell as they were", () => {
-      const other = spellsFeature([{ level: 1, effects: { grantedSpells: ["bless"] } }])
+      const other = spellsFeature([{ level: 1, effects: { grantedSpellIds: ["bless"] } }])
       const before = character({ spells: [cure], classFeatures: [other] })
       expect(withSpellDeleted(before, "cure").classFeatures![0]).toBe(other)
     })
@@ -3207,7 +3213,7 @@ describe("withSpells", () => {
   })
 
   it("keeps in effect an unprepared spell a feature keeps prepared", () => {
-    const life: Feature = { id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells", levelEffects: [{ level: 1, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true } }] }
+    const life: Feature = { id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Granted Spells", levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] }
     const before = character({ spells: [prepared(bless)], classFeatures: [life], activeSpellIds: ["bless"] })
     expect(withSpells(before, [{ ...bless, prepared: false }]).activeSpellIds).toEqual(["bless"])
   })
@@ -3218,11 +3224,11 @@ describe("withActiveEffectsReconciled", () => {
   // Bless unprepared, castable only from the ring, which spends no charges
   const ring = (overrides: Partial<Equipment> = {}): Equipment => ({
     id: "ring", name: "Ring of Blessing", quantity: 1, weight: 0, description: "", equipped: true, type: "other", magic: true,
-    modifiers: { grantedSpells: [{ spellId: "bless", charges: 0 }] }, ...overrides,
+    modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] }, ...overrides,
   })
   const life = (level: number): Feature => ({
-    id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells",
-    levelEffects: [{ level, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true } }],
+    id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Granted Spells",
+    levelEffects: [{ level, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }],
   })
   const unpreparedBless: Spell = { ...bless, prepared: false }
 
@@ -3305,7 +3311,7 @@ describe("spells ended by a rest", () => {
 
 describe("features in effect", () => {
   const rage = makeFeature({
-    id: "rage", name: "Rage", featureType: "Action", actionKind: "bonus-action", duration: "10 minutes", maxUses: 2, uses: 0,
+    id: "rage", name: "Rage", featureType: "Action", actionKind: "bonus-action", duration: "10 minutes", maxUses: 2, spentUses: 0,
     rollAdvantage: ["strength-save"], skillAdvantage: ["athletics"],
   })
   const duplicity = makeFeature({ id: "duplicity", name: "Invoke Duplicity", featureType: "Action", actionKind: "action", duration: "1 minute", concentration: true })
@@ -3375,7 +3381,7 @@ describe("features in effect", () => {
     it("spends a use and puts the feature in effect", () => {
       const after = withFeatureUsed(character(), rage)
       expect(after.activeFeatureIds).toEqual(["rage"])
-      expect(after.classFeatures?.find((feature) => feature.id === "rage")?.uses).toBe(1)
+      expect(after.classFeatures?.find((feature) => feature.id === "rage")?.spentUses).toBe(1)
     })
 
     it("puts a feature that doesn't track uses in effect, spending none", () => {
@@ -3386,16 +3392,16 @@ describe("features in effect", () => {
     })
 
     it("changes nothing with no use left, or for a feature that doesn't last", () => {
-      const spent = { ...rage, uses: 2 }
+      const spent = { ...rage, spentUses: 2 }
       const before = character({ classFeatures: [spent, secondWind] })
       expect(withFeatureUsed(before, spent)).toBe(before)
       expect(withFeatureUsed(before, secondWind)).toBe(before)
     })
 
     it("counts uses scaled by proficiency bonus", () => {
-      const scaled: Feature = { ...rage, maxUses: undefined, maxUsesMode: "proficiency-bonus", uses: 1 }
+      const scaled: Feature = { ...rage, maxUses: undefined, maxUsesMode: "proficiency-bonus", spentUses: 1 }
       expect(hasUseLeft(scaled, character())).toBe(true)
-      expect(hasUseLeft({ ...scaled, uses: 2 }, character())).toBe(false)
+      expect(hasUseLeft({ ...scaled, spentUses: 2 }, character())).toBe(false)
     })
 
     it("ends what was being concentrated on, spell or feature, only when it needs concentration itself", () => {
@@ -3411,6 +3417,59 @@ describe("features in effect", () => {
       const before = character({ activeFeatureIds: ["rage", "duplicity"] })
       expect(withSpellActivated(before, bless)).toMatchObject({ activeSpellIds: ["bless"], activeFeatureIds: ["rage"] })
       expect(withSpellActivated(before, alarm)).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })
+    })
+  })
+
+  describe("a feature that spends another's uses", () => {
+    const channelDivinity = makeFeature({ id: "cd", name: "Channel Divinity", featureType: "Action", actionKind: "other", maxUses: 2, spentUses: 1 })
+    const conjureUndead = makeFeature({ id: "undead", name: "Conjure Undead", source: "feat", featureType: "Action", actionKind: "action", duration: "1 hour", usesFromFeatureId: "cd" })
+    const turnUndead = { ...conjureUndead, id: "turn", name: "Turn Undead", duration: undefined }
+    const paladin = (source: Feature[] = [channelDivinity]) => character({ classFeatures: source, feats: [conjureUndead, turnUndead] })
+    const spentOf = (c: Character, id: string) => [...(c.classFeatures ?? []), ...(c.feats ?? [])].find((feature) => feature.id === id)?.spentUses
+
+    it("lists the features with limited uses, whatever they scale by", () => {
+      const scaled = makeFeature({ id: "scaled", maxUsesMode: "proficiency-bonus" })
+      expect(ids(featuresWithLimitedUses(paladin([channelDivinity, scaled, secondWind])))).toEqual(["cd", "scaled"])
+    })
+
+    it("spends the other feature's use, from whichever list it is in, and puts this one in effect", () => {
+      const after = withFeatureUsed(paladin(), conjureUndead)
+      expect(spentOf(after, "cd")).toBe(2)
+      expect(spentOf(after, "undead")).toBeUndefined()
+      expect(after.activeFeatureIds).toEqual(["undead"])
+    })
+
+    it("spends the other feature's use without putting one that doesn't last in effect", () => {
+      const before = paladin()
+      const after = withFeatureUsed(before, turnUndead)
+      expect(spentOf(after, "cd")).toBe(2)
+      expect(after.activeFeatureIds).toEqual(before.activeFeatureIds)
+    })
+
+    it("can't be used once the other feature has no use left", () => {
+      const before = paladin([{ ...channelDivinity, spentUses: 2 }])
+      expect(hasUseLeft(conjureUndead, before)).toBe(false)
+      expect(withFeatureUsed(before, conjureUndead)).toBe(before)
+      expect(withFeatureUsed(before, turnUndead)).toBe(before)
+    })
+
+    it.each([
+      ["was deleted", conjureUndead, []],
+      ["no longer has limited uses", conjureUndead, [{ ...channelDivinity, maxUses: undefined }]],
+      ["is this one", { ...conjureUndead, usesFromFeatureId: "undead" }, [channelDivinity]],
+    ])("goes by its own uses when the other feature %s", (_label, feature, classFeatures) => {
+      const before = character({ classFeatures, feats: [feature] })
+      expect(featureUsesSource(feature, before)).toBeUndefined()
+      const after = withFeatureUsed(before, feature)
+      expect(after.activeFeatureIds).toEqual(["undead"])
+      expect(after.classFeatures).toBe(before.classFeatures)
+    })
+
+    it("spends its own uses when it has any", () => {
+      const feature = { ...conjureUndead, maxUses: 1 }
+      const after = withFeatureUsed(character({ classFeatures: [channelDivinity], feats: [feature] }), feature)
+      expect(spentOf(after, "undead")).toBe(1)
+      expect(spentOf(after, "cd")).toBe(1)
     })
   })
 
@@ -3442,7 +3501,7 @@ describe("spell slots from Spellcasting features", () => {
   // A Ranger-style table: each row is all the slots from its level on
   const ranger = makeFeature({
     id: "slots",
-    name: "Spellcasting & Spell Slots",
+    name: "Spellcasting",
     featureType: "Spellcasting",
     levelEffects: [
       { level: 2, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 2 } } },
@@ -3515,8 +3574,8 @@ describe("getPreparedSpellsLimit", () => {
   // A Cleric-style table: each row is how many spells can be prepared from its level on
   const cleric = makeFeature({
     id: "prepared",
-    name: "Prepared Spells",
-    featureType: "Prepared Spells",
+    name: "Spellcasting",
+    featureType: "Spellcasting",
     levelEffects: [
       { level: 1, effects: { preparedSpells: 4 } },
       { level: 2, effects: { preparedSpells: 5 } },
@@ -3535,18 +3594,18 @@ describe("getPreparedSpellsLimit", () => {
   })
 
   it("names the feature in the breakdown", () => {
-    expect(getPreparedSpellsLimit(atLevel(1))?.breakdown).toBe("4 (Prepared Spells Class Feature)")
+    expect(getPreparedSpellsLimit(atLevel(1))?.breakdown).toBe("4 (Spellcasting Class Feature)")
   })
 
-  it("adds up separate Prepared Spells features, naming each", () => {
-    const initiate = makeFeature({ id: "mi", name: "Magic Initiate", source: "feat", featureType: "Prepared Spells", levelEffects: [{ level: 1, effects: { preparedSpells: 1 } }] })
+  it("adds up separate features, naming each", () => {
+    const initiate = makeFeature({ id: "mi", name: "Magic Initiate", source: "feat", featureType: "Spellcasting", levelEffects: [{ level: 1, effects: { preparedSpells: 1 } }] })
     expect(getPreparedSpellsLimit(atLevel(4, { feats: [initiate] }))).toEqual({
       total: 8,
-      breakdown: "7 (Prepared Spells Class Feature) + 1 (Magic Initiate Feat)",
+      breakdown: "7 (Spellcasting Class Feature) + 1 (Magic Initiate Feat)",
     })
   })
 
-  it("is undefined with no Prepared Spells feature, or before its first row's level", () => {
+  it("is undefined with no feature giving a limit, or before its first row's level", () => {
     expect(getPreparedSpellsLimit(createDefaultCharacter())).toBeUndefined()
     const later = makeFeature({ ...cleric, levelEffects: [{ level: 3, effects: { preparedSpells: 2 } }] })
     expect(getPreparedSpellsLimit(atLevel(2, { classFeatures: [later] }))).toBeUndefined()
@@ -3554,7 +3613,7 @@ describe("getPreparedSpellsLimit", () => {
 
   it("ignores negative or non-numeric counts from external JSON", () => {
     // @ts-expect-error a string is outside FeatureEffects, but a hand-edited import file can hold one
-    const odd = makeFeature({ id: "odd", featureType: "Prepared Spells", levelEffects: [{ level: 1, effects: { preparedSpells: "x" } }, { level: 2, effects: { preparedSpells: -3 } }] })
+    const odd = makeFeature({ id: "odd", featureType: "Spellcasting", levelEffects: [{ level: 1, effects: { preparedSpells: "x" } }, { level: 2, effects: { preparedSpells: -3 } }] })
     expect(getPreparedSpellsLimit(atLevel(2, { classFeatures: [odd] }))).toBeUndefined()
   })
 })
@@ -3592,7 +3651,7 @@ describe("findSpellcastingFeature / givesSpellSlots", () => {
 describe("makeSpellcastingFeature", () => {
   it("makes a Spellcasting class feature giving the ability and slots from the level on", () => {
     expect(makeSpellcastingFeature({ spellcastingAbility: "intelligence", spellSlots: { 1: 4 } }, 7, "From an import.")).toEqual({
-      id: expect.any(String), name: "Spellcasting & Spell Slots", description: "From an import.", source: "class-feature", featureType: "Spellcasting",
+      id: expect.any(String), name: "Spellcasting", description: "From an import.", source: "class-feature", featureType: "Spellcasting",
       levelEffects: [{ level: 7, effects: { spellcastingAbility: "intelligence", spellSlots: { 1: 4 } } }],
     })
   })

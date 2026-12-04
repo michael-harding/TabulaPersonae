@@ -3,11 +3,7 @@ import { createEffect, onCleanup, type Accessor } from "solid-js"
 import { sheetBackground } from "@/lib/sheet-background"
 import { setSheetTone } from "@/lib/theme"
 
-/**
- * Gives the page a character's sheet background while the calling sheet is mounted: its surface
- * shades on <body>, so the popups portaled there show them too, and its tone as the page's light or
- * dark theme. Both are removed again when the background is reset or the sheet unmounts.
- */
+/** Set on <body>, so that the popups portaled there show it too. */
 export function useSheetBackground(hex: Accessor<string | undefined>) {
   createEffect(() => {
     const background = sheetBackground(hex())

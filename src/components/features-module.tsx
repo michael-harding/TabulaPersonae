@@ -12,7 +12,7 @@ import Layers from "lucide-solid/icons/layers"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { AbilityScores, Character, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, ActionKind, ActionType, Skills, HitPointsMode, MaxUsesMode, Spell, SpellSlotLevel, AdvantageGrants, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
-import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent, activeFeatures, isSustained } from "@/lib/character-utils"
+import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent, activeFeatures, featuresWithLimitedUses, featureUsesSource, isSustained } from "@/lib/character-utils"
 import { DIE_SIZES } from "@/lib/dice"
 import { featureEffectLines, spellcastingAbilityOf, spellNameResolver } from "@/lib/feature-effect-lines"
 import { effectFeatureType, isRequiredFeature, isRequiredFeatureType } from "@/lib/required-features"
@@ -59,7 +59,7 @@ interface FeatureFieldConfig {
   icon: typeof BookOpen
 }
 
-const FEATURE_FIELD_CONFIG: FeatureFieldConfig[] = [
+export const FEATURE_FIELD_CONFIG: FeatureFieldConfig[] = [
   { kind: 'class-feature', title: 'Class Features', singular: 'Class Feature', field: 'classFeatures', icon: BookOpen },
   { kind: 'species-trait', title: 'Species Traits',  singular: 'Species Trait',  field: 'speciesTraits', icon: Leaf    },
   { kind: 'background',    title: 'Background',      singular: 'Background Feature', field: 'backgroundFeatures', icon: ScrollText },
@@ -87,46 +87,23 @@ const MAX_USES_MODE_OPTIONS: { value: MaxUsesMode; label: string }[] = [
   { value: 'proficiency-bonus', label: 'Proficiency Bonus' },
 ]
 
-// Hit Points, Size, and Creature Type are fixed facts of a class/species, not something
-// that changes at higher levels, so they get a single always-on control. The proficiency-grant
-// types (and the other species-trait-shaped effects below) genuinely can be granted or expanded
-// at different levels, so they keep the repeatable level-tier list. Hit Points bundles a Hit Die
-// selector (used independently by Rest Modal's hit-dice-spending flow) with a choice of three Max
-// HP calculation modes (flat / per-level / rolled) — see the 'Hit Points' block in FeatureForm.
-// Spellcasting is tiered for its spell slot table; its ability is the whole feature's, set once
-// above the rows and saved onto each of them (see setSpellcastingAbility in FeatureForm).
-// Max HP Bonus is single-tier too, but for a different reason than the other three: its value is
-// a single always-scaling rate (× total character level, computed in calculateMaxHitPoints), not a
-// flat amount that can stack across tiers — a second tier wouldn't have a sensible combined value
-// (see the comment on the hpBonusPerLevel block in getActiveFeatureEffects). Even though its
-// granting trait/feat can be picked up at any level, it needs no editable level either: a feature is
-// only ever added once actually gained, and amount × current-level is already algebraically
-// equivalent to 5e RAW (e.g. Tough) for any level at or after that, regardless of which level it was.
-// Ability Score Improvement is single-tier because its one value is itself a list of levels.
+// These hold one value rather than one per level. Max HP Bonus is a rate multiplied by the current level,
+// which equals the 5e rule (e.g. Tough) whatever level it was gained at, so it needs no level of its own.
 const SINGLE_EFFECT_TYPES: FeatureTypeValue[] = ['Hit Points', 'Ability Score Improvement', 'Size', 'Creature Type', 'Max HP Bonus']
-// The Name field is hidden entirely for these — the feature type itself is already the name
-// (see changeFeatureType, which fills formData.name with the type string so the hidden field still
-// has a value to submit/display). Max HP Bonus is deliberately excluded even though it's also a
-// SINGLE_EFFECT_TYPE: a character can gain HP-bonus-per-level from more than one source, so its Name
-// stays visible and user-editable to tell those sources apart.
+// The type is already the name, so the Name field is hidden. Max HP Bonus is left out because a character
+// can have several, told apart by name.
 const NAMELESS_FEATURE_TYPES: FeatureTypeValue[] = ['Hit Points', 'Ability Score Improvement', 'Size', 'Creature Type']
 const TIERED_EFFECT_TYPES: FeatureTypeValue[] = [
-  'Spellcasting', 'Prepared Spells',
+  'Spellcasting',
   'Saving Throw Proficiency', 'Skill Proficiency', 'Advantage/Disadvantage', 'Other Proficiency',
   'Speed', 'Senses', 'Damage Resistance/Immunity/Vulnerability', 'Condition Immunity', 'Language', 'Carrying Capacity',
-  'Ability Scores', 'Spells',
+  'Ability Scores', 'Granted Spells',
 ]
-// Table types: each tier is a whole row of the class's table, so only the highest tier reached counts
-// (see getActiveFeatureEffects), and a new tier starts as a copy of the row before it.
-const TABLE_EFFECT_TYPES: FeatureTypeValue[] = ['Spellcasting', 'Prepared Spells']
-// Required types aren't offered: every character already has its one feature of each (see
-// required-features.ts), and that feature's type is locked. Listed alphabetically; a new feature
-// still starts as Custom, a feature with no mechanical effect (see defaultFeatureForm).
+// Every character already has its one feature of each required type (see required-features.ts)
 const FEATURE_TYPES: FeatureTypeValue[] = (['Custom', 'Action', ...SINGLE_EFFECT_TYPES, ...TIERED_EFFECT_TYPES] as FeatureTypeValue[])
   .filter((t) => !isRequiredFeatureType(t))
   .sort((a, b) => a.localeCompare(b))
 const FEATURE_TYPE_OPTIONS = FEATURE_TYPES.map((t) => ({ value: t, label: t }))
-// The levels an Ability Score Improvement can be gained at, for its "+ Add" menu
 const CHARACTER_LEVEL_OPTIONS = Array.from({ length: 20 }, (_, i) => String(i + 1))
 const CREATURE_TYPE_OPTIONS = [{ value: '', label: 'None' }, ...CREATURE_TYPES.map((t) => ({ value: t, label: t }))]
 const HIT_DIE_OPTIONS = [{ value: '', label: 'None' }, ...DIE_SIZES.map((s) => ({ value: String(s), label: `d${s}` }))]
@@ -143,31 +120,31 @@ export interface FeatureFormData extends DamageValues, GainValues, AttackSaveVal
   featureType: FeatureTypeValue
   actionKind: ActionKind | ''
   type: string
+  trigger: string
   range: string
   duration: string
   concentration: boolean
-  uses: number
+  spentUses: number
   maxUses: number
   maxUsesMode: MaxUsesMode
   maxUsesPerLevel: number
+  usesFromFeatureId: string
   rechargeOn: '' | 'short-rest' | 'long-rest'
   level: number
   levelEffects: FeatureLevelEffect[]
 }
 
-// An Action feature's own fields, cleared whenever the feature type changes
 const ACTION_FIELD_DEFAULTS = {
-  type: '', range: '', duration: '', concentration: false, ...ATTACK_SAVE_DEFAULTS,
+  type: '', trigger: '', range: '', duration: '', concentration: false, ...ATTACK_SAVE_DEFAULTS,
   skillAdvantage: undefined, skillDisadvantage: undefined, rollAdvantage: undefined, rollDisadvantage: undefined,
   damage: '', damageType: '', damageRecurring: false, gain: '', gainType: '', gainRecurring: false,
-  uses: 0, maxUses: 0, maxUsesMode: 'flat', maxUsesPerLevel: 0, rechargeOn: '',
+  spentUses: 0, maxUses: 0, maxUsesMode: 'flat', maxUsesPerLevel: 0, usesFromFeatureId: '', rechargeOn: '',
 } satisfies Partial<FeatureFormData>
 
 export const defaultFeatureForm: FeatureFormData = {
   name: '', highlights: '', description: '', featureType: 'Custom', actionKind: '', ...ACTION_FIELD_DEFAULTS, level: 1, levelEffects: [],
 }
 
-/** The form's fields for an existing feature. */
 export function featureToForm(feature: Feature): FeatureFormData {
   return {
     name: feature.name,
@@ -176,6 +153,7 @@ export function featureToForm(feature: Feature): FeatureFormData {
     featureType: feature.featureType ?? 'Custom',
     actionKind: feature.actionKind ?? '',
     type: feature.type ?? '',
+    trigger: feature.trigger ?? '',
     range: feature.range ?? '',
     duration: feature.duration ?? '',
     concentration: feature.concentration ?? false,
@@ -190,30 +168,27 @@ export function featureToForm(feature: Feature): FeatureFormData {
     gain: feature.gain ?? '',
     gainType: feature.gainType ?? '',
     gainRecurring: feature.gainRecurring ?? false,
-    uses: feature.uses ?? 0,
+    spentUses: feature.spentUses ?? 0,
     maxUses: feature.maxUses ?? 0,
     maxUsesMode: feature.maxUsesMode ?? 'flat',
     maxUsesPerLevel: feature.maxUsesPerLevel ?? 0,
+    usesFromFeatureId: feature.usesFromFeatureId ?? '',
     rechargeOn: feature.rechargeOn ?? '',
     level: feature.level ?? 1,
     levelEffects: feature.levelEffects ?? [],
   }
 }
 
-/**
- * The feature a submitted form describes: `base` updated in place (keeping its id, source and any
- * field the form doesn't show), or a new feature of base's source when base has no id. An Action
- * feature's own fields are kept only while it has an action kind; blank ones are omitted.
- */
-/** Whether any of a Spells feature's tiers gives free casts. */
 export function hasSpellFreeCasts(levelEffects: readonly FeatureLevelEffect[]): boolean {
   return levelEffects.some((tier) => (tier.effects.grantedSpellsFreeCasts ?? 0) > 0)
 }
 
 export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & Pick<Feature, 'source'>): Feature {
   const action = !!form.actionKind
-  const spells = form.featureType === 'Spells'
+  const spells = form.featureType === 'Granted Spells'
   const sustained = action && isSustained(form)
+  // Spending another feature's uses hides this one's own, so they aren't kept
+  const ownUses = action && !form.usesFromFeatureId
   return {
     ...base,
     id: base.id ?? crypto.randomUUID(),
@@ -223,10 +198,11 @@ export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & 
     featureType: form.featureType,
     actionKind: form.actionKind || undefined,
     type: (action && form.type) ? form.type as ActionType : undefined,
+    trigger: (form.actionKind === 'reaction' && form.trigger.trim()) || undefined,
     range: (action && form.range) ? form.range : undefined,
     duration: (action && form.duration.trim()) || undefined,
     concentration: (action && form.concentration) || undefined,
-    // A feature that doesn't last hides the lists, so they aren't kept where they can't be seen or apply.
+    // A feature that doesn't last hides these lists, so they aren't kept where they can't be seen or apply
     skillAdvantage: sustained ? form.skillAdvantage : undefined,
     skillDisadvantage: sustained ? form.skillDisadvantage : undefined,
     rollAdvantage: sustained ? form.rollAdvantage : undefined,
@@ -239,28 +215,24 @@ export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & 
     gainType: (action && form.gainType) ? form.gainType : undefined,
     gainRecurring: (action && form.gain && form.gainRecurring) ? true : undefined,
     level: action ? (form.level || undefined) : undefined,
-    uses: (action && form.uses) ? form.uses : undefined,
-    maxUses: (action && form.maxUsesMode === 'flat' && form.maxUses) ? form.maxUses : undefined,
-    maxUsesMode: (action && form.maxUsesMode !== 'flat') ? form.maxUsesMode : undefined,
-    maxUsesPerLevel: (action && form.maxUsesMode === 'per-level' && form.maxUsesPerLevel) ? form.maxUsesPerLevel : undefined,
-    // A Spells feature's free casts recharge on its rest, like an Action feature's uses. One without
-    // free casts has nothing to recharge (and its form hides the field)
-    rechargeOn: ((action || (spells && hasSpellFreeCasts(form.levelEffects))) && form.rechargeOn) ? form.rechargeOn : undefined,
+    spentUses: (ownUses && form.spentUses) ? form.spentUses : undefined,
+    maxUses: (ownUses && form.maxUsesMode === 'flat' && form.maxUses) ? form.maxUses : undefined,
+    maxUsesMode: (ownUses && form.maxUsesMode !== 'flat') ? form.maxUsesMode : undefined,
+    maxUsesPerLevel: (ownUses && form.maxUsesMode === 'per-level' && form.maxUsesPerLevel) ? form.maxUsesPerLevel : undefined,
+    usesFromFeatureId: (action && form.usesFromFeatureId) || undefined,
+    rechargeOn: ((ownUses || (spells && hasSpellFreeCasts(form.levelEffects))) && form.rechargeOn) ? form.rechargeOn : undefined,
     levelEffects: form.levelEffects.length > 0 ? form.levelEffects : undefined,
-    spellCastsSpent: spells ? base.spellCastsSpent : undefined,
+    spentFreeCastsBySpellId: spells ? base.spentFreeCastsBySpellId : undefined,
   }
 }
 
-/** The form with `type` picked as its Feature Type: what picking it from the menu does. */
 export function withFeatureType(form: FeatureFormData, type: FeatureTypeValue): FeatureFormData {
   if (type === form.featureType) return form
   return {
     ...form,
     featureType: type,
-    // A blank Name defaults to the newly picked type's name — the only way NAMELESS_FEATURE_TYPES
-    // ever get a name (their Name field is hidden), and a visible starting point for every other
-    // type that the user can overwrite. Never overwrites a name the user already typed.
-    name: form.name.trim() === '' ? defaultFeatureName(type) : form.name,
+    // The only way NAMELESS_FEATURE_TYPES ever get a name
+    name: form.name.trim() === '' && type !== 'Custom' ? type : form.name,
     actionKind: type === 'Action' ? 'action' : '',
     ...ACTION_FIELD_DEFAULTS,
     level: 1,
@@ -268,18 +240,8 @@ export function withFeatureType(form: FeatureFormData, type: FeatureTypeValue): 
   }
 }
 
-/**
- * The name a new feature of this type starts with: the type's own, but for Spellcasting's, and none
- * for Custom, whose name is the player's to give.
- */
-function defaultFeatureName(type: FeatureTypeValue): string {
-  if (type === 'Custom') return ''
-  return type === 'Spellcasting' ? SPELLCASTING_FEATURE_NAME : type
-}
-
-// A new level of a table type is the table's next row: one level after the highest so far, starting
-// from that row (a Spellcasting row's slots and the feature's ability, a Prepared Spells row's
-// count), since a row usually adds a little to the one before it.
+// Each Spellcasting tier is a whole row of the class's table, and only the highest one reached counts (see
+// getActiveFeatureEffects). A row usually adds a little to the one before it, so the next starts as a copy.
 function nextTableTier(tiers: FeatureLevelEffect[]): FeatureLevelEffect {
   if (tiers.length === 0) return { level: 1, effects: {} }
   const highest = tiers.reduce((top, tier) => (tier.level > top.level ? tier : top))
@@ -291,10 +253,10 @@ function nextTableTier(tiers: FeatureLevelEffect[]): FeatureLevelEffect {
 interface FeatureFormProps {
   initialData?: FeatureFormData
   characterLevel: number
-  /** The character's effective proficiency bonus, for the Proficiency Bonus uses scaling. */
   proficiencyBonus: number
-  /** The character's spells, which a Spells feature picks from. */
   spells: readonly Spell[]
+  /** The other features whose uses this one can spend. */
+  usesSources: readonly Feature[]
   onSubmit: (data: FeatureFormData) => void
   onCancel: () => void
 }
@@ -307,8 +269,6 @@ function anyAbilitySet(record: Partial<Record<keyof AbilityScores, number>> | un
   return Object.values(record ?? {}).some((v) => v != null)
 }
 
-// Whether each Ability Scores subsection should start expanded — true if it already carries
-// a value, so editing an existing feature never hides data the user needs to see.
 function computeInitialEffectGroups(effects: FeatureEffects): Record<EffectGroupKey, boolean> {
   return {
     bonus: anyAbilitySet(effects.abilityScores),
@@ -321,7 +281,7 @@ function computeInitialEffectGroups(effects: FeatureEffects): Record<EffectGroup
 type TieredEffectType =
   | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Advantage/Disadvantage' | 'Other Proficiency'
   | 'Speed' | 'Senses' | 'Damage Resistance/Immunity/Vulnerability' | 'Condition Immunity' | 'Language' | 'Carrying Capacity'
-  | 'Ability Scores' | 'Spellcasting' | 'Prepared Spells' | 'Spells'
+  | 'Ability Scores' | 'Spellcasting' | 'Granted Spells'
 
 function LevelEffectRow(props: {
   featureType: TieredEffectType
@@ -332,13 +292,11 @@ function LevelEffectRow(props: {
   onLevelChange: (level: number) => void
   onEffectsChange: (effects: FeatureEffects) => void
   onRemove: () => void
-  /** The character's spells, which a Spells tier picks from. */
   spells: readonly Spell[]
 }) {
   const effects = () => props.tier.effects
   const update = (patch: Partial<FeatureEffects>) => props.onEffectsChange({ ...effects(), ...patch })
 
-  // An emptied list is stored as absent rather than as [], like every other unset effect.
   const setList = (key: StringListEffectKey, values: string[]) => update({ [key]: values.length > 0 ? values : undefined })
 
   const toggleSave = (ability: keyof AbilityScores) => {
@@ -347,14 +305,12 @@ function LevelEffectRow(props: {
     update({ savingThrowProficiencies: next.length > 0 ? next : undefined })
   }
 
-  // Keeps each remaining skill's expertise flag; a newly added skill starts without it.
   const setSkills = (skills: (keyof Skills)[]) => {
     const current = effects().skillProficiencies ?? []
     const next = skills.map((skill) => current.find((g) => g.skill === skill) ?? { skill, expertise: false })
     update({ skillProficiencies: next.length > 0 ? next : undefined })
   }
-  // A slot level with none is left out, and a row with none at all has no slot counts: a row
-  // without slots gives none, whichever way it's stored (see getActiveFeatureEffects).
+  // A row without slots gives none, whichever way it's stored
   const setSpellSlots = (slotLevel: SpellSlotLevel, count: number) => {
     const next = { ...effects().spellSlots }
     if (count > 0) next[slotLevel] = count
@@ -417,7 +373,7 @@ function LevelEffectRow(props: {
           renderChip={(skill, remove) => (
             <CheckableChip
               data-test={`level-effect-${props.index}-skill-${skill}`}
-              removeLabel={`Remove ${SKILL_DISPLAY_NAMES[skill]}`}
+              removeAriaLabel={`Remove ${SKILL_DISPLAY_NAMES[skill]}`}
               onRemove={remove}
               checkLabel="Exp"
               checkAriaLabel={`Expertise for ${SKILL_DISPLAY_NAMES[skill]}`}
@@ -667,21 +623,21 @@ function LevelEffectRow(props: {
         </div>
       </Show>
 
-      <Show when={props.featureType === 'Spells'}>
+      <Show when={props.featureType === 'Granted Spells'}>
         <ChipListEditor
           label="Spells"
           itemLabel="spell"
           data-test={`level-effect-${props.index}-spells`}
-          values={effects().grantedSpells ?? []}
+          values={effects().grantedSpellIds ?? []}
           options={props.spells.map((spell) => spell.id)}
           optionLabel={spellNameResolver(props.spells)}
           emptyText={props.spells.length === 0 ? "Add spells on the Spells tab first" : undefined}
-          onChange={(next) => update({ grantedSpells: next.length > 0 ? next : undefined })}
+          onChange={(next) => update({ grantedSpellIds: next.length > 0 ? next : undefined })}
         />
         <Checkbox
           data-test={`level-effect-${props.index}-spells-slots`}
-          checked={!!effects().grantedSpellsSlots}
-          onChange={(checked: boolean) => update({ grantedSpellsSlots: checked || undefined })}
+          checked={!!effects().grantedSpellsUseSlots}
+          onChange={(checked: boolean) => update({ grantedSpellsUseSlots: checked || undefined })}
           label="Cast with spell slots (always prepared)"
           labelClass="text-sm cursor-pointer"
           containerClass="gap-3 min-h-[44px]"
@@ -700,7 +656,7 @@ function LevelEffectRow(props: {
         </div>
       </Show>
 
-      <Show when={props.featureType === 'Prepared Spells'}>
+      <Show when={props.featureType === 'Spellcasting'}>
         <div class="space-y-1">
           <Label for={`fx-prepared-spells-${props.index}`} class="text-xs">Prepared Spells</Label>
           <NumericInput
@@ -713,9 +669,6 @@ function LevelEffectRow(props: {
             onChange={(v) => update({ preparedSpells: v || undefined })}
           />
         </div>
-      </Show>
-
-      <Show when={props.featureType === 'Spellcasting'}>
         <div class="space-y-1">
           <Label class="text-xs">Spell Slots</Label>
           <div class="grid grid-cols-3 gap-2">
@@ -743,42 +696,32 @@ function LevelEffectRow(props: {
 }
 
 function FeatureForm(props: FeatureFormProps) {
-  const [formData, setFormData] = createSignal<FeatureFormData>(props.initialData ?? defaultFeatureForm)
-  // A legacy type behaves like its required type: same fields, same card summary
+  const [formData, setFormData] = createSignal<FeatureFormData>(untrack(() => {
+    const initial = props.initialData ?? defaultFeatureForm
+    // One that was deleted or lost its uses isn't in the list, and would keep this feature's own uses hidden
+    return props.usesSources.some((source) => source.id === initial.usesFromFeatureId) ? initial : { ...initial, usesFromFeatureId: '' }
+  }))
+  const usesSourceOptions = () => [
+    { value: '', label: 'This feature' },
+    ...props.usesSources.map((source) => ({ value: source.id, label: source.name })),
+  ]
   const effectType = createMemo(() => effectFeatureType(formData().featureType))
-  // A required feature keeps its type: its form has no Feature Type field, and the modal's title
-  // names the type instead (see FeatureEditModal). A feature opened with a type that isn't offered
-  // (a legacy one) still lists it, so the menu shows it and can return to it.
+  // A legacy type isn't offered for new features, but one opened with it must be able to return to it
   const initialType = untrack(() => props.initialData?.featureType ?? 'Custom')
   const typeFixed = isRequiredFeatureType(initialType)
   const typeOptions = FEATURE_TYPES.includes(initialType)
     ? FEATURE_TYPE_OPTIONS
     : [...FEATURE_TYPE_OPTIONS, { value: initialType, label: initialType }]
 
-  // Hit Points / Size / Max HP Bonus aren't level-dependent — they're always
-  // in force as soon as the feature exists, modeled as a single tier fixed at level 1 rather than a
-  // user-editable level. This holds for Max HP Bonus too even though its granting trait/feat can be
-  // picked up at any level: the feature object itself is only ever added to the character once
-  // actually gained (there's no "pre-enter it, activate later" flow), and hpBonusPerLevel's amount
-  // is always multiplied by the character's *current* level in calculateMaxHitPoints — which for the
-  // 5e RAW math (e.g. Tough: "+2× your level when gained, +2 more per level thereafter") is
-  // algebraically identical to amount × current level for any level at or after it was gained,
-  // regardless of what level that was. So the tier's own level threshold never needs to be anything
-  // but 1; it would only matter if a feature were added before it was actually gained, which the app
-  // doesn't do.
+  // Stored as a single tier at level 1 (see SINGLE_EFFECT_TYPES)
   const singleTierEffects = () => formData().levelEffects[0]?.effects ?? {}
   const setSingleTierEffects = (effects: FeatureEffects) => setFormData((d) => ({
     ...d,
     levelEffects: [{ level: d.levelEffects[0]?.level ?? 1, effects }],
   }))
 
-  // Local helpers for the Hit Points "rolled" mode's per-level value list — deliberately separate
-  // from addLevelEffect/removeLevelEffect/updateLevelEffect below, which operate on the top-level
-  // levelEffects array reserved for TIERED_EFFECT_TYPES. This list instead lives inside the single
-  // level-1 tier's effects object (singleTierEffects().hitPointsRolledLevels), indexed positionally
-  // (index 0 = level 1, ...) — there's exactly one roll per level, so level is never editable.
-  // Always shows at least one row per level the character has reached; rows beyond the character's
-  // current level are optional pre-planning entries and are the only ones that can be removed.
+  // One roll per level, by position (index 0 is level 1). Rows past the character's level are optional
+  // planning, and the only ones that can be removed.
   const rolledLevels = () => singleTierEffects().hitPointsRolledLevels ?? []
   const rolledRowCount = () => Math.max(rolledLevels().length, props.characterLevel)
   const rolledAmountAt = (index: number) => rolledLevels()[index] ?? 0
@@ -796,14 +739,12 @@ function FeatureForm(props: FeatureFormProps) {
   const removeRolledLevel = (index: number) => {
     const next = [...rolledLevels()]
     next[index] = 0
-    // Trim trailing zeros back down, but never below the always-shown baseline of one row per
-    // level already reached — those rows aren't removable, so the array shouldn't shrink past them.
+    // Never below one row per level reached: those can't be removed
     while (next.length > props.characterLevel && next[next.length - 1] === 0) next.pop()
     setSingleTierEffects({ ...singleTierEffects(), hitPointsRolledLevels: next })
   }
 
-  // The ability is the whole feature's: every row carries it, so whichever row applies has it. With
-  // every row removed, it starts a level 1 row rather than going nowhere.
+  // Every row carries the ability, so whichever row applies has it
   const setSpellcastingAbility = (ability: keyof AbilityScores | undefined) => setFormData((d) => {
     const withAbility = (effects: FeatureEffects): FeatureEffects => {
       const next = { ...effects, spellcastingAbility: ability }
@@ -817,19 +758,15 @@ function FeatureForm(props: FeatureFormProps) {
   const updateLevelEffect = (index: number, patch: Partial<FeatureLevelEffect>) => {
     setFormData((d) => {
       const levelEffects = d.levelEffects.map((t, i) => (i === index ? { ...t, ...patch } : t))
-      // A Spells feature's free casts recharge on a Long Rest unless picked otherwise: the default
-      // applies when the first free cast appears, so a None picked later is kept
-      const firstFreeCasts = d.featureType === 'Spells' && d.rechargeOn === ''
+      // Only when the first free cast appears, so that a None picked later is kept
+      const firstFreeCasts = d.featureType === 'Granted Spells' && d.rechargeOn === ''
         && !hasSpellFreeCasts(d.levelEffects) && hasSpellFreeCasts(levelEffects)
       return { ...d, levelEffects, ...(firstFreeCasts ? { rechargeOn: 'long-rest' as const } : {}) }
     })
   }
 
-  // Ability Score subsections (Bonus/Floor/Max Cap/Base Max) are individually collapsible.
-  // Their open/closed state is tracked here, in the stable parent, rather than as local state
-  // inside LevelEffectRow — that row is recreated on every keystroke (each edit replaces the tier
-  // object, and Solid's <For> remounts children whose item reference changes), which would silently
-  // discard any state kept inside it, snapping a manually-collapsed section back open on the next edit.
+  // Kept here rather than in LevelEffectRow: each edit replaces the tier object, so <For> remounts the row
+  // and any state in it would be lost
   const [effectGroupsOpen, setEffectGroupsOpen] = createSignal<Record<number, Record<EffectGroupKey, boolean>>>(
     untrack(() => Object.fromEntries((formData().levelEffects).map((t, i) => [i, computeInitialEffectGroups(t.effects)])))
   )
@@ -839,7 +776,7 @@ function FeatureForm(props: FeatureFormProps) {
 
   const addLevelEffect = () => {
     const newIndex = formData().levelEffects.length
-    const tier = TABLE_EFFECT_TYPES.includes(effectType()) ? nextTableTier(formData().levelEffects) : { level: 1, effects: {} }
+    const tier = effectType() === 'Spellcasting' ? nextTableTier(formData().levelEffects) : { level: 1, effects: {} }
     setFormData((d) => ({ ...d, levelEffects: [...d.levelEffects, tier] }))
     setEffectGroupsOpen((g) => ({ ...g, [newIndex]: computeInitialEffectGroups({}) }))
   }
@@ -859,31 +796,25 @@ function FeatureForm(props: FeatureFormProps) {
   const changeFeatureType = (value: string) => setFormData((d) => withFeatureType(d, value as FeatureTypeValue))
 
   const isNameless = createMemo(() => NAMELESS_FEATURE_TYPES.includes(effectType()))
-  // Name shows for every type but those that take their name from the type instead. The
-  // required-field legend explains Name's asterisk, so it follows this too.
   const nameShown = createMemo(() => !isNameless())
 
-  // A feature needs a name. A nameless type has no Name field and needs none, since a blank name is
-  // filled from the type on saving (see handleSubmit).
   const validation = useFormValidation(() => {
     const data = formData()
     if (data.name.trim() || isNameless()) return []
     return [requiredText('feature-name', 'Name', data.name)]
   })
 
-  const handleSubmit = (e: Event) => {
-    e.preventDefault()
+  const handleSubmit = () => {
     if (!validation.validate()) return
     const data = formData()
-    // The same default changeFeatureType gives on picking the type, for a nameless-type feature saved
-    // without one (made before that default existed, or imported that way)
+    // A nameless-type feature that was imported, or made before withFeatureType named them, can still have
+    // no name
     props.onSubmit(isNameless() && !data.name.trim() ? { ...data, name: effectType() } : data)
   }
 
-  // noValidate: the browser's own required-field popup would pre-empt the standard error UI.
+  // Not a <form>: Enter in a text field would submit it, saving the feature and closing the modal.
   return (
-    <form onSubmit={handleSubmit} noValidate class="space-y-4">
-      {/* The fields keep their own inset; ModalFooter spans the whole modal */}
+    <div class="space-y-4">
       <div class="space-y-4 px-4 pt-4">
         <Show when={nameShown()}><RequiredLegend /></Show>
         <FormErrorSummary validation={validation} />
@@ -960,6 +891,18 @@ function FeatureForm(props: FeatureFormProps) {
                 aria-label="Type"
               />
             </div>
+            <Show when={formData().actionKind === 'reaction'}>
+              <div class="space-y-1">
+                <Label for="feature-trigger">Trigger</Label>
+                <Input
+                  id="feature-trigger"
+                  data-test="feature-trigger-input"
+                  value={formData().trigger}
+                  onInput={(e) => setFormData((d) => ({ ...d, trigger: e.currentTarget.value }))}
+                  placeholder="e.g., When a creature moves out of your reach"
+                />
+              </div>
+            </Show>
             <div class="space-y-1">
               <Label for="feature-range">Range</Label>
               <Input
@@ -988,7 +931,6 @@ function FeatureForm(props: FeatureFormProps) {
               labelClass="text-sm font-medium leading-none cursor-pointer"
               containerClass="gap-3 min-h-[44px]"
             />
-            {/* Only a feature that lasts is ever in effect, so only it can grant these (see activeFeatures) */}
             <Show when={isSustained(formData())}>
               <InEffectAdvantageFields idPrefix="feature" subject="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} />
             </Show>
@@ -996,55 +938,67 @@ function FeatureForm(props: FeatureFormProps) {
             <DamageFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} placeholder="e.g. 2d6" />
             <GainFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} placeholder="e.g. 1d10" />
             <GroupBox aria-label="Uses" data-test="feature-uses-group">
-              <div class="grid grid-cols-2 gap-2">
-                <div class="space-y-1">
-                  <Label for="feature-uses">Uses Spent</Label>
-                  <NumericInput id="feature-uses" data-test="feature-uses-input" min={0} value={formData().uses}
-                    onChange={(v) => setFormData((d) => ({ ...d, uses: v }))} />
+              <div class="space-y-1">
+                <Label for="feature-uses-source">Spends Uses Of</Label>
+                <Select options={usesSourceOptions()} value={formData().usesFromFeatureId} onValueChange={(v) => setFormData((d) => ({ ...d, usesFromFeatureId: v }))}>
+                  <SelectTrigger id="feature-uses-source" data-test="feature-uses-source-select" aria-label="Spends Uses Of"><SelectValue /></SelectTrigger>
+                  <SelectContent />
+                </Select>
+                <Show when={props.usesSources.length === 0}>
+                  <p class="text-xs text-muted-foreground" data-test="feature-uses-source-hint">Other features with limited uses are listed here.</p>
+                </Show>
+              </div>
+              <Show when={!formData().usesFromFeatureId}>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="space-y-1">
+                    <Label for="feature-uses">Uses Spent</Label>
+                    <NumericInput id="feature-uses" data-test="feature-uses-input" min={0} value={formData().spentUses}
+                      onChange={(v) => setFormData((d) => ({ ...d, spentUses: v }))} />
+                  </div>
+                  <div class="space-y-1">
+                    <Label for="feature-uses-scaling">Uses Scaling</Label>
+                    <Select
+                      options={MAX_USES_MODE_OPTIONS}
+                      value={formData().maxUsesMode}
+                      onValueChange={(v) => setFormData((d) => ({ ...d, maxUsesMode: v as MaxUsesMode, spentUses: 0 }))}
+                    >
+                      <SelectTrigger id="feature-uses-scaling" data-test="feature-uses-scaling-select" aria-label="Uses Scaling"><SelectValue /></SelectTrigger>
+                      <SelectContent />
+                    </Select>
+                  </div>
                 </div>
+                <Switch>
+                  <Match when={formData().maxUsesMode === 'flat'}>
+                    <div class="space-y-1">
+                      <Label for="feature-max-uses">Max Uses (0 = unlimited)</Label>
+                      <NumericInput id="feature-max-uses" data-test="feature-max-uses-input" min={0} value={formData().maxUses}
+                        onChange={(v) => setFormData((d) => ({ ...d, maxUses: v, spentUses: 0 }))} />
+                    </div>
+                  </Match>
+                  <Match when={formData().maxUsesMode === 'per-level'}>
+                    <div class="space-y-1">
+                      <Label for="feature-max-uses-per-level">Max Uses per Level</Label>
+                      <NumericInput id="feature-max-uses-per-level" data-test="feature-max-uses-per-level-input" min={0} value={formData().maxUsesPerLevel}
+                        onChange={(v) => setFormData((d) => ({ ...d, maxUsesPerLevel: v, spentUses: 0 }))} />
+                      <p class="text-xs text-muted-foreground">
+                        = {formData().maxUsesPerLevel * props.characterLevel} at Level {props.characterLevel}
+                      </p>
+                    </div>
+                  </Match>
+                  <Match when={formData().maxUsesMode === 'proficiency-bonus'}>
+                    <p class="text-xs text-muted-foreground" data-test="feature-max-uses-proficiency-bonus">
+                      Max Uses = {props.proficiencyBonus} (Proficiency Bonus)
+                    </p>
+                  </Match>
+                </Switch>
                 <div class="space-y-1">
-                  <Label for="feature-uses-scaling">Uses Scaling</Label>
-                  <Select
-                    options={MAX_USES_MODE_OPTIONS}
-                    value={formData().maxUsesMode}
-                    onValueChange={(v) => setFormData((d) => ({ ...d, maxUsesMode: v as MaxUsesMode, uses: 0 }))}
-                  >
-                    <SelectTrigger id="feature-uses-scaling" data-test="feature-uses-scaling-select" aria-label="Uses Scaling"><SelectValue /></SelectTrigger>
+                  <Label for="feature-recharge">Recharge On</Label>
+                  <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData((d) => ({ ...d, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
+                    <SelectTrigger id="feature-recharge" data-test="feature-recharge-select"><SelectValue /></SelectTrigger>
                     <SelectContent />
                   </Select>
                 </div>
-              </div>
-              <Switch>
-                <Match when={formData().maxUsesMode === 'flat'}>
-                  <div class="space-y-1">
-                    <Label for="feature-max-uses">Max Uses (0 = unlimited)</Label>
-                    <NumericInput id="feature-max-uses" data-test="feature-max-uses-input" min={0} value={formData().maxUses}
-                      onChange={(v) => setFormData((d) => ({ ...d, maxUses: v, uses: 0 }))} />
-                  </div>
-                </Match>
-                <Match when={formData().maxUsesMode === 'per-level'}>
-                  <div class="space-y-1">
-                    <Label for="feature-max-uses-per-level">Max Uses per Level</Label>
-                    <NumericInput id="feature-max-uses-per-level" data-test="feature-max-uses-per-level-input" min={0} value={formData().maxUsesPerLevel}
-                      onChange={(v) => setFormData((d) => ({ ...d, maxUsesPerLevel: v, uses: 0 }))} />
-                    <p class="text-xs text-muted-foreground">
-                      = {formData().maxUsesPerLevel * props.characterLevel} at Level {props.characterLevel}
-                    </p>
-                  </div>
-                </Match>
-                <Match when={formData().maxUsesMode === 'proficiency-bonus'}>
-                  <p class="text-xs text-muted-foreground" data-test="feature-max-uses-proficiency-bonus">
-                    Max Uses = {props.proficiencyBonus} (Proficiency Bonus)
-                  </p>
-                </Match>
-              </Switch>
-              <div class="space-y-1">
-                <Label for="feature-recharge">Recharge On</Label>
-                <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData((d) => ({ ...d, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
-                  <SelectTrigger id="feature-recharge" data-test="feature-recharge-select"><SelectValue /></SelectTrigger>
-                  <SelectContent />
-                </Select>
-              </div>
+              </Show>
             </GroupBox>
           </div>
         </Show>
@@ -1201,17 +1155,12 @@ function FeatureForm(props: FeatureFormProps) {
                 </Select>
               </div>
               <p data-test="spellcasting-hint" class="text-xs text-muted-foreground">
-                Each level lists all the spell slots the character has from that level on, like a row of your class's spell slot table. The highest level the character has reached applies. The spellcasting ability applies from the first level.
+                Each level lists how many spells the character can prepare and all the spell slots they have from that level on, like a row of your class's table. The highest level the character has reached applies. The spellcasting ability applies from the first level.
               </p>
             </Show>
-            <Show when={effectType() === 'Spells'}>
+            <Show when={effectType() === 'Granted Spells'}>
               <p data-test="spells-hint" class="text-xs text-muted-foreground">
                 Each level adds the spells the character gains from that level on. Spells cast with spell slots are always prepared. Free casts are counted for each spell and recharge on the rest chosen below.
-              </p>
-            </Show>
-            <Show when={effectType() === 'Prepared Spells'}>
-              <p data-test="prepared-spells-hint" class="text-xs text-muted-foreground">
-                Each level gives the number of spells the character can prepare from that level on, like a row of your class's table. The highest level the character has reached applies.
               </p>
             </Show>
             <Index each={formData().levelEffects}>
@@ -1233,7 +1182,7 @@ function FeatureForm(props: FeatureFormProps) {
               <Plus class="h-3 w-3" aria-hidden="true" />
               Add Level
             </Button>
-            <Show when={effectType() === 'Spells' && hasSpellFreeCasts(formData().levelEffects)}>
+            <Show when={effectType() === 'Granted Spells' && hasSpellFreeCasts(formData().levelEffects)}>
               <div class="space-y-1">
                 <Label for="feature-spells-recharge">Free Casts Recharge On</Label>
                 <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData((d) => ({ ...d, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
@@ -1247,10 +1196,10 @@ function FeatureForm(props: FeatureFormProps) {
       </div>
 
       <ModalFooter>
-        <Button type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
-        <Button type="submit">Save</Button>
+        <Button data-test="feature-form-cancel" variant="outline" onClick={props.onCancel}>Cancel</Button>
+        <Button data-test="feature-form-submit" onClick={handleSubmit}>Save</Button>
       </ModalFooter>
-    </form>
+    </div>
   )
 }
 
@@ -1278,11 +1227,10 @@ export function FeaturesModule(props: FeaturesModuleProps) {
     setEditingFeature(null)
   }
 
-  // A Spells feature's free casts of one spell, spent or restored from its card
   const handleSpellCastsSpentChange = (field: FeatureField, id: string, spellId: string, spent: number) => {
     props.onUpdate({
       ...props.character,
-      [field]: safeFeatures(props.character[field]).map((f) => f.id === id ? { ...f, spellCastsSpent: { ...f.spellCastsSpent, [spellId]: Math.max(0, spent) } } : f),
+      [field]: safeFeatures(props.character[field]).map((f) => f.id === id ? { ...f, spentFreeCastsBySpellId: { ...f.spentFreeCastsBySpellId, [spellId]: Math.max(0, spent) } } : f),
     })
   }
   const spellName = () => spellNameResolver(props.character.spells)
@@ -1290,12 +1238,10 @@ export function FeaturesModule(props: FeaturesModuleProps) {
   const handleFeatureUsesChange = (field: FeatureField, id: string, v: number) => {
     props.onUpdate({
       ...props.character,
-      [field]: safeFeatures(props.character[field]).map((f) => f.id === id ? { ...f, uses: v } : f),
+      [field]: safeFeatures(props.character[field]).map((f) => f.id === id ? { ...f, spentUses: v } : f),
     })
   }
 
-  // Hit die size is only ever set via a Feature grant — this identifies the single feature that
-  // is *currently* the active source, so the spent-hit-dice tracker renders on that one card only.
   const isActiveHitDieSource = (feature: Feature) =>
     getActiveFeatureEffects(props.character).hitDiceSizeSourceFeatureId === feature.id
 
@@ -1329,9 +1275,9 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                 open={expandedSections().has(section.kind)}
                 onOpenChange={(open: boolean) => toggleExpanded(section.kind, open)}
               >
-                <div class="flex items-center justify-between pr-1">
+                <div class="flex flex-wrap items-center gap-2 pr-1">
                   <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
-                    <section.icon class="h-4 w-4 text-primary" aria-hidden="true" />
+                    <section.icon class="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                     <span class="font-semibold">{section.title}</span>
                     <Chip variant="secondary">{features().length}</Chip>
                     <CollapsibleChevron class="ml-auto" />
@@ -1341,7 +1287,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                       data-test={`add-feature-${section.kind}`}
                       variant="outline"
                       size="sm"
-                      class="gap-1 h-7 ml-2"
+                      class="gap-1 h-7 ml-auto"
                       onClick={() => setIsAddOpen(section.kind)}
                     >
                       <Plus class="h-3 w-3" aria-hidden="true" />
@@ -1388,6 +1334,9 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                               <Show when={feature.duration}>
                                 <Chip variant="outline" class="text-xs">Duration: {feature.duration}</Chip>
                               </Show>
+                              <Show when={featureUsesSource(feature, props.character)}>
+                                {(source) => <Chip variant="outline" class="text-xs">Uses: {source().name}</Chip>}
+                              </Show>
                               <Show when={feature.rechargeOn}>
                                 <Chip variant="outline" class="text-xs">{RECHARGE_ON_LABELS[feature.rechargeOn!]}</Chip>
                               </Show>
@@ -1405,7 +1354,6 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                     <Pencil class="h-4 w-4" aria-hidden="true" />
                                   </button>
                                 </Tooltip>
-                                {/* Every character keeps its required features */}
                                 <Show when={!isRequiredFeature(feature)}>
                                   <Tooltip content={`Delete ${section.singular}`}>
                                     <ConfirmButton
@@ -1444,6 +1392,9 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                               )
                             })()}
                           </Show>
+                          <Show when={feature.trigger}>
+                            <div class="text-xs text-muted-foreground" data-test={`feature-trigger-${feature.id}`}><span class="font-medium">Trigger:</span> {feature.trigger}</div>
+                          </Show>
                           <InEffectAdvantageLine data-test={`feature-advantage-${feature.id}`} grants={feature} inEffect={activeFeatureIds().has(feature.id)} />
                           <Show when={feature.description}>
                             <MarkdownContent text={feature.description!} class="text-muted-foreground" />
@@ -1455,9 +1406,8 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                 <Show
                                   when={maxUses <= 5}
                                   fallback={
-                                    // value/onChange are inverted: display shows remaining uses, storage tracks used count
                                     <StepperInput data-test={`feature-uses-stepper-${feature.id}`}
-                                      value={remainingUses(feature.uses, maxUses)}
+                                      value={remainingUses(feature.spentUses, maxUses)}
                                       min={0}
                                       max={maxUses}
                                       onChange={(v) => handleFeatureUsesChange(section.field, feature.id, spentFromRemaining(v, maxUses))}
@@ -1469,7 +1419,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                   <PipTracker
                                     data-test={`feature-uses-${feature.id}`}
                                     total={maxUses}
-                                    used={feature.uses ?? 0}
+                                    used={feature.spentUses ?? 0}
                                     onToggle={(v) => handleFeatureUsesChange(section.field, feature.id, v)}
                                     usedTitle="Charge spent (click to restore)"
                                     availableTitle="Charge available (click to use)"
@@ -1481,19 +1431,15 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                               </Show>
                             )
                           })()}
-                          {/* A Spells feature's free casts, one tracker per spell the character has it for: the
-                              only place they're spent and restored by hand (a spell card's Cast spends them too) */}
                           <For each={getFeatureSpellGrants(feature, props.character.level ?? 1).filter((grant) => grant.active && grant.freeCasts > 0)}>
                             {(grant) => {
                               const spent = () => Math.min(grant.freeCasts, featureSpellCastsSpent(feature, grant.spellId))
                               return (
-                                // The spell's name above its tracker, on the left like every other tracker on the card
                                 <div class="space-y-1" data-test={`feature-spell-casts-${feature.id}-${grant.spellId}`}>
                                   <div class="text-xs text-muted-foreground">{spellName()(grant.spellId)}</div>
                                   <Show
                                     when={grant.freeCasts <= 5}
                                     fallback={
-                                      // value/onChange are inverted: display shows remaining casts, storage tracks spent
                                       <StepperInput data-test={`feature-spell-casts-stepper-${feature.id}-${grant.spellId}`}
                                         value={remainingUses(spent(), grant.freeCasts)}
                                         min={0}
@@ -1569,6 +1515,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
         characterLevel={props.character.level ?? 1}
         proficiencyBonus={getEffectiveProficiencyBonus(props.character)}
         spells={props.character.spells ?? []}
+        limitedUseFeatures={featuresWithLimitedUses(props.character)}
         onSave={handleSave}
         onCancel={() => { setIsAddOpen(null); setEditingFeature(null) }}
       />
@@ -1578,33 +1525,34 @@ export function FeaturesModule(props: FeaturesModuleProps) {
 
 interface FeatureEditModalProps {
   open: boolean
-  /** The section a new feature is added to; an edited feature keeps its own source. */
+  /** Ignored when editing: a feature keeps its own source. */
   kind: FeatureKind
-  /** The feature to edit, or null to add a new one. */
+  /** Null adds a new one. */
   feature: Feature | null
-  /** The Feature Type a new feature starts with; none picked when absent. */
   initialType?: FeatureTypeValue
+  /** Starts a new feature as an Action of this kind. */
+  initialActionKind?: ActionKind
   characterLevel: number
-  /** The character's effective proficiency bonus (getEffectiveProficiencyBonus). */
   proficiencyBonus: number
-  /** The character's spells, which a Spells feature picks from. */
   spells: readonly Spell[]
+  limitedUseFeatures: readonly Feature[]
   onSave: (feature: Feature) => void
   onCancel: () => void
 }
 
-/** The feature add/edit modal, shared by the Features module and the feature action cards. */
 export function FeatureEditModal(props: FeatureEditModalProps) {
+  const newForm = (): FeatureFormData | undefined => {
+    // withFeatureType names the feature after its type, but an action has a name of its own to fill in
+    if (props.initialActionKind) return { ...withFeatureType(defaultFeatureForm, 'Action'), name: '', actionKind: props.initialActionKind }
+    return props.initialType ? withFeatureType(defaultFeatureForm, props.initialType) : undefined
+  }
   const singular = () => FEATURE_FIELD_CONFIG.find((s) => s.kind === (props.feature?.source ?? props.kind))!.singular
-  // A required feature's type can't change, so the title names it in place of a Feature Type field
   const subject = (feature: Feature | null) => (feature && isRequiredFeature(feature) ? feature.featureType : singular())
   return (
     <Modal open={props.open} onOpenChange={(open) => { if (!open) props.onCancel() }}>
-      {/* Adding starts with only Feature Type, whose dropdown opens in place and is clipped by the
-          modal's own scroll container, so the modal must be tall enough to show it. content-start
-          keeps the header and form together at the top. */}
+      {/* Tall enough for the Feature Type dropdown, which the modal's scroll container would otherwise clip */}
       <ModalContent class={cn("max-w-md", !props.feature && "min-h-[540px] content-start")}>
-        {/* Keyed so the form starts over from the right feature each time the modal opens */}
+        {/* Keyed so the form starts over each time the modal opens */}
         <Show when={props.open && { feature: props.feature }} keyed>
           {({ feature }) => (
             <>
@@ -1612,10 +1560,11 @@ export function FeatureEditModal(props: FeatureEditModalProps) {
                 <ModalTitle>{feature ? "Edit" : "Add"} {subject(feature)}</ModalTitle>
               </ModalHeader>
               <FeatureForm
-                initialData={feature ? featureToForm(feature) : props.initialType ? withFeatureType(defaultFeatureForm, props.initialType) : undefined}
+                initialData={feature ? featureToForm(feature) : newForm()}
                 characterLevel={props.characterLevel}
                 proficiencyBonus={props.proficiencyBonus}
                 spells={props.spells}
+                usesSources={props.limitedUseFeatures.filter((other) => other.id !== feature?.id)}
                 onSubmit={(data) => props.onSave(featureFromForm(data, feature ?? { source: props.kind }))}
                 onCancel={props.onCancel}
               />

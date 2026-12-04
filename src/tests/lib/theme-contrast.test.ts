@@ -60,6 +60,10 @@ const textPairs: [foreground: string, background: string][] = [
   ["destructive-text", "background"],
   ["destructive-text", "card"],
   ["destructive-text", "tint"],
+  ["link", "background"],
+  ["link", "card"],
+  ["link", "popover"],
+  ["link", "accent"],
 ]
 
 // Input borders and the focus ring must stand out from every surface they are drawn on
@@ -79,6 +83,10 @@ describe.each(palettes)("$name contrast", (palette) => {
 
   it(`gives the icon on an available pip ${NON_TEXT}:1 on --muted`, () => {
     expect(contrastRatio(WHITE, token(palette, "muted"))).toBeGreaterThanOrEqual(NON_TEXT)
+  })
+
+  it(`gives white text on --muted, such as Markdown code, ${TEXT}:1`, () => {
+    expect(contrastRatio(WHITE, token(palette, "muted"))).toBeGreaterThanOrEqual(TEXT)
   })
 
   // A preset sheet colour replaces --primary with its shade for the palette's theme. Text on it is

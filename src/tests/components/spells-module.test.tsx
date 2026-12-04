@@ -105,26 +105,26 @@ describe("SpellsModule", () => {
       expect(screen.getByText("Prepared Spells")).toBeInTheDocument()
     })
 
-    it("shows the prepared count alone when no Prepared Spells feature applies", () => {
+    it("shows the prepared count alone when no feature gives a limit", () => {
       const spells = [makeSpell({ id: "a", level: 1, prepared: true }), makeSpell({ id: "b", level: 1, prepared: false })]
       render(() => <SpellsModule character={makeCharacter({ spells })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("prepared-spells")).toHaveTextContent(/^Prepared Spells1$/)
     })
 
-    it("shows the prepared count against the Prepared Spells features' total, naming each in its tooltip", async () => {
+    it("shows the prepared count against the features' total, naming each in its tooltip", async () => {
       const prepared = (id: string, name: string, source: "class-feature" | "feat", count: number) => ({
-        id, name, description: "", source, featureType: "Prepared Spells" as const, levelEffects: [{ level: 1, effects: { preparedSpells: count } }],
+        id, name, description: "", source, featureType: "Spellcasting" as const, levelEffects: [{ level: 1, effects: { preparedSpells: count } }],
       })
       const character = makeCharacter({
         spells: [makeSpell({ id: "a", level: 1, prepared: true }), makeSpell({ id: "b", level: 2, prepared: true }), makeSpell({ id: "c", level: 0, prepared: true })],
-        classFeatures: [prepared("p1", "Prepared Spells", "class-feature", 4)],
+        classFeatures: [prepared("p1", "Spellcasting", "class-feature", 4)],
         feats: [prepared("p2", "Magic Initiate", "feat", 1)],
       })
       render(() => <SpellsModule character={character} onUpdate={vi.fn()} />)
       // Cantrips are never prepared spells
       expect(screen.getByTestId("prepared-spells")).toHaveTextContent(/^Prepared Spells2 \/ 5$/)
       const trigger = screen.getByRole("group", { name: "Prepared Spells: 2 of 5" })
-      await expectTapTooltip(trigger, "4 (Prepared Spells Class Feature) + 1 (Magic Initiate Feat)")
+      await expectTapTooltip(trigger, "4 (Spellcasting Class Feature) + 1 (Magic Initiate Feat)")
     })
 
     it("does not show stat bar when there are no spells", () => {
@@ -163,6 +163,9 @@ describe("SpellsModule", () => {
       })
       expect(screen.getByText("Fire Bolt")).toBeInTheDocument()
       expect(screen.queryByText("Mage Hand")).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId("spell-search-input-clear"))
+      expect(screen.getByText("Mage Hand")).toBeInTheDocument()
     })
   })
 
@@ -544,7 +547,7 @@ describe("SpellsModule", () => {
       // Added after the character's own class features, which are kept
       expect(saved.classFeatures?.slice(0, -1)).toEqual(character.classFeatures)
       expect(saved.classFeatures?.at(-1)).toMatchObject({
-        name: "Spellcasting & Spell Slots",
+        name: "Spellcasting",
         source: "class-feature",
         featureType: "Spellcasting",
         levelEffects: [{ level: 1, effects: { spellSlots: { 1: 2 } } }],
@@ -670,6 +673,13 @@ describe("SpellsModule", () => {
     })
   })
 
+  it("lists the trigger of a spell that has one", () => {
+    const shield = makeSpell({ id: "shield", name: "Shield", castingTime: "1 reaction", trigger: "When you are hit" })
+    render(() => <SpellsModule character={makeCharacter({ spells: [shield, makeSpell()] })} onUpdate={vi.fn()} />)
+    expect(screen.getByTestId("spell-trigger-shield")).toHaveTextContent("Trigger: When you are hit")
+    expect(screen.queryByTestId("spell-trigger-spell-1")).not.toBeInTheDocument()
+  })
+
   describe("skill advantage and disadvantage", () => {
     const enhance = makeSpell({
       id: "enhance", name: "Enhance Ability", level: 2, concentration: true, duration: "Concentration, up to 1 hour",
@@ -719,8 +729,8 @@ describe("SpellsModule", () => {
     beforeEach(() => cleanupPortals())
 
     const lifeDomain = (overrides: Partial<Feature> = {}): Feature => ({
-      id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells",
-      levelEffects: [{ level: 1, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true } }],
+      id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Granted Spells",
+      levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }],
       ...overrides,
     })
     const bless = makeSpell({ id: "bless", name: "Bless", level: 1, prepared: false })
@@ -735,7 +745,7 @@ describe("SpellsModule", () => {
     })
 
     it("shows a chip for each feature and item that gives a spell", () => {
-      const ring = makeMagicItem({ modifiers: { grantedSpells: [{ spellId: "bless", charges: 0 }] } })
+      const ring = makeMagicItem({ modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] } })
       render(() => <SpellsModule character={makeCharacter({ spells: [bless], equipment: [ring], classFeatures: [lifeDomain()] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("1st Level"))
       expect(screen.getByTestId("spell-granted-bless-feature:life")).toHaveTextContent("Granted: Life Domain Class Feature")
@@ -743,7 +753,7 @@ describe("SpellsModule", () => {
     })
 
     it("dims a source that doesn't give the spell now, with a tooltip saying why", () => {
-      const ring = makeMagicItem({ equipped: false, modifiers: { grantedSpells: [{ spellId: "shield", charges: 0 }] } })
+      const ring = makeMagicItem({ equipped: false, modifiers: { grantedSpells: [{ spellId: "shield", chargesPerCast: 0 }] } })
       render(() => <SpellsModule character={makeCharacter({ spells: [shield], equipment: [ring] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("1st Level"))
       const chip = screen.getByTestId("spell-granted-shield-inactive-item:item-1")
@@ -772,7 +782,7 @@ describe("SpellsModule", () => {
     })
 
     it("leaves Prepared editable while the feature's tier isn't reached", () => {
-      const later = lifeDomain({ levelEffects: [{ level: 5, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true } }] })
+      const later = lifeDomain({ levelEffects: [{ level: 5, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] })
       render(() => <SpellsModule character={makeCharacter({ level: 1, spells: [bless], classFeatures: [later] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("1st Level"))
       expect(screen.getByRole("checkbox", { name: /Prepared: Bless/ })).toBeEnabled()
@@ -782,14 +792,14 @@ describe("SpellsModule", () => {
 
     it("removes a deleted spell from the features and items that gave it, keeping them", () => {
       const onUpdate = vi.fn()
-      const ring = makeMagicItem({ modifiers: { grantedSpells: [{ spellId: "bless", charges: 0 }] } })
-      render(() => <SpellsModule character={makeCharacter({ spells: [bless, shield], equipment: [ring], classFeatures: [lifeDomain({ spellCastsSpent: { bless: 1 } })] })} onUpdate={onUpdate} />)
+      const ring = makeMagicItem({ modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] } })
+      render(() => <SpellsModule character={makeCharacter({ spells: [bless, shield], equipment: [ring], classFeatures: [lifeDomain({ spentFreeCastsBySpellId: { bless: 1 } })] })} onUpdate={onUpdate} />)
       fireEvent.click(screen.getByText("1st Level"))
       confirmClick(screen.getByTestId("delete-spell-bless"))
       const updated: Character = onUpdate.mock.calls[0][0]
       expect(updated.spells.map((spell) => spell.id)).toEqual(["shield"])
-      expect(updated.classFeatures![0].levelEffects![0].effects.grantedSpells).toEqual([])
-      expect(updated.classFeatures![0].spellCastsSpent).toBeUndefined()
+      expect(updated.classFeatures![0].levelEffects![0].effects.grantedSpellIds).toEqual([])
+      expect(updated.classFeatures![0].spentFreeCastsBySpellId).toBeUndefined()
       expect(updated.equipment[0]).toEqual(expect.objectContaining({ id: "item-1", modifiers: {} }))
     })
   })

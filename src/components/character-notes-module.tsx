@@ -22,7 +22,6 @@ const NOTES_FIELDS = [
 ] as const satisfies readonly (keyof Character)[]
 type NotesField = (typeof NOTES_FIELDS)[number]
 
-// The fields this module's edit form shows (see useModuleEdit for how Save writes them)
 const toDraft = (c: Character) => pickFields(c, NOTES_FIELDS)
 
 export function CharacterNotesModule(props: CharacterNotesModuleProps) {
@@ -80,7 +79,7 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
     <EditableModule
       data-sem="character-notes-module"
       data-test="character-notes-module"
-      icon={<FileText class="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={<FileText class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Character Background & Notes"
       isEditing={edit.isEditing()}
       onEdit={edit.start}
@@ -91,7 +90,6 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
     >
         {edit.isEditing() ? (
           <>
-            {/* Physical Details */}
             <div>
               <Label class="text-sm font-semibold">Physical Details</Label>
               <div class="grid grid-cols-3 gap-3 mt-2">
@@ -189,7 +187,6 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
 
             <Separator />
 
-            {/* 2014 edition-specific fields */}
             <Show when={edition() === "2014"}>
               <div>
                 <Label for="allies-organizations">Allies & Organizations</Label>
@@ -232,7 +229,6 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
           </>
         ) : (
           <>
-            {/* Physical Details */}
             <div>
               <h2 class="font-semibold mb-2 text-sm text-muted-foreground">Physical Details</h2>
               <div class="grid grid-cols-3 gap-2">
@@ -257,7 +253,6 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
 
             <Separator />
 
-            {/* 2014-only view */}
             <Show when={edition() === "2014"}>
               <For each={EDITION_2014_FIELDS}>{(f) => renderMarkdownField(f)}</For>
 

@@ -10,12 +10,9 @@ import {
 const CC_BY_4_LEGAL_CODE = "https://creativecommons.org/licenses/by/4.0/legalcode"
 
 /**
- * A URL linked in running text. The URLs below are longer than a phone-width line, so unlike
- * INLINE_LINK_TARGET (which keeps a link on one line) this one may break anywhere. It is one
- * inline-block box, which pushes the text beside it aside rather than covering it, and py-3 makes
- * it at least 44px tall. The punctuation after the URL goes inside the box (`trailing`), so it
- * follows the URL's last character instead of dropping onto a line of its own; only the URL is
- * underlined.
+ * The URLs are longer than a phone-width line, so unlike INLINE_LINK_TARGET this may break anywhere. Being
+ * one inline-block box, it pushes the text beside it aside rather than covering it. `trailing` punctuation
+ * goes inside the box, or it would drop onto a line of its own.
  */
 function ExternalLink(props: { href: string; trailing?: string }) {
   return (
@@ -31,11 +28,8 @@ function ExternalLink(props: { href: string; trailing?: string }) {
 }
 
 /**
- * The footer's Attribution link and the dialog it opens: the sources whose material the app uses.
- *
- * The app follows both editions of the rules, so it credits both System Reference Documents. Each
- * statement is the one its document's legal page asks for, word for word (CC BY 4.0 requires it);
- * Wizards of the Coast asks for no other attribution to it beside these.
+ * The app follows both editions of the rules, so it credits both System Reference Documents. CC BY 4.0
+ * requires each statement word for word, and Wizards of the Coast asks for no other attribution beside them.
  */
 export function AttributionModal() {
   return (

@@ -37,7 +37,7 @@ function expectMigrated(character: Character) {
   // The single `uses` field moved to where each kind of item keeps it
   const wand = character.equipment.find((e) => e.name === "Wand of Magic Missiles")!
   const potion = character.equipment.find((e) => e.name === "Potion of Healing")!
-  expect(wand).toMatchObject({ charges: 2 })
+  expect(wand).toMatchObject({ spentCharges: 2 })
   expect(potion).toMatchObject({ consumedUses: 1 })
   expect(wand).not.toHaveProperty("uses")
   expect(potion).not.toHaveProperty("uses")
@@ -48,6 +48,11 @@ function expectMigrated(character: Character) {
   expect(character).toHaveProperty("useCalculatedArmorClass")
   expect(character.spentSpellSlots).toEqual({ 1: 1 })
   expect(character).not.toHaveProperty("spellSlots")
+  // Each custom action became one class feature, set aside in the card layout as before
+  expect(features.filter((f) => f.id === "la-shove")).toEqual([expect.objectContaining({ name: "Shove", featureType: "Action", actionKind: "action", attackBonus: 4 })])
+  expect(features.filter((f) => f.id === "la-parry")).toEqual([expect.objectContaining({ name: "Parry", featureType: "Action", actionKind: "reaction", trigger: "When hit in melee" })])
+  expect(character.actionLayout).toEqual({ action: { main: [], more: ["feature:la-shove"] } })
+  for (const field of ["attacks", "bonusActions", "reactions", "otherActions"]) expect(character).not.toHaveProperty(field)
 }
 
 /** The generated features are listed on the Features tab. */
@@ -124,7 +129,7 @@ test.describe("A character saved by an older version", () => {
     await makeAnEdit(page)
     await reload(page)
     const saved = await storedCharacter(page, character.id)
-    expect(saved.equipment[0].modifiers).toEqual({ grantedSpells: [{ spellId: "shield", charges: 0 }] })
+    expect(saved.equipment[0].modifiers).toEqual({ grantedSpells: [{ spellId: "shield", chargesPerCast: 0 }] })
     expect(saved.spells.map((s: { id: string }) => s.id)).toEqual(["shield", "absorb", "lost"])
     for (const savedSpell of saved.spells) {
       expect(savedSpell).not.toHaveProperty("grantedBy")

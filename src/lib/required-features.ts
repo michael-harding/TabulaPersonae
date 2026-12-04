@@ -5,25 +5,18 @@ export type FeatureListField = (typeof FEATURE_LIST_FIELDS)[number]
 
 interface FeatureSpec<Type extends FeatureTypeValue = FeatureTypeValue> {
   type: Type
-  /** The list the feature lives in. */
   field: FeatureListField
   source: FeatureKind
   name: string
   description: string
-  /** Its starting values, for a character that has no feature of this type yet. */
   effects: () => FeatureEffects
 }
 
-/** The levels most classes give an Ability Score Improvement (or another feat) at. */
 export const DEFAULT_ABILITY_SCORE_IMPROVEMENT_LEVELS: readonly number[] = [4, 8, 12, 16, 19]
 
 /**
- * The features every character has exactly one of: those a character can only get from its class
- * (the hit die, its Ability Score Improvement levels) or species (creature type, size). Required-ness comes from the Feature Type alone:
- * these types are not offered in the Feature Type menu, a required feature's form has no Feature Type
- * field (the type is its title), and it cannot be deleted, so the one feature of each type in its
- * list is the required one. Any other
- * feature of the type is relabelled "<type> (legacy)" by ensureRequiredFeatures.
+ * What makes a feature the required one is its type alone. These types can't be picked, changed or deleted,
+ * and ensureRequiredFeatures relabels any other feature of the type "<type> (legacy)".
  */
 const REQUIRED_FEATURES: FeatureSpec<RequiredFeatureType>[] = [
   {
@@ -61,9 +54,8 @@ const REQUIRED_FEATURES: FeatureSpec<RequiredFeatureType>[] = [
 ]
 
 /**
- * Ordinary features a new character starts with, which the player can change or delete. Speed and
- * languages can come from several features (a species trait, a feat, a background), so neither is
- * required, and an existing character never gets these added.
+ * Not required, since speed and languages can come from several features. An existing character never gets
+ * these added.
  */
 const STARTER_FEATURES: FeatureSpec[] = [
   {
@@ -92,15 +84,11 @@ export function isRequiredFeatureType(type: string | undefined): type is Require
   return (REQUIRED_FEATURE_TYPES as readonly string[]).includes(type ?? "")
 }
 
-/** Whether this feature is one of the required ones, which can't be deleted or change type. */
 export function isRequiredFeature(feature: Pick<Feature, "featureType">): boolean {
   return isRequiredFeatureType(feature.featureType)
 }
 
-/**
- * The type whose effect fields a feature edits and displays: a legacy type behaves exactly like the
- * required type it was relabelled from.
- */
+/** A legacy type behaves exactly like the required type it was relabelled from. */
 export function effectFeatureType(type: FeatureTypeValue): FeatureTypeValue {
   if (!type.endsWith(LEGACY_SUFFIX)) return type
   const base = type.slice(0, -LEGACY_SUFFIX.length)
@@ -118,7 +106,6 @@ function makeFeature(spec: FeatureSpec): Feature {
   }
 }
 
-/** A new character's features: the required ones, then the starter ones. For createDefaultCharacter. */
 export function createStartingFeatures(): Pick<Character, "classFeatures" | "speciesTraits"> {
   const specs = [...REQUIRED_FEATURES, ...STARTER_FEATURES]
   return {
@@ -128,17 +115,11 @@ export function createStartingFeatures(): Pick<Character, "classFeatures" | "spe
 }
 
 /**
- * Gives a character exactly one feature of each required type, in that type's list:
- * - the first feature of the type already in its list becomes the required one, as it is;
- * - a list with none gets a new one with the starting values, placed first in the list. Size and
- *   the hit die take the value of the last feature that sets them, so an existing feature that
- *   grants one, under another type, keeps winning;
- * - every other feature of the type, in any list, becomes "<type> (legacy)". Only the label changes:
- *   its effects still apply, so no calculated value moves.
- *
- * Expects each feature's featureType to be set already (see the backfill in migrateCharacter).
- * Returns only the lists that changed, or undefined when none did, so running it again on its own
- * result changes nothing.
+ * The first feature of each required type in its own list becomes the required one. Any other becomes
+ * "<type> (legacy)", which changes only its label, so no calculated value moves. A missing one is added at
+ * the start of its list, because the last feature to set a size or hit die wins, and an existing grant must
+ * keep winning.
+ * Every featureType must already be set. Returns only the lists that changed, or undefined when none did.
  */
 export function ensureRequiredFeatures(
   lists: Record<FeatureListField, Feature[]>,

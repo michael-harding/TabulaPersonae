@@ -12,30 +12,25 @@ import { SHEET_BACKGROUND_PRESETS } from "@/lib/sheet-background"
 import { normalizeHex, oklchToHex, readableOn, SHEET_COLOR_PRESETS } from "@/lib/sheet-color"
 import { cn, HOVER_ACCENT, TOUCH_TARGET, TOUCH_TARGET_BOX } from "@/lib/utils"
 
-// The open character's own settings, shown in the sidebar menu (src/components/sidebar-menu.tsx).
-// Each section has its own heading, so a section that is not offered takes its heading with it.
-
 interface SettingsSectionProps {
   character: Character
   onUpdate: (character: Character) => void
 }
 
 const UNSET_CUSTOM_SWATCH = oklchToHex({ l: 0.75, c: 0, h: 0 })
-// A swatch can be any colour, so what marks it out comes from the theme: its border and this ring.
-// The ring's gap takes the colour of the surface the swatches sit on, the sidebar's background.
+// A swatch can be any colour, so the ring takes the theme's. Its gap matches the sidebar's background.
 const SELECTED_SWATCH_RING = "0 0 0 2px var(--background), 0 0 0 4px var(--foreground)"
 
 const SECTION = "flex flex-col gap-3 border-t px-4 py-4"
-const HEADING = "flex items-center gap-2 text-sm font-semibold"
+export const SIDEBAR_HEADING = "flex items-center gap-2 text-sm font-semibold"
 
-/** Edition, sheet colour and sheet background. */
 export function SheetSettingsSection(props: SettingsSectionProps) {
   const headingId = createUniqueId()
   const edition = () => props.character.edition ?? "2024"
 
   return (
     <section data-sem="sheet-settings-section" aria-labelledby={headingId} class={SECTION}>
-      <h3 id={headingId} class={HEADING}>
+      <h3 id={headingId} class={SIDEBAR_HEADING}>
         <Settings2 class="h-4 w-4 text-primary" aria-hidden="true" />
         Sheet Settings
       </h3>
@@ -51,14 +46,13 @@ export function SheetSettingsSection(props: SettingsSectionProps) {
         />
       </div>
 
-      {/* Each preset shows the shade it gives the sheet's current theme */}
       <ColorSwatches
         label="Sheet Color"
         id="sheet-color"
         noun="theme color"
         presets={SHEET_COLOR_PRESETS.map((p) => ({ name: p.name, value: p.value, light: p.light, dark: p.dark }))}
         value={props.character.sheetColor}
-        unsetCustom="#6366f1"
+        customPickerDefault="#6366f1"
         onChange={(sheetColor) => props.onUpdate({ ...props.character, sheetColor })}
       />
 
@@ -68,7 +62,7 @@ export function SheetSettingsSection(props: SettingsSectionProps) {
         noun="background color"
         presets={SHEET_BACKGROUND_PRESETS.map((p) => ({ name: p.name, value: p.value, light: p.value, dark: p.value }))}
         value={props.character.sheetBackground}
-        unsetCustom="#ffffff"
+        customPickerDefault="#ffffff"
         onChange={(sheetBackground) => props.onUpdate({ ...props.character, sheetBackground })}
       />
     </section>
@@ -77,19 +71,15 @@ export function SheetSettingsSection(props: SettingsSectionProps) {
 
 interface ColorSwatchesProps {
   label: string
-  /** Prefix of each control's data-test */
   id: string
-  /** What each swatch's accessible name calls the colour: "Red theme color" */
+  /** Completes each swatch's accessible name: "theme color" gives "Red theme color". */
   noun: string
-  /** Each preset's stored value, and the colour its swatch shows in each theme */
   presets: { name: string; value: string; light: string; dark: string }[]
   value: string | undefined
-  /** The colour the custom picker opens on when no custom colour is set */
-  unsetCustom: string
+  customPickerDefault: string
   onChange: (value: string | undefined) => void
 }
 
-/** A row of preset swatches, a custom colour picker, and a reset once a colour is set. */
 function ColorSwatches(props: ColorSwatchesProps) {
   const selected = () => (props.value == null ? null : normalizeHex(props.value))
   const isCustom = () => selected() != null && !props.presets.some((p) => p.value === selected())
@@ -98,7 +88,6 @@ function ColorSwatches(props: ColorSwatchesProps) {
   return (
     <div class="flex flex-col gap-1">
       <Label class="text-sm font-medium">{props.label}</Label>
-      {/* Seven 44px swatches are wider than the sidebar, so they wrap */}
       <div data-test={`${props.id}-swatches`} class="flex flex-wrap items-center">
         <For each={props.presets}>
           {(preset) => (
@@ -136,7 +125,7 @@ function ColorSwatches(props: ColorSwatchesProps) {
               type="color"
               data-test={`${props.id}-custom-input`}
               aria-label={isCustom() ? `Custom ${props.noun}, selected` : `Custom ${props.noun}`}
-              value={isCustom() ? selected()! : props.unsetCustom}
+              value={isCustom() ? selected()! : props.customPickerDefault}
               onInput={(e) => props.onChange(e.currentTarget.value)}
               class="absolute inset-0 w-full h-full cursor-pointer border-none p-0 opacity-0"
             />
@@ -160,10 +149,7 @@ function ColorSwatches(props: ColorSwatchesProps) {
   )
 }
 
-/**
- * Public sharing. A shared sheet is read from the account's database, so without a signed-in user
- * there is nothing to share and no link to give out: the section is not shown at all.
- */
+/** A shared sheet is read from the account's database, so a guest has nothing to share. */
 export function SharingSection(props: SettingsSectionProps) {
   const { user } = useAuth()
   return (
@@ -184,7 +170,7 @@ function SharingContent(props: SettingsSectionProps) {
 
   return (
     <section data-sem="sharing-section" aria-labelledby={headingId} class={SECTION}>
-      <h3 id={headingId} class={HEADING}>
+      <h3 id={headingId} class={SIDEBAR_HEADING}>
         <Share2 class="h-4 w-4 text-primary" aria-hidden="true" />
         Sheet Sharing
       </h3>

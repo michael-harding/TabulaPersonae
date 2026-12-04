@@ -109,7 +109,7 @@ test.describe("Spells in effect", () => {
 const lastingFeature = {
   ...testCharacter,
   classFeatures: testCharacter.classFeatures?.map((feature) => (feature.id === "cf3"
-    ? { ...feature, name: "Rage", duration: "10 minutes", maxUses: 3, uses: 1, rollAdvantage: ["strength-save" as const] }
+    ? { ...feature, name: "Rage", duration: "10 minutes", maxUses: 3, spentUses: 1, rollAdvantage: ["strength-save" as const] }
     : feature)),
 }
 
@@ -120,6 +120,18 @@ test.describe("Features that last", () => {
       await expect(page.locator('[data-test="action-card-feature-cf3"]')).toHaveScreenshot(`action-card-feature-${state}.png`)
     })
   }
+
+  test("action card — spending another feature's uses", async ({ page }) => {
+    const channelDivinity = { id: "cd", name: "Channel Divinity", description: "", source: "class-feature" as const, featureType: "Action" as const, actionKind: "other" as const, maxUses: 2, spentUses: 1 }
+    const classFeatures = [
+      ...(lastingFeature.classFeatures ?? []).map((feature) => (feature.id === "cf3"
+        ? { ...feature, name: "Conjure Undead", duration: "1 hour", maxUses: undefined, spentUses: undefined, usesFromFeatureId: "cd" }
+        : feature)),
+      channelDivinity,
+    ]
+    await openSheet(page, { ...testCharacter, classFeatures }, { tab: "Combat" })
+    await expect(page.locator('[data-test="action-card-feature-cf3"]')).toHaveScreenshot("action-card-feature-uses-source.png")
+  })
 })
 
 test.describe("ActionsModule component", () => {
@@ -139,5 +151,14 @@ test.describe("SpellsModule component", () => {
     await card.locator('[data-test="spells-module-edit"]').click()
     await parkPointer(page)
     await expect(card).toHaveScreenshot("spells-module-edit.png")
+  })
+})
+
+test.describe("SearchInput component", () => {
+  test("with text to clear", async ({ page }) => {
+    await openSheet(page, testCharacter, { tab: "Inventory" })
+    await page.locator('[data-test="equipment-search-input"]').fill("ring")
+    await page.locator('[data-test="equipment-search-input"]').blur()
+    await expect(page.locator('[data-test="equipment-search-input-field"]')).toHaveScreenshot("search-input-with-text.png")
   })
 })

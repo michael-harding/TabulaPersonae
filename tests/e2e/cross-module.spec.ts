@@ -56,7 +56,7 @@ test.describe("Effects that cross modules", () => {
   test("using a feature that lasts shows it in the stats bar and gives its advantage until a rest ends it", async ({ page }) => {
     const rage: Feature = {
       id: "rage", name: "Rage", description: "", source: "class-feature", featureType: "Action", actionKind: "bonus-action",
-      duration: "10 minutes", maxUses: 2, uses: 0, rechargeOn: "long-rest", rollAdvantage: ["strength-save"],
+      duration: "10 minutes", maxUses: 2, spentUses: 0, rechargeOn: "long-rest", rollAdvantage: ["strength-save"],
     }
     await seedGuest(page, { ...testCharacter, classFeatures: [...(testCharacter.classFeatures ?? []), rage] })
     await openSheet(page, testCharacter.id)
@@ -81,6 +81,29 @@ test.describe("Effects that cross modules", () => {
     await expect(pill).toHaveCount(0)
     await expect(strengthSave).toHaveCount(0)
     await expect(card.getByRole("button", { name: "Use Rage" })).toBeEnabled()
+  })
+
+  test("a feature set to spend another's uses spends them from its own card", async ({ page }) => {
+    const feature = { description: "", source: "class-feature", featureType: "Action" } as const
+    const channelDivinity: Feature = { ...feature, id: "cd", name: "Channel Divinity", actionKind: "other", maxUses: 2, spentUses: 1, rechargeOn: "short-rest" }
+    const conjureUndead: Feature = { ...feature, id: "undead", name: "Conjure Undead", actionKind: "action", duration: "1 hour" }
+    await seedGuest(page, { ...testCharacter, classFeatures: [...(testCharacter.classFeatures ?? []), channelDivinity, conjureUndead] })
+    await openSheet(page, testCharacter.id)
+    const card = page.locator('[data-test="action-card-feature-undead"]')
+    await card.locator('[data-test="action-card-feature-undead-name"]').click()
+    await page.locator('[data-test="action-card-feature-undead-expanded-edit-button"]').click()
+    await page.locator('[data-test="feature-uses-source-select"]').click()
+    await page.getByRole("option", { name: "Channel Divinity" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+
+    await expect(card).toContainText("Channel Divinity (1/2)")
+    await card.getByRole("button", { name: "Use Conjure Undead" }).click()
+    await expect(page.locator('[data-test="status-duration-undead"]')).toContainText("Conjure Undead")
+    await card.getByRole("button", { name: "End Conjure Undead" }).click()
+    await reload(page)
+    await expect(card).toContainText("Channel Divinity (0/2)")
+    await expect(card.getByRole("button", { name: "Use Conjure Undead" })).toBeDisabled()
   })
 
   test("raising Wisdom raises passive Perception on Combat Stats", async ({ page }) => {

@@ -2,15 +2,8 @@ import type { AbilityScores, Feature, FeatureEffects, FeatureLevelEffect, Featur
 import { ABILITY_ABBREVIATIONS, ABILITY_KEYS, advantageParts, formatModifier, ordinal, SENSE_LABELS, SENSE_TYPES, SKILL_DISPLAY_NAMES, SPELL_SLOT_LEVELS } from "./character-utils"
 import { effectFeatureType } from "./required-features"
 
-// Formats one tier's effects into a single human-readable summary line for card display, keyed off
-// the same featureType switch LevelEffectRow (features-module.tsx) uses to decide which fields are relevant. Returns ''
-// when nothing in this tier is populated (e.g. a freshly added, still-empty tier) so callers can
-// filter it out rather than rendering a blank line — mirrors the "only show populated fields" idiom
-// used by the Spell/Equipment cards' <Show when={field}> rows.
-/** Names a spell by id, for a 'Spells' feature's line. */
 export type SpellNameResolver = (spellId: string) => string
 
-/** The resolver for a character's spells. A spell no longer in the list (an imported file) is named as such. */
 export function spellNameResolver(spells: readonly Pick<Spell, "id" | "name">[] | undefined): SpellNameResolver {
   const names = new Map((spells ?? []).map((spell) => [spell.id, spell.name]))
   return (spellId) => names.get(spellId) ?? "Unknown spell"
@@ -41,9 +34,6 @@ export function formatFeatureEffectsLine(featureType: FeatureTypeValue, effects:
       break
     case 'Ability Score Improvement':
       if ((effects.abilityScoreImprovementLevels?.length ?? 0) > 0) parts.push(`Levels: ${effects.abilityScoreImprovementLevels!.join(', ')}`)
-      break
-    case 'Prepared Spells':
-      if (effects.preparedSpells) parts.push(`Prepared Spells: ${effects.preparedSpells}`)
       break
     case 'Saving Throw Proficiency':
       if ((effects.savingThrowProficiencies?.length ?? 0) > 0) {
@@ -110,17 +100,18 @@ export function formatFeatureEffectsLine(featureType: FeatureTypeValue, effects:
       fmtGroup('Base Max', effects.abilityScoreBaseMax, (v) => `${v}`)
       break
     }
-    case 'Spells': {
-      const ids = effects.grantedSpells ?? []
+    case 'Granted Spells': {
+      const ids = effects.grantedSpellIds ?? []
       if (ids.length === 0) break
       parts.push(`Spells: ${ids.map((id) => spellName?.(id) ?? "Unknown spell").join(', ')}`)
-      if (effects.grantedSpellsSlots) parts.push('Always prepared')
+      if (effects.grantedSpellsUseSlots) parts.push('Always prepared')
       const freeCasts = effects.grantedSpellsFreeCasts ?? 0
       if (freeCasts > 0) parts.push(`${freeCasts} free cast${freeCasts === 1 ? '' : 's'} each`)
       break
     }
-    // The ability is the whole feature's, so it gets a line of its own (see featureEffectLines)
+    // The ability gets a line of its own (see featureEffectLines)
     case 'Spellcasting': {
+      if (effects.preparedSpells) parts.push(`Prepared Spells: ${effects.preparedSpells}`)
       const slots = SPELL_SLOT_LEVELS.filter((level) => (effects.spellSlots?.[level] ?? 0) > 0)
       if (slots.length > 0) parts.push(`Spell Slots: ${slots.map((level) => `${effects.spellSlots![level]} × ${ordinal(level)}`).join(', ')}`)
       break
@@ -129,12 +120,8 @@ export function formatFeatureEffectsLine(featureType: FeatureTypeValue, effects:
   return parts.join(' · ')
 }
 
-// Builds the display lines for a feature's levelEffects — one line per tier that has anything
-// populated (a tier added and never filled in is dropped silently rather than rendering blank).
-// 'Action' never reaches here (see the Features module's card JSX, which only calls this for other featureTypes), and
-// 'Custom' has no tiers.
-// `level` is null for a line about the whole feature rather than one tier: a Spellcasting
-// feature's ability, which every tier carries.
+// `level` is null for a line about the whole feature rather than one tier, such as a Spellcasting feature's
+// ability
 export function featureEffectLines(feature: Feature, spellName?: SpellNameResolver): { level: number | null; text: string }[] {
   const type = effectFeatureType(feature.featureType ?? 'Custom')
   const tierLines = (feature.levelEffects ?? [])
@@ -144,7 +131,7 @@ export function featureEffectLines(feature: Feature, spellName?: SpellNameResolv
   return ability ? [{ level: null, text: `Spellcasting Ability: ${ABILITY_ABBREVIATIONS[ability]}` }, ...tierLines] : tierLines
 }
 
-// A Spellcasting feature's ability: every row carries it, so the first row that has one
+// Every tier carries it, so the first one that has it will do
 export function spellcastingAbilityOf(tiers: FeatureLevelEffect[]): keyof AbilityScores | undefined {
   return tiers.find((tier) => tier.effects.spellcastingAbility)?.effects.spellcastingAbility
 }

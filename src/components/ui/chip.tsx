@@ -3,16 +3,9 @@ import { ComponentProps, splitProps } from "solid-js"
 
 import { cn } from "@/lib/utils"
 
-// The one pill style for both the display Chip and the interactive ChipButton/CheckableChip
-// (chip-button.tsx), so a value looks the same whether it is being shown or edited.
-//
-// `variant` picks the colours, including the hover style: with `interactive` set, the pill's
-// background and border both change while its control is hovered. That is keyed off `group-hover`
-// because the control is the ≥44px box around the pill (see ChipButton), not the pill itself; a
-// display Chip leaves `interactive` unset and so has no hover state.
-//
-// `removableSecondary` and `removableOutline` look like `secondary` and `outline` at rest, but
-// hover with a destructive border — use them for a chip whose click removes its value.
+// `interactive` hover styles are keyed off `group-hover` because the control is the 44px box around the pill
+// (see ChipButton), not the pill itself. The `removable` variants hover with a destructive border, for a
+// chip whose click removes its value.
 const chipVariants = cva(
   "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors",
   {
@@ -48,7 +41,6 @@ export type ChipVariant = NonNullable<VariantProps<typeof chipVariants>["variant
 
 export type ChipProps = ComponentProps<"span"> & Pick<VariantProps<typeof chipVariants>, "variant">
 
-/** A read-only pill. Its editable counterpart is ChipButton, which shares these variants. */
 export function Chip(props: ChipProps) {
   const [local, others] = splitProps(props, ["class", "variant"])
   return (

@@ -199,50 +199,6 @@ export const testCharacter: Character = {
   ],
   coins: { cp: 15, sp: 50, ep: 0, gp: 150, pp: 2 },
 
-  attacks: [
-    {
-      id: "atk1",
-      name: "Longbow Strike",
-      type: "attack",
-      attackRoll: true,
-      attackAbility: "custom",
-      attackBonus: 7,
-      damage: "1d8+4",
-      damageType: "Piercing",
-      range: "150/600 ft",
-      description: "Ranged weapon attack with proficiency",
-    },
-  ],
-  bonusActions: [
-    {
-      id: "ba1",
-      name: "Hunter's Mark",
-      type: "ability",
-      description: "Expend a spell slot to place Hunter's Mark on a creature within 90 ft, dealing an extra 1d6 damage on each hit.",
-      range: "90 ft",
-    },
-  ],
-  reactions: [
-    {
-      id: "re1",
-      name: "Uncanny Dodge",
-      type: "class-feature",
-      trigger: "An attacker you can see hits you with an attack",
-      description: "Use your reaction to halve the attack's damage against you.",
-    },
-  ],
-  otherActions: [
-    {
-      id: "oa1",
-      name: "Speak with Animals",
-      type: "ability",
-      description: "Cast as a ritual to communicate with beasts for 10 minutes.",
-      uses: 3,
-      maxUses: 3,
-      rechargeOn: "long-rest",
-    },
-  ],
-
   classFeatures: [
     {
       id: "cf1",
@@ -280,6 +236,52 @@ export const testCharacter: Character = {
         { level: 3, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 3 } } },
         { level: 5, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 4, 2: 2 } } },
       ],
+    },
+    {
+      id: "atk1",
+      name: "Longbow Strike",
+      source: "class-feature",
+      featureType: "Action",
+      actionKind: "action",
+      type: "Attack",
+      attackRoll: true,
+      attackAbility: "custom",
+      attackBonus: 7,
+      damage: "1d8+4",
+      damageType: "Piercing",
+      range: "150/600 ft",
+      description: "Ranged weapon attack with proficiency",
+    },
+    {
+      id: "ba1",
+      name: "Hunter's Mark",
+      source: "class-feature",
+      featureType: "Action",
+      actionKind: "bonus-action",
+      type: "Ability",
+      description: "Expend a spell slot to place Hunter's Mark on a creature within 90 ft, dealing an extra 1d6 damage on each hit.",
+      range: "90 ft",
+    },
+    {
+      id: "re1",
+      name: "Uncanny Dodge",
+      source: "class-feature",
+      featureType: "Action",
+      actionKind: "reaction",
+      trigger: "An attacker you can see hits you with an attack",
+      description: "Use your reaction to halve the attack's damage against you.",
+    },
+    {
+      id: "oa1",
+      name: "Speak with Animals",
+      source: "class-feature",
+      featureType: "Action",
+      actionKind: "other",
+      type: "Ability",
+      description: "Cast as a ritual to communicate with beasts for 10 minutes.",
+      spentUses: 3,
+      maxUses: 3,
+      rechargeOn: "long-rest",
     },
   ],
   speciesTraits: [
@@ -377,22 +379,27 @@ export const publicCharacter: Character = {
   class: "Warlock",
   level: 7,
   isPublic: true,
-  otherActions: [
+  classFeatures: [
+    ...(testCharacter.classFeatures ?? []).filter((feature) => feature.id !== "oa1"),
     {
       id: "oa-vis-1",
       name: "Dark One's Blessing",
-      type: "class-feature",
+      source: "class-feature",
+      featureType: "Action",
+      actionKind: "other",
       description: "Regain HP equal to Cha modifier + Warlock level when you reduce a hostile creature to 0 HP.",
-      uses: 1,
+      spentUses: 1,
       maxUses: 3,
       rechargeOn: "short-rest",
     },
     {
       id: "oa-vis-2",
       name: "Fiendish Resilience",
-      type: "class-feature",
+      source: "class-feature",
+      featureType: "Action",
+      actionKind: "other",
       description: "Choose one damage type. You gain resistance to that damage type until you use this feature again.",
-      uses: 0,
+      spentUses: 0,
       maxUses: 8,
       rechargeOn: "long-rest",
     },
@@ -412,10 +419,11 @@ export function seedLocalStorage(characters: Character[]) {
  *     recognises a character saved before them);
  *   - spellcasting ability and hit die as plain fields, before Features granted them;
  *   - a Feature without `featureType`, as PDF import created them;
- *   - items with the single `uses` field that became `charges` (magic item with charges) and
+ *   - items with the single `uses` field that became `spentCharges` (magic item with charges) and
  *     `consumedUses` (consumable);
  *   - damage resistances typed as free text;
  *   - Exhaustion as a plain condition, before it had levels;
+ *   - custom actions, and a card layout naming one, before every action was a feature, spell or item;
  *   - spell slots entered on the character, before the Spellcasting feature gave them;
  *   - no species traits, from before Creature Type and Size were required ones.
  * Not typed as Character: it is deliberately not one.
@@ -445,6 +453,11 @@ export function makeLegacyCharacter(overrides: Record<string, unknown> = {}): Re
       { id: "le-wand", name: "Wand of Magic Missiles", quantity: 1, weight: 1, description: "", equipped: true, type: "other", magic: true, maxUses: 7, uses: 2 },
       { id: "le-potion", name: "Potion of Healing", quantity: 3, weight: 0.5, description: "", equipped: false, type: "consumable", uses: 1 },
     ],
+    attacks: [{ id: "la-shove", name: "Shove", type: "attack", description: "", attackBonus: 4 }],
+    bonusActions: [],
+    reactions: [{ id: "la-parry", name: "Parry", type: "ability", description: "", trigger: "When hit in melee" }],
+    otherActions: [],
+    actionLayout: { action: { main: [], more: ["custom:la-shove"] } },
     damageResistances: ["poison"],
     // Before exhaustion had levels it was an on/off condition
     conditions: ["Exhaustion"],

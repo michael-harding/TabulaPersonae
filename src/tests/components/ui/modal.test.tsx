@@ -11,7 +11,7 @@ import {
   ModalDescription,
 } from "@/components/ui/modal"
 
-import { render, screen, fireEvent, within, cleanupPortals } from "../../test-utils"
+import { render, screen, fireEvent, waitFor, within, cleanupPortals, finishModalClosing } from "../../test-utils"
 
 // Wrap Modal with an external trigger so Kobalte's Portal initializes correctly — matches the
 // pattern used in src/tests/components/rest-modal.test.tsx for the same underlying primitive.
@@ -130,6 +130,46 @@ describe("Modal", () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     fireEvent.pointerDown(document.body)
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  describe("opened by its open prop, with no ModalTrigger", () => {
+    function openFromButton(onCloseAutoFocus?: (e: Event) => void) {
+      const [open, setOpen] = createSignal(false)
+      render(() => (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>Edit</button>
+          <input aria-label="Elsewhere" />
+          <Modal open={open()} onOpenChange={setOpen}>
+            <ModalContent onCloseAutoFocus={onCloseAutoFocus}><ModalTitle>Edit it</ModalTitle></ModalContent>
+          </Modal>
+        </>
+      ))
+      const button = screen.getByRole("button", { name: "Edit" })
+      button.focus()
+      fireEvent.click(button)
+      return { button, dialog: screen.getByRole("dialog") }
+    }
+
+    it("returns focus to what opened it, before its own close handler runs", async () => {
+      let focusedAtClose: Element | null = null
+      const { button, dialog } = openFromButton(() => { focusedAtClose = document.activeElement })
+      await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement))
+      fireEvent.keyDown(dialog, { key: "Escape" })
+      finishModalClosing(dialog)
+      await waitFor(() => expect(button).toHaveFocus())
+      expect(focusedAtClose).toBe(button)
+    })
+
+    it("leaves focus alone once it has moved elsewhere on the page", async () => {
+      const { dialog } = openFromButton()
+      await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement))
+      fireEvent.keyDown(dialog, { key: "Escape" })
+      screen.getByLabelText("Elsewhere").focus()
+      finishModalClosing(dialog)
+      await waitFor(() => expect(dialog).not.toBeInTheDocument())
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(screen.getByLabelText("Elsewhere")).toHaveFocus()
+    })
   })
 
   it("has no accessibility violations when open", async () => {

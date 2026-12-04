@@ -12,14 +12,11 @@ const FILLED: Record<AdvantageKind, string> = {
 
 type AdvantageBadgeProps = ComponentProps<"span"> & {
   kind: AdvantageKind
-  /** False draws only the outline, for an advantage or disadvantage that isn't in effect. Defaults to true. */
+  /** Draws only the outline when false, for one that isn't in effect. Defaults to true. */
   filled?: boolean
 }
 
-/**
- * The round "A" or "D" for advantage or disadvantage: the skill pips, beside a value whose roll has
- * one, and the stats bar's pills for what gives one. The letter is its only text, so give it a label where that isn't enough.
- */
+/** The letter is its only text, so give it a label where that isn't enough. */
 export function AdvantageBadge(props: AdvantageBadgeProps) {
   const [local, others] = splitProps(props, ["kind", "filled", "class"])
   return (
@@ -38,8 +35,8 @@ export function AdvantageBadge(props: AdvantageBadgeProps) {
 }
 
 /**
- * The badges beside a value or name, hidden from screen readers: whatever they're beside says the
- * same in its accessible name (see withAdvantageLabel). Nothing when there are none.
+ * Hidden from screen readers: whatever they're beside says the same in its accessible name (see
+ * withAdvantageLabel).
  */
 export function AdvantageBadges(props: { kinds: AdvantageKind[] | undefined; "data-test": string }) {
   return (

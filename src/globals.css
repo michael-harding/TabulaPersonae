@@ -30,6 +30,7 @@
   --destructive-foreground: oklch(1 0 0);
   /* Destructive as text on the page background (an error message), not as a fill. */
   --destructive-text: oklch(0.55 0.25 15);
+  --link: oklch(0.45 0.2 260);
   --border: oklch(0.9 0 0);
   --input: oklch(0.62 0 0);
   --ring: oklch(0.55 0.15 200);
@@ -70,6 +71,8 @@
   --destructive-foreground: oklch(0.95 0 0);
   /* The fill red is 2.3:1 on the dark background; text needs 4.5:1 (WCAG 1.4.3). */
   --destructive-text: oklch(0.72 0.17 15);
+  /* Lighter than --secondary, which is a fill: as text it is 3.6:1 on the dark card (WCAG 1.4.3). */
+  --link: oklch(0.72 0.13 260);
   --border: oklch(0.4 0 0);
   --input: oklch(0.55 0 0);
   --ring: oklch(0.7 0 0);
@@ -143,14 +146,23 @@
   & ol { list-style-type: decimal; padding-left: 1.5em; margin-bottom: 0.5em; }
   & li { margin-bottom: 0.25em; }
 
-  & code { background: var(--muted); border-radius: 0.25em; padding: 0.1em 0.3em; font-size: 0.875em; font-family: monospace; }
-  & pre { background: var(--muted); border-radius: 0.375em; padding: 0.75em 1em; margin-bottom: 0.5em; overflow-x: auto; }
+  & code { background: var(--muted); color: white; border-radius: 0.25em; padding: 0.1em 0.3em; font-size: 0.875em; font-family: monospace; }
+  & pre { background: var(--muted); color: white; border-radius: 0.375em; padding: 0.75em 1em; margin-bottom: 0.5em; overflow-x: auto; }
   & pre code { background: none; padding: 0; }
+
+  & .markdown-table { overflow-x: auto; margin-bottom: 0.5em; }
+  & .markdown-table:last-child { margin-bottom: 0; }
+  & table { border-collapse: collapse; }
+  & th, & td { border-block: 1px solid var(--border); padding: 0.25em 0.5em; vertical-align: top; }
+  & th { font-weight: 600; }
+  & thead, & tbody tr:hover { background: var(--accent); color: var(--accent-foreground); }
+  /* Any text-align here would override the alignment set in the Markdown */
+  & th:not([align]) { text-align: left; }
 
   & blockquote { border-left: 3px solid var(--border); padding-left: 0.75em; color: var(--muted-foreground); margin-bottom: 0.5em; font-style: italic; }
 
   & strong { font-weight: 600; }
   & em { font-style: italic; }
   & hr { border: none; border-top: 1px solid var(--border); margin: 0.75em 0; }
-  & a { color: var(--secondary); text-decoration: underline; }
+  & a { color: var(--link); text-decoration: underline; }
 }

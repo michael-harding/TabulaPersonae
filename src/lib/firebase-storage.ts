@@ -31,13 +31,22 @@ const CHARACTERS_COLLECTION = 'characters';
 // never seen — set by another device or a newer app version — which must be left alone.
 const knownFields = new Map<string, Set<string>>();
 
+let lastUpdatedAt = 0
+
+// Characters saved together (an import, a sign-in's upload) can share a millisecond, which would leave their
+// order in the character list to chance
+function nextUpdatedAt(): Timestamp {
+  lastUpdatedAt = Math.max(Date.now(), lastUpdatedAt + 1)
+  return Timestamp.fromMillis(lastUpdatedAt)
+}
+
 export async function saveCharacterToFirebase(character: Character, userId: string): Promise<boolean> {
   try {
     const rawData = { ...character, userId };
-    // Firestore rejects undefined values — strip them via JSON round-trip
-    // updatedAt is set after to preserve the Timestamp type (JSON.stringify would convert it to a plain object)
+    // Firestore rejects undefined values, which the JSON round trip drops. updatedAt is set afterwards, as
+    // the round trip would turn the Timestamp into a plain object.
     const characterData = JSON.parse(JSON.stringify(rawData));
-    characterData.updatedAt = Timestamp.now();
+    characterData.updatedAt = nextUpdatedAt();
 
     if (character.id) {
       const characterRef = doc(getDb(), CHARACTERS_COLLECTION, character.id);
@@ -60,9 +69,8 @@ export async function saveCharacterToFirebase(character: Character, userId: stri
           mergeFields: [...written, ...cleared].map((field) => new FieldPath(field)),
         });
       } catch (error) {
-        // The deletes may not have been applied, so keep those fields on record to retry. Added
-        // to the record as it is now, not as it was when this save began: a save made since may
-        // have put fields on it that neither `previous` nor `written` holds.
+        // The deletes may not have been applied, so keep those fields on record to retry. The record is read
+        // afresh, because a save made since may have added to it.
         const current = knownFields.get(character.id) ?? [];
         knownFields.set(character.id, new Set([...current, ...previous, ...written]));
         throw error;
@@ -266,10 +274,7 @@ const PENDING_WRITES_GRACE_MS = 1500;
 // With no connection nothing can arrive; this only leaves time for "there are none" to come back.
 const PENDING_WRITES_OFFLINE_GRACE_MS = 100;
 
-/**
- * Whether this device holds changes of any kind (edits, deletes, settings) that the server has
- * not confirmed. If that cannot be determined the answer is `true`, so the caller warns.
- */
+/** True when it can't be determined, so that the caller warns. */
 export async function hasUnsyncedChanges(): Promise<boolean> {
   try {
     const graceMs = navigator.onLine ? PENDING_WRITES_GRACE_MS : PENDING_WRITES_OFFLINE_GRACE_MS;

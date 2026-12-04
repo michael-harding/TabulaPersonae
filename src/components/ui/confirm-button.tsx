@@ -3,36 +3,24 @@ import { createSignal, onCleanup, Show, splitProps, type JSX } from "solid-js"
 import { Button, type ButtonProps } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-// Clicks arriving sooner than this after arming are treated as the tail of an accidental double
-// click rather than a deliberate confirmation. Elapsed time is the only test: the click event's
-// own count (`detail`) follows the system's double-click interval, which some users set to
-// several seconds, and would then swallow every deliberate second click. A held key is not
-// covered by this — its repeats can start after the window — so auto-repeated keydowns are
-// swallowed in onKeyDown instead.
+// A second click sooner than this is the tail of an accidental double click. The click event's own count
+// (`detail`) can't tell: it follows the system's double-click interval, which some users set to several
+// seconds.
 export const CONFIRM_GUARD_MS = 500
-// An armed button reverts on its own so a forgotten "Confirm" can't be hit much later by accident.
+// An armed button reverts on its own, so that a forgotten "Confirm" can't be hit much later by accident
 export const CONFIRM_TIMEOUT_MS = 4000
 
 type ConfirmButtonProps = Omit<ButtonProps, "onClick" | "aria-label" | "children"> & {
-  /** Page-unique. */
   "data-test": string
-  /** The action's verb as it should read on the button, e.g. "Delete" or "Remove". */
   verb: string
-  /** What the action applies to, used in the accessible name, e.g. a feature's name. */
   subject?: string
-  /** Runs only on the second, deliberate click. */
   onConfirm: () => void
-  /** Runs on every click before the confirm logic (e.g. to stop propagation). */
+  /** Runs on every click, not only the confirming one. */
   onClick?: (e: MouseEvent) => void
-  /** Idle content — typically an icon. Replaced by "Confirm <verb>" while armed. */
   children: JSX.Element
 }
 
-/**
- * Two-click guard for every destructive action (delete, remove, …). The first click arms the
- * button: it turns red, expands, and reads "Confirm <verb>". A second click confirms. It disarms
- * on Escape, on focus or pointer interaction elsewhere, or after CONFIRM_TIMEOUT_MS.
- */
+/** For every destructive action (delete, remove). */
 export function ConfirmButton(props: ConfirmButtonProps) {
   const [local, others] = splitProps(props, ["verb", "subject", "onConfirm", "onClick", "children", "class", "variant", "disabled"])
   const [armed, setArmed] = createSignal(false)
@@ -87,13 +75,11 @@ export function ConfirmButton(props: ConfirmButtonProps) {
       onKeyDown={(e: KeyboardEvent) => {
         if (e.key === "Escape" && armed()) {
           e.preventDefault()
-          // Only this button should react, not a surrounding Modal. The Modal's Escape handling is
-          // its own document-level listener, which stopPropagation from Solid's delegated
-          // (also document-level) handler can't block — see SelectTrigger for the same case.
+          // Keeps this Escape from also closing a surrounding Modal: see SelectTrigger
           e.stopImmediatePropagation()
           disarm()
         } else if (e.repeat && (e.key === "Enter" || e.key === " ")) {
-          // A held key must not click again: one press arms, a separate press confirms.
+          // A held key must not both arm and confirm
           e.preventDefault()
         }
       }}

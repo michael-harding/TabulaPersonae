@@ -1,7 +1,7 @@
 import { migrateCharacter, migrateCharacters } from "@/lib/character-migrations"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character, Feature } from "@/lib/character-types"
-import { getEffectiveHitDiceSize, getEffectiveSize, getEffectiveSpellcastingAbility, getSpellSlots } from "@/lib/character-utils"
+import { getEffectiveHitDiceSize, getEffectiveSize, getEffectiveSpellcastingAbility, getPreparedSpellsLimit, getSpellSlots } from "@/lib/character-utils"
 
 describe("migrateCharacter", () => {
   it("is a no-op for an already-current character", () => {
@@ -10,7 +10,7 @@ describe("migrateCharacter", () => {
   })
 
   it("keeps the Actions module's card layout, and adds none to a character without one", () => {
-    const actionLayout = { action: { main: ["custom:a1"], more: ["spell:s1"] }, reaction: { more: ["feature:f1"] } }
+    const actionLayout = { action: { main: ["weapon:w1"], more: ["spell:s1"] }, reaction: { more: ["feature:f1"] } }
     const stored = JSON.parse(JSON.stringify({ ...createDefaultCharacter(), actionLayout })) as unknown
     expect(migrateCharacter(stored).actionLayout).toEqual(actionLayout)
     expect(migrateCharacter(createDefaultCharacter())).not.toHaveProperty("actionLayout")
@@ -279,6 +279,45 @@ describe("migrateCharacter", () => {
       expect(migrateCharacter(migrated)).toBe(migrated)
     })
 
+    it.each([
+      ["Prepared Spells", "Spellcasting", { preparedSpells: 4 }],
+      ["Spells", "Granted Spells", { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 }],
+    ])("retypes a %s Feature as %s in every list, keeping the rest of it", (oldType, newType, effects) => {
+      const stored = (id: string, source: string) => ({
+        id, name: oldType, description: "From the book.", source, featureType: oldType, rechargeOn: "long-rest",
+        spentFreeCastsBySpellId: { bless: 1 }, levelEffects: [{ level: 1, effects }],
+      })
+      const base = createDefaultCharacter()
+      const migrated = migrateCharacter({
+        ...base,
+        classFeatures: [...base.classFeatures!, stored("c", "class-feature")],
+        speciesTraits: [...base.speciesTraits!, stored("s", "species-trait")],
+        backgroundFeatures: [stored("b", "background")],
+        feats: [stored("f", "feat")],
+      })
+      expect(migrated.classFeatures!.at(-1)).toEqual({ ...stored("c", "class-feature"), featureType: newType })
+      expect(migrated.speciesTraits!.at(-1)).toEqual({ ...stored("s", "species-trait"), featureType: newType })
+      expect(migrated.backgroundFeatures).toEqual([{ ...stored("b", "background"), featureType: newType }])
+      expect(migrated.feats).toEqual([{ ...stored("f", "feat"), featureType: newType }])
+      expect(migrateCharacter(migrated)).toBe(migrated)
+    })
+
+    it("keeps the spell slots and prepared spell limit of a character with a feature for each", () => {
+      const base = createDefaultCharacter()
+      const migrated = migrateCharacter({
+        ...base,
+        level: 2,
+        classFeatures: [
+          ...base.classFeatures!,
+          { id: "slots", name: "Spellcasting", description: "", source: "class-feature", featureType: "Spellcasting", levelEffects: [{ level: 1, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 2 } } }] },
+          { id: "prepared", name: "Prepared Spells", description: "", source: "class-feature", featureType: "Prepared Spells", levelEffects: [{ level: 1, effects: { preparedSpells: 4 } }, { level: 2, effects: { preparedSpells: 5 } }] },
+        ],
+      })
+      expect(getPreparedSpellsLimit(migrated)).toEqual({ total: 5, breakdown: "5 (Prepared Spells Class Feature)" })
+      expect(getSpellSlots(migrated)[1].total).toBe(2)
+      expect(getEffectiveSpellcastingAbility(migrated)).toBe("wisdom")
+    })
+
     it("gives a legacy-synthesized Spellcasting Feature the correct featureType", () => {
       const raw = { ...createDefaultCharacter(), classFeatures: [], spellcastingAbility: "intelligence", hitDice: "" }
       delete raw.useCalculatedArmorClass // saved before the calculated-value flags: a legacy character
@@ -382,7 +421,7 @@ describe("migrateCharacter", () => {
     it("take the new default name when named after the old type, and keep any other name", () => {
       const raw = createDefaultCharacter()
       const migrated = migrateCharacter({ ...raw, classFeatures: [...raw.classFeatures!, old(), old({ id: "w", name: "Wizard Spellcasting" })] })
-      expect(migrated.classFeatures!.filter((f) => f.featureType === "Spellcasting").map((f) => f.name)).toEqual(["Spellcasting & Spell Slots", "Wizard Spellcasting"])
+      expect(migrated.classFeatures!.filter((f) => f.featureType === "Spellcasting").map((f) => f.name)).toEqual(["Spellcasting", "Wizard Spellcasting"])
     })
   })
 
@@ -407,7 +446,7 @@ describe("migrateCharacter", () => {
       const raw = legacyCharacter({ level: 5, spellSlots: legacySlots({ 1: { total: 4, used: 1 }, 2: { total: 3, used: 0 }, 3: { total: 2, used: 2 } }) })
       const migrated = migrateCharacter(raw)
       expect(spellcastingFeatures(migrated)).toEqual([expect.objectContaining({
-        name: "Spellcasting & Spell Slots", source: "class-feature", featureType: "Spellcasting",
+        name: "Spellcasting", source: "class-feature", featureType: "Spellcasting",
         levelEffects: [{ level: 5, effects: { spellSlots: { 1: 4, 2: 3, 3: 2 } } }],
       })])
       expect(migrated.spentSpellSlots).toEqual({ 1: 1, 3: 2 })
@@ -443,7 +482,7 @@ describe("migrateCharacter", () => {
     it("adds the slots to a feature of the old Spellcasting Ability type", () => {
       const ability = { id: "sa", name: "Spellcasting Ability", description: "", source: "class-feature", featureType: "Spellcasting Ability", levelEffects: [{ level: 1, effects: { spellcastingAbility: "intelligence" } }] }
       const migrated = migrateCharacter(legacyCharacter({ level: 2, classFeatures: withClassFeature(ability), spellSlots: legacySlots({ 1: { total: 3, used: 0 } }) }))
-      expect(spellcastingFeatures(migrated)).toEqual([expect.objectContaining({ id: "sa", name: "Spellcasting & Spell Slots" })])
+      expect(spellcastingFeatures(migrated)).toEqual([expect.objectContaining({ id: "sa", name: "Spellcasting" })])
       expect(spellcastingFeatures(migrated)[0].levelEffects?.at(-1)).toEqual({ level: 2, effects: { spellcastingAbility: "intelligence", spellSlots: { 1: 3 } } })
     })
 
@@ -477,7 +516,7 @@ describe("migrateCharacter", () => {
     })
 
     it("adds no slots when a feature already gives some, but still drops the old field", () => {
-      const feature = { id: "slots", name: "Spellcasting & Spell Slots", description: "", source: "class-feature" as const, featureType: "Spellcasting" as const, levelEffects: [{ level: 1, effects: { spellSlots: { 1: 2 } } }] }
+      const feature = { id: "slots", name: "Spellcasting", description: "", source: "class-feature" as const, featureType: "Spellcasting" as const, levelEffects: [{ level: 1, effects: { spellSlots: { 1: 2 } } }] }
       const migrated = migrateCharacter({ ...createDefaultCharacter(), level: 3, classFeatures: withClassFeature(feature), spellSlots: legacySlots({ 1: { total: 4, used: 1 } }) })
       expect(spellcastingFeatures(migrated)).toEqual([feature])
       expect(migrated).not.toHaveProperty("spellSlots")
@@ -572,7 +611,7 @@ describe("migrateCharacter", () => {
         equipment: [{ id: "e1", name: "Wand", quantity: 1, weight: 1, description: "", equipped: true, type: "other", magic: true, maxUses: 3, uses: 2 }],
       }
       const migrated = migrateCharacter(raw)
-      expect(migrated.equipment![0].charges).toBe(2)
+      expect(migrated.equipment![0].spentCharges).toBe(2)
       expect(migrated.equipment![0].consumedUses).toBeUndefined()
       expect("uses" in migrated.equipment![0]).toBe(false)
     })
@@ -584,14 +623,14 @@ describe("migrateCharacter", () => {
       }
       const migrated = migrateCharacter(raw)
       expect(migrated.equipment![0].consumedUses).toBe(2)
-      expect(migrated.equipment![0].charges).toBeUndefined()
+      expect(migrated.equipment![0].spentCharges).toBeUndefined()
       expect("uses" in migrated.equipment![0]).toBe(false)
     })
 
     it("does not touch an item that already has no legacy uses field", () => {
       const raw = {
         ...createDefaultCharacter(),
-        equipment: [{ id: "e1", name: "Rope", quantity: 1, weight: 1, description: "", equipped: false, type: "other", charges: 0 }],
+        equipment: [{ id: "e1", name: "Rope", quantity: 1, weight: 1, description: "", equipped: false, type: "other", spentCharges: 0 }],
       }
       const migrated = migrateCharacter(raw)
       expect(migrated.equipment![0]).toEqual(raw.equipment[0])
@@ -643,21 +682,11 @@ describe("migrateCharacter", () => {
       expect(migrated).not.toHaveProperty("highlights")
     })
 
-    it("migrates the custom action lists", () => {
-      const action = { id: "a1", name: "Bite", type: "attack", description: "", attackBonus: 4 }
-      const migrated = migrateCharacter({ ...createDefaultCharacter(), attacks: [action], bonusActions: [action], reactions: [{ ...action, trigger: "x" }], otherActions: [action] })
-      for (const list of [migrated.attacks, migrated.bonusActions, migrated.reactions, migrated.otherActions]) {
-        expect(list![0]).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 4 })
-      }
-    })
-
     it("leaves entries already in the new shape untouched", () => {
       const current = feat({ attackRoll: true, attackAbility: "custom", attackBonus: 3, saveAbility: "dexterity", saveDCAbility: "constitution" })
-      const action = { id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "strength" }
-      const character = { ...createDefaultCharacter(), feats: [current], attacks: [action] }
+      const character = { ...createDefaultCharacter(), feats: [current] }
       const migrated = migrateCharacter(character)
       expect(migrated.feats![0]).toEqual(current)
-      expect(migrated.attacks![0]).toEqual(action)
       expect(migrateCharacter(migrated)).toEqual(migrated)
     })
   })
@@ -672,7 +701,7 @@ describe("migrateCharacter", () => {
     it("moves a free cast link onto the item as a cast that spends no charges", () => {
       const raw = { ...createDefaultCharacter(), equipment: [ring], spells: [spell({ grantedBy: "ring", freeCast: true })] }
       const migrated = migrateCharacter(raw)
-      expect(migrated.equipment[0].modifiers).toEqual({ grantedSpells: [{ spellId: "shield", charges: 0 }] })
+      expect(migrated.equipment[0].modifiers).toEqual({ grantedSpells: [{ spellId: "shield", chargesPerCast: 0 }] })
       expect(migrated.spells[0]).not.toHaveProperty("grantedBy")
       expect(migrated.spells[0]).not.toHaveProperty("freeCast")
     })
@@ -687,9 +716,9 @@ describe("migrateCharacter", () => {
     })
 
     it("keeps the item's other modifiers and grants, adding no second grant of a spell it already names", () => {
-      const withGrants = { ...ring, modifiers: { armorClass: 1, grantedSpells: [{ spellId: "shield", charges: 1 }] } }
+      const withGrants = { ...ring, modifiers: { armorClass: 1, grantedSpells: [{ spellId: "shield", chargesPerCast: 1 }] } }
       const raw = { ...createDefaultCharacter(), equipment: [withGrants], spells: [spell({ grantedBy: "ring", freeCast: true }), spell({ id: "aid", grantedBy: "ring", freeCast: true })] }
-      expect(migrateCharacter(raw).equipment[0].modifiers).toEqual({ armorClass: 1, grantedSpells: [{ spellId: "shield", charges: 1 }, { spellId: "aid", charges: 0 }] })
+      expect(migrateCharacter(raw).equipment[0].modifiers).toEqual({ armorClass: 1, grantedSpells: [{ spellId: "shield", chargesPerCast: 1 }, { spellId: "aid", chargesPerCast: 0 }] })
     })
 
     // The old sheet showed nothing for a link to a deleted item, so there's nothing to keep
@@ -702,6 +731,164 @@ describe("migrateCharacter", () => {
 
     it("leaves a character without links as it is", () => {
       const character = { ...createDefaultCharacter(), equipment: [ring] as Character["equipment"], spells: [spell({}) as Character["spells"][number]] }
+      expect(migrateCharacter(character)).toBe(character)
+    })
+  })
+
+  describe("upcast fields", () => {
+    const spell = (overrides: Record<string, unknown>) => ({
+      id: "fireball", name: "Fireball", level: 3, school: "Evocation", castingTime: "1 action", range: "150 feet", components: "V, S, M",
+      duration: "Instantaneous", description: "", prepared: true, known: true, ...overrides,
+    })
+    const migrateSpells = (...spells: unknown[]) => migrateCharacter({ ...createDefaultCharacter(), spells }).spells
+
+    it("moves the amounts to their new names and removes the old ones", () => {
+      expect(migrateSpells(spell({ damagePerLevel: "1d6", gainPerLevel: "1d8" }))).toEqual([spell({ damagePerSlotLevel: "1d6", gainPerSlotLevel: "1d8" })])
+    })
+
+    it("adds no amount a spell didn't have", () => {
+      const [damageOnly, blank, neither] = migrateSpells(spell({ damagePerLevel: "1d6" }), spell({ damagePerLevel: "" }), spell({}))
+      expect(damageOnly).not.toHaveProperty("gainPerSlotLevel")
+      expect(blank).not.toHaveProperty("damagePerSlotLevel")
+      expect(blank).not.toHaveProperty("damagePerLevel")
+      expect(neither).toEqual(spell({}))
+    })
+
+    it("keeps the amount already under the new name when a spell has both", () => {
+      expect(migrateSpells(spell({ damagePerLevel: "1d6", damagePerSlotLevel: "2d6" }))).toEqual([spell({ damagePerSlotLevel: "2d6" })])
+    })
+
+    it("renames them on a spell that also has an old item link", () => {
+      expect(migrateSpells(spell({ damagePerLevel: "1d6", grantedBy: "gone", freeCast: true }))).toEqual([spell({ damagePerSlotLevel: "1d6" })])
+    })
+
+    it("leaves a character already using the new names as it is", () => {
+      const character = { ...createDefaultCharacter(), spells: [spell({ damagePerSlotLevel: "1d6" })] }
+      expect(migrateCharacter(character)).toBe(character)
+    })
+  })
+
+  describe("spent counts and granted spells under their old names", () => {
+    const feature = (overrides: Record<string, unknown>) =>
+      ({ id: "f1", name: "Fey Touched", description: "", source: "feat", featureType: "Custom", ...overrides })
+    const wand = (overrides: Record<string, unknown>) =>
+      ({ id: "wand", name: "Wand", quantity: 1, weight: 1, description: "", equipped: true, type: "other", magic: true, maxUses: 7, ...overrides })
+    const migrate = (fields: Record<string, unknown>) => migrateCharacter({ ...createDefaultCharacter(), ...fields })
+
+    it.each(["classFeatures", "speciesTraits", "backgroundFeatures", "feats"] as const)("renames a feature's fields in %s", (field) => {
+      const migrated = migrate({ [field]: [feature({
+        maxUses: 3, uses: 2, spellCastsSpent: { bless: 1 },
+        levelEffects: [
+          { level: 1, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true, grantedSpellsFreeCasts: 1 } },
+          { level: 5, effects: { languages: ["Sylvan"] } },
+        ],
+      })] })
+      expect(migrated[field]!.find((f) => f.id === "f1")).toEqual(feature({
+        maxUses: 3, spentUses: 2, spentFreeCastsBySpellId: { bless: 1 },
+        levelEffects: [
+          { level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 } },
+          { level: 5, effects: { languages: ["Sylvan"] } },
+        ],
+      }))
+    })
+
+    it("renames an item's spent charges and the charges each of its spells costs", () => {
+      const migrated = migrate({ equipment: [wand({ charges: 4, modifiers: { armorClass: 1, grantedSpells: [{ spellId: "bless", charges: 2 }] } })] })
+      expect(migrated.equipment).toEqual([wand({ spentCharges: 4, modifiers: { armorClass: 1, grantedSpells: [{ spellId: "bless", chargesPerCast: 2 }] } })])
+    })
+
+    it("keeps a count of 0", () => {
+      const migrated = migrate({ feats: [feature({ uses: 0 })], equipment: [wand({ charges: 0, modifiers: { grantedSpells: [{ spellId: "bless", charges: 0 }] } })] })
+      expect(migrated.feats).toEqual([feature({ spentUses: 0 })])
+      expect(migrated.equipment).toEqual([wand({ spentCharges: 0, modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] } })])
+    })
+
+    it("keeps the value already under the new name when an entry has both", () => {
+      expect(migrate({ feats: [feature({ uses: 1, spentUses: 2 })] }).feats).toEqual([feature({ spentUses: 2 })])
+    })
+
+    it("adds an old free cast to an item whose other grants have the old name", () => {
+      const migrated = migrate({
+        equipment: [wand({ modifiers: { grantedSpells: [{ spellId: "bless", charges: 2 }] } })],
+        spells: [{ id: "aid", name: "Aid", level: 2, grantedBy: "wand", freeCast: true }],
+      })
+      expect(migrated.equipment[0].modifiers).toEqual({ grantedSpells: [{ spellId: "bless", chargesPerCast: 2 }, { spellId: "aid", chargesPerCast: 0 }] })
+    })
+
+    it("leaves a character already using the new names as it is", () => {
+      const character = {
+        ...createDefaultCharacter(),
+        feats: [feature({ spentUses: 1, spentFreeCastsBySpellId: { bless: 1 }, levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] })],
+        equipment: [wand({ spentCharges: 1, modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 1 }] } })],
+      }
+      expect(migrateCharacter(character)).toBe(character)
+    })
+  })
+
+  describe("custom actions", () => {
+    const LISTS = [
+      { field: "attacks", actionKind: "action" },
+      { field: "bonusActions", actionKind: "bonus-action" },
+      { field: "reactions", actionKind: "reaction" },
+      { field: "otherActions", actionKind: "other" },
+    ] as const
+    const action = (overrides: Record<string, unknown> = {}) => ({ id: "a1", name: "Second Wind", type: "ability", description: "Heal.", ...overrides })
+    const migrate = (fields: Record<string, unknown>) => migrateCharacter({ ...createDefaultCharacter(), ...fields })
+    const converted = (character: Character, id = "a1") => character.classFeatures!.find((f) => f.id === id)
+
+    it.each(LISTS)("makes each of $field a Class Feature used as $actionKind, with everything it had", ({ field, actionKind }) => {
+      const fields = { range: "60 ft", damage: "1d8", damageType: "Fire", gain: "1d10", gainType: "Healing", highlights: "*Quick*", maxUses: 2, spentUses: 1, rechargeOn: "short-rest", attackRoll: true, attackAbility: "strength" }
+      const migrated = migrate({ [field]: [action(fields)] })
+      expect(converted(migrated)).toEqual({
+        ...fields, id: "a1", name: "Second Wind", description: "Heal.", source: "class-feature", featureType: "Action", actionKind, type: "Ability",
+      })
+    })
+
+    it("adds them after the class features already there, in order, and removes the lists", () => {
+      const raw = {
+        classFeatures: [{ id: "cf", name: "Rage", description: "", source: "class-feature", featureType: "Custom" }],
+        attacks: [action({ id: "a1" }), action({ id: "a2" })], bonusActions: [action({ id: "b1" })], reactions: [], otherActions: [action({ id: "o1" })],
+      }
+      const migrated = migrate(raw)
+      expect(migrated.classFeatures!.map((f) => f.id).filter((id) => /^(cf|a1|a2|b1|o1)$/.test(id))).toEqual(["cf", "a1", "a2", "b1", "o1"])
+      for (const { field } of LISTS) expect(migrated).not.toHaveProperty(field)
+      expect(migrateCharacter(migrated)).toBe(migrated)
+    })
+
+    it("removes lists that are empty or not lists", () => {
+      const migrated = migrate({ attacks: [], bonusActions: "none", reactions: null, otherActions: [null, "Shove"] })
+      for (const { field } of LISTS) expect(migrated).not.toHaveProperty(field)
+      expect(migrated.classFeatures!.map((f) => f.name)).toEqual(createDefaultCharacter().classFeatures!.map((f) => f.name))
+    })
+
+    it("keeps a reaction's trigger, and drops one that was never shown or is blank", () => {
+      const migrated = migrate({ reactions: [action({ trigger: "When hit" }), action({ id: "r2", trigger: "" })], attacks: [action({ id: "a2", trigger: "When hit" })] })
+      expect(converted(migrated)).toMatchObject({ trigger: "When hit" })
+      expect(converted(migrated, "r2")).not.toHaveProperty("trigger")
+      expect(converted(migrated, "a2")).not.toHaveProperty("trigger")
+    })
+
+    it.each([["attack", "Attack"], ["class-feature", "Class Feature"], ["Bardic Resource", "Bardic Resource"]])("shows the type %j as %j, as its card did", (type, label) => {
+      expect(converted(migrate({ attacks: [action({ type })] }))?.type).toBe(label)
+    })
+
+    it("brings older field names and typed attacks up to date on the way", () => {
+      expect(converted(migrate({ attacks: [action({ uses: 1, maxUses: 2, attackBonus: 5, attackSave: "DEX save DC 13" })] }))).toMatchObject({
+        spentUses: 1, attackRoll: true, attackAbility: "custom", attackBonus: 5, saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13,
+      })
+      expect(converted(migrate({ attacks: [action({ uses: 1, attackSave: "Special" })] }))).not.toHaveProperty("uses")
+    })
+
+    it("keeps each one's place in the card layout", () => {
+      const migrated = migrate({
+        attacks: [action({ id: "a1" }), action({ id: "a2" })], reactions: [action({ id: "r1" })],
+        actionLayout: { action: { main: ["custom:a2", "spell:sp1"], more: ["custom:a1"] }, reaction: { more: ["custom:r1"] } },
+      })
+      expect(migrated.actionLayout).toEqual({ action: { main: ["feature:a2", "spell:sp1"], more: ["feature:a1"] }, reaction: { more: ["feature:r1"] } })
+    })
+
+    it("leaves a layout without any as it is", () => {
+      const character = { ...createDefaultCharacter(), actionLayout: { action: { main: ["spell:sp1"], more: [] } } }
       expect(migrateCharacter(character)).toBe(character)
     })
   })

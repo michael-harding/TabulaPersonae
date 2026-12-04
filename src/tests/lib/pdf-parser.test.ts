@@ -21,7 +21,7 @@ import {
   parseSpellDuration,
 } from "@/lib/pdf-parser"
 import { migrateCharacter } from "@/lib/character-migrations"
-import { getEffectiveSpellcastingAbility } from "@/lib/character-utils"
+import { getEffectiveSpellcastingAbility, getEquippedWeaponAttacks } from "@/lib/character-utils"
 
 vi.mock("pdf-lib", () => ({
   PDFDocument: { load: vi.fn() },
@@ -45,23 +45,23 @@ describe("pdf-parser", () => {
   })
 
   describe("parseWeaponAttackField", () => {
-    it("makes a typed modifier a custom attack bonus", () => {
-      expect(parseWeaponAttackField("+5")).toEqual({ attackRoll: true, attackAbility: "custom", attackBonus: 5 })
-      expect(parseWeaponAttackField("7")).toMatchObject({ attackBonus: 7 })
-      expect(parseWeaponAttackField("-1")).toMatchObject({ attackBonus: -1 })
-      expect(parseWeaponAttackField("\u22122")).toMatchObject({ attackBonus: -2 })
-      expect(parseWeaponAttackField(" +0 ")).toEqual({ attackRoll: true, attackAbility: "custom", attackBonus: 0 })
+    it("reads a modifier as the attack bonus", () => {
+      expect(parseWeaponAttackField("+5")).toEqual({ bonus: 5 })
+      expect(parseWeaponAttackField("7")).toEqual({ bonus: 7 })
+      expect(parseWeaponAttackField("-1")).toEqual({ bonus: -1 })
+      expect(parseWeaponAttackField("\u22122")).toEqual({ bonus: -2 })
+      expect(parseWeaponAttackField(" +0 ")).toEqual({ bonus: 0 })
     })
-    it("makes a save with an ability and a DC a save with that custom DC", () => {
-      expect(parseWeaponAttackField("DC 13 DEX")).toEqual({ saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })
-      expect(parseWeaponAttackField("CON save DC 15")).toEqual({ saveAbility: "constitution", saveDCAbility: "custom", saveDC: 15 })
+    it("reads an ability and a DC as a save", () => {
+      expect(parseWeaponAttackField("DC 13 DEX")).toEqual({ save: { saveAbility: "dexterity", saveDC: 13 } })
+      expect(parseWeaponAttackField("CON save DC 15")).toEqual({ save: { saveAbility: "constitution", saveDC: 15 } })
     })
     // Regression: every digit was kept, so "DC 13" became +13 and "1d20+5" +1205
-    it("keeps any other text as written, in the highlights, with no attack roll", () => {
-      expect(parseWeaponAttackField("DC 13")).toEqual({ highlights: "DC 13" })
-      expect(parseWeaponAttackField("1d20+5")).toEqual({ highlights: "1d20+5" })
+    it("keeps any other text as written", () => {
+      expect(parseWeaponAttackField("DC 13")).toEqual({ note: "DC 13" })
+      expect(parseWeaponAttackField("1d20+5")).toEqual({ note: "1d20+5" })
     })
-    it("makes no attack roll for a blank field", () => {
+    it("reads nothing from a blank field", () => {
       expect(parseWeaponAttackField("")).toEqual({})
       expect(parseWeaponAttackField(undefined)).toEqual({})
     })
@@ -359,58 +359,118 @@ describe("pdf-parser", () => {
       })
     })
 
-    describe("attacks", () => {
-      it("builds Attack for weapon 1 using 'Wpn Name' (no number)", () => {
-        // First weapon slot uses "Wpn Name", "Wpn1 AtkBonus", "Wpn1 Damage"
-        const result = mapFieldsToCharacter({
-          "Wpn Name": "Longsword",
-          "Wpn1 AtkBonus": "+4",
-          "Wpn1 Damage": "1d8+2 Slashing",
-        })
-        expect(result.attacks).toHaveLength(1)
-        expect(result.attacks![0].name).toBe("Longsword")
-        expect(result.attacks![0]).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 4 })
-        expect(result.attacks![0].damage).toBe("1d8+2")
-        expect(result.attacks![0].damageType).toBe("Slashing")
-        expect(result.attacks![0].type).toBe("attack")
-      })
-      it("builds Attack for weapon 2 using 'Wpn Name 2'", () => {
-        const result = mapFieldsToCharacter({
-          "Wpn Name 2": "Handaxe",
-          "Wpn2 AtkBonus": "+3",
-          "Wpn2 Damage": "1d6+1 Slashing",
-        })
-        expect(result.attacks).toHaveLength(1)
-        expect(result.attacks![0].name).toBe("Handaxe")
-      })
-      it("keeps a typed +0 attack bonus as an attack roll", () => {
-        const result = mapFieldsToCharacter({ "Wpn Name": "Club", "Wpn1 AtkBonus": "+0" })
-        expect(result.attacks![0]).toMatchObject({ attackRoll: true, attackAbility: "custom", attackBonus: 0 })
-      })
-      it("imports a weapon's typed save DC as a save, not an attack bonus", () => {
-        const result = mapFieldsToCharacter({ "Wpn Name": "Breath Weapon", "Wpn1 AtkBonus": "DC 13 DEX", "Wpn1 Damage": "2d6 Fire" })
-        expect(result.attacks![0]).toMatchObject({ saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })
-        expect(result.attacks![0]).not.toHaveProperty("attackRoll")
-        expect(result.attacks![0]).not.toHaveProperty("attackBonus")
-      })
-      it("makes no attack roll for a blank attack bonus", () => {
-        const result = mapFieldsToCharacter({ "Wpn Name": "Net", "Wpn1 AtkBonus": "" })
-        expect(result.attacks![0]).not.toHaveProperty("attackRoll")
-        expect(result.attacks![0]).not.toHaveProperty("attackBonus")
-      })
-      it("skips blank weapon name slots", () => {
-        const result = mapFieldsToCharacter({
-          "Wpn Name": "Longsword",
-          "Wpn1 AtkBonus": "+4",
-          "Wpn1 Damage": "1d8+2 Slashing",
-          "Wpn Name 2": "",
+    // Regression: each was imported as a custom action, beside an untyped item of the same name
+    describe("weapons", () => {
+      // STR +3, DEX +2, proficiency +2
+      const scores = { STR: "16", DEX: "14", ProfBonus: "+2" }
+      const weaponsOf = (fields: Record<string, string>) => {
+        const result = mapFieldsToCharacter({ ...scores, ...fields })
+        return (result.equipment ?? []).filter((item) => item.type === "weapon")
+      }
+      /** The attack the app then shows for the imported weapon, which must match the sheet. */
+      const shownAttack = (fields: Record<string, string>) =>
+        getEquippedWeaponAttacks(migrateCharacter(mergeWithDefault(mapFieldsToCharacter({ ...scores, ...fields }))))[0]
+
+      it("makes each row an equipped weapon, from 'Wpn Name' (no number) on", () => {
+        const weapons = weaponsOf({
+          "Wpn Name": "Longsword", "Wpn1 AtkBonus": "+5", "Wpn1 Damage": "1d8+3 Slashing", "Wpn Notes 1": "Martial, Versatile, Sap",
+          "Wpn Name 2": "Handaxe", "Wpn2 AtkBonus": "+5", "Wpn2 Damage": "1d6+3 Slashing", "Wpn Notes 2": "Simple, Light, Thrown, Range (20/60)",
           "Wpn Name 3": "",
         })
-        expect(result.attacks).toHaveLength(1)
+        expect(weapons).toEqual([
+          {
+            id: expect.any(String), name: "Longsword", type: "weapon", quantity: 1, weight: 0, equipped: true, description: "Martial, Versatile, Sap",
+            weaponStats: { damage: "1d8", damageType: "Slashing", weaponRange: "5 ft", attackAbility: "str", proficient: true },
+          },
+          expect.objectContaining({ name: "Handaxe", weaponStats: expect.objectContaining({ damage: "1d6", weaponRange: "5 ft, thrown 20/60 ft" }) }),
+        ])
       })
-      it("does not include attacks when all slots are blank", () => {
-        const result = mapFieldsToCharacter({ "Wpn Name": "", "Wpn Name 2": "", "Wpn Name 3": "" })
-        expect(result.attacks).toBeUndefined()
+
+      it("fills in the item the equipment list already has, rather than adding another", () => {
+        const { equipment } = mapFieldsToCharacter({
+          ...scores,
+          "Eq Name0": "Shield", "Eq Name1": "Longsword", "Eq Qty1": "1", "Eq Weight1": "3 lb.",
+          "Wpn Name": "longsword", "Wpn1 AtkBonus": "+5", "Wpn1 Damage": "1d8+3 Slashing",
+        })
+        expect(equipment).toHaveLength(2)
+        expect(equipment![0]).toMatchObject({ name: "Shield", type: "other", equipped: false })
+        expect(equipment![1]).toMatchObject({ name: "Longsword", type: "weapon", equipped: true, quantity: 1, weight: 3, weaponStats: { damage: "1d8" } })
+      })
+
+      it.each([
+        { name: "Longsword", attack: "+5", damage: "1d8+3 Slashing", notes: "Martial, Versatile", attackBonus: 5, shown: "1d8+3" },
+        { name: "Longbow", attack: "+4", damage: "1d8+2 Piercing", notes: "Martial, Ammunition, Range (150/600), Two-Handed", attackBonus: 4, shown: "1d8+2" },
+        { name: "Rapier", attack: "+5", damage: "1d8+3 Piercing", notes: "Martial, Finesse", attackBonus: 5, shown: "1d8+3" },
+        { name: "Longsword, +1", attack: "+6", damage: "1d8+4 Slashing", notes: "Martial, Versatile", attackBonus: 6, shown: "1d8+4" },
+        { name: "Unarmed Strike", attack: "+5", damage: "4 Bludgeoning", notes: "", attackBonus: 5, shown: "1+3" },
+        { name: "Pike", attack: "+3", damage: "1d10+3 Piercing", notes: "Martial, Reach", attackBonus: 3, shown: "1d10+3" },
+      ])("shows the sheet's own numbers for $name", ({ name, attack, damage, notes, attackBonus, shown }) => {
+        expect(shownAttack({ "Wpn Name": name, "Wpn1 AtkBonus": attack, "Wpn1 Damage": damage, "Wpn Notes 1": notes }))
+          .toMatchObject({ name, attackBonus, damage: shown })
+      })
+
+      // Regression: an ability the notes don't name was always taken as Strength
+      it.each([
+        { case: "a Monk's Unarmed Strike", STR: "10", DEX: "16", name: "Unarmed Strike", attack: "+5", damage: "1d6+3 Bludgeoning", notes: "", attackAbility: "finesse", attackBonus: 5, shown: "1d6+3" },
+        { case: "flat damage", STR: "10", DEX: "16", name: "Unarmed Strike", attack: "+5", damage: "4 Bludgeoning", notes: "", attackAbility: "finesse", attackBonus: 5, shown: "1+3" },
+        { case: "a bow with no notes and the lower Dexterity", STR: "16", DEX: "12", name: "Shortbow", attack: "+3", damage: "1d6+1 Piercing", notes: "", attackAbility: "dex", attackBonus: 3, shown: "1d6+1" },
+        { case: "a magic weapon", STR: "8", DEX: "16", name: "Quarterstaff, +1", attack: "+6", damage: "1d8+4 Bludgeoning", notes: "Simple, Versatile", attackAbility: "finesse", attackBonus: 6, shown: "1d8+4" },
+        { case: "a negative modifier", STR: "8", DEX: "6", name: "Club", attack: "+1", damage: "1d4\u22121 Bludgeoning", notes: "Simple, Light", attackAbility: "str", attackBonus: 1, shown: "1d4-1" },
+      ])("takes the attack ability from the sheet's numbers: $case", ({ STR, DEX, name, attack, damage, notes, attackAbility, attackBonus, shown }) => {
+        const fields = { STR, DEX, "Wpn Name": name, "Wpn1 AtkBonus": attack, "Wpn1 Damage": damage, "Wpn Notes 1": notes }
+        expect(weaponsOf(fields)[0].weaponStats).toMatchObject({ attackAbility, proficient: true })
+        expect(shownAttack(fields)).toMatchObject({ attackBonus, damage: shown })
+        expect(shownAttack(fields).highlights).toBeUndefined()
+      })
+
+      it.each([
+        { case: "another ability", name: "Shillelagh", attack: "+6", damage: "1d8+4 Force", notes: "Simple", highlights: "Imported sheet: attack +6, damage 1d8+4 Force" },
+        { case: "an attack bonus of its own", name: "Longbow", attack: "+6", damage: "1d8+2 Piercing", notes: "Martial, Ammunition, Range (150/600)", highlights: "Imported sheet: attack +6, damage 1d8+2 Piercing" },
+        { case: "a damage bonus of its own", name: "Longsword", attack: "+5", damage: "1d8+5 Slashing", notes: "Martial", highlights: "Imported sheet: attack +5, damage 1d8+5 Slashing" },
+        { case: "attack text that isn't a bonus", name: "Net", attack: "DC 13", damage: "1d8+5 Slashing", notes: "", highlights: "Imported sheet: attack DC 13, damage 1d8+5 Slashing" },
+        { case: "no attack", name: "Longsword", attack: "", damage: "1d8+5 Slashing", notes: "", highlights: "Imported sheet: damage 1d8+5 Slashing" },
+      ])("keeps numbers that Strength and Dexterity don't give in the highlights: $case", ({ name, attack, damage, notes, highlights }) => {
+        expect(shownAttack({ "Wpn Name": name, "Wpn1 AtkBonus": attack, "Wpn1 Damage": damage, "Wpn Notes 1": notes }).highlights).toBe(highlights)
+      })
+
+      it("reads the range and the attack ability from the notes", () => {
+        const [bow, pike] = weaponsOf({
+          "Wpn Name": "Longbow", "Wpn Notes 1": "Martial, Ammunition, Range (150/600)",
+          "Wpn Name 2": "Pike", "Wpn Notes 2": "Martial, Reach",
+        })
+        expect(bow.weaponStats).toMatchObject({ weaponRange: "150/600 ft", attackAbility: "dex" })
+        expect(pike.weaponStats).toMatchObject({ weaponRange: "10 ft", attackAbility: "str" })
+      })
+
+      it("takes a bonus too low to include proficiency as not proficient, and a blank one as proficient", () => {
+        const [pike, net] = weaponsOf({ "Wpn Name": "Pike", "Wpn1 AtkBonus": "+3", "Wpn Name 2": "Net", "Wpn2 AtkBonus": "" })
+        expect(pike.weaponStats?.proficient).toBe(false)
+        expect(net.weaponStats?.proficient).toBe(true)
+      })
+
+      it("keeps attack text that isn't a bonus in the highlights", () => {
+        expect(weaponsOf({ "Wpn Name": "Net", "Wpn1 AtkBonus": "DC 13" })[0].highlights).toBe("DC 13")
+      })
+
+      it("adds an attack cantrip's damage to its spell, rather than making it a weapon", () => {
+        const result = mapFieldsToCharacter({
+          spellHeader0: "=== CANTRIPS ===", spellName0: "Fire Bolt", spellSaveHit0: "+5",
+          "Wpn Name": "Fire Bolt", "Wpn1 AtkBonus": "+5", "Wpn1 Damage": "1d10 Fire",
+        })
+        expect(result.spells).toEqual([expect.objectContaining({ name: "Fire Bolt", attackRoll: true, damage: "1d10", damageType: "Fire" })])
+        expect(result.equipment).toBeUndefined()
+      })
+
+      it("makes a row with a save, which no weapon has, a feature with that custom DC", () => {
+        const result = mapFieldsToCharacter({ "Wpn Name": "Breath Weapon", "Wpn1 AtkBonus": "DC 13 DEX", "Wpn1 Damage": "2d6 Fire" })
+        expect(result.equipment).toBeUndefined()
+        expect(result.classFeatures).toEqual([expect.objectContaining({
+          name: "Breath Weapon", source: "class-feature", actionKind: "action", saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13, damage: "2d6", damageType: "Fire",
+        })])
+      })
+
+      it("adds no equipment when all rows are blank", () => {
+        expect(mapFieldsToCharacter({ "Wpn Name": "", "Wpn Name 2": "", "Wpn Name 3": "" }).equipment).toBeUndefined()
       })
     })
 
@@ -652,7 +712,7 @@ describe("pdf-parser", () => {
         const result = mapFieldsToCharacter({ "CLASS  LEVEL": "Wizard 3", spellCastingAbility0: "INT", spellSlotHeader1: "4 Slots OO", spellSlotHeader2: "2 Slots OO" })
         const features = spellSlotsFeatures(result)
         expect(features).toHaveLength(1)
-        expect(features[0]).toMatchObject({ name: "Spellcasting & Spell Slots", source: "class-feature" })
+        expect(features[0]).toMatchObject({ name: "Spellcasting", source: "class-feature" })
         expect(features[0].levelEffects).toEqual([{ level: 3, effects: { spellcastingAbility: "intelligence", spellSlots: { 1: 4, 2: 2 } } }])
       })
 
@@ -771,9 +831,7 @@ describe("pdf-parser", () => {
         expect(result.hitPoints?.maximum).toBe(18)
         expect(result.hitDice).toBe("2d10")
         expect(result.proficiencyBonus).toBe(2)
-        expect(result.attacks).toHaveLength(2)
-        expect(result.attacks![0].name).toBe("Longsword")
-        expect(result.attacks![0].attackBonus).toBe(4)
+        expect(result.equipment?.map((item) => [item.name, item.type])).toEqual([["Longsword", "weapon"], ["Unarmed Strike", "weapon"]])
         expect(result.coins?.gp).toBe(42)
         expect(result.spellcastingAbility).toBe("charisma")
         expect(result.spellcastingClass).toBe("Paladin")
@@ -797,7 +855,7 @@ describe("pdf-parser", () => {
     })
     it("fills missing fields from createDefaultCharacter", () => {
       const result = mergeWithDefault({ name: "Urush" })
-      expect(result.attacks).toEqual([])
+      expect(result.equipment).toEqual([])
       expect(result.spells).toEqual([])
       expect(result.proficiencyBonus).toBe(2)
     })

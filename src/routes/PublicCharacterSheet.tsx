@@ -90,11 +90,11 @@ export default function PublicCharacterSheet() {
 
               <header class="border-b bg-card">
                 <div class="max-w-7xl mx-auto px-4 py-4">
-                  <div class="flex items-center justify-between">
+                  <div class="flex flex-wrap items-center justify-between gap-x-4">
                     <div class="flex items-center gap-4">
-                      <Scroll class="h-8 w-8 text-primary" aria-hidden="true" />
+                      <Scroll class="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />
                       <div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-x-2">
                           <h1 class="text-2xl font-bold text-foreground">{getChar().name || "Unnamed Character"}</h1>
                           <Chip variant="secondary" class="flex items-center gap-1 text-xs">
                             <Lock class="h-3 w-3" aria-hidden="true" />

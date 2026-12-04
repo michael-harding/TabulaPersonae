@@ -141,6 +141,13 @@ test.describe("Touch targets", () => {
     expectAccessibleTouchTargets(await auditTouchTargets(page))
   })
 
+  test("@mobile search box with its clear button", async ({ page }) => {
+    await openSheet(page, testCharacter.id, "Inventory")
+    await page.locator('[data-test="equipment-search-input"]').fill("ring")
+    await expect(page.locator('[data-test="equipment-search-input-clear"]')).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
   test("feature editor with a granted-skill chip", async ({ page }) => {
     await openSheet(page, testCharacter.id, "Features")
     await page.getByRole("button", { name: /add class feature/i }).click()

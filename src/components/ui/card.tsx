@@ -9,7 +9,6 @@ export function Card(props: ComponentProps<"div">) {
   )
 }
 
-// Narrower side padding on phones, where every pixel of width goes to the content
 const CARD_PADDING_X = "px-3 sm:px-6"
 
 export function CardHeader(props: ComponentProps<"div">) {

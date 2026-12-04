@@ -4,10 +4,10 @@ A D&D 5e/5.5e character sheet web app built with SolidJS and Firebase.
 
 ## Features
 
-- **Character management** — create, edit, and switch between multiple characters
+- **Character management** — create, edit, and switch between multiple characters, with recent ones in the sidebar menu
 - **Full 5e sheet** — ability scores, combat stats, skills, spells, equipment/inventory (including magic items with rarity, attunement, modifiers, and granted spells), actions, features, and notes
 - **Feature-driven grants** — class features, species traits, backgrounds, and feats can grant spellcasting ability and spell slots, prepared spell limits, spells cast with slots or free casts, hit dice/hit points, Ability Score Improvement levels, saving throw/skill/other proficiencies, creature type, size, movement speeds, senses, resistances/immunities, languages, carrying capacity, ability score bonuses, Max HP bonuses, and advantage/disadvantage, with level-tiered effects and tooltips naming each contributing feature
-- **Action cards** — weapons, spells, features, items, and custom actions as cards grouped by action type, with attack/save/damage/gain badges, feature and custom action attack bonuses and save DCs calculated from the spell attack bonus and save DC, an ability plus proficiency, or a custom value, spell slot casting and upcasting, free casts from features and items, tracking of concentration and other spells and features in effect, and a per-character card order with a collapsible "More" list
+- **Action cards** — weapons, spells, features, and items as cards grouped by action type, with attack/save/damage/gain badges, feature attack bonuses and save DCs calculated from the spell attack bonus and save DC, an ability plus proficiency, or a custom value, spell slot casting and upcasting, free casts from features and items, tracking of concentration and other spells and features in effect, and a per-character card order with a collapsible "More" list
 - **Advantage and disadvantage** — on attacks, initiative, saving throws, and skills, from features, items, spells and features in effect, or added by hand in combat, shown as badges with tooltips naming each source and canceling out per the 5e rules
 - **Customizable tabs** — arrange sheet content into user-defined tabs, each with its own set of modules, reordered by drag and drop or keyboard-accessible move controls
 - **Calculated stats with manual override** — initiative, proficiency bonus, armor class, movement speed, Max HP, passive perception/insight/investigation, spell save DC, and spell attack bonus are auto-derived from character data, each with a per-field toggle for a manual value
@@ -20,7 +20,7 @@ A D&D 5e/5.5e character sheet web app built with SolidJS and Firebase.
 - **Cloud sync** — Firestore-backed storage when signed in, localStorage fallback when offline or unauthenticated
 - **Installable / offline-ready** — PWA with service worker caching
 - **Dark mode and sheet colors** — system-aware theme toggle, plus a per-character sheet color and background color (presets or custom), with a light or dark background setting the sheet's theme while it's open
-- **Accessibility** — WCAG 2.1 AA target, enforced with axe-core in component tests and axe-playwright in E2E tests, plus E2E audits of color contrast, touch target size, and visible focus in both themes
+- **Accessibility** — WCAG 2.1 AA target, enforced with axe-core in component tests and axe-playwright in E2E tests, plus E2E audits of color contrast, touch target size, visible focus, and reflow at 320px
 - **Automated testing** — Vitest unit/integration tests with enforced coverage thresholds, Playwright E2E tests against the Firebase Local Emulator Suite, visual regression tests (Chromium + Firefox), and Vitest benchmarks
 
 ## Tech Stack

@@ -1,6 +1,6 @@
 import { type Page, type TestInfo } from "@playwright/test"
 
-import { leaveTabWithUnsavedChanges } from "../popup-cases"
+import { addReaction, leaveTabWithUnsavedChanges } from "../popup-cases"
 import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
 import { blockFirestore, createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
@@ -118,7 +118,25 @@ async function openGuestSheet(page: Page, tab: string, character: Character = te
   await openSheet(page, character.id, tab)
 }
 
+async function openImportDialog(page: Page) {
+  // Offered on the character list only
+  await seedGuest(page, testCharacter, { expandSections: true })
+  await page.goto("/")
+  await (await openSidebar(page)).getByRole("button", { name: "Import Character" }).click()
+  // It opens once the sidebar has closed, which is a dialog too until then
+  await expect(page.locator('[data-test="sidebar-menu"]')).toHaveCount(0)
+  await expect(page.locator('[data-test="import-dialog"]')).toBeVisible()
+}
+
 const DIALOG = "[role=dialog]"
+
+// The second table is wider than a phone's screen
+const MARKDOWN_NOTES = [
+  "Roll `1d6` on [the table](https://example.com/table):",
+  "```\ninitiative = d20 + DEX\n```",
+  "| d6 | [Effect](https://example.com/effect) |\n|:-:|---|\n| 1 | The `wand` fizzles and nothing happens, but its charge is spent |\n| 2 | [Fire](https://example.com/fire) |",
+  "| Strength | Dexterity | Constitution | Intelligence | Wisdom | Charisma |\n|---|---|---|---|---|---|\n| 10 | 18 | 14 | 10 | 16 | 8 |",
+].join("\n\n")
 
 export const SCENES: Scene[] = [
   ...SHEET_TABS.map((tab): Scene => ({
@@ -137,6 +155,21 @@ export const SCENES: Scene[] = [
     open: async (page) => {
       await openGuestSheet(page, "Combat", secondCharacter)
       await expect(page.getByText("Death Saves")).toBeVisible()
+    },
+  },
+  {
+    name: "notes with Markdown code and tables",
+    open: async (page) => {
+      await openGuestSheet(page, "Character", { ...testCharacter, notes: MARKDOWN_NOTES })
+      await expect(page.getByRole("table")).toHaveCount(2)
+    },
+  },
+  {
+    name: "search box with its clear button",
+    open: async (page) => {
+      await openGuestSheet(page, "Inventory")
+      await page.locator('[data-test="equipment-search-input"]').fill("ring")
+      await expect(page.locator('[data-test="equipment-search-input-clear"]')).toBeVisible()
     },
   },
   {
@@ -187,12 +220,11 @@ export const SCENES: Scene[] = [
     },
   },
   {
-    name: "action editor",
+    name: "reaction editor",
     within: DIALOG,
     open: async (page) => {
       await openGuestSheet(page, "Combat")
-      await page.locator('[data-test="actions-module-edit"]').click()
-      await page.locator('[data-test="add-action-button"]').click()
+      await addReaction(page)
       await expect(page.getByRole("dialog")).toBeVisible()
     },
   },
@@ -217,14 +249,15 @@ export const SCENES: Scene[] = [
   {
     name: "import dialog",
     within: DIALOG,
+    open: openImportDialog,
+  },
+  {
+    name: "import dialog with the chatbot prompt shown",
+    within: DIALOG,
     open: async (page) => {
-      // Offered on the character list only
-      await seedGuest(page, testCharacter, { expandSections: true })
-      await page.goto("/")
-      await (await openSidebar(page)).getByRole("button", { name: "Import Character" }).click()
-      // It opens once the sidebar has closed, which is a dialog too until then
-      await expect(page.locator('[data-test="sidebar-menu"]')).toHaveCount(0)
-      await expect(page.locator('[data-test="import-dialog"]')).toBeVisible()
+      await openImportDialog(page)
+      await page.locator('[data-test="import-ai-prompt-toggle"]').click()
+      await expect(page.locator('[data-test="import-ai-prompt"]')).toBeVisible()
     },
   },
   {

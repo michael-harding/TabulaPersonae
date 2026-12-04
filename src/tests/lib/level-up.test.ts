@@ -32,7 +32,7 @@ const hitPointsEffects = (character: Character) =>
   character.classFeatures?.find((feature) => feature.featureType === "Hit Points")?.levelEffects?.[0]?.effects
 
 function makeInput(overrides: Partial<LevelUpInput> = {}): LevelUpInput {
-  return { level: 2, flatHitPoints: 0, rolledHitPoints: {}, ...overrides }
+  return { level: 2, flatHitPoints: 0, rolledHitPointsByLevel: {}, ...overrides }
 }
 
 describe("levelsGained", () => {
@@ -91,19 +91,19 @@ describe("applyLevelUp", () => {
 
   it("records each gained level's roll, keeping the earlier ones", () => {
     const character = withHitPoints(makeCharacter({ level: 2 }), { hitDiceSize: 10, hitPointsMode: "rolled", hitPointsRolledLevels: [10, 6] })
-    const leveled = applyLevelUp(character, makeInput({ level: 4, rolledHitPoints: { 3: 4, 4: 9 } }))
+    const leveled = applyLevelUp(character, makeInput({ level: 4, rolledHitPointsByLevel: { 3: 4, 4: 9 } }))
     expect(hitPointsEffects(leveled)?.hitPointsRolledLevels).toEqual([10, 6, 4, 9])
   })
 
   it("keeps a roll already recorded for a gained level that has none entered", () => {
     const character = withHitPoints(makeCharacter({ level: 2 }), { hitDiceSize: 10, hitPointsMode: "rolled", hitPointsRolledLevels: [10, 6, 7] })
-    const leveled = applyLevelUp(character, makeInput({ level: 4, rolledHitPoints: { 4: 2 } }))
+    const leveled = applyLevelUp(character, makeInput({ level: 4, rolledHitPointsByLevel: { 4: 2 } }))
     expect(hitPointsEffects(leveled)?.hitPointsRolledLevels).toEqual([10, 6, 7, 2])
   })
 
   it("leaves a per-level Hit Points feature as it is", () => {
     const character = withHitPoints(makeCharacter(), { hitDiceSize: 8, hitPointsMode: "per-level", hitPointsPerLevelAmount: 6 })
-    const leveled = applyLevelUp(character, makeInput({ flatHitPoints: 99, rolledHitPoints: { 2: 3 } }))
+    const leveled = applyLevelUp(character, makeInput({ flatHitPoints: 99, rolledHitPointsByLevel: { 2: 3 } }))
     expect(hitPointsEffects(leveled)).toEqual({ hitDiceSize: 8, hitPointsMode: "per-level", hitPointsPerLevelAmount: 6 })
   })
 
@@ -169,8 +169,7 @@ describe("getLevelUpSummary", () => {
   it("calls out custom attack bonuses and DCs when the proficiency bonus changes", () => {
     const character = makeCharacter({
       level: 4,
-      attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "custom", attackBonus: 5 }],
-      bonusActions: [{ id: "b1", name: "Shove", type: "ability", description: "", attackRoll: true, attackAbility: "strength" }],
+      classFeatures: [makeFeature({ id: "a1", name: "Bite", attackRoll: true, attackAbility: "custom", attackBonus: 5 }), makeFeature({ id: "b1", name: "Shove", attackRoll: true, attackAbility: "strength" })],
       feats: [makeFeature({ id: "breath", name: "Breath Weapon", source: "feat", saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })],
     })
     const summary = summarize(character, { level: 5 })
@@ -182,12 +181,11 @@ describe("getLevelUpSummary", () => {
 
   // Regression: an Attack/Save the migration couldn't make a save of moved to Highlights, and its DC
   // was no longer called out
-  it("calls out a DC typed into a feature's or custom action's highlights when the proficiency bonus changes", () => {
+  it("calls out a DC typed into a feature's highlights when the proficiency bonus changes", () => {
     const character = makeCharacter({
       level: 4,
-      attacks: [{ id: "a1", name: "Breath Weapon", type: "attack", description: "", highlights: "DC 13" }],
+      classFeatures: [makeFeature({ id: "a1", name: "Breath Weapon", highlights: "DC 13" }), makeFeature({ id: "f2", name: "Rage", highlights: "Advantage on STR checks" })],
       feats: [makeFeature({ id: "f1", name: "Poisoner", source: "feat", highlights: "Coats a weapon.\nConstitution saving throw DC 14 (half on a success)" })],
-      classFeatures: [makeFeature({ id: "f2", name: "Rage", highlights: "Advantage on STR checks" })],
     })
     const summary = summarize(character, { level: 5 })
     expect(manual(summary, "typed-dc-a1")).toMatchObject({ label: "Breath Weapon Highlights", value: "DC 13", reason: "Entered by hand" })
@@ -198,20 +196,30 @@ describe("getLevelUpSummary", () => {
   })
 
   it("doesn't call out custom attack bonuses when the proficiency bonus stays", () => {
-    const character = makeCharacter({ level: 2, attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "custom", attackBonus: 5 }] })
+    const character = makeCharacter({ level: 2, classFeatures: [makeFeature({ id: "a1", name: "Bite", attackRoll: true, attackAbility: "custom", attackBonus: 5 })] })
     expect(summarize(character, { level: 3 }).manualValues).toEqual([])
   })
 
-  it("lists the calculated attack bonuses and save DCs of features and custom actions that change", () => {
+  it("lists the calculated attack bonuses and save DCs of features that change", () => {
     const character = makeCharacter({
       level: 4,
       abilityScores: { strength: 16, dexterity: 10, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 },
-      bonusActions: [{ id: "b1", name: "Shove", type: "ability", description: "", attackRoll: true, attackAbility: "strength" }],
+      classFeatures: [makeFeature({ id: "b1", name: "Shove", attackRoll: true, attackAbility: "strength" })],
       feats: [makeFeature({ id: "breath", name: "Breath Weapon", source: "feat", saveAbility: "dexterity", saveDCAbility: "constitution" })],
     })
     const summary = summarize(character, { level: 5 })
     expect(change(summary, "attack-bonus-b1")).toMatchObject({ label: "Shove Attack Bonus", before: "+5", after: "+6" })
     expect(change(summary, "save-dc-breath")).toMatchObject({ label: "Breath Weapon Save DC", before: "12", after: "13" })
+  })
+
+  it("lists no save DC for a save that has none", () => {
+    const character = makeCharacter({
+      level: 4,
+      feats: [makeFeature({ id: "own", name: "Relentless", source: "feat", saveAbility: "constitution", saveDCAbility: "none" })],
+    })
+    const summary = summarize(character, { level: 5 })
+    expect(change(summary, "save-dc-own")).toBeUndefined()
+    expect(manual(summary, "save-dc-own")).toBeUndefined()
   })
 
   it("lists the features gaining something in the levels gained", () => {

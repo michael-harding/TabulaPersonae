@@ -1,4 +1,4 @@
-import { createSignal, Match, Show, Switch } from "solid-js"
+import { createSignal, createUniqueId, For, Match, Show, Switch, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { A } from "@solidjs/router"
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open"
@@ -14,12 +14,14 @@ import LogOut from "lucide-solid/icons/log-out"
 import LogIn from "lucide-solid/icons/log-in"
 import FileText from "lucide-solid/icons/file-text"
 import ClipboardCopy from "lucide-solid/icons/clipboard-copy"
+import History from "lucide-solid/icons/history"
+import Sword from "lucide-solid/icons/sword"
 
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger, DRAWER_TOGGLE } from "@/components/ui/drawer"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { SharingSection, SheetSettingsSection } from "@/components/sheet-settings"
+import { SharingSection, SheetSettingsSection, SIDEBAR_HEADING } from "@/components/sheet-settings"
 import { theme, setTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth-context"
 import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
@@ -34,53 +36,60 @@ import type { Character } from "@/lib/character-types"
 import { AI_IMPORT_PROMPT } from "@/lib/ai-import-prompt"
 import { cn, HOVER_ACCENT } from "@/lib/utils"
 
-// One row of the menu: a link or a button, full width, 44px tall
 const ROW =
   "flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+// The bar tells the current page from a hovered row, which has the same background
+const CURRENT_PAGE =
+  "aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent-foreground aria-[current=page]:shadow-[inset_3px_0_0_var(--primary)]"
 const GROUP = "flex flex-col gap-0.5 border-t p-2"
 
+const RECENT_CHARACTERS_SHOWN = 5
+
+function SidebarLink(props: { href: string; "data-test": string; onFollow: () => void; children: JSX.Element }) {
+  const handleClick = (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => {
+    const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+    // The router would navigate to the same page again, which on a sheet asks about unsaved changes
+    if (event.currentTarget.getAttribute("aria-current") === "page" && !opensElsewhere) event.preventDefault()
+    props.onFollow()
+  }
+  return (
+    <A href={props.href} data-sem="sidebar-link" data-test={props["data-test"]} class={cn(ROW, CURRENT_PAGE)} onClick={handleClick}>
+      {props.children}
+    </A>
+  )
+}
+
 interface SidebarMenuProps {
+  /** The most recently saved first. */
   characters: Character[]
   /**
-   * Saves the imported characters and opens the first. Resolves whether every one was saved, and
-   * tells the user itself when one was not (see saveImportedCharacters). Given only on the
-   * character list: the import modal, opened over another page, would seem to change that page
-   * (the open character, say) rather than add characters to the list.
+   * Resolves whether every character was saved, telling the user itself when one was not. Given only on the
+   * character list: importing from another page would seem to change that page.
    */
   onImport?: (characters: Character[]) => Promise<boolean>
-  /** The open character. With onUpdateCharacter, the menu also shows its settings and sharing. */
   currentCharacter?: Character
   onUpdateCharacter?: (character: Character) => void
   /**
-   * Leaves out the theme toggle: on the character sheet, where a sheet background can decide light
-   * or dark itself (src/hooks/use-sheet-background.ts), so the toggle would seem to do nothing.
+   * For the character sheet, whose background can decide light or dark itself, leaving the toggle without
+   * effect.
    */
   hideThemeToggle?: boolean
-  /** Classes for the menu button: MENU_BUTTON_FLOATING on pages without a stats bar */
   class?: string
 }
 
-/**
- * The app menu: a button that opens a sidebar from the left with navigation, import and export, the
- * theme, the open character's settings, and signing out. The button is in the same place on every
- * page: at the left of the stats bar on a character sheet, and floating there (MENU_BUTTON_FLOATING)
- * on pages without one.
- */
 export function SidebarMenu(props: SidebarMenuProps) {
   const { user, logout } = useAuth()
   const { toast } = useToast()
   const [isOpen, setIsOpen] = createSignal(false)
-  // A modal opened from the sidebar waits until the sidebar has finished closing and handed focus
-  // back to the menu button (see onCloseAutoFocus). Opened sooner, that hand-back would pull focus
-  // out of the modal; opened after it, the modal returns focus to the menu button when it closes.
+  // A modal waits until the closing sidebar has handed focus back to the menu button (see onCloseAutoFocus).
+  // Opened sooner, that hand-back would pull focus out of it.
   let afterClose: (() => void) | undefined
   const closeThen = (next: () => void) => {
     afterClose = next
     setIsOpen(false)
   }
-  // The hand-back comes only once the drawer has finished closing. Reopened before then, it never
-  // finishes, so the action chosen is dropped: otherwise a later, unrelated close (Escape, the
-  // overlay) would run it, signing the user out unasked.
+  // Reopening before the close finishes drops the action chosen. Otherwise a later, unrelated close would
+  // run it, signing the user out unasked.
   const handleOpenChange = (open: boolean) => {
     if (open) afterClose = undefined
     setIsOpen(open)
@@ -94,28 +103,19 @@ export function SidebarMenu(props: SidebarMenuProps) {
   const [isImportOpen, setIsImportOpen] = createSignal(false)
   const [isPdfParsing, setIsPdfParsing] = createSignal(false)
   const [isAiPromptShown, setIsAiPromptShown] = createSignal(false)
-  // "unsynced": asking whether to discard changes the account has not received.
-  // "failed": the device's data could not be removed, so the user is still signed in.
-  // Kept apart from whether the dialog is open, so its text stays put while it animates closed.
+  // "failed" means the device's data could not be removed, so the user is still signed in. Kept apart from
+  // whether the dialog is open, so that its text stays put while it animates closed.
   const [signOutDialog, setSignOutDialog] = createSignal<"unsynced" | "failed">("unsynced")
   const [isSignOutDialogOpen, setIsSignOutDialogOpen] = createSignal(false)
   const showSignOutDialog = (kind: "unsynced" | "failed") => {
     setSignOutDialog(kind)
     setIsSignOutDialogOpen(true)
   }
-  // By the time sign-out has failed Firestore is already shut down (see logout in
-  // auth-context.tsx), so nothing can be read or saved until the page reloads. Closing that dialog
-  // any other way than its Reload button therefore reloads as well.
+  // After a failed sign-out Firestore is already shut down (see logout in auth-context.tsx), so nothing can
+  // be read or saved until the page reloads
   const handleSignOutDialogOpenChange = (open: boolean) => {
     if (!open && signOutDialog() === "failed") window.location.reload()
     else setIsSignOutDialogOpen(open)
-  }
-  let triggerRef: HTMLButtonElement | undefined
-  // The Import and Sign-out dialogs have no trigger of their own: they open from the sidebar, which
-  // has closed by then, so they hand focus back to the menu button.
-  const returnFocusToMenuButton = (e: Event) => {
-    e.preventDefault()
-    triggerRef?.focus({ preventScroll: true })
   }
   let fileInputRef!: HTMLInputElement
   let pdfInputRef!: HTMLInputElement
@@ -151,16 +151,14 @@ export function SidebarMenu(props: SidebarMenuProps) {
     }
   }
 
-  // Confirms an import only once its save has succeeded, so "Import Successful" is never followed
-  // by "Import not saved". The dialog does not wait for it: offline, a signed-in user's save stays
-  // pending until the server answers (see notifyIfFailed).
+  // The dialog doesn't wait for the save: offline, it stays pending until the server answers (see
+  // notifyIfFailed)
   const confirmWhenSaved = (saved: Promise<boolean>, confirmation: { title: string; description: string }) => {
     saved.then((succeeded) => {
       if (succeeded) toast(confirmation)
     })
   }
 
-  // Ready to save: a name already in use gets an ordinal ("Frodo the Second")
   const prepareImport = (characters: Character[]) => distinguishImportedNames(characters, props.characters)
 
   const handleFileImport = (event: Event) => {
@@ -251,12 +249,11 @@ export function SidebarMenu(props: SidebarMenuProps) {
     }
   }
 
-  // Both reload the page, which would lose the sheet's unsaved edits: the sheet asks about those
-  // first (see useUnsavedChanges), once the menu has closed
+  // Signing in and out both reload the page, which would lose the sheet's unsaved edits
   const unsavedChanges = useUnsavedChanges()
 
-  // Signing out removes all of the user's data from this device, which would silently discard
-  // anything the account has not received yet, so that case asks first.
+  // Signing out removes the user's data from this device, including anything the account has not received
+  // yet
   const handleSignOut = () => closeThen(() => unsavedChanges.confirm(async () => {
     if (hasLocalDataAwaitingUpload() || await hasUnsyncedChanges()) {
       showSignOutDialog("unsynced")
@@ -278,6 +275,16 @@ export function SidebarMenu(props: SidebarMenuProps) {
     window.location.reload()
   }
 
+  const recentHeadingId = createUniqueId()
+  const recentCharacters = () => {
+    const recent = props.characters.slice(0, RECENT_CHARACTERS_SHOWN)
+    const current = props.currentCharacter
+    if (current == null) return recent
+    if (!recent.some((c) => c.id === current.id)) return [current, ...recent]
+    // `characters` was loaded with the sheet, so its copy misses a name changed since
+    return recent.map((c) => (c.id === current.id ? current : c))
+  }
+
   const exportLabel = () =>
     props.currentCharacter
       ? `Export ${props.currentCharacter.name || "Character"}`
@@ -287,22 +294,17 @@ export function SidebarMenu(props: SidebarMenuProps) {
     <>
       <Drawer open={isOpen()} onOpenChange={handleOpenChange}>
         <DrawerTrigger
-          ref={triggerRef}
           data-sem="sidebar-menu-trigger"
           data-test="sidebar-menu-trigger"
           aria-label="Open menu"
-          // Matches the drawer's close button, which opens over it. Its 44px hit area fits in the
-          // stats bar's padding.
+          // Must match the drawer's close button, which opens over it
           class={cn(DRAWER_TOGGLE, props.class)}
         >
           <PanelLeftOpen aria-hidden="true" />
         </DrawerTrigger>
         <DrawerContent data-test="sidebar-menu" onCloseAutoFocus={handleDrawerCloseAutoFocus}>
           <DrawerHeader>
-            {/* Names the dialog for assistive tech; on screen the close button and account say enough */}
             <DrawerTitle class="sr-only">Menu</DrawerTitle>
-            {/* Who the characters belong to: information, not an action. Without an account they
-                are kept only on this device. */}
             <p
               data-test="sidebar-menu-account"
               title={user()?.email ?? undefined}
@@ -314,15 +316,36 @@ export function SidebarMenu(props: SidebarMenuProps) {
           </DrawerHeader>
 
           <nav aria-label="Main" class={GROUP}>
-            <A href="/" data-test="sidebar-all-characters-link" class={ROW} onClick={() => setIsOpen(false)}>
+            <SidebarLink href="/" data-test="sidebar-all-characters-link" onFollow={() => setIsOpen(false)}>
               <Users aria-hidden="true" />
               All Characters
-            </A>
-            <A href="/settings/tabs" data-test="sidebar-tab-settings-link" class={ROW} onClick={() => setIsOpen(false)}>
+            </SidebarLink>
+            <SidebarLink href="/settings/tabs" data-test="sidebar-tab-settings-link" onFollow={() => setIsOpen(false)}>
               <Settings aria-hidden="true" />
               Tab Settings
-            </A>
+            </SidebarLink>
           </nav>
+
+          <Show when={recentCharacters().length > 0}>
+            <nav aria-labelledby={recentHeadingId} class={GROUP}>
+              <h3 id={recentHeadingId} class={cn(SIDEBAR_HEADING, "px-2 py-2")}>
+                <History class="h-4 w-4 text-primary" aria-hidden="true" />
+                Recent Characters
+              </h3>
+              <For each={recentCharacters()}>
+                {(character) => (
+                  <SidebarLink
+                    href={`/character/${character.id}`}
+                    data-test={`sidebar-recent-character-${character.id}`}
+                    onFollow={() => setIsOpen(false)}
+                  >
+                    <Sword aria-hidden="true" />
+                    <span class="truncate">{character.name || "Unnamed Character"}</span>
+                  </SidebarLink>
+                )}
+              </For>
+            </nav>
+          </Show>
 
           <div class={GROUP}>
             <Show when={props.onImport}>
@@ -348,7 +371,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
             <SharingSection character={props.currentCharacter!} onUpdate={(c) => props.onUpdateCharacter!(c)} />
           </Show>
 
-          {/* At the foot of the sidebar, apart from everything else */}
           <div class={cn(GROUP, "mt-auto")}>
             {user() ? (
               <button type="button" class={ROW} onClick={handleSignOut}>
@@ -366,7 +388,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
       </Drawer>
 
       <Modal open={isImportOpen()} onOpenChange={setIsImportOpen}>
-        <ModalContent data-test="import-dialog" onCloseAutoFocus={returnFocusToMenuButton}>
+        <ModalContent data-test="import-dialog">
           <ModalHeader>
             <ModalTitle>Import Characters</ModalTitle>
           </ModalHeader>
@@ -440,7 +462,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
                     role="region"
                     aria-label="Chatbot prompt"
                     tabindex="0"
-                    class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted p-3 text-xs"
+                    class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted p-3 text-xs text-white"
                   >
                     {AI_IMPORT_PROMPT}
                   </pre>
@@ -452,7 +474,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
       </Modal>
 
       <Modal open={isSignOutDialogOpen()} onOpenChange={handleSignOutDialogOpenChange}>
-        <ModalContent data-test="sign-out-dialog" onCloseAutoFocus={returnFocusToMenuButton}>
+        <ModalContent data-test="sign-out-dialog">
           <Switch>
             <Match when={signOutDialog() === "unsynced"}>
               <ModalHeader>

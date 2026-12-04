@@ -25,8 +25,8 @@ const importCharacter = (raw: unknown): Character => reconcileImportedCharacter(
 
 describe("AI_IMPORT_PROMPT", () => {
   it("has only valid JSON in its code blocks", () => {
-    // template, spell slots, spells, equipment, features, other actions
-    expect(jsonBlocks()).toHaveLength(6)
+    // template, spell slots, spells, equipment, features
+    expect(jsonBlocks()).toHaveLength(5)
   })
 
   it("has a template with every field a new character has, apart from the calculated ones", () => {
@@ -50,7 +50,7 @@ describe("AI_IMPORT_PROMPT", () => {
 
   describe("a character filled in as the prompt asks", () => {
     function filledIn(): Character {
-      const [template, spellSlots, spells, equipment, features, attacks] = jsonBlocks() as [Record<string, unknown>, ...unknown[][]]
+      const [template, spellSlots, spells, equipment, features] = jsonBlocks() as [Record<string, unknown>, ...unknown[][]]
       const raw = {
         ...template,
         name: "Thorin",
@@ -76,7 +76,6 @@ describe("AI_IMPORT_PROMPT", () => {
         equipment,
         // The examples are all one kind of list here; each keeps its own source
         classFeatures: features,
-        attacks,
       }
       return importCharacter(JSON.parse(JSON.stringify(raw)))
     }
@@ -125,11 +124,6 @@ describe("AI_IMPORT_PROMPT", () => {
       const breath = filledIn().classFeatures?.find((f) => f.name === "Breath Weapon")
       expect(breath).toMatchObject({ featureType: "Action", saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })
       expect(breath).not.toHaveProperty("attackSave")
-    })
-
-    it("keeps an action's typed attack bonus as a custom one", () => {
-      const [strike] = filledIn().attacks
-      expect(strike).toMatchObject({ name: "Unarmed Strike", attackRoll: true, attackAbility: "custom", attackBonus: 5 })
     })
   })
 })

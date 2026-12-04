@@ -1,9 +1,6 @@
-// A character's sheet colour replaces the theme's primary colour on its sheet, where that colour is
-// both text on the page's surfaces and the fill behind text in the surface colour. A colour the
-// player picks is used exactly as picked, in both themes: keeping it readable is up to them. Each
-// preset is a fixed pair instead, a shade for each theme, and a unit test holds both shades to
-// WCAG AA (4.5:1) against every preset background (src/lib/sheet-background.ts). What is stored
-// is the picked colour, or for a preset its `value`.
+// A picked colour is used exactly as picked, in both themes: keeping it readable is up to the player. A
+// preset has a fixed shade for each theme instead, and a unit test holds both to WCAG AA (4.5:1) against
+// every preset background.
 
 export type Tone = "light" | "dark"
 
@@ -15,9 +12,9 @@ export interface SheetColorPreset {
   dark: string
 }
 
-// The values are the colours these presets were before they became pairs, so characters that
-// already have one keep it. The shades were found once, as the nearest lightness to each value
-// that reaches 4.6:1 (a little over 4.5, against rounding) on every preset background.
+// Each `value` is the preset's colour from before it had a shade per theme, so characters that have it keep
+// it. The shades are the nearest lightness to it that reaches 4.6:1 (a little over 4.5, against rounding) on
+// every preset background.
 export const SHEET_COLOR_PRESETS: readonly SheetColorPreset[] = [
   { name: "Green", value: "#22c55e", light: "#007934", dark: "#22c55e" },
   { name: "Purple", value: "#8b5cf6", light: "#7a47e0", dark: "#9c78ff" },
@@ -31,7 +28,7 @@ export interface Oklch { l: number; c: number; h: number }
 
 type Rgb = [number, number, number] // linear sRGB, 0–1
 
-/** Parses #rgb or #rrggbb (any case) into linear sRGB, or null for anything else. */
+/** Accepts #rgb and #rrggbb. */
 export function parseHex(hex: string): Rgb | null {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim())
   if (match == null) return null
@@ -73,7 +70,7 @@ function fromOklch({ l: L, c, h }: Oklch): Rgb {
 
 const inGamut = (rgb: Rgb) => rgb.every((v) => v >= -1e-6 && v <= 1 + 1e-6)
 
-/** The colour as hex, with chroma reduced as far as needed to fit sRGB (lightness and hue kept). */
+/** Reduces chroma as far as needed to fit sRGB, keeping lightness and hue. */
 export function oklchToHex(color: Oklch): string {
   if (inGamut(fromOklch(color))) return toHex(fromOklch(color))
   let lo = 0
@@ -86,7 +83,7 @@ export function oklchToHex(color: Oklch): string {
   return toHex(fromOklch({ ...color, c: lo }))
 }
 
-// WCAG 2 relative luminance and contrast ratio, of colours as rendered (8-bit hex)
+// WCAG 2, of colours as rendered (8-bit hex)
 const luminance = (hex: string) => {
   const [r, g, b] = parseHex(hex)!
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -97,21 +94,15 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-/** Black or white, whichever stands out more on the colour. */
 export function readableOn(hex: string): "#000000" | "#ffffff" {
   return contrastRatio(hex, "#000000") >= contrastRatio(hex, "#ffffff") ? "#000000" : "#ffffff"
 }
 
-/** A hex colour in its six-digit lower-case form, or null for anything that is not one. */
 export function normalizeHex(hex: string): string | null {
   const rgb = parseHex(hex)
   return rgb == null ? null : toHex(rgb)
 }
 
-/**
- * The colour a stored sheet colour gives each theme: a preset's own pair, or a picked colour as it
- * is in both. Null when the stored value is not a hex colour.
- */
 export function sheetColorShades(stored: string): Record<Tone, string> | null {
   const hex = normalizeHex(stored)
   if (hex == null) return null
@@ -119,11 +110,7 @@ export function sheetColorShades(stored: string): Record<Tone, string> | null {
   return preset == null ? { light: hex, dark: hex } : { light: preset.light, dark: preset.dark }
 }
 
-/**
- * The attributes that give a sheet its colour, which useSheetColor sets on the page and the home
- * page spreads onto each character's card: the shades, and the data-sheet-color attribute
- * globals.css applies them through. None keeps the theme's colour.
- */
+/** globals.css applies the shades through the data-sheet-color attribute. */
 export function sheetColorAttributes(hex: string | undefined): { "data-sheet-color"?: ""; style?: Record<string, string> } {
   const shades = hex == null ? null : sheetColorShades(hex)
   if (shades == null) return {}

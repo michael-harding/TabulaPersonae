@@ -24,8 +24,7 @@ export function useCalculatedValue<T = number>(args: UseCalculatedValueArgs<T>) 
   const binding = createMemo<CalculatedValueBinding<T>>(() => ({
     custom: !args.useCalculated(),
     onCustomChange: (custom) => {
-      // Seed the manual value from what was just showing as calculated, so switching to custom
-      // doesn't jump to a stale, unrelated value the field never actually displayed.
+      // So that switching to custom doesn't jump to a stale value the field never showed
       if (custom) args.setManualValue(args.calculatedValue())
       args.setUseCalculated(!custom)
     },

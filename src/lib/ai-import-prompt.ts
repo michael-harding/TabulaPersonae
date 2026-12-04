@@ -1,16 +1,8 @@
 /**
- * A prompt the player pastes into an AI chatbot, with photos of a character sheet (handwritten or
- * printed), to get a file the Import Characters dialog's JSON import accepts.
- *
- * It asks for the sheet's own values in the shape of a character saved before the calculated
- * values: hit dice as "5d10", the spellcasting ability and spell slots as plain fields, an attack
- * bonus or "DEX save DC 13" typed in. Import already turns that shape into the current one
- * (migrateCharacter makes the Hit Points and Spellcasting features from it), then infers which of
- * the sheet's numbers match the calculated ones (reconcileImportedCharacter). The chatbot only has
- * to copy what it reads, never work out how the app calculates.
- *
- * Every ```json block below must stay valid JSON and import cleanly: ai-import-prompt.test.ts
- * parses each one and runs a filled-in character through the import.
+ * Asks for values in the shape of an older character (hit dice as "5d10", an attack bonus or save typed in),
+ * which a chatbot can copy without knowing how the app calculates. Import turns that shape into the current
+ * one (see migrateCharacter and reconcileImportedCharacter).
+ * Every ```json block must stay valid JSON and import cleanly: ai-import-prompt.test.ts checks each one.
  */
 export const AI_IMPORT_PROMPT = `I'd like your help moving a Dungeons & Dragons 5th Edition character into TabulaPersonae, a character sheet app, using its JSON import. I've attached photos or scans of my character sheet, which may be handwritten. Read every page, then write a JSON file the app can import.
 
@@ -93,10 +85,6 @@ export const AI_IMPORT_PROMPT = `I'd like your help moving a Dungeons & Dragons 
   "speciesTraits": [],
   "feats": [],
   "backgroundFeatures": [],
-  "attacks": [],
-  "bonusActions": [],
-  "reactions": [],
-  "otherActions": [],
   "personalityTraits": "",
   "ideals": "",
   "bonds": "",
@@ -144,7 +132,7 @@ Leave these as they are for a character that doesn't cast spells.
 { "1": { "total": 4, "used": 1 }, "2": { "total": 2, "used": 0 } }
 \`\`\`
 
-- spells: one entry per spell. level is 0 for a cantrip. castingTime is written like "1 action", "1 bonus action", "1 reaction" or "1 minute". "prepared" is true for a prepared spell (and for every cantrip); "known" is true for every spell on the sheet. For a spell attack, add "attackRoll": true. For a saving throw, add "attackSave" with the ability, such as "DEX". Add "concentration": true or "ritual": true where they apply, and "damage" and "damageType" (or "gain": "2d8" with "gainType": "Healing") where the spell has them.
+- spells: one entry per spell. level is 0 for a cantrip. castingTime is written like "1 action", "1 bonus action", "1 reaction" or "1 minute". A spell cast as a reaction also gets a "trigger", such as "When you are hit by an attack roll". "prepared" is true for a prepared spell (and for every cantrip); "known" is true for every spell on the sheet. For a spell attack, add "attackRoll": true. For a saving throw, add "attackSave" with the ability, such as "DEX". Add "concentration": true or "ritual": true where they apply, and "damage" and "damageType" (or "gain": "2d8" with "gainType": "Healing") where the spell has them.
 
 \`\`\`json
 [
@@ -160,7 +148,7 @@ One entry per item. type is "weapon", "armor", "tool", "consumable", "treasure" 
 - A weapon gets "weaponStats". Its "damage" is the weapon's dice only, such as "1d8": the app adds the ability modifier and proficiency bonus itself. "attackAbility" is "str" for melee weapons, "dex" for ranged weapons, and "finesse" for finesse weapons. "proficient" is whether the character is proficient with it.
 - Armor and shields get "armorStats". "armorType" is "light", "medium", "heavy" or "shield"; "baseAC" is the armor's own AC (2 for a shield).
 - A magic item gets "magic": true and a "rarity" ("common", "uncommon", "rare", "very-rare", "legendary" or "artifact"), with "requiresAttunement" and "attuned" if it needs attunement. A +1 weapon gets "modifiers": { "weaponBonus": 1 }; +1 armor, a +1 shield or a Ring of Protection gets "modifiers": { "armorClass": 1 }.
-- Put each weapon here only, not in attacks too: the app makes its attack from the item.
+- Put each weapon here only, not in the features too: the app makes its attack from the item. If the sheet lists an unarmed strike, add it as a weapon too, with weight 0 and "damage": "1" (or its dice, if it has any).
 
 \`\`\`json
 [
@@ -175,25 +163,17 @@ One entry per item. type is "weapon", "armor", "tool", "consumable", "treasure" 
 One entry for each class feature, species trait, feat and background feature, in its own list: classFeatures (with "source": "class-feature"), speciesTraits ("species-trait"), feats ("feat") or backgroundFeatures ("background").
 
 - A feature used as an action gets "actionKind": "action", "bonus-action", "reaction" or "other".
-- A feature with limited uses gets "maxUses", "uses" (how many are spent, not how many are left) and "rechargeOn": "short-rest" or "long-rest".
+- A feature used as a reaction also gets a "trigger", such as "When a creature moves out of your reach".
+- Anything else the character can do that is not a weapon, spell or item goes in classFeatures too, with its "actionKind".
+- A feature with limited uses gets "maxUses", "spentUses" (how many are spent, not how many are left) and "rechargeOn": "short-rest" or "long-rest".
 - A feature used as an action that lasts, such as a Barbarian's Rage, gets "duration", such as "10 minutes", and "concentration": true if it needs it.
 - A feature that makes an attack gets "attackBonus" (the sheet's to-hit number). One that calls for a saving throw gets "attackSave", such as "DEX save DC 13". Add "damage" and "damageType" (or "gain" and "gainType") where it has them.
 
 \`\`\`json
 [
-  { "id": "<random UUID>", "name": "Second Wind", "source": "class-feature", "actionKind": "bonus-action", "maxUses": 2, "uses": 0, "rechargeOn": "long-rest", "gain": "1d10+3", "gainType": "Healing", "description": "Regain hit points equal to 1d10 + your Fighter level." },
-  { "id": "<random UUID>", "name": "Breath Weapon", "source": "species-trait", "actionKind": "action", "maxUses": 2, "uses": 1, "rechargeOn": "long-rest", "attackSave": "DEX save DC 13", "damage": "1d10", "damageType": "Fire", "description": "Exhale fire in a 15-foot cone." },
+  { "id": "<random UUID>", "name": "Second Wind", "source": "class-feature", "actionKind": "bonus-action", "maxUses": 2, "spentUses": 0, "rechargeOn": "long-rest", "gain": "1d10+3", "gainType": "Healing", "description": "Regain hit points equal to 1d10 + your Fighter level." },
+  { "id": "<random UUID>", "name": "Breath Weapon", "source": "species-trait", "actionKind": "action", "maxUses": 2, "spentUses": 1, "rechargeOn": "long-rest", "attackSave": "DEX save DC 13", "damage": "1d10", "damageType": "Fire", "description": "Exhale fire in a 15-foot cone." },
   { "id": "<random UUID>", "name": "Darkvision", "source": "species-trait", "description": "You can see in dim light within 60 feet as if it were bright light." }
-]
-\`\`\`
-
-### Other actions
-
-attacks, bonusActions, reactions and otherActions are for anything the character can do that is not a weapon, spell or feature above, such as an unarmed strike. Each entry has "type": "attack" or "other", and may have "attackBonus", "attackSave", "damage", "damageType" and "range". A reaction also needs a "trigger".
-
-\`\`\`json
-[
-  { "id": "<random UUID>", "name": "Unarmed Strike", "type": "attack", "attackBonus": 5, "damage": "4", "damageType": "Bludgeoning", "range": "5 ft", "description": "" }
 ]
 \`\`\`
 `

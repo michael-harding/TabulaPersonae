@@ -1,8 +1,9 @@
 import type { Locator } from "@playwright/test"
 
+import type { Feature } from "../../src/lib/character-types"
 import { testCharacter, secondCharacter } from "../visual/fixtures"
 import { byName, FEATURE_TYPES } from "../popup-cases"
-import { openSheet, seedGuest } from "./helpers"
+import { openSheet, openSidebar, reload, seedGuest } from "./helpers"
 import { test, expect } from "./test"
 
 // Moving around the sheet, and the parts of it that only some characters show. Changes and that
@@ -52,7 +53,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("@mobile opens over the card from its top edge, centered on it, inside the viewport", async ({ page }) => {
-    const card = page.locator('[data-test="action-card-attack-atk1"]')
+    const card = page.locator('[data-test="action-card-feature-atk1"]')
     // Mid-screen, with room below: near the bottom it opens upward instead (tested below)
     await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
     await card.getByRole("button", { name: "Longbow Strike" }).click()
@@ -75,7 +76,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("@mobile near the bottom of the screen, opens upward from the card's top edge", async ({ page }) => {
-    const card = page.locator('[data-test="action-card-attack-atk1"]')
+    const card = page.locator('[data-test="action-card-feature-atk1"]')
     const viewport = page.viewportSize()!
     // Leave only the card's header showing at the bottom of the screen
     const top = (await card.boundingBox())!.y
@@ -91,7 +92,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("@mobile a click outside closes it, without opening the card the click lands on", async ({ page }) => {
-    const card = page.locator('[data-test="action-card-attack-atk1"]')
+    const card = page.locator('[data-test="action-card-feature-atk1"]')
     await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
     await card.getByRole("button", { name: "Longbow Strike" }).click()
     await expect(page.getByRole("dialog", { name: "Longbow Strike" })).toBeVisible()
@@ -107,7 +108,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("@mobile closing returns focus to the card's name", async ({ page }) => {
-    const name = page.locator('[data-test="action-card-attack-atk1"]').getByRole("button", { name: "Longbow Strike" })
+    const name = page.locator('[data-test="action-card-feature-atk1"]').getByRole("button", { name: "Longbow Strike" })
     await name.click()
     await page.getByRole("button", { name: "Close Longbow Strike" }).click()
     await expect(page.getByRole("dialog")).toBeHidden()
@@ -115,7 +116,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("opens from the keyboard and closes on Escape", async ({ page }) => {
-    const name = page.locator('[data-test="action-card-attack-atk1"]').getByRole("button", { name: "Longbow Strike" })
+    const name = page.locator('[data-test="action-card-feature-atk1"]').getByRole("button", { name: "Longbow Strike" })
     await name.focus()
     await page.keyboard.press("Enter")
     await expect(page.getByRole("dialog", { name: "Longbow Strike" })).toBeVisible()
@@ -123,6 +124,54 @@ test.describe("Action card expanded view", () => {
     await expect(page.getByRole("dialog")).toBeHidden()
     await expect(name).toBeFocused()
   })
+})
+
+test.describe("Action card description", () => {
+  test("has no tab stops where the card cuts it short, and the expanded view has them all", async ({ page }) => {
+    const table = `| ${Array(30).fill("A wide column").join(" | ")} |\n|${"---|".repeat(30)}\n| 1 |`
+    const rules: Feature = {
+      id: "rules", name: "Rules", source: "class-feature", featureType: "Action", actionKind: "action",
+      description: `One\n\nTwo\n\nThree\n\n[The rules](https://example.com)\n\n${table}`,
+    }
+    await seedGuest(page, { ...testCharacter, spells: [], equipment: [], classFeatures: [rules], speciesTraits: [], feats: [] }, { expandSections: true })
+    await openSheet(page, testCharacter.id)
+    const card = page.locator('[data-test="action-card-feature-rules"]')
+    const preview = page.locator('[data-test="action-card-feature-rules-description"]')
+    // The table has become scrollable, and so would be a tab stop too
+    await expect(preview.locator('[tabindex="0"]')).toHaveCount(1)
+
+    await page.locator('[data-test="action-card-feature-rules-name"]').focus()
+    await page.keyboard.press("Tab")
+    await expect(card.locator(":focus")).toHaveCount(0)
+
+    // The card still opens from a click on the description. Forced, because the click is meant to land on the
+    // card behind the inert text
+    await preview.click({ force: true })
+    const expanded = page.locator('[data-test="action-card-feature-rules-expanded"]')
+    await expanded.getByRole("link", { name: "The rules" }).focus()
+    await expect(expanded.getByRole("link", { name: "The rules" })).toBeFocused()
+    await expanded.getByRole("group", { name: "Scrollable table" }).focus()
+    await expect(expanded.getByRole("group", { name: "Scrollable table" })).toBeFocused()
+  })
+})
+
+test.describe("Action card type badge", () => {
+  for (const { layout, width } of [{ layout: "beside the name", width: 1280 }, { layout: "above the name on a narrow card", width: 320 }]) {
+    test(`is in the card's top right corner, ${layout}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await seedGuest(page, testCharacter, { expandSections: true })
+      await openSheet(page, testCharacter.id)
+      const card = (await page.locator('[data-test="action-card-feature-atk1"]').boundingBox())!
+      const name = (await page.locator('[data-test="action-card-feature-atk1-name"]').boundingBox())!
+      const badge = (await page.locator('[data-test="action-card-feature-atk1-type"]').boundingBox())!
+
+      // The card's 12px padding and 1px border
+      expect(Math.abs(badge.y - card.y - 13)).toBeLessThanOrEqual(1)
+      expect(Math.abs(card.x + card.width - badge.x - badge.width - 13)).toBeLessThanOrEqual(1)
+      if (width === 320) expect(badge.y + badge.height).toBeLessThanOrEqual(name.y)
+      else expect(name.x + name.width).toBeLessThanOrEqual(badge.x)
+    })
+  }
 })
 
 // The sheet colour is on <body>, so popups portaled outside the sheet's own root show it too
@@ -134,7 +183,7 @@ test.describe("Sheet colour in popups", () => {
     // A module's card is always outlined in the sheet's primary colour
     const sheetPrimary = await borderColor(page.locator('[data-test="actions-module"]'))
 
-    await page.locator('[data-test="action-card-attack-atk1"]').getByRole("button", { name: "Longbow Strike" }).click()
+    await page.locator('[data-test="action-card-feature-atk1"]').getByRole("button", { name: "Longbow Strike" }).click()
     const view = page.getByRole("dialog", { name: "Longbow Strike" })
     await expect(view).toBeVisible()
     expect(await borderColor(view)).toBe(sheetPrimary)
@@ -255,5 +304,41 @@ test.describe("Sidebar menu button", () => {
     await trigger(page).click()
     await page.locator('[data-test="sidebar-tab-settings-link"]').click()
     await expect(page).toHaveURL("/settings/tabs")
+  })
+})
+
+test.describe("Sidebar menu links", () => {
+  const recentLink = (id: string) => `[data-test="sidebar-recent-character-${id}"]`
+
+  test("the current page's link, and only it, is marked on every page", async ({ page }) => {
+    await seedGuest(page, [testCharacter, secondCharacter])
+    const pages = [
+      { path: "/", link: "sidebar-all-characters-link" },
+      { path: "/settings/tabs", link: "sidebar-tab-settings-link" },
+      { path: `/character/${testCharacter.id}`, link: `sidebar-recent-character-${testCharacter.id}` },
+    ]
+    for (const { path, link } of pages) {
+      await page.goto(path)
+      const sidebar = await openSidebar(page)
+      // The character list loads after the page it is on
+      await expect(sidebar.locator(recentLink(secondCharacter.id))).toBeVisible()
+      const marked = await sidebar.getByRole("link").evaluateAll((links) =>
+        links.filter((el) => el.getAttribute("aria-current") === "page").map((el) => el.getAttribute("data-test")))
+      expect(marked, path).toEqual([link])
+    }
+  })
+
+  test("@mobile a recent character's link opens its sheet, and the last one changed is listed first", async ({ page }) => {
+    await seedGuest(page, [testCharacter, secondCharacter])
+    await openSheet(page, testCharacter.id)
+    await (await openSidebar(page)).locator(recentLink(secondCharacter.id)).click()
+    await expect(page).toHaveURL(`/character/${secondCharacter.id}`)
+    await expect(page.getByRole("heading", { level: 1, name: secondCharacter.name })).toBeVisible()
+    // The sidebar is gone and the sheet usable
+    await page.locator('[data-test="toggle-heroic-inspiration"]').click()
+
+    await reload(page)
+    const recent = (await openSidebar(page)).getByRole("navigation", { name: "Recent Characters" }).getByRole("link")
+    await expect(recent).toHaveText([secondCharacter.name, testCharacter.name])
   })
 })

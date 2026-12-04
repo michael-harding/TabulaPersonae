@@ -24,11 +24,8 @@ interface CalculatedValueProps {
   min?: number
   max?: number
   class?: string
-  /** Page-unique; also prefixes the label/display/toggle ids. */
   "data-test": string
-  /** Affects only the read-only display text size; edit-mode input/toggle are always the same. */
   variant?: "default" | "compact"
-  /** The advantage on the value's roll, calculated or custom: badges after it, and what gives it in the tooltip. */
   advantage?: RollAdvantage
 }
 
