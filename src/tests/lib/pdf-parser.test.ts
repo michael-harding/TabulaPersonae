@@ -21,7 +21,7 @@ import {
   parseSpellDuration,
 } from "@/lib/pdf-parser"
 import { migrateCharacter } from "@/lib/character-migrations"
-import type { Feature } from "@/lib/character-types"
+import type { Feature, Spell } from "@/lib/character-types"
 import { getEffectiveAbilityScore, getEffectiveMovementSpeeds, getEffectiveSenses, getEffectiveSpellcastingAbility, getEquippedWeaponAttacks } from "@/lib/character-utils"
 
 vi.mock("pdf-lib", () => ({
@@ -660,6 +660,63 @@ describe("pdf-parser", () => {
         expect(summary(result.speciesTraits)).toEqual([{ name: "Creature Type", description: "You're a Fey.", featureType: "Creature Type", effects: { creatureType: "Fey" } }])
       })
 
+      describe("spells from a feature", () => {
+        const magicInitiate = "=== FEATS ===\n* Magic Initiate (Cleric) • PHB 201\nYou always have that spell prepared."
+        const grantsOf = (feature: Feature | undefined, spells: Spell[] | undefined) =>
+          (feature?.levelEffects ?? []).map(({ effects }) => ({ ...effects, grantedSpellIds: effects.grantedSpellIds?.map((id) => spells?.find((spell) => spell.id === id)?.name) }))
+
+        it("makes the feature a spell's source names grant it, with the free casts in the notes", () => {
+          const { feats, spells } = mapFieldsToCharacter({
+            FeaturesTraits1: magicInitiate,
+            spellHeader0: "=== CANTRIPS ===",
+            spellName0: "Guidance", spellSource0: "Magic Initiate \\(Cleric\\)", spellNotes0: "D: 1m, V/S",
+            spellHeader1: "=== 1st LEVEL ===",
+            spellName1: "Bless", spellSource1: "Magic Initiate \\(Cleric\\)", spellNotes1: "1/LR, V/S/M",
+            spellName2: "Heroism", spellSource2: "Paladin", spellNotes2: "V/S",
+          })
+          expect(feats).toEqual([expect.objectContaining({ featureType: "Granted Spells", rechargeOn: "long-rest" })])
+          expect(grantsOf(feats?.[0], spells)).toEqual([
+            { grantedSpellIds: ["Guidance"] },
+            { grantedSpellIds: ["Bless"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 },
+          ])
+        })
+
+        it("imports a spell once when the sheet lists its free cast and its slot cast separately", () => {
+          const { classFeatures, spells } = mapFieldsToCharacter({
+            FeaturesTraits1: "=== PALADIN FEATURES ===\n* Paladin’s Smite • PHB 110\nCast it once for free.",
+            spellHeader1: "=== 1st LEVEL ===",
+            spellName0: "Divine Smite", spellSource0: "Paladin’s Smite (Always Prepared)", spellNotes0: "1/LR, V", spellPrepared0: "P",
+            spellName1: "Divine Smite", spellSource1: "Paladin’s Smite (Always Prepared)", spellNotes1: "V", spellPrepared1: "P",
+          })
+          expect(spells).toHaveLength(1)
+          expect(grantsOf(classFeatures?.[0], spells)).toEqual([{ grantedSpellIds: ["Divine Smite"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 }])
+        })
+
+        it("leaves a feature used as an action as one", () => {
+          const { classFeatures } = mapFieldsToCharacter({
+            FeaturesTraits1: "=== FEATURES ===\n* Moon Magic • PHB 1\nDesc.\n   | 1 / Long Rest • 1 Bonus Action",
+            spellName0: "Light", spellSource0: "Moon Magic",
+          })
+          expect(classFeatures).toEqual([expect.objectContaining({ actionKind: "bonus-action", maxUses: 1 })])
+          expect(classFeatures?.[0].levelEffects).toBeUndefined()
+        })
+      })
+
+      it.each([
+        { line: "1 / Long Rest • Special", expected: { actionKind: "other", maxUses: 1, rechargeOn: "long-rest" } },
+        { line: "2 / Short Rest • 1 Bonus Action", expected: { actionKind: "bonus-action", maxUses: 2, rechargeOn: "short-rest" } },
+        { line: "Healing Pool: 10 / Long Rest • 1 Action", expected: { actionKind: "action", maxUses: 10, rechargeOn: "long-rest" } },
+      ])("reads limited uses from $line", ({ line, expected }) => {
+        const result = mapFieldsToCharacter({ FeaturesTraits1: `=== FEATURES ===\n* Arcane Recovery • PHB 115\nOnce per day.\n   | ${line}` })
+        expect(result.classFeatures).toEqual([expect.objectContaining(expected)])
+      })
+
+      it("gives no uses to a feature whose sheet entry has no limit", () => {
+        const [feature] = mapFieldsToCharacter({ FeaturesTraits1: "=== FEATURES ===\n* Sculpt Spells • PHB 117\nOnce per Long Rest you rest.\n   | Special" }).classFeatures ?? []
+        expect(feature).not.toHaveProperty("maxUses")
+        expect(feature).not.toHaveProperty("actionKind")
+      })
+
       it("leaves out a feature that is only a name", () => {
         const result = mapFieldsToCharacter({ FeaturesTraits1: "=== WIZARD FEATURES ===\n* Proficiencies • PHB 113\n\n* Evocation Savant • PHB 117\nHalf the cost." })
         expect(result.classFeatures?.map((feature) => feature.name)).toEqual(["Evocation Savant"])
@@ -858,6 +915,12 @@ describe("pdf-parser", () => {
     })
 
     describe("spellcasting", () => {
+      // Regression: the brackets kept the backslashes that PDF text escapes them with
+      it("reads escaped brackets as plain ones", () => {
+        const result = mapFieldsToCharacter({ spellName0: "Dispel Magic", spellNotes0: "Special: \\(See Description\\)*, V/S" })
+        expect(result.spells?.[0].description).toBe("Special: (See Description)*, V/S")
+      })
+
       it("gives each spell the level of the header above it, whatever their field numbers", () => {
         const result = mapFieldsToCharacter({
           spellHeader0: "=== CANTRIPS ===", spellName0: "Light", spellName1: "Ray of Frost", spellName2: "Minor Illusion",

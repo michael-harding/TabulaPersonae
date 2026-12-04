@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest"
 
 import { reconcileImportedCharacter } from "@/lib/character-import-reconciliation"
 import { migrateCharacter } from "@/lib/character-migrations"
-import { allFeatures, getEffectiveSenses, getEquippedWeaponAttacks } from "@/lib/character-utils"
+import { allFeatures, getEffectiveSenses, getEquippedWeaponAttacks, getSpellGrantSources } from "@/lib/character-utils"
 import { parsePdfBuffer, mergeWithDefault } from "@/lib/pdf-parser"
 
 const PDF_PATH = resolve(__dirname, "../test-for-import.pdf")
@@ -209,7 +209,7 @@ describe("PDF parser integration — Urush Greenshield (D&D Beyond export)", () 
       const file = loadTestPdf()
       const result = await parsePdfBuffer(file)
       const firstLevelSpells = result.spells?.filter((spell) => spell.level === 1).map((spell) => spell.name)
-      expect(firstLevelSpells).toEqual(["Heroism", "Searing Smite", "Divine Favor", "Create or Destroy Water", "Divine Smite", "Divine Smite"])
+      expect(firstLevelSpells).toEqual(["Heroism", "Searing Smite", "Divine Favor", "Create or Destroy Water", "Divine Smite"])
     })
   })
 
@@ -246,6 +246,29 @@ describe("PDF parser integration — Urush Greenshield (D&D Beyond export)", () 
       expect(getEffectiveSenses(character).darkvision).toBe(120)
       // The d10 hit die gives the sheet's Max HP, so it needs no custom value
       expect(character).toMatchObject({ useCalculatedMaximumHp: true, hitPoints: { maximum: 18 } })
+    })
+    it("makes features grant the spells that name them as their source", async () => {
+      const character = migrateCharacter(mergeWithDefault(await parsePdfBuffer(loadTestPdf())))
+      const sources = getSpellGrantSources(character)
+      const grants = character.spells.flatMap((spell) => (sources.get(spell.id) ?? []).map((source) =>
+        [spell.name, source.shortName, source.alwaysPrepared, source.free?.total ?? 0]))
+      expect(grants).toEqual([
+        ["Spare the Dying", "Magic Initiate (Cleric)", false, 0],
+        ["Guidance", "Magic Initiate (Cleric)", false, 0],
+        ["Sacred Flame", "Fighting Style", false, 0],
+        ["Resistance", "Fighting Style", false, 0],
+        ["Create or Destroy Water", "Magic Initiate (Cleric)", true, 1],
+        ["Divine Smite", "Paladin’s Smite", true, 1],
+      ])
+    })
+    it("gives features the limited uses on the sheet", async () => {
+      const character = migrateCharacter(mergeWithDefault(await parsePdfBuffer(loadTestPdf())))
+      const limited = allFeatures(character).filter((feature) => feature.maxUses)
+      expect(limited.map(({ name, featureType, actionKind, maxUses, rechargeOn }) => [name, featureType, actionKind, maxUses, rechargeOn])).toEqual([
+        ["Lay On Hands", "Action", "bonus-action", 10, "long-rest"],
+        ["Adrenaline Rush", "Action", "bonus-action", 2, "short-rest"],
+        ["Relentless Endurance", "Action", "other", 1, "long-rest"],
+      ])
     })
     it("feats array has individual entries", async () => {
       const result = await parsePdfBuffer(loadTestPdf())
