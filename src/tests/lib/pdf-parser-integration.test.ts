@@ -10,7 +10,9 @@ import { resolve } from "path"
 import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, type PDFObject } from "pdf-lib"
 import { describe, it, expect } from "vitest"
 
-import { getEquippedWeaponAttacks } from "@/lib/character-utils"
+import { reconcileImportedCharacter } from "@/lib/character-import-reconciliation"
+import { migrateCharacter } from "@/lib/character-migrations"
+import { allFeatures, getEffectiveSenses, getEquippedWeaponAttacks } from "@/lib/character-utils"
 import { parsePdfBuffer, mergeWithDefault } from "@/lib/pdf-parser"
 
 const PDF_PATH = resolve(__dirname, "../test-for-import.pdf")
@@ -233,6 +235,17 @@ describe("PDF parser integration — Urush Greenshield (D&D Beyond export)", () 
     it("speciesTraits has multiple individual entries (not one blob)", async () => {
       const result = await parsePdfBuffer(loadTestPdf())
       expect(result.speciesTraits?.length).toBeGreaterThan(1)
+    })
+    it("imports one feature of each calculated type, and none that is only a name", async () => {
+      const character = reconcileImportedCharacter(migrateCharacter(mergeWithDefault(await parsePdfBuffer(loadTestPdf()))))
+      const features = allFeatures(character)
+      for (const name of ["Spellcasting", "Hit Points", "Creature Type", "Size", "Speed", "Darkvision"]) {
+        expect(features.filter((feature) => feature.name === name)).toEqual([expect.objectContaining({ featureType: name === "Darkvision" ? "Senses" : name })])
+      }
+      expect(features.filter((feature) => !feature.description)).toEqual([])
+      expect(getEffectiveSenses(character).darkvision).toBe(120)
+      // The d10 hit die gives the sheet's Max HP, so it needs no custom value
+      expect(character).toMatchObject({ useCalculatedMaximumHp: true, hitPoints: { maximum: 18 } })
     })
     it("feats array has individual entries", async () => {
       const result = await parsePdfBuffer(loadTestPdf())

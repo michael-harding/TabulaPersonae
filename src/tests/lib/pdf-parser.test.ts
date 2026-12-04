@@ -21,7 +21,8 @@ import {
   parseSpellDuration,
 } from "@/lib/pdf-parser"
 import { migrateCharacter } from "@/lib/character-migrations"
-import { getEffectiveSpellcastingAbility, getEquippedWeaponAttacks } from "@/lib/character-utils"
+import type { Feature } from "@/lib/character-types"
+import { getEffectiveAbilityScore, getEffectiveMovementSpeeds, getEffectiveSenses, getEffectiveSpellcastingAbility, getEquippedWeaponAttacks } from "@/lib/character-utils"
 
 vi.mock("pdf-lib", () => ({
   PDFDocument: { load: vi.fn() },
@@ -517,6 +518,18 @@ describe("pdf-parser", () => {
           name: "Size", source: "species-trait", featureType: "Size", levelEffects: [{ level: 1, effects: { size: "Medium" } }],
         })])
       })
+      it("turns Speed into a Species Trait granting that speed, which the sheet then shows", () => {
+        const result = mapFieldsToCharacter({ Speed: "25 ft. (Walking)" })
+        expect(result.speciesTraits).toEqual([expect.objectContaining({
+          name: "Speed", source: "species-trait", featureType: "Speed", levelEffects: [{ level: 1, effects: { speed: 25 } }],
+        })])
+        const character = migrateCharacter(mergeWithDefault(result))
+        expect(character.useCalculatedSpeed).toBe(true)
+        expect(getEffectiveMovementSpeeds(character).walk).toBe(25)
+      })
+      it.each(["", "--"])("adds no speed trait when the sheet's Speed is %j", (speed) => {
+        expect(mapFieldsToCharacter({ Speed: speed }).speciesTraits ?? []).toEqual([])
+      })
       it("adds no size trait when the sheet has no SIZE", () => {
         expect(mapFieldsToCharacter({ AGE: "31" }).speciesTraits ?? []).toEqual([])
       })
@@ -553,6 +566,103 @@ describe("pdf-parser", () => {
       it("omits classFeatures when all fields have no parseable items", () => {
         const result = mapFieldsToCharacter({ FeaturesTraits1: "", Actions1: "", Actions2: "" })
         expect(result.classFeatures).toBeUndefined()
+      })
+    })
+
+    // Regression: each was a Custom feature, beside a second one that had the effect or with no effect at all
+    describe("features the app can calculate from", () => {
+      const summary = (features: Feature[] | undefined) => (features ?? []).map(({ name, description, featureType, levelEffects }) =>
+        ({ name, description, featureType, effects: levelEffects?.[0].effects }))
+
+      it.each([
+        {
+          type: "Spellcasting", list: "classFeatures", text: "=== WIZARD FEATURES ===\n* Spellcasting • PHB 114\nFrom the sheet.",
+          field: "spellCastingAbility0", value: "INT", effects: { spellcastingAbility: "intelligence" },
+        },
+        {
+          type: "Hit Points", list: "classFeatures", text: "=== WIZARD FEATURES ===\n* Hit Points • PHB 113\nFrom the sheet.",
+          field: "Total", value: "9d6", effects: { hitDiceSize: 6 },
+        },
+        {
+          type: "Size", list: "speciesTraits", text: "=== ORC SPECIES TRAITS ===\n* Size • PHB 195\nFrom the sheet.",
+          field: "SIZE", value: "Medium", effects: { size: "Medium" },
+        },
+        {
+          type: "Speed", list: "speciesTraits", text: "=== ORC SPECIES TRAITS ===\n* Speed • PHB 195\nFrom the sheet.",
+          field: "Speed", value: "30 ft. (Walking)", effects: { speed: 30 },
+        },
+      ] as const)("gives the sheet's own $type feature the effect, rather than adding a second one", ({ type, list, text, field, value, effects }) => {
+        const result = mapFieldsToCharacter({ FeaturesTraits1: text, [field]: value })
+        expect(summary(result[list])).toEqual([{ name: type, description: "From the sheet.", featureType: type, effects }])
+      })
+
+      it("gives a Warlock's Pact Magic the spellcasting", () => {
+        const result = mapFieldsToCharacter({ FeaturesTraits1: "=== WARLOCK FEATURES ===\n* Pact Magic • PHB 107\nFrom the sheet.", spellCastingAbility0: "CHA" })
+        expect(summary(result.classFeatures)).toEqual([
+          { name: "Pact Magic", description: "From the sheet.", featureType: "Spellcasting", effects: { spellcastingAbility: "charisma" } },
+        ])
+      })
+
+      it("describes the sheet's own feature when the sheet doesn't", () => {
+        const result = mapFieldsToCharacter({ FeaturesTraits1: "=== WIZARD FEATURES ===\n* Hit Points • PHB 113", Total: "9d6" })
+        expect(summary(result.classFeatures)).toEqual([expect.objectContaining({ featureType: "Hit Points", description: expect.stringContaining("hit die") })])
+      })
+
+      it("takes no hit die from a multiclass character's mixed hit dice", () => {
+        expect(mapFieldsToCharacter({ Total: "3d6+2d10" }).classFeatures).toBeUndefined()
+      })
+
+      it("gives a trait named after a sense that sense's range, and adds a trait for a sense with none", () => {
+        const result = mapFieldsToCharacter({
+          FeaturesTraits1: "=== DROW SPECIES TRAITS ===\n* Superior Darkvision • PHB 24\nYou can see in darkness.",
+          AdditionalSenses: "Darkvision 120 ft.\nBlindsight 10 ft.",
+        })
+        expect(summary(result.speciesTraits)).toEqual([
+          { name: "Superior Darkvision", description: "You can see in darkness.", featureType: "Senses", effects: { senses: { darkvision: 120 } } },
+          expect.objectContaining({ name: "Blindsight", featureType: "Senses", effects: { senses: { blindsight: 10 } } }),
+        ])
+        expect(getEffectiveSenses(migrateCharacter(mergeWithDefault(result)))).toMatchObject({ darkvision: 120, blindsight: 10 })
+      })
+
+      it("takes a species' ability score increases out of the sheet's scores, which include them", () => {
+        const result = mapFieldsToCharacter({
+          INT: "20", DEX: "15", CHA: "10",
+          FeaturesTraits1: "=== GNOME SPECIES TRAITS ===\n* Ability Score Increase • BR 36\nYour Intelligence score increases by 2.\n\n* Ability Score Increase • PHB 37\nYour Dexterity score increases by 1.",
+        })
+        expect(summary(result.speciesTraits)).toMatchObject([
+          { featureType: "Ability Scores", effects: { abilityScores: { intelligence: 2 } } },
+          { featureType: "Ability Scores", effects: { abilityScores: { dexterity: 1 } } },
+        ])
+        expect(result.abilityScores).toMatchObject({ intelligence: 18, dexterity: 14, charisma: 10 })
+        const character = migrateCharacter(mergeWithDefault(result))
+        expect(getEffectiveAbilityScore(character, "intelligence")).toBe(20)
+        expect(getEffectiveAbilityScore(character, "dexterity")).toBe(15)
+      })
+
+      it("works out a weapon's numbers from the sheet's full ability scores", () => {
+        const result = mapFieldsToCharacter({
+          STR: "16", ProfBonus: "+2", "Wpn Name": "Longsword", "Wpn1 AtkBonus": "+5", "Wpn1 Damage": "1d8+3 Slashing",
+          FeaturesTraits1: "=== ORC SPECIES TRAITS ===\n* Ability Score Increase • PHB 1\nYour Strength score increases by 2.",
+        })
+        expect(getEquippedWeaponAttacks(migrateCharacter(mergeWithDefault(result)))[0]).toMatchObject({ attackBonus: 5, damage: "1d8+3" })
+      })
+
+      it("keeps an ability score increase that names no ability as text", () => {
+        const result = mapFieldsToCharacter({
+          STR: "16", FeaturesTraits1: "=== SPECIES TRAITS ===\n* Ability Score Increase • PHB 1\nTwo scores of your choice increase by 1.",
+        })
+        expect(result.speciesTraits?.[0].featureType).toBeUndefined()
+        expect(result.abilityScores?.strength).toBe(16)
+      })
+
+      it("reads the creature type from its trait", () => {
+        const result = mapFieldsToCharacter({ FeaturesTraits1: "=== SPECIES TRAITS ===\n* Creature Type • PHB 1\nYou're a Fey." })
+        expect(summary(result.speciesTraits)).toEqual([{ name: "Creature Type", description: "You're a Fey.", featureType: "Creature Type", effects: { creatureType: "Fey" } }])
+      })
+
+      it("leaves out a feature that is only a name", () => {
+        const result = mapFieldsToCharacter({ FeaturesTraits1: "=== WIZARD FEATURES ===\n* Proficiencies • PHB 113\n\n* Evocation Savant • PHB 117\nHalf the cost." })
+        expect(result.classFeatures?.map((feature) => feature.name)).toEqual(["Evocation Savant"])
       })
     })
 
