@@ -40,7 +40,6 @@ interface SpellsModuleProps {
   onUpdate: (character: Character) => void
 }
 
-// The fields this module's edit form shows (see useModuleEdit for how Save writes them)
 interface SpellsDraft {
   useCalculatedSpellAttackBonus: boolean
   spellAttackBonus: number
@@ -74,12 +73,11 @@ export function SpellsModule(props: SpellsModuleProps) {
     () => `dnd-collapsible-spells-${props.character.id}`,
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
   )
-  // Edit Slots edits the Spellcasting feature, or adds one when the character has none. The feature is
-  // taken when the button is pressed, so the form isn't reset by the character changing under it.
+  // Taken when Edit Slots is pressed, so the form isn't reset when the character changes under it. A null
+  // feature adds one.
   const [slotsFeatureModal, setSlotsFeatureModal] = createSignal<{ feature: Feature | null } | null>(null)
 
   const safeSpells = createMemo(() => props.character.spells || [])
-  // Which features and items give each spell; an active feature giving it with slots keeps it prepared
   const grantSources = createMemo(() => getSpellGrantSources(props.character))
   const sourcesOf = (spell: Spell) => grantSources().get(spell.id) ?? []
   const alwaysPrepared = (spell: Spell) => isAlwaysPrepared(grantSources().get(spell.id))
@@ -104,9 +102,8 @@ export function SpellsModule(props: SpellsModuleProps) {
     }
     return map
   })
-  // Must be called inside a reactive context (JSX, effect, memo) — reads spellsByLevelMap()
   const spellsByLevel = (levelValue: number) => spellsByLevelMap().get(levelValue) ?? EMPTY_SPELLS
-  // Counted against the limit: an always-prepared spell doesn't take up one of the character's choices
+  // An always-prepared spell doesn't take up one of the character's choices
   const preparedSpells = createMemo(() => safeSpells().filter((spell) => spell.prepared && spell.level > 0 && !alwaysPrepared(spell)))
   const preparedSpellsLimit = createMemo(() => getPreparedSpellsLimit(props.character))
   const spellSaveDC = createMemo(() => getSpellSaveDC(props.character))
@@ -157,13 +154,11 @@ export function SpellsModule(props: SpellsModuleProps) {
 
   const handleDeleteSpell = (spellId: string) => {
     if (isReadOnly) return
-    // A deleted spell is no longer in effect, nor named by the features and items that gave it
     props.onUpdate(withSpellDeleted(props.character, spellId))
   }
 
   const togglePrepared = (spellId: string) => {
     if (isReadOnly) return
-    // An unprepared spell is no longer in effect
     props.onUpdate(withSpells(props.character, safeSpells().map((spell) => (spell.id === spellId ? { ...spell, prepared: !spell.prepared } : spell))))
   }
 
@@ -255,7 +250,6 @@ export function SpellsModule(props: SpellsModuleProps) {
           </div>
         </Show>
 
-        {/* Spell Slots */}
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-lg font-semibold flex items-center gap-2">
@@ -282,7 +276,6 @@ export function SpellsModule(props: SpellsModuleProps) {
           </Show>
         </div>
 
-        {/* Spell List */}
         <div class="flex items-center justify-between">
           <h2 class="text-lg font-semibold flex items-center gap-2">
             <BookOpen class="h-5 w-5 text-primary" aria-hidden="true" />
@@ -307,7 +300,6 @@ export function SpellsModule(props: SpellsModuleProps) {
           />
         </div>
 
-        {/* Spells by Level */}
         <div class="space-y-2">
           <Show
             when={safeSpells().length > 0}
@@ -327,8 +319,8 @@ export function SpellsModule(props: SpellsModuleProps) {
                           <span class="font-semibold">{level.label}</span>
                           <Chip variant="secondary">{levelSpells().length}</Chip>
                           <Show when={level.value > 0}>
-                            {/* An outline chip has no background of its own, so its text follows the
-                                header's colour and stays readable on the hover highlight. */}
+                            {/* An outline chip has no background of its own, so its text must follow the
+                                header's colour to stay readable on the hover highlight */}
                             <Chip variant="outline" class="text-xs text-inherit">
                               {levelSpells().filter(isPrepared).length} prepared
                             </Chip>
@@ -347,11 +339,8 @@ export function SpellsModule(props: SpellsModuleProps) {
                                 <div class="flex items-start justify-between">
                                   <div class="flex-1">
                                     <div class="flex items-center gap-2 mb-1">
-                                      {/* The spell name is the checkbox's label (wrapped in the card's heading), so
-                                          clicking it toggles Known (cantrips) or Prepared (leveled spells). */}
                                       <Show when={!isReadOnly} fallback={<h3 data-test={`spell-name-${spell.id}`} class="font-medium">{spell.name}</h3>}>
                                         <Show when={spell.level === 0}>
-                                          {/* Locked while a feature keeps the cantrip known */}
                                           <Tooltip content={alwaysPrepared(spell) ? alwaysPreparedTooltip(sourcesOf(spell), true) : "Known"}>
                                             <Checkbox
                                               data-test={`spell-known-${spell.id}`}
@@ -368,7 +357,6 @@ export function SpellsModule(props: SpellsModuleProps) {
                                           </Tooltip>
                                         </Show>
                                         <Show when={spell.level > 0}>
-                                          {/* Locked while a feature keeps the spell prepared */}
                                           <Tooltip content={alwaysPrepared(spell) ? alwaysPreparedTooltip(sourcesOf(spell), false) : "Prepared"}>
                                             <Checkbox
                                               data-test={`spell-prepared-${spell.id}`}
@@ -405,7 +393,6 @@ export function SpellsModule(props: SpellsModuleProps) {
                                       <Show when={spell.attackSave}><div class="text-sm font-semibold"><span class="font-medium">Attack/Save:</span> {spell.attackSave}</div></Show>
                                       <Show when={spell.gain}><div class="text-sm font-semibold"><span class="font-medium">Gain:</span> {spell.gain}</div></Show>
                                     </div>
-                                    {/* Applies only while the spell is in effect (see activeSpells), as an item's does while equipped. */}
                                     <InEffectAdvantageLine class="mb-2" data-test={`spell-advantage-${spell.id}`} grants={spell} inEffect={inEffect(spell.id)} />
                                     <Show when={spell.description}>
                                       <div class="mb-2">
@@ -450,7 +437,6 @@ export function SpellsModule(props: SpellsModuleProps) {
         onCancel={() => { setIsAddModalOpen(false); setEditingSpell(null) }}
       />
 
-      {/* Spell slots are the Spellcasting class feature's: Edit Slots opens the form the Features tab uses */}
       <FeatureEditModal
         open={slotsFeatureModal() != null}
         kind="class-feature"

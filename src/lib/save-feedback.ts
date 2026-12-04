@@ -8,12 +8,10 @@ interface FailureMessage {
 }
 
 /**
- * Tells the user when a storage write did not succeed. Storage functions resolve `false` on
- * failure instead of throwing, and log the cause themselves (see storage-manager.ts and
- * firebase-storage.ts), so each caller has to check the result for the user to hear about it.
- *
- * Do not await this before updating the screen or navigating. While a signed-in user is offline
- * Firestore keeps the write pending, and the promise settles only once the server has answered.
+ * Storage functions resolve `false` on failure instead of throwing, so each caller has to check the result
+ * for the user to hear about it.
+ * Do not await this before updating the screen or navigating: offline, the promise settles only once the
+ * server has answered.
  */
 export async function notifyIfFailed(result: Promise<boolean>, message: FailureMessage): Promise<boolean> {
   // unknown: a rejected promise can carry any value
@@ -26,17 +24,12 @@ export async function notifyIfFailed(result: Promise<boolean>, message: FailureM
 }
 
 interface ImportedCharacters {
-  /** The characters as they are being saved, under their new ids. */
   imported: Character[]
-  /** Whether every one of them was saved. Like notifyIfFailed, not to be awaited before navigating. */
+  /** Like notifyIfFailed, not to be awaited before navigating. */
   saved: Promise<boolean>
 }
 
-/**
- * Saves characters read from an import file as new characters, and tells the user if any of them
- * could not be saved. Each gets a new id, so importing never overwrites a character that already
- * has the id in the file.
- */
+/** Each gets a new id, so that importing never overwrites an existing character. */
 export function saveImportedCharacters(
   characters: Character[],
   saveCharacter: (character: Character) => Promise<boolean>,

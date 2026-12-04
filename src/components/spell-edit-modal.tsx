@@ -55,7 +55,6 @@ export const SPELL_LEVELS = [
 ]
 const SPELL_LEVEL_OPTIONS = SPELL_LEVELS.map((l) => ({ value: String(l.value), label: l.label }))
 
-// A spell's save is named by its ability; the DC comes from the character
 const SAVE_ABILITIES = Object.values(ABILITY_ABBREVIATIONS)
 
 const CASTING_TIMES = ["1 action","1 bonus action","1 reaction","1 minute","10 minutes","1 hour","8 hours","24 hours"]
@@ -92,14 +91,11 @@ interface SpellFormProps {
   onSubmit: (data: SpellFormData) => void
   onCancel: () => void
   editing: boolean
-  /** The features and items that give the spell: shown, never edited, here. */
   grantSources: readonly SpellGrantSource[]
 }
 
 export function SpellForm(props: SpellFormProps) {
   const [formData, setFormData] = createSignal<SpellFormData>(props.initialData)
-  // An active feature giving the spell with slots keeps it prepared (a cantrip: known), whatever its
-  // own box says: the box shows checked and can't be changed until no feature does
   const alwaysPrepared = () => isAlwaysPrepared(props.grantSources)
   const lockedTooltip = () => alwaysPreparedTooltip(props.grantSources, formData().level === 0)
   const validation = useFormValidation(() => [requiredText("spell-name", "Spell Name", formData().name)])
@@ -123,8 +119,8 @@ export function SpellForm(props: SpellFormProps) {
       </div>
 
       <div class="grid grid-cols-2 gap-4">
-        <DamageFields idPrefix="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} placeholder="e.g. 8d6" perLevelPlaceholder="e.g. 1d6" />
-        <GainFields idPrefix="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} placeholder="e.g. 2d8" perLevelPlaceholder="e.g. 1d8" />
+        <DamageFields idPrefix="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} placeholder="e.g. 8d6" perSlotLevelPlaceholder="e.g. 1d6" />
+        <GainFields idPrefix="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} placeholder="e.g. 2d8" perSlotLevelPlaceholder="e.g. 1d8" />
       </div>
 
       <div class="grid grid-cols-2 gap-4">
@@ -138,7 +134,7 @@ export function SpellForm(props: SpellFormProps) {
         </div>
       </div>
 
-      {/* Apart from Attack/Save: a spell can call for both an attack roll and a save */}
+      {/* Separate from Attack/Save: a spell can call for both an attack roll and a save */}
       <Checkbox
         data-test="spell-attack-roll-checkbox"
         checked={formData().attackRoll}
@@ -252,7 +248,6 @@ export function SpellForm(props: SpellFormProps) {
         />
       </div>
 
-      {/* Only a spell that lasts is ever in effect, so only it can grant these (see activeSpells) */}
       <Show when={isSustained(formData())}>
         <InEffectAdvantageFields idPrefix="spell" subject="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} />
       </Show>
@@ -269,7 +264,6 @@ export function SpellForm(props: SpellFormProps) {
 }
 
 
-/** The form's fields for an existing spell. */
 export function spellToForm(spell: Spell): SpellFormData {
   return {
     name: spell.name,
@@ -303,11 +297,7 @@ export function spellToForm(spell: Spell): SpellFormData {
   }
 }
 
-/**
- * The spell a submitted form describes: `base` updated in place (keeping its id and any field the
- * form doesn't show), or a new spell when there is no base. Optional fields left blank are omitted
- * rather than stored as "" or false.
- */
+/** Keeps `base`'s id and any field the form doesn't show. */
 export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
   const sustained = isSustained(form)
   return {
@@ -337,7 +327,7 @@ export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
     gainPerSlotLevel: form.gainPerSlotLevel.trim() || undefined,
     concentration: form.concentration,
     ritual: form.ritual,
-    // A spell that doesn't last hides the lists, so they aren't kept where they can't be seen or apply.
+    // A spell that doesn't last hides these lists, so they aren't kept where they can't be seen or apply
     skillAdvantage: sustained ? form.skillAdvantage : undefined,
     skillDisadvantage: sustained ? form.skillDisadvantage : undefined,
     rollAdvantage: sustained ? form.rollAdvantage : undefined,
@@ -347,15 +337,13 @@ export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
 
 interface SpellEditModalProps {
   open: boolean
-  /** The spell to edit, or null to add a new one. */
+  /** Null adds a new one. */
   spell: Spell | null
-  /** The features and items that give the spell (see getSpellGrantSources). */
   grantSources: readonly SpellGrantSource[]
   onSave: (spell: Spell) => void
   onCancel: () => void
 }
 
-/** The spell add/edit modal, shared by the Spells module and the spell action cards. */
 export function SpellEditModal(props: SpellEditModalProps) {
   const handleSubmit = (form: SpellFormData) => props.onSave(spellFromForm(form, props.spell ?? undefined))
   return (

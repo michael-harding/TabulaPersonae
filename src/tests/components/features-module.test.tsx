@@ -1819,7 +1819,7 @@ describe("FeaturesModule", () => {
           name: "Fey Touched",
           featureType: "Spells",
           rechargeOn: "short-rest",
-          levelEffects: [{ level: 1, effects: { grantedSpells: ["bless", "cure"], grantedSpellsSlots: true, grantedSpellsFreeCasts: 1 } }],
+          levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless", "cure"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 } }],
         }))
       })
 
@@ -1858,7 +1858,7 @@ describe("FeaturesModule", () => {
       })
 
       it("saves no recharge for a Spells feature stored with one but no free casts", () => {
-        const base = makeFeature({ featureType: "Spells", rechargeOn: "long-rest", levelEffects: [{ level: 1, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true } }] })
+        const base = makeFeature({ featureType: "Spells", rechargeOn: "long-rest", levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] })
         expect(featureFromForm(featureToForm(base), base).rechargeOn).toBeUndefined()
       })
 
@@ -1866,8 +1866,8 @@ describe("FeaturesModule", () => {
         const feature = makeFeature({
           id: "life", name: "Life Domain", featureType: "Spells",
           levelEffects: [
-            { level: 1, effects: { grantedSpells: ["bless", "cure"], grantedSpellsSlots: true } },
-            { level: 3, effects: { grantedSpells: ["aid", "gone"], grantedSpellsFreeCasts: 2 } },
+            { level: 1, effects: { grantedSpellIds: ["bless", "cure"], grantedSpellsUseSlots: true } },
+            { level: 3, effects: { grantedSpellIds: ["aid", "gone"], grantedSpellsFreeCasts: 2 } },
           ],
         })
         render(() => <FeaturesModule character={makeCharacter({ spells, classFeatures: [feature] })} onUpdate={vi.fn()} />)
@@ -1878,8 +1878,8 @@ describe("FeaturesModule", () => {
       it("tracks each spell's free casts on the card, spending and restoring them", () => {
         const onUpdate = vi.fn()
         const feature = makeFeature({
-          id: "fey", name: "Fey Touched", source: "feat", featureType: "Spells", rechargeOn: "long-rest", spellCastsSpent: { bless: 1 },
-          levelEffects: [{ level: 1, effects: { grantedSpells: ["bless", "cure"], grantedSpellsFreeCasts: 1 } }, { level: 9, effects: { grantedSpells: ["aid"], grantedSpellsFreeCasts: 1 } }],
+          id: "fey", name: "Fey Touched", source: "feat", featureType: "Spells", rechargeOn: "long-rest", spentFreeCastsBySpellId: { bless: 1 },
+          levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless", "cure"], grantedSpellsFreeCasts: 1 } }, { level: 9, effects: { grantedSpellIds: ["aid"], grantedSpellsFreeCasts: 1 } }],
         })
         render(() => <FeaturesModule character={makeCharacter({ level: 3, spells, feats: [feature] })} onUpdate={onUpdate} />)
         expect(screen.getByTestId("feature-spell-casts-fey-bless")).toHaveTextContent("Bless")
@@ -1887,14 +1887,14 @@ describe("FeaturesModule", () => {
         // A tier not reached gives no free casts yet
         expect(screen.queryByTestId("feature-spell-casts-fey-aid")).not.toBeInTheDocument()
         fireEvent.click(within(screen.getByTestId("feature-spell-casts-fey-cure")).getByRole("button", { name: "Cure Wounds free cast available (click to use)" }))
-        expect((onUpdate.mock.calls[0][0] as Character).feats![0].spellCastsSpent).toEqual({ bless: 1, cure: 1 })
+        expect((onUpdate.mock.calls[0][0] as Character).feats![0].spentFreeCastsBySpellId).toEqual({ bless: 1, cure: 1 })
       })
 
       it("drops the spent free casts when the feature stops being a Spells feature", () => {
-        const base = makeFeature({ featureType: "Spells", spellCastsSpent: { bless: 1 } })
+        const base = makeFeature({ featureType: "Spells", spentFreeCastsBySpellId: { bless: 1 } })
         const saved = featureFromForm({ ...featureToForm(base), featureType: "Custom", levelEffects: [] }, base)
-        expect(saved).not.toHaveProperty("spellCastsSpent", expect.anything())
-        expect(featureFromForm(featureToForm(base), base).spellCastsSpent).toEqual({ bless: 1 })
+        expect(saved).not.toHaveProperty("spentFreeCastsBySpellId", expect.anything())
+        expect(featureFromForm(featureToForm(base), base).spentFreeCastsBySpellId).toEqual({ bless: 1 })
       })
     })
 
@@ -2591,7 +2591,7 @@ describe("FeaturesModule", () => {
 
   describe("uses tracker in feature card", () => {
     it("shows pip tracker when feature has maxUses > 0", () => {
-      const feature = makeFeature({ actionKind: "action", maxUses: 3, uses: 0 })
+      const feature = makeFeature({ actionKind: "action", maxUses: 3, spentUses: 0 })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(3)
     })
@@ -2603,27 +2603,27 @@ describe("FeaturesModule", () => {
     })
 
     it("reflects used pips correctly", () => {
-      const feature = makeFeature({ actionKind: "action", maxUses: 3, uses: 1 })
+      const feature = makeFeature({ actionKind: "action", maxUses: 3, spentUses: 1 })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getAllByLabelText("Charge spent (click to restore)")).toHaveLength(1)
       expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
     })
 
     it("marks each available use with a sparkle", () => {
-      const feature = makeFeature({ actionKind: "action", maxUses: 3, uses: 0 })
+      const feature = makeFeature({ actionKind: "action", maxUses: 3, spentUses: 0 })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={vi.fn()} />)
       expect(screen.getAllByLabelText("Charge available (click to use)")[0].querySelector(".lucide-sparkle")).not.toBeNull()
     })
 
     it("calls onUpdate with updated uses when pip is clicked", () => {
       const onUpdate = vi.fn()
-      const feature = makeFeature({ id: "f-1", actionKind: "action", maxUses: 3, uses: 0 })
+      const feature = makeFeature({ id: "f-1", actionKind: "action", maxUses: 3, spentUses: 0 })
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature] })} onUpdate={onUpdate} />)
       fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           classFeatures: expect.arrayContaining([
-            expect.objectContaining({ id: "f-1", uses: 1 }),
+            expect.objectContaining({ id: "f-1", spentUses: 1 }),
           ]),
         })
       )
@@ -2631,13 +2631,13 @@ describe("FeaturesModule", () => {
 
     describe("repeatable (per-level) max uses", () => {
       it("computes the pip total as maxUsesPerLevel * character level", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 1, uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 1, spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 3 })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(3)
       })
 
       it("shows a stepper instead of pips once the per-level total exceeds 5", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 5, uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 5, spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 3 })} onUpdate={vi.fn()} />)
         expect(screen.queryByLabelText("Charge available (click to use)")).not.toBeInTheDocument()
         expect(screen.getByRole("button", { name: /increase/i })).toBeInTheDocument()
@@ -2645,7 +2645,7 @@ describe("FeaturesModule", () => {
       })
 
       it("recalculates the total when character level changes, with no edit to the feature itself", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 1, uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "per-level", maxUsesPerLevel: 1, spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 4 })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(4)
       })
@@ -2653,13 +2653,13 @@ describe("FeaturesModule", () => {
 
     describe("proficiency-bonus max uses", () => {
       it("shows one pip per point of the calculated proficiency bonus", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "proficiency-bonus", uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "proficiency-bonus", spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 9, useCalculatedProficiencyBonus: true })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(4)
       })
 
       it("follows a custom proficiency bonus", () => {
-        const feature = makeFeature({ actionKind: "action", maxUsesMode: "proficiency-bonus", uses: 0 })
+        const feature = makeFeature({ actionKind: "action", maxUsesMode: "proficiency-bonus", spentUses: 0 })
         render(() => <FeaturesModule character={makeCharacter({ classFeatures: [feature], level: 1, useCalculatedProficiencyBonus: false, proficiencyBonus: 5 })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(5)
       })

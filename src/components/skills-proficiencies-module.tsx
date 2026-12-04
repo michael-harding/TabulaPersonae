@@ -17,7 +17,6 @@ import { CalculatedValue } from "@/components/ui/calculated-value"
 import { useCalculatedValue } from "@/hooks/use-calculated-value"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 
-// The Prof/Exp pills are the same compact shape whether displayed (Chip) or toggled (ToggleChip).
 const COMPACT_PILL = "text-xs px-1 py-0"
 
 type AbilityKey = keyof Character["abilityScores"]
@@ -28,8 +27,6 @@ interface SkillsProficienciesModuleProps {
   onUpdate: (character: Character) => void
 }
 
-// The A/D pip pair for a skill's effective advantage/disadvantage state — used for both the
-// edit-mode toggle buttons and the read-mode badge, so the two never drift out of sync.
 function SkillAdvantagePips(props: {
   testKey: string
   state: SkillAdvantageState
@@ -98,7 +95,6 @@ const SKILLS_EDIT_FIELDS = [
   "languages", "otherProficiencies", "damageResistances", "damageImmunities", "damageVulnerabilities",
 ] as const satisfies readonly (keyof Character)[]
 
-// The fields this module's edit form shows (see useModuleEdit for how Save writes them)
 const toDraft = (c: Character) => pickFields(c, SKILLS_EDIT_FIELDS)
 
 export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps) {
@@ -190,8 +186,6 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
     }))
   }
 
-  // Advantage and disadvantage are mutually exclusive manual states — toggling one on clears the
-  // other, so the pair of booleans behaves like a tri-state control (none / advantage / disadvantage).
   const toggleSkillAdvantage = (skill: SkillKey) => {
     edit.setDraft((prev) => ({
       ...prev,
@@ -238,7 +232,6 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
       onCancel={edit.cancel}
       contentClass="space-y-6"
     >
-        {/* Saving Throws */}
         <div>
           <h2 class="font-semibold mb-3">Saving Throws</h2>
           <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
@@ -301,7 +294,6 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
 
         <Separator />
 
-        {/* Skills */}
         <div>
           <h2 class="font-semibold mb-3">Skills</h2>
           <div class="columns-1 sm:columns-2 md:columns-3" style={{"column-gap":"1rem","column-rule":"1px solid var(--border)"}}>
@@ -322,7 +314,6 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
                   <div data-sem="skill-block" data-test={`skill-${skillKey}`} class={cn("break-inside-avoid flex items-center justify-between rounded even:bg-[color-mix(in_oklch,var(--foreground)_3%,transparent)] hover:bg-[color-mix(in_oklch,var(--foreground)_5%,transparent)] [&:nth-child(3n)]:mb-3", edit.isEditing() ? "px-1" : "p-1")}>
                     <div class="flex items-center gap-3 w-full min-w-0 transition-colors duration-150">
                       <div class="flex-1 min-w-0">
-                        {/* The toggle chips drop to a second line when the column is too narrow for name + chips + A/D pips. */}
                         <div class="flex flex-wrap items-center gap-x-2">
                           <span data-test={`skill-name-${skillKey}`} class="font-medium">{SKILL_DISPLAY_NAMES[skillKey]} <span class="text-xs text-muted-foreground font-normal">({ABILITY_ABBREVIATIONS[ability]})</span><Show when={!edit.isEditing()}><span class="inline-flex gap-1 ml-1 align-middle"><Show when={effectiveSkill().proficient}><Chip variant="secondary" class={COMPACT_PILL}>Prof</Chip></Show><Show when={effectiveSkill().expertise}><Chip variant="default" class={COMPACT_PILL}>Exp</Chip></Show></span></Show></span>
                           <Show when={edit.isEditing()}>
@@ -382,7 +373,6 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
 
         <Separator />
 
-        {/* Senses */}
         <div>
           <h2 class="font-semibold mb-3">Senses</h2>
           <div class="grid grid-cols-3 gap-2">
@@ -436,7 +426,6 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
 
         <Separator />
 
-        {/* Damage Resistances / Immunities / Vulnerabilities */}
         <div class="space-y-4">
           <ChipListEditor
             heading
@@ -496,7 +485,6 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
 
         <Separator />
 
-        {/* Languages */}
         <ChipListEditor
             heading
             variant="outline"
@@ -516,7 +504,6 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
 
         <Separator />
 
-        {/* Other Proficiencies */}
         <ChipListEditor
             heading
             variant="outline"

@@ -572,7 +572,7 @@ describe("migrateCharacter", () => {
         equipment: [{ id: "e1", name: "Wand", quantity: 1, weight: 1, description: "", equipped: true, type: "other", magic: true, maxUses: 3, uses: 2 }],
       }
       const migrated = migrateCharacter(raw)
-      expect(migrated.equipment![0].charges).toBe(2)
+      expect(migrated.equipment![0].spentCharges).toBe(2)
       expect(migrated.equipment![0].consumedUses).toBeUndefined()
       expect("uses" in migrated.equipment![0]).toBe(false)
     })
@@ -584,14 +584,14 @@ describe("migrateCharacter", () => {
       }
       const migrated = migrateCharacter(raw)
       expect(migrated.equipment![0].consumedUses).toBe(2)
-      expect(migrated.equipment![0].charges).toBeUndefined()
+      expect(migrated.equipment![0].spentCharges).toBeUndefined()
       expect("uses" in migrated.equipment![0]).toBe(false)
     })
 
     it("does not touch an item that already has no legacy uses field", () => {
       const raw = {
         ...createDefaultCharacter(),
-        equipment: [{ id: "e1", name: "Rope", quantity: 1, weight: 1, description: "", equipped: false, type: "other", charges: 0 }],
+        equipment: [{ id: "e1", name: "Rope", quantity: 1, weight: 1, description: "", equipped: false, type: "other", spentCharges: 0 }],
       }
       const migrated = migrateCharacter(raw)
       expect(migrated.equipment![0]).toEqual(raw.equipment[0])
@@ -672,7 +672,7 @@ describe("migrateCharacter", () => {
     it("moves a free cast link onto the item as a cast that spends no charges", () => {
       const raw = { ...createDefaultCharacter(), equipment: [ring], spells: [spell({ grantedBy: "ring", freeCast: true })] }
       const migrated = migrateCharacter(raw)
-      expect(migrated.equipment[0].modifiers).toEqual({ grantedSpells: [{ spellId: "shield", charges: 0 }] })
+      expect(migrated.equipment[0].modifiers).toEqual({ grantedSpells: [{ spellId: "shield", chargesPerCast: 0 }] })
       expect(migrated.spells[0]).not.toHaveProperty("grantedBy")
       expect(migrated.spells[0]).not.toHaveProperty("freeCast")
     })
@@ -687,9 +687,9 @@ describe("migrateCharacter", () => {
     })
 
     it("keeps the item's other modifiers and grants, adding no second grant of a spell it already names", () => {
-      const withGrants = { ...ring, modifiers: { armorClass: 1, grantedSpells: [{ spellId: "shield", charges: 1 }] } }
+      const withGrants = { ...ring, modifiers: { armorClass: 1, grantedSpells: [{ spellId: "shield", chargesPerCast: 1 }] } }
       const raw = { ...createDefaultCharacter(), equipment: [withGrants], spells: [spell({ grantedBy: "ring", freeCast: true }), spell({ id: "aid", grantedBy: "ring", freeCast: true })] }
-      expect(migrateCharacter(raw).equipment[0].modifiers).toEqual({ armorClass: 1, grantedSpells: [{ spellId: "shield", charges: 1 }, { spellId: "aid", charges: 0 }] })
+      expect(migrateCharacter(raw).equipment[0].modifiers).toEqual({ armorClass: 1, grantedSpells: [{ spellId: "shield", chargesPerCast: 1 }, { spellId: "aid", chargesPerCast: 0 }] })
     })
 
     // The old sheet showed nothing for a link to a deleted item, so there's nothing to keep
@@ -735,6 +735,74 @@ describe("migrateCharacter", () => {
 
     it("leaves a character already using the new names as it is", () => {
       const character = { ...createDefaultCharacter(), spells: [spell({ damagePerSlotLevel: "1d6" })] }
+      expect(migrateCharacter(character)).toBe(character)
+    })
+  })
+
+  describe("spent counts and granted spells under their old names", () => {
+    const feature = (overrides: Record<string, unknown>) =>
+      ({ id: "f1", name: "Fey Touched", description: "", source: "feat", featureType: "Custom", ...overrides })
+    const action = (overrides: Record<string, unknown>) => ({ id: "a1", name: "Second Wind", type: "ability", description: "", ...overrides })
+    const wand = (overrides: Record<string, unknown>) =>
+      ({ id: "wand", name: "Wand", quantity: 1, weight: 1, description: "", equipped: true, type: "other", magic: true, maxUses: 7, ...overrides })
+    const migrate = (fields: Record<string, unknown>) => migrateCharacter({ ...createDefaultCharacter(), ...fields })
+
+    it.each(["classFeatures", "speciesTraits", "backgroundFeatures", "feats"] as const)("renames a feature's fields in %s", (field) => {
+      const migrated = migrate({ [field]: [feature({
+        maxUses: 3, uses: 2, spellCastsSpent: { bless: 1 },
+        levelEffects: [
+          { level: 1, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true, grantedSpellsFreeCasts: 1 } },
+          { level: 5, effects: { languages: ["Sylvan"] } },
+        ],
+      })] })
+      expect(migrated[field]!.find((f) => f.id === "f1")).toEqual(feature({
+        maxUses: 3, spentUses: 2, spentFreeCastsBySpellId: { bless: 1 },
+        levelEffects: [
+          { level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 } },
+          { level: 5, effects: { languages: ["Sylvan"] } },
+        ],
+      }))
+    })
+
+    it.each(["attacks", "bonusActions", "reactions", "otherActions"] as const)("renames a custom action's spent uses in %s", (field) => {
+      expect(migrate({ [field]: [action({ maxUses: 2, uses: 1 })] })[field]).toEqual([action({ maxUses: 2, spentUses: 1 })])
+    })
+
+    it("renames an item's spent charges and the charges each of its spells costs", () => {
+      const migrated = migrate({ equipment: [wand({ charges: 4, modifiers: { armorClass: 1, grantedSpells: [{ spellId: "bless", charges: 2 }] } })] })
+      expect(migrated.equipment).toEqual([wand({ spentCharges: 4, modifiers: { armorClass: 1, grantedSpells: [{ spellId: "bless", chargesPerCast: 2 }] } })])
+    })
+
+    it("keeps a count of 0", () => {
+      const migrated = migrate({ bonusActions: [action({ uses: 0 })], equipment: [wand({ charges: 0, modifiers: { grantedSpells: [{ spellId: "bless", charges: 0 }] } })] })
+      expect(migrated.bonusActions).toEqual([action({ spentUses: 0 })])
+      expect(migrated.equipment).toEqual([wand({ spentCharges: 0, modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] } })])
+    })
+
+    it("keeps the value already under the new name when an entry has both", () => {
+      expect(migrate({ bonusActions: [action({ uses: 1, spentUses: 2 })] }).bonusActions).toEqual([action({ spentUses: 2 })])
+    })
+
+    it("renames them on an action that also has a typed attack bonus", () => {
+      expect(migrate({ attacks: [action({ uses: 1, attackBonus: 5 })] }).attacks)
+        .toEqual([action({ spentUses: 1, attackBonus: 5, attackRoll: true, attackAbility: "custom" })])
+    })
+
+    it("adds an old free cast to an item whose other grants have the old name", () => {
+      const migrated = migrate({
+        equipment: [wand({ modifiers: { grantedSpells: [{ spellId: "bless", charges: 2 }] } })],
+        spells: [{ id: "aid", name: "Aid", level: 2, grantedBy: "wand", freeCast: true }],
+      })
+      expect(migrated.equipment[0].modifiers).toEqual({ grantedSpells: [{ spellId: "bless", chargesPerCast: 2 }, { spellId: "aid", chargesPerCast: 0 }] })
+    })
+
+    it("leaves a character already using the new names as it is", () => {
+      const character = {
+        ...createDefaultCharacter(),
+        feats: [feature({ spentUses: 1, spentFreeCastsBySpellId: { bless: 1 }, levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] })],
+        bonusActions: [action({ spentUses: 1 })],
+        equipment: [wand({ spentCharges: 1, modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 1 }] } })],
+      }
       expect(migrateCharacter(character)).toBe(character)
     })
   })

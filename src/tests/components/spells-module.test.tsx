@@ -720,7 +720,7 @@ describe("SpellsModule", () => {
 
     const lifeDomain = (overrides: Partial<Feature> = {}): Feature => ({
       id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells",
-      levelEffects: [{ level: 1, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true } }],
+      levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }],
       ...overrides,
     })
     const bless = makeSpell({ id: "bless", name: "Bless", level: 1, prepared: false })
@@ -735,7 +735,7 @@ describe("SpellsModule", () => {
     })
 
     it("shows a chip for each feature and item that gives a spell", () => {
-      const ring = makeMagicItem({ modifiers: { grantedSpells: [{ spellId: "bless", charges: 0 }] } })
+      const ring = makeMagicItem({ modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] } })
       render(() => <SpellsModule character={makeCharacter({ spells: [bless], equipment: [ring], classFeatures: [lifeDomain()] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("1st Level"))
       expect(screen.getByTestId("spell-granted-bless-feature:life")).toHaveTextContent("Granted: Life Domain Class Feature")
@@ -743,7 +743,7 @@ describe("SpellsModule", () => {
     })
 
     it("dims a source that doesn't give the spell now, with a tooltip saying why", () => {
-      const ring = makeMagicItem({ equipped: false, modifiers: { grantedSpells: [{ spellId: "shield", charges: 0 }] } })
+      const ring = makeMagicItem({ equipped: false, modifiers: { grantedSpells: [{ spellId: "shield", chargesPerCast: 0 }] } })
       render(() => <SpellsModule character={makeCharacter({ spells: [shield], equipment: [ring] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("1st Level"))
       const chip = screen.getByTestId("spell-granted-shield-inactive-item:item-1")
@@ -772,7 +772,7 @@ describe("SpellsModule", () => {
     })
 
     it("leaves Prepared editable while the feature's tier isn't reached", () => {
-      const later = lifeDomain({ levelEffects: [{ level: 5, effects: { grantedSpells: ["bless"], grantedSpellsSlots: true } }] })
+      const later = lifeDomain({ levelEffects: [{ level: 5, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] })
       render(() => <SpellsModule character={makeCharacter({ level: 1, spells: [bless], classFeatures: [later] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByText("1st Level"))
       expect(screen.getByRole("checkbox", { name: /Prepared: Bless/ })).toBeEnabled()
@@ -782,14 +782,14 @@ describe("SpellsModule", () => {
 
     it("removes a deleted spell from the features and items that gave it, keeping them", () => {
       const onUpdate = vi.fn()
-      const ring = makeMagicItem({ modifiers: { grantedSpells: [{ spellId: "bless", charges: 0 }] } })
-      render(() => <SpellsModule character={makeCharacter({ spells: [bless, shield], equipment: [ring], classFeatures: [lifeDomain({ spellCastsSpent: { bless: 1 } })] })} onUpdate={onUpdate} />)
+      const ring = makeMagicItem({ modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] } })
+      render(() => <SpellsModule character={makeCharacter({ spells: [bless, shield], equipment: [ring], classFeatures: [lifeDomain({ spentFreeCastsBySpellId: { bless: 1 } })] })} onUpdate={onUpdate} />)
       fireEvent.click(screen.getByText("1st Level"))
       confirmClick(screen.getByTestId("delete-spell-bless"))
       const updated: Character = onUpdate.mock.calls[0][0]
       expect(updated.spells.map((spell) => spell.id)).toEqual(["shield"])
-      expect(updated.classFeatures![0].levelEffects![0].effects.grantedSpells).toEqual([])
-      expect(updated.classFeatures![0].spellCastsSpent).toBeUndefined()
+      expect(updated.classFeatures![0].levelEffects![0].effects.grantedSpellIds).toEqual([])
+      expect(updated.classFeatures![0].spentFreeCastsBySpellId).toBeUndefined()
       expect(updated.equipment[0]).toEqual(expect.objectContaining({ id: "item-1", modifiers: {} }))
     })
   })

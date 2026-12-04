@@ -34,7 +34,6 @@ import type { Character } from "@/lib/character-types"
 import { AI_IMPORT_PROMPT } from "@/lib/ai-import-prompt"
 import { cn, HOVER_ACCENT } from "@/lib/utils"
 
-// One row of the menu: a link or a button, full width, 44px tall
 const ROW =
   "flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
 const GROUP = "flex flex-col gap-0.5 border-t p-2"
@@ -42,45 +41,33 @@ const GROUP = "flex flex-col gap-0.5 border-t p-2"
 interface SidebarMenuProps {
   characters: Character[]
   /**
-   * Saves the imported characters and opens the first. Resolves whether every one was saved, and
-   * tells the user itself when one was not (see saveImportedCharacters). Given only on the
-   * character list: the import modal, opened over another page, would seem to change that page
-   * (the open character, say) rather than add characters to the list.
+   * Resolves whether every character was saved, telling the user itself when one was not. Given only on the
+   * character list: importing from another page would seem to change that page.
    */
   onImport?: (characters: Character[]) => Promise<boolean>
-  /** The open character. With onUpdateCharacter, the menu also shows its settings and sharing. */
   currentCharacter?: Character
   onUpdateCharacter?: (character: Character) => void
   /**
-   * Leaves out the theme toggle: on the character sheet, where a sheet background can decide light
-   * or dark itself (src/hooks/use-sheet-background.ts), so the toggle would seem to do nothing.
+   * For the character sheet, whose background can decide light or dark itself, leaving the toggle without
+   * effect.
    */
   hideThemeToggle?: boolean
-  /** Classes for the menu button: MENU_BUTTON_FLOATING on pages without a stats bar */
   class?: string
 }
 
-/**
- * The app menu: a button that opens a sidebar from the left with navigation, import and export, the
- * theme, the open character's settings, and signing out. The button is in the same place on every
- * page: at the left of the stats bar on a character sheet, and floating there (MENU_BUTTON_FLOATING)
- * on pages without one.
- */
 export function SidebarMenu(props: SidebarMenuProps) {
   const { user, logout } = useAuth()
   const { toast } = useToast()
   const [isOpen, setIsOpen] = createSignal(false)
-  // A modal opened from the sidebar waits until the sidebar has finished closing and handed focus
-  // back to the menu button (see onCloseAutoFocus). Opened sooner, that hand-back would pull focus
-  // out of the modal; opened after it, the modal returns focus to the menu button when it closes.
+  // A modal waits until the closing sidebar has handed focus back to the menu button (see onCloseAutoFocus).
+  // Opened sooner, that hand-back would pull focus out of it.
   let afterClose: (() => void) | undefined
   const closeThen = (next: () => void) => {
     afterClose = next
     setIsOpen(false)
   }
-  // The hand-back comes only once the drawer has finished closing. Reopened before then, it never
-  // finishes, so the action chosen is dropped: otherwise a later, unrelated close (Escape, the
-  // overlay) would run it, signing the user out unasked.
+  // Reopening before the close finishes drops the action chosen. Otherwise a later, unrelated close would
+  // run it, signing the user out unasked.
   const handleOpenChange = (open: boolean) => {
     if (open) afterClose = undefined
     setIsOpen(open)
@@ -94,25 +81,22 @@ export function SidebarMenu(props: SidebarMenuProps) {
   const [isImportOpen, setIsImportOpen] = createSignal(false)
   const [isPdfParsing, setIsPdfParsing] = createSignal(false)
   const [isAiPromptShown, setIsAiPromptShown] = createSignal(false)
-  // "unsynced": asking whether to discard changes the account has not received.
-  // "failed": the device's data could not be removed, so the user is still signed in.
-  // Kept apart from whether the dialog is open, so its text stays put while it animates closed.
+  // "failed" means the device's data could not be removed, so the user is still signed in. Kept apart from
+  // whether the dialog is open, so that its text stays put while it animates closed.
   const [signOutDialog, setSignOutDialog] = createSignal<"unsynced" | "failed">("unsynced")
   const [isSignOutDialogOpen, setIsSignOutDialogOpen] = createSignal(false)
   const showSignOutDialog = (kind: "unsynced" | "failed") => {
     setSignOutDialog(kind)
     setIsSignOutDialogOpen(true)
   }
-  // By the time sign-out has failed Firestore is already shut down (see logout in
-  // auth-context.tsx), so nothing can be read or saved until the page reloads. Closing that dialog
-  // any other way than its Reload button therefore reloads as well.
+  // After a failed sign-out Firestore is already shut down (see logout in auth-context.tsx), so nothing can
+  // be read or saved until the page reloads
   const handleSignOutDialogOpenChange = (open: boolean) => {
     if (!open && signOutDialog() === "failed") window.location.reload()
     else setIsSignOutDialogOpen(open)
   }
   let triggerRef: HTMLButtonElement | undefined
-  // The Import and Sign-out dialogs have no trigger of their own: they open from the sidebar, which
-  // has closed by then, so they hand focus back to the menu button.
+  // These dialogs have no trigger to return focus to: they open from the sidebar, which has closed by then
   const returnFocusToMenuButton = (e: Event) => {
     e.preventDefault()
     triggerRef?.focus({ preventScroll: true })
@@ -151,16 +135,14 @@ export function SidebarMenu(props: SidebarMenuProps) {
     }
   }
 
-  // Confirms an import only once its save has succeeded, so "Import Successful" is never followed
-  // by "Import not saved". The dialog does not wait for it: offline, a signed-in user's save stays
-  // pending until the server answers (see notifyIfFailed).
+  // The dialog doesn't wait for the save: offline, it stays pending until the server answers (see
+  // notifyIfFailed)
   const confirmWhenSaved = (saved: Promise<boolean>, confirmation: { title: string; description: string }) => {
     saved.then((succeeded) => {
       if (succeeded) toast(confirmation)
     })
   }
 
-  // Ready to save: a name already in use gets an ordinal ("Frodo the Second")
   const prepareImport = (characters: Character[]) => distinguishImportedNames(characters, props.characters)
 
   const handleFileImport = (event: Event) => {
@@ -251,12 +233,11 @@ export function SidebarMenu(props: SidebarMenuProps) {
     }
   }
 
-  // Both reload the page, which would lose the sheet's unsaved edits: the sheet asks about those
-  // first (see useUnsavedChanges), once the menu has closed
+  // Signing in and out both reload the page, which would lose the sheet's unsaved edits
   const unsavedChanges = useUnsavedChanges()
 
-  // Signing out removes all of the user's data from this device, which would silently discard
-  // anything the account has not received yet, so that case asks first.
+  // Signing out removes the user's data from this device, including anything the account has not received
+  // yet
   const handleSignOut = () => closeThen(() => unsavedChanges.confirm(async () => {
     if (hasLocalDataAwaitingUpload() || await hasUnsyncedChanges()) {
       showSignOutDialog("unsynced")
@@ -291,18 +272,14 @@ export function SidebarMenu(props: SidebarMenuProps) {
           data-sem="sidebar-menu-trigger"
           data-test="sidebar-menu-trigger"
           aria-label="Open menu"
-          // Matches the drawer's close button, which opens over it. Its 44px hit area fits in the
-          // stats bar's padding.
+          // Must match the drawer's close button, which opens over it
           class={cn(DRAWER_TOGGLE, props.class)}
         >
           <PanelLeftOpen aria-hidden="true" />
         </DrawerTrigger>
         <DrawerContent data-test="sidebar-menu" onCloseAutoFocus={handleDrawerCloseAutoFocus}>
           <DrawerHeader>
-            {/* Names the dialog for assistive tech; on screen the close button and account say enough */}
             <DrawerTitle class="sr-only">Menu</DrawerTitle>
-            {/* Who the characters belong to: information, not an action. Without an account they
-                are kept only on this device. */}
             <p
               data-test="sidebar-menu-account"
               title={user()?.email ?? undefined}
@@ -348,7 +325,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
             <SharingSection character={props.currentCharacter!} onUpdate={(c) => props.onUpdateCharacter!(c)} />
           </Show>
 
-          {/* At the foot of the sidebar, apart from everything else */}
           <div class={cn(GROUP, "mt-auto")}>
             {user() ? (
               <button type="button" class={ROW} onClick={handleSignOut}>

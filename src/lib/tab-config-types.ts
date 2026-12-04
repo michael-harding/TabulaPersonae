@@ -25,10 +25,7 @@ const VALID_MODULE_IDS = new Set<string>([
   'notes',
 ] satisfies ModuleId[])
 
-/**
- * Modules that no longer exist, which configs saved before they were removed may still name.
- * Sheet Settings moved to the sidebar menu (src/components/sidebar-menu.tsx).
- */
+/** Configs saved before these were removed may still name them. */
 const RETIRED_MODULE_IDS = new Set<string>(['sheet-settings'])
 
 export function isValidTabConfig(data: unknown): data is UserTabConfig {
@@ -51,9 +48,8 @@ export function isValidTabConfig(data: unknown): data is UserTabConfig {
 }
 
 /**
- * A stored tab config, ready to use: a retired module is dropped from its tab rather than failing
- * the whole config, which would discard the user's tabs for the default ones. A tab left with no
- * modules is kept. Null if the data is not a tab config.
+ * A retired module is dropped from its tab, since failing the whole config would discard the user's tabs.
+ * Null if the data is not a tab config.
  */
 export function parseTabConfig(data: unknown): UserTabConfig | null {
   const d = data as { tabs?: unknown } | null

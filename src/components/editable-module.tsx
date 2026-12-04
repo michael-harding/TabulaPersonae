@@ -19,13 +19,12 @@ interface EditableModuleProps extends ParentProps {
   onCancel: () => void
   headerExtra?: JSX.Element
   /**
-   * Controls that act at once, apart from the edit form (Level Up). Shown before the Edit button,
-   * or Cancel and Save, the same in view and edit mode, so they don't seem part of the form.
+   * For controls that act at once, such as Level Up. They look the same in view and edit mode, so that they
+   * don't seem part of the form.
    */
   headerActions?: JSX.Element
   contentClass?: string
   "data-sem"?: string
-  /** Page-unique; also prefixes the edit/save/cancel/content ids. */
   "data-test": string
 }
 

@@ -796,7 +796,7 @@ describe("EquipmentInventoryModule", () => {
     it("marks each available charge with a backpack", () => {
       render(() => (
         <EquipmentInventoryModule
-          character={makeCharacter({ equipment: [makeMagicItem({ name: "Wand", charges: 0, maxUses: 3, rechargeOn: "long-rest" })] })}
+          character={makeCharacter({ equipment: [makeMagicItem({ name: "Wand", spentCharges: 0, maxUses: 3, rechargeOn: "long-rest" })] })}
           onUpdate={vi.fn()}
         />
       ))
@@ -807,14 +807,14 @@ describe("EquipmentInventoryModule", () => {
       const onUpdate = vi.fn()
       render(() => (
         <EquipmentInventoryModule
-          character={makeCharacter({ equipment: [makeMagicItem({ name: "Wand", charges: 0, maxUses: 3, rechargeOn: "long-rest" })] })}
+          character={makeCharacter({ equipment: [makeMagicItem({ name: "Wand", spentCharges: 0, maxUses: 3, rechargeOn: "long-rest" })] })}
           onUpdate={onUpdate}
         />
       ))
       fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          equipment: expect.arrayContaining([expect.objectContaining({ charges: 1 })]),
+          equipment: expect.arrayContaining([expect.objectContaining({ spentCharges: 1 })]),
         })
       )
     })
@@ -932,7 +932,7 @@ describe("EquipmentInventoryModule", () => {
     // hard-reset `uses` to 0 regardless of direction, silently "recharging" the item as a
     // side effect of an unrelated edit (e.g. correcting the max). It must clamp instead.
     it("clamps charges (not reset to 0) when Max Charges is edited on an item with spent charges", () => {
-      const item = makeMagicItem({ name: "Wand", charges: 2, maxUses: 3 })
+      const item = makeMagicItem({ name: "Wand", spentCharges: 2, maxUses: 3 })
       const onUpdate = vi.fn()
       render(() => (
         <EquipmentInventoryModule character={makeCharacter({ equipment: [item] })} onUpdate={onUpdate} />
@@ -943,13 +943,13 @@ describe("EquipmentInventoryModule", () => {
       fireEvent.click(screen.getByRole("button", { name: /update item/i }))
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          equipment: expect.arrayContaining([expect.objectContaining({ name: "Wand", charges: 2, maxUses: 4 })]),
+          equipment: expect.arrayContaining([expect.objectContaining({ name: "Wand", spentCharges: 2, maxUses: 4 })]),
         })
       )
     })
 
     it("clamps charges down when Max Charges is edited below the current spent-charges count", () => {
-      const item = makeMagicItem({ name: "Wand", charges: 2, maxUses: 3 })
+      const item = makeMagicItem({ name: "Wand", spentCharges: 2, maxUses: 3 })
       const onUpdate = vi.fn()
       render(() => (
         <EquipmentInventoryModule character={makeCharacter({ equipment: [item] })} onUpdate={onUpdate} />
@@ -960,7 +960,7 @@ describe("EquipmentInventoryModule", () => {
       fireEvent.click(screen.getByRole("button", { name: /update item/i }))
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          equipment: expect.arrayContaining([expect.objectContaining({ name: "Wand", charges: 1, maxUses: 1 })]),
+          equipment: expect.arrayContaining([expect.objectContaining({ name: "Wand", spentCharges: 1, maxUses: 1 })]),
         })
       )
     })
@@ -1311,7 +1311,7 @@ describe("EquipmentInventoryModule", () => {
   describe("uses of an item with more than five", () => {
     it("tracks a magic item's charges with a stepper of what remains, and saves a change", () => {
       const onUpdate = vi.fn()
-      const item = makeMagicItem({ id: "wand-1", name: "Wand", maxUses: 7, charges: 2 })
+      const item = makeMagicItem({ id: "wand-1", name: "Wand", maxUses: 7, spentCharges: 2 })
       render(() => <EquipmentInventoryModule character={makeCharacter({ equipment: [item] })} onUpdate={onUpdate} />)
       // 7 charges with 2 spent leaves 5
       expect(screen.getByRole("spinbutton", { name: "Wand uses remaining" })).toHaveValue(5)
@@ -1319,7 +1319,7 @@ describe("EquipmentInventoryModule", () => {
       fireEvent.click(screen.getByTestId("magic-item-uses-stepper-wand-1-decrease"))
 
       expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-        equipment: [expect.objectContaining({ id: "wand-1", charges: 3 })],
+        equipment: [expect.objectContaining({ id: "wand-1", spentCharges: 3 })],
       }))
     })
 

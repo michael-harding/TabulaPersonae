@@ -36,14 +36,11 @@ export function ModalContent(props: ComponentProps<typeof DialogPrimitive.Conten
         )}
         {...others}
       >
-        {/* scroll-pb-24 keeps a field that takes focus clear of the sticky ModalFooter (about 80px
-            tall) when the browser scrolls it into view (WCAG 2.4.11 Focus Not Obscured). With a
-            footer, the footer's own pb-6 stands in for the bottom padding: see ModalFooter. The
-            hook is a class because production builds strip data-sem and data-test. */}
+        {/* scroll-pb-24 keeps a focused field clear of the sticky ModalFooter (WCAG 2.4.11). With a footer,
+            its pb-6 stands in for the bottom padding: see ModalFooter. The hook is a class because production
+            builds strip data-sem and data-test. */}
         {/* The modal saves its own form: the sheet's guard over unsaved changes can't save it */}
         <OutsideUnsavedChangesGuard>{local.children}</OutsideUnsavedChangesGuard>
-        {/* A 44×44 hit area (ACCESSIBILITY.md touch targets) centred where the 16px × always sat:
-            24px in from the top and right edges. */}
         <DialogPrimitive.CloseButton data-test="modal-close" class="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
           <X class="h-4 w-4" />
           <span class="sr-only">Close</span>
@@ -61,17 +58,10 @@ export function ModalHeader(props: ComponentProps<"div">) {
 }
 
 /**
- * The modal's action bar (Save, Add, Cancel…). It sticks to the bottom of ModalContent's scroll
- * container, so the actions stay in view while a long form scrolls beneath it.
- *
- * Place it last, inside ModalContent with no padded wrapper in between (it may sit at the end of a
- * form element). The negative side margins stretch it across ModalContent's px-6 padding to the
- * modal's edges. ModalContent drops its bottom padding when it holds a footer, and the footer's pb-6
- * takes its place: browsers measure a sticky offset from inside the scroll container's padding, so
- * with that padding in place the stuck bar would float 24px above the modal's bottom edge, with the
- * form showing beneath it, and the form's end would scroll 24px past the bar.
- *
- * It takes no z-index, so a select or combobox list that opens over it (z-50) still shows above it.
+ * Place it last inside ModalContent, with no padded wrapper in between.
+ * ModalContent drops its bottom padding when it holds a footer: a sticky offset is measured from inside that
+ * padding, so the stuck bar would float 24px above the modal's edge.
+ * It takes no z-index, so that an open select or combobox list shows above it.
  */
 export function ModalFooter(props: ComponentProps<"div">) {
   const [local, others] = splitProps(props, ["class"])

@@ -10,19 +10,14 @@ export const CALCULATED_VALUE_FLAGS = [
   "useCalculatedSwimSpeed",
   "useCalculatedClimbSpeed",
   "useCalculatedBurrowSpeed",
-  // useCalculatedSenses is object-valued (per-sense), not boolean like its siblings above, so it's
-  // listed here purely as an early-return presence sentinel — its actual backfill logic lives in
-  // the dedicated block below, not in the generic backfill() helper.
+  // Holds a value per sense rather than one boolean, so it has its own backfill in migrateCharacter
   "useCalculatedSenses",
 ] as const
 
 // Free text until these became a menu of the standard damage types plus custom entries.
 const DAMAGE_TYPE_LIST_FIELDS = ["damageResistances", "damageImmunities", "damageVulnerabilities"] as const
 
-/**
- * Fields an earlier version of the app stored that the current model no longer has. A migration
- * may read them, to carry their data over, but never writes them back.
- */
+/** Read by migrations to carry their data over, never written back. */
 interface RetiredFields {
   /** Before size was a Species Trait: a custom size, used when `useCalculatedSize` was false. */
   size?: unknown
@@ -32,38 +27,25 @@ interface RetiredFields {
 }
 const RETIRED_FIELDS: (keyof RetiredFields)[] = ["size", "useCalculatedSize", "spellSlots"]
 
-/**
- * A character record as read back from storage or an import file. Any earlier version of the app
- * may have written it, so every field of the current model may be missing.
- */
+/** Any earlier version of the app may have written it, so any field may be missing. */
 type StoredCharacter = Partial<Character> & RetiredFields
 
-// `unknown`: the value comes straight from JSON.parse or Firestore, so nothing is known about it.
-// This guard is where stored data starts being trusted. It checks that the value is an object and
-// not an array. It does not check the type of each field: a hand-edited file can still hold a
-// string where a number belongs, exactly as it could before this was typed. Validating every field
-// belongs with the schema-version migration work.
+// `unknown`: the value comes straight from JSON.parse or Firestore. Only its being an object is checked, not
+// the type of each field, so a hand-edited file can still hold a string where a number belongs.
 function isStoredCharacter(value: unknown): value is StoredCharacter {
   return typeof value === "object" && value != null && !Array.isArray(value)
 }
 
 /**
- * Spellcasting ability and hit die size used to be plain `character.spellcastingAbility`/
- * `hitDice`/`hitDiceSize` fields; they're now derived exclusively from a Class Feature/Species
- * Trait/Feat's `levelEffects` (see getEffectiveSpellcastingAbility/getEffectiveHitDiceSize in
- * character-utils.ts, which never read the legacy fields). A character saved before this system
- * existed has the legacy fields but no Feature granting the equivalent effect, so it silently
- * loses spellcasting/hit-dice functionality unless one is synthesized here. Two separate Features
- * (not one combined one) because the Features-tab edit form infers a single type per feature from
- * its effects (spellcastingAbility is checked before hitDiceSize) — combining them risks the edit
- * form silently dropping one on save.
+ * These were plain character fields before features granted them. Nothing calculates from those fields any
+ * more, so a character with only them would lose its spellcasting and hit dice. Each becomes its own
+ * feature, because the edit form infers one type per feature and could drop the other on save.
  */
 function importLegacyFeatureGrants(raw: StoredCharacter): Feature[] | undefined {
   const activeEffects = getActiveFeatureEffects(raw)
   const additions: Feature[] = []
 
-  // The legacy value is copied into a new Feature, so it must be a real ability: anything else
-  // (which never worked as a spellcasting ability anyway) would be written out as an invalid effect.
+  // An invalid value never worked, and would be written out as an invalid effect
   if (raw.spellcastingAbility && ABILITY_KEYS.includes(raw.spellcastingAbility) && !activeEffects.spellcastingAbility) {
     additions.push({
       id: crypto.randomUUID(),
@@ -88,17 +70,13 @@ function importLegacyFeatureGrants(raw: StoredCharacter): Feature[] | undefined 
   return additions.length > 0 ? [...safeFeatures(raw.classFeatures), ...additions] : undefined
 }
 
-// What every new character was saved with, and what the old Size field showed until changed. A
-// stored "Medium" is no evidence that anyone chose it, with or without the custom-size flag: the
-// migration that added the flag stored `false` for the old default as well (see migrateCharacter).
+// What every new character was saved with, so a stored "Medium" is no evidence that anyone chose it. Nor is
+// a custom-size flag beside it: the migration that added the flag stored `false` for the old default too.
 const OLD_DEFAULT_SIZE = "Medium"
 
 /**
- * Size is a Species Trait (set on the Features tab), no longer a field with a custom override. A
- * size the user entered becomes a Species Trait granting it, so it is kept in the place it now
- * belongs: a stored custom size (the flag false, or absent from before it existed) other than the
- * old default, which only the user could have set. Nothing is added when a Feature grants a size at
- * any level, not only the current one: a second trait would contend with it once both applied.
+ * Checks every tier, not only those reached: a second size trait would contend with this one once both
+ * applied.
  */
 const grantsSize = (feature: Feature) => (feature.levelEffects ?? []).some((tier) => tier.effects?.size)
 
@@ -110,11 +88,7 @@ function importCustomSize(raw: StoredCharacter): Feature | undefined {
   return makeSizeTrait(size, "Grants this character's size, carried over from when size was entered directly.")
 }
 
-/**
- * Spell slots entered on the character, before a Spellcasting feature gave them: the levels with
- * slots, and how many of those were spent. A character with none has nothing to carry over: every
- * new character was saved with nine empty levels.
- */
+/** Every new character was saved with nine empty levels, so those count as having no slots. */
 function readLegacySpellSlots(raw: StoredCharacter): { totals: Partial<Record<SpellSlotLevel, number>>; spent: Partial<Record<SpellSlotLevel, number>> } | undefined {
   // `unknown` entries: the retired field is read straight from storage or an import file
   const stored = raw.spellSlots
@@ -136,11 +110,8 @@ function readLegacySpellSlots(raw: StoredCharacter): { totals: Partial<Record<Sp
 }
 
 /**
- * Spell slots are given by the Spellcasting class feature, no longer entered on the character. The
- * stored totals become a row of that feature from the character's current level on: the only level
- * they are known to be right for. A character with a Spellcasting class feature (for its ability)
- * gets the row added to it, with the same ability; one without gets a new feature. Nothing is added
- * when a feature already gives slots.
+ * The totals become a row from the character's current level on, the only level they are known to be right
+ * for.
  */
 function withLegacySpellSlots(lists: Record<FeatureListField, Feature[]>, totals: Partial<Record<SpellSlotLevel, number>>, characterLevel: number): Feature[] | undefined {
   if (FEATURE_LIST_FIELDS.some((field) => lists[field].some(givesSpellSlots))) return undefined
@@ -159,14 +130,9 @@ function withLegacySpellSlots(lists: Record<FeatureListField, Feature[]>, totals
   return classFeatures.map((feature, i) => (i === index ? { ...target, levelEffects } : feature))
 }
 
-// What the Spellcasting type was called when it only granted the ability. Its Name field was hidden
-// then, so a feature carrying this name got it from the type, not from the player.
+// Its Name field was hidden, so a feature carrying this name got it from the type, not from the player
 const OLD_SPELLCASTING_TYPE = "Spellcasting Ability"
 
-/**
- * The Spellcasting Ability type became Spellcasting, which also gives the spell slots. Its features
- * keep their ability; one still named after the old type takes the new type's default name.
- */
 function retypeSpellcastingAbility(features: Feature[]): Feature[] | undefined {
   // A stored type the current FeatureTypeValue no longer has
   const isOld = (feature: Feature) => (feature.featureType as string | undefined) === OLD_SPELLCASTING_TYPE
@@ -176,23 +142,14 @@ function retypeSpellcastingAbility(features: Feature[]): Feature[] | undefined {
     : feature)
 }
 
-/**
- * A feature with no mechanical type was stored with featureType '' before the Custom type took that
- * role. Its name, highlights and description are all it has, which is exactly a Custom feature.
- */
+/** Stored with featureType '' before the Custom type took that role. */
 function retypeUntypedFeatures(features: Feature[]): Feature[] | undefined {
   const isUntyped = (feature: Feature) => (feature.featureType as string | undefined) === ""
   if (!features.some(isUntyped)) return undefined
   return features.map((feature) => (isUntyped(feature) ? { ...feature, featureType: "Custom" } : feature))
 }
 
-/**
- * Backfills the persisted featureType onto any Feature that predates the field, using the same
- * inference the live edit-modal used to run on every open (see inferFeatureType in
- * character-utils.ts) — but exactly once, here, rather than as permanent runtime machinery. Runs
- * unconditionally, not gated behind CALCULATED_VALUE_FLAGS: see the note on migrateCharacter below
- * for why nesting it inside that gate would silently skip PDF-imported characters.
- */
+/** Must not be gated on CALCULATED_VALUE_FLAGS: see migrateCharacter. */
 function backfillFeatureTypes(features: Feature[]): Feature[] | undefined {
   let changed = false
   const next = features.map((f) => {
@@ -204,12 +161,8 @@ function backfillFeatureTypes(features: Feature[]): Feature[] | undefined {
 }
 
 /**
- * `Equipment.uses` was a single field doing double duty: magic-item charges spent (bounded by
- * maxUses, reset by rechargeOn) for one set of items, and action-triggered quantity consumption
- * (bounded by quantity, decremented on any rest) for another. It's since split into `charges` and
- * `consumedUses` so an item can track both independently. Relocate any still-persisted `uses` value
- * to whichever new field matches what it was actually being used for on that item — this moves real
- * data to its correct home, it doesn't fabricate a value that was never there.
+ * `Equipment.uses` did two jobs: charges spent on some items, and quantity consumed on others. Each value
+ * moves to the field for what it was used for.
  */
 function backfillEquipmentUses(equipment: Equipment[]): Equipment[] | undefined {
   let changed = false
@@ -218,23 +171,18 @@ function backfillEquipmentUses(equipment: Equipment[]): Equipment[] | undefined 
     if (!('uses' in legacy)) return item
     changed = true
     const { uses, ...rest } = legacy
-    return hasChargesTracking(item) ? { ...rest, charges: uses } : { ...rest, consumedUses: uses }
+    return hasChargesTracking(item) ? { ...rest, spentCharges: uses } : { ...rest, consumedUses: uses }
   })
   return changed ? next : undefined
 }
 
-/** A feature or custom action as stored before its attack roll and save were calculated. */
 type EntryWithTypedAttack = AttackSaveFields & { highlights?: string; attackSave?: unknown }
 
 /**
- * Features and custom actions had an attack bonus typed in by hand, where 0 meant no attack roll,
- * and features a free-text Attack/Save ("DEX save DC 13"). Both are now calculated from a source,
- * one of which is a custom value used as entered. A typed bonus becomes a custom one of the same
- * value; a 0 made no attack roll and is dropped. Attack/Save text that names an ability and a DC and
- * nothing else becomes a save with that custom DC. Any other text, which no save can hold without
- * guessing (an ability without a DC, a note), moves to the end of the entry's Highlights, which the
- * card shows where it showed the text. No ability source is ever invented. Runs while an entry still
- * has an Attack/Save, or a bonus with no source, the proof that it was stored before the change.
+ * An attack bonus was typed in by hand, where 0 meant no attack roll, and Attack/Save was free text. A typed
+ * bonus becomes a custom one, and text that is only an ability and a DC becomes a save with that custom DC.
+ * Any other text can't be a save without guessing, so it moves to the end of Highlights, which the card
+ * shows in the same place.
  */
 function migrateTypedAttacks<T extends object>(entries: T[]): T[] | undefined {
   let changed = false
@@ -260,26 +208,16 @@ function migrateTypedAttacks<T extends object>(entries: T[]): T[] | undefined {
   return changed ? next : undefined
 }
 
-/** The custom action lists of the Actions module. */
 const CUSTOM_ACTION_FIELDS = ['attacks', 'bonusActions', 'reactions', 'otherActions'] as const
 
-/** What a spell stored before items and features named the spells they give. */
 type SpellWithItemLink = Spell & { grantedBy?: unknown; freeCast?: unknown }
 
 /**
- * A spell used to name the magic item that gave it (`grantedBy`, an item id) and whether casting it
- * spent no slot (`freeCast`). The item now names the spells cast from it (`modifiers.grantedSpells`).
- * A free cast from an item that still exists moves there as a cast that spends no charges. Any other
- * link is dropped: it never let the spell be cast from the item, and the item now names only the
- * spells that are, so the spell keeps working as before, cast with slots while it's prepared, just no
- * longer showing the item. A link to a deleted item, which nothing showed, is dropped too. The retired
- * fields leave every spell. Runs while any spell still has either field, the proof that it was stored
- * before the move.
- *
- * Not every old free cast keeps working. One used to spend no slot whatever state the item was in;
- * a grant now only applies while the item is magic, equipped and (if it needs it) attuned, like the
- * item's other modifiers. A grant moved onto an item that is no longer magic is never shown and is
- * dropped the next time the item is saved. Losing those is accepted.
+ * A spell used to name the item that gave it (`grantedBy`) and whether casting it was free (`freeCast`).
+ * Items now name the spells cast from them, so a free cast moves to its item as one that spends no charges.
+ * Any other link never let the spell be cast from the item, so it is dropped.
+ * Accepted loss: a moved free cast works only while the item's modifiers apply, and one on an item that is
+ * no longer magic is dropped when the item is next saved.
  */
 function moveItemSpellGrants(spells: Spell[], equipment: Equipment[]): { spells: Spell[]; equipment: Equipment[] } | undefined {
   const linked = spells as SpellWithItemLink[]
@@ -290,7 +228,7 @@ function moveItemSpellGrants(spells: Spell[], equipment: Equipment[]): { spells:
     const item = equipment.find((candidate) => candidate.id === spell.grantedBy)
     if (!item) continue
     const list = additions.get(item.id) ?? []
-    list.push({ spellId: spell.id, charges: 0 })
+    list.push({ spellId: spell.id, chargesPerCast: 0 })
     additions.set(item.id, list)
   }
   const nextEquipment = equipment.map((item) => {
@@ -311,42 +249,56 @@ function moveItemSpellGrants(spells: Spell[], equipment: Equipment[]): { spells:
   return { spells: nextSpells, equipment: nextEquipment }
 }
 
-type SpellWithOldUpcastFields = Spell & { damagePerLevel?: string; gainPerLevel?: string }
+/** Old name to new. A blank value is dropped, and a value already under the new name is kept. */
+function renameFields<T extends object>(entry: T, newNames: Record<string, string>): T {
+  if (!Object.keys(newNames).some((oldName) => oldName in entry)) return entry
+  const moved: Record<string, unknown> = {}
+  const kept: Record<string, unknown> = {}
+  for (const [name, value] of Object.entries(entry)) {
+    if (!Object.hasOwn(newNames, name)) kept[name] = value
+    else if (value != null && value !== "") moved[newNames[name]] = value
+  }
+  return { ...moved, ...kept } as T
+}
 
-function renameUpcastFields(spells: Spell[]): Spell[] | undefined {
-  const isOld = (spell: Spell) => "damagePerLevel" in spell || "gainPerLevel" in spell
-  if (!spells.some(isOld)) return undefined
-  return spells.map((spell) => {
-    if (!isOld(spell)) return spell
-    const { damagePerLevel, gainPerLevel, ...rest } = spell as SpellWithOldUpcastFields
-    return {
-      ...(damagePerLevel ? { damagePerSlotLevel: damagePerLevel } : {}),
-      ...(gainPerLevel ? { gainPerSlotLevel: gainPerLevel } : {}),
-      ...rest,
-    }
+/** Returns `list` itself when no entry changes. */
+function mapChanged<T>(list: T[], change: (entry: T) => T): T[] {
+  const next = list.map(change)
+  return next.some((entry, i) => entry !== list[i]) ? next : list
+}
+
+const renameSpellFields = (spell: Spell): Spell =>
+  renameFields(spell, { damagePerLevel: "damagePerSlotLevel", gainPerLevel: "gainPerSlotLevel" })
+
+const renameCustomActionFields = <T extends object>(action: T): T => renameFields(action, { uses: "spentUses" })
+
+function renameFeatureFields(feature: Feature): Feature {
+  const renamed = renameFields(feature, { uses: "spentUses", spellCastsSpent: "spentFreeCastsBySpellId" })
+  if (!Array.isArray(renamed.levelEffects)) return renamed
+  const levelEffects = mapChanged(renamed.levelEffects, (tier) => {
+    if (!tier?.effects) return tier
+    const effects = renameFields(tier.effects, { grantedSpells: "grantedSpellIds", grantedSpellsSlots: "grantedSpellsUseSlots" })
+    return effects === tier.effects ? tier : { ...tier, effects }
   })
+  return levelEffects === renamed.levelEffects ? renamed : { ...renamed, levelEffects }
+}
+
+function renameEquipmentFields(item: Equipment): Equipment {
+  const renamed = renameFields(item, { charges: "spentCharges" })
+  const grants = renamed.modifiers?.grantedSpells
+  if (!Array.isArray(grants)) return renamed
+  const grantedSpells = mapChanged(grants, (grant) => renameFields(grant, { charges: "chargesPerCast" }))
+  return grantedSpells === grants ? renamed : { ...renamed, modifiers: { ...renamed.modifiers, grantedSpells } }
 }
 
 /**
- * Flags introduced after launch default to "calculated" for brand-new characters (see
- * createDefaultCharacter), but characters saved before a given flag existed have no such key in
- * their persisted JSON. Back-fill those based on whether the character's existing value already
- * matches what the calculation produces: if so, switching to calculated changes nothing on screen
- * (and the character gains future recalculation for free); if the stored value differs, keep it in
- * custom mode so the manually-entered value isn't silently replaced by a different one.
- *
- * "Some CALCULATED_VALUE_FLAGS key is missing" also doubles as the signal for "this save predates
- * the whole branch that introduced Feature-based spellcasting/hit-dice" (they shipped together),
- * so the legacy-Feature-grant import below is gated on the same check. The featureType backfill
- * further below is deliberately NOT part of this gate: a PDF-imported character is merged as
- * `{ ...createDefaultCharacter(), ...parsed }` (see pdf-parser.ts's mergeWithDefault), which
- * already carries every CALCULATED_VALUE_FLAGS key from the default — so a featureType backfill
- * nested inside this gate would never run for PDF-imported Features (pdf-parser.ts constructs
- * Features without featureType too). Genuinely legacy JSON-imported/stored characters still hit
- * this gate correctly, since they lack the flags.
+ * A character saved before a calculated/custom toggle existed gets it set to calculated when its stored
+ * value matches the calculation, so that nothing changes on screen, and to custom otherwise.
+ * A missing toggle also marks a save from before features granted spellcasting and hit dice, as they shipped
+ * together. No other migration may rely on that check: a PDF import starts from createDefaultCharacter, so
+ * it has every toggle.
  */
-// `unknown`: `raw` is persisted character JSON (localStorage, Firebase, an import file) that
-// nothing has looked at yet. isStoredCharacter above is what turns it into a typed value.
+// `unknown`: persisted JSON that nothing has looked at yet. isStoredCharacter turns it into a typed value.
 export function migrateCharacter(raw: unknown): Character {
   if (!isStoredCharacter(raw)) {
     const received = Array.isArray(raw) ? "an array" : raw == null ? String(raw) : `a ${typeof raw}`
@@ -389,7 +341,8 @@ export function migrateCharacter(raw: unknown): Character {
   const featureLists = {} as Record<FeatureListField, Feature[]>
   for (const field of FEATURE_LIST_FIELDS) {
     const current = safeFeatures((patch[field] as Feature[] | undefined) ?? raw[field])
-    const backfilled = backfillFeatureTypes(current) ?? current
+    const renamed = mapChanged(current, renameFeatureFields)
+    const backfilled = backfillFeatureTypes(renamed) ?? renamed
     const untypedRetyped = retypeUntypedFeatures(backfilled) ?? backfilled
     const retyped = retypeSpellcastingAbility(untypedRetyped) ?? untypedRetyped
     const attacksMigrated = migrateTypedAttacks(retyped) ?? retyped
@@ -400,11 +353,13 @@ export function migrateCharacter(raw: unknown): Character {
   for (const field of CUSTOM_ACTION_FIELDS) {
     const stored: unknown = raw[field] // legacy data — may be absent or not a list
     if (!Array.isArray(stored)) continue
-    const migrated = migrateTypedAttacks(stored.filter((entry): entry is object => typeof entry === 'object' && entry != null))
-    if (migrated) patch[field] = migrated
+    const actions = stored.filter((entry): entry is object => typeof entry === 'object' && entry != null)
+    const renamed = mapChanged(actions, renameCustomActionFields)
+    const migrated = migrateTypedAttacks(renamed) ?? renamed
+    if (migrated !== actions) patch[field] = migrated
   }
 
-  // After the types are settled, which it relies on: the slots join the Spellcasting class feature
+  // After the types are settled, which it relies on
   const legacySlots = readLegacySpellSlots(raw)
   if (legacySlots) {
     const classFeatures = withLegacySpellSlots(featureLists, legacySlots.totals, raw.level ?? 1)
@@ -412,22 +367,20 @@ export function migrateCharacter(raw: unknown): Character {
     if (raw.spentSpellSlots == null && Object.keys(legacySlots.spent).length > 0) patch.spentSpellSlots = legacySlots.spent
   }
 
-  // After the backfill, which it relies on: a feature's type is what makes it the required one.
-  // Runs on every load, not once: an imported file can lack a required feature at any time. The
-  // starting values go even to a character saved before these were required, since every character
-  // has these features; nothing the character already has is overwritten (see ensureRequiredFeatures).
+  // After the featureType backfill, which it relies on. Runs on every load, since an imported file can lack
+  // a required feature at any time.
   Object.assign(patch, ensureRequiredFeatures(featureLists))
 
-  // Exhaustion was an on/off condition before it had levels. The stored condition proves level 1
-  // and nothing more, so that is what it becomes; a stored level is never second-guessed.
+  // Exhaustion was an on/off condition before it had levels, which proves level 1 and nothing more
   if (Array.isArray(raw.conditions) && raw.conditions.includes(EXHAUSTION)) {
     patch.conditions = raw.conditions.filter((condition) => condition !== EXHAUSTION)
     if (raw.exhaustionLevel == null) patch.exhaustionLevel = 1
   }
 
   if (Array.isArray(raw.equipment)) {
-    const backfilledEquipment = backfillEquipmentUses(raw.equipment)
-    if (backfilledEquipment) patch.equipment = backfilledEquipment
+    const renamed = mapChanged(raw.equipment, renameEquipmentFields)
+    const migrated = backfillEquipmentUses(renamed) ?? renamed
+    if (migrated !== raw.equipment) patch.equipment = migrated
   }
 
   if (Array.isArray(raw.spells)) {
@@ -437,32 +390,28 @@ export function migrateCharacter(raw: unknown): Character {
       patch.spells = moved.spells
       if (moved.equipment.some((item, i) => item !== equipment[i])) patch.equipment = moved.equipment
     }
-    const renamed = renameUpcastFields(moved?.spells ?? raw.spells)
-    if (renamed) patch.spells = renamed
+    const spells = moved?.spells ?? raw.spells
+    const renamed = mapChanged(spells, renameSpellFields)
+    if (renamed !== spells) patch.spells = renamed
   }
 
   for (const field of DAMAGE_TYPE_LIST_FIELDS) {
-    // Lists saved as free text can hold "fire" where the menu and feature/equipment grants say
-    // "Fire", which would show as a second, different entry. Only the casing of real values is
-    // changed; a missing list is left missing.
+    // Free text could hold "fire" where the menu and grants say "Fire", which would show as two entries
     const stored: unknown = raw[field] // legacy data — may be absent or not a string list
     if (!Array.isArray(stored) || !stored.every((value) => typeof value === "string")) continue
     const normalized = normalizeDamageTypes(stored)
     if (normalized !== stored) patch[field] = normalized
   }
 
-  // Trusted, not checked: a record this app wrote has every required field (id, name, ...), so once
-  // the fields added since are backfilled it is a complete `Character`. See isStoredCharacter.
+  // Trusted, not checked: a record this app wrote has every required field (see isStoredCharacter)
   const retired = RETIRED_FIELDS.filter((field) => field in raw)
   if (Object.keys(patch).length === 0 && retired.length === 0) return raw as Character
   const migrated: StoredCharacter = { ...raw, ...patch }
-  // Their data has been carried over above; they are no longer part of a character
   for (const field of retired) delete migrated[field]
   return migrated as Character
 }
 
-// `unknown`: the parsed contents of a storage key or import file, before any check.
-// Entries that are not objects cannot be characters and are dropped.
+// `unknown`: the parsed contents of a storage key or import file, before any check
 export function migrateCharacters(raw: unknown): Character[] {
   return Array.isArray(raw) ? raw.filter(isStoredCharacter).map(migrateCharacter) : []
 }

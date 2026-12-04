@@ -166,12 +166,12 @@ test.describe("Combat tab", () => {
 
   test("restoring a use of a limited-use action", async ({ page }) => {
     await open(page)
-    // Speak with Animals: all 3 uses spent (`uses` counts the spent ones)
+    // All 3 uses of Speak with Animals are spent
     await actionCard(page, "other-oa1").getByRole("button", { name: "Charge spent (click to restore)" }).first().click()
 
     await reload(page)
     await expect(actionCard(page, "other-oa1").getByRole("button", { name: "Charge available (click to use)" })).toHaveCount(1)
-    expect((await storedCharacter(page, id)).otherActions.find((a) => a.name === "Speak with Animals")?.uses).toBe(2)
+    expect((await storedCharacter(page, id)).otherActions.find((a) => a.name === "Speak with Animals")?.spentUses).toBe(2)
   })
 
   test("@mobile casting a spell with a chosen higher slot", async ({ page }) => {

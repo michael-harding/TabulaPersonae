@@ -4,9 +4,8 @@ import { cn } from "@/lib/utils"
 
 export interface LabelProps extends ComponentProps<"label"> {
   /**
-   * Marks the field as required with an asterisk after the label (explained by RequiredLegend).
-   * The control must carry the `required` attribute as well: that is what screen readers announce,
-   * so the asterisk is hidden from them, and it sits outside the label to keep it out of the name.
+   * The control needs the `required` attribute as well: that is what screen readers announce, so the
+   * asterisk is hidden from them.
    */
   required?: boolean
 }

@@ -30,7 +30,6 @@ function genId() {
   return count.toString()
 }
 
-// Module-level signal — works natively in SolidJS outside components
 const [toasts, setToasts] = createSignal<ToasterToast[]>([])
 
 const TOAST_REMOVE_DELAY = 5000

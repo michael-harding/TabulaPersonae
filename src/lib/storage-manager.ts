@@ -64,7 +64,6 @@ const localAdapter = new LocalStorageAdapter()
 export function useStorageManager() {
   const { user } = useAuth()
 
-  // createMemo re-runs whenever user() changes, returning a new storage interface
   const storageManager = createMemo(() => {
     const u = user()
 

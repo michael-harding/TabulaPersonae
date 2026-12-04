@@ -237,7 +237,7 @@ export const testCharacter: Character = {
       name: "Speak with Animals",
       type: "ability",
       description: "Cast as a ritual to communicate with beasts for 10 minutes.",
-      uses: 3,
+      spentUses: 3,
       maxUses: 3,
       rechargeOn: "long-rest",
     },
@@ -383,7 +383,7 @@ export const publicCharacter: Character = {
       name: "Dark One's Blessing",
       type: "class-feature",
       description: "Regain HP equal to Cha modifier + Warlock level when you reduce a hostile creature to 0 HP.",
-      uses: 1,
+      spentUses: 1,
       maxUses: 3,
       rechargeOn: "short-rest",
     },
@@ -392,7 +392,7 @@ export const publicCharacter: Character = {
       name: "Fiendish Resilience",
       type: "class-feature",
       description: "Choose one damage type. You gain resistance to that damage type until you use this feature again.",
-      uses: 0,
+      spentUses: 0,
       maxUses: 8,
       rechargeOn: "long-rest",
     },
@@ -412,7 +412,7 @@ export function seedLocalStorage(characters: Character[]) {
  *     recognises a character saved before them);
  *   - spellcasting ability and hit die as plain fields, before Features granted them;
  *   - a Feature without `featureType`, as PDF import created them;
- *   - items with the single `uses` field that became `charges` (magic item with charges) and
+ *   - items with the single `uses` field that became `spentCharges` (magic item with charges) and
  *     `consumedUses` (consumable);
  *   - damage resistances typed as free text;
  *   - Exhaustion as a plain condition, before it had levels;

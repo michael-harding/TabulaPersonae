@@ -120,7 +120,7 @@ describe("EquipmentItemModal", () => {
           requiresAttunement: undefined,
           attuned: undefined,
           rarity: undefined,
-          charges: undefined,
+          spentCharges: undefined,
           maxUses: undefined,
           rechargeOn: undefined,
           consumedUses: undefined,
@@ -419,7 +419,7 @@ describe("EquipmentItemModal", () => {
       fireEvent.click(screen.getByRole("option", { name: "Long Rest" }))
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ name: "Wand of Magic Missiles", magic: true, charges: 0, maxUses: 3, rechargeOn: "long-rest" })
+        expect.objectContaining({ name: "Wand of Magic Missiles", magic: true, spentCharges: 0, maxUses: 3, rechargeOn: "long-rest" })
       )
     })
 
@@ -429,7 +429,7 @@ describe("EquipmentItemModal", () => {
       fireEvent.input(screen.getByTestId("item-name"), { target: { value: "Mundane Wand" } })
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ charges: undefined, maxUses: undefined, rechargeOn: undefined })
+        expect.objectContaining({ spentCharges: undefined, maxUses: undefined, rechargeOn: undefined })
       )
     })
   })
@@ -439,7 +439,7 @@ describe("EquipmentItemModal", () => {
       id, name, level: 1, school: "Evocation", castingTime: "1 action", range: "Self", components: "V", duration: "Instantaneous", description: "", prepared: false, known: true,
     })
     const spells = [spell("burning", "Burning Hands"), spell("fireball", "Fireball")]
-    const staff = (overrides: Partial<Equipment> = {}) => makeItem({ id: "staff", name: "Staff of Fire", magic: true, maxUses: 10, charges: 0, ...overrides })
+    const staff = (overrides: Partial<Equipment> = {}) => makeItem({ id: "staff", name: "Staff of Fire", magic: true, maxUses: 10, spentCharges: 0, ...overrides })
     const pick = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
       await user.click(screen.getByTestId("modifier-granted-spells-add"))
       await waitFor(() => expect(screen.getByRole("menuitem", { name })).toBeInTheDocument())
@@ -456,12 +456,12 @@ describe("EquipmentItemModal", () => {
       setNumericValue(screen.getByRole("spinbutton", { name: "Fireball Charges per cast" }), "3")
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))
       expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-        modifiers: { grantedSpells: [{ spellId: "burning", charges: 1 }, { spellId: "fireball", charges: 3 }] },
+        modifiers: { grantedSpells: [{ spellId: "burning", chargesPerCast: 1 }, { spellId: "fireball", chargesPerCast: 3 }] },
       }))
     })
 
     it("casts every spell on the item from the item, with no choice to opt out", () => {
-      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", charges: 3 }] } })} onSave={vi.fn()} onCancel={vi.fn()} />)
+      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 3 }] } })} onSave={vi.fn()} onCancel={vi.fn()} />)
       expect(screen.getByRole("spinbutton", { name: "Fireball Charges per cast" })).toHaveValue(3)
       expect(within(screen.getByTestId("modifier-granted-spell-fireball")).queryByRole("checkbox")).not.toBeInTheDocument()
     })
@@ -469,17 +469,17 @@ describe("EquipmentItemModal", () => {
     it("casts for free from an item without charges, with no cost to set", async () => {
       const user = userEvent.setup()
       const onSave = vi.fn()
-      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ maxUses: undefined, charges: undefined })} onSave={onSave} onCancel={vi.fn()} />)
+      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ maxUses: undefined, spentCharges: undefined })} onSave={onSave} onCancel={vi.fn()} />)
       fireEvent.click(screen.getByTestId("modifier-group-granted-spells"))
       await pick(user, "Fireball")
       expect(screen.queryByRole("spinbutton", { name: "Fireball Charges per cast" })).not.toBeInTheDocument()
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ modifiers: { grantedSpells: [{ spellId: "fireball", charges: 0 }] } }))
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 0 }] } }))
     })
 
     it("removes a spell with its chip", () => {
       const onSave = vi.fn()
-      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", charges: 3 }] } })} onSave={onSave} onCancel={vi.fn()} />)
+      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 3 }] } })} onSave={onSave} onCancel={vi.fn()} />)
       fireEvent.click(screen.getByTestId("modifier-granted-spells-remove-fireball"))
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))
       expect(onSave.mock.calls[0][0].modifiers).toBeUndefined()
@@ -487,7 +487,7 @@ describe("EquipmentItemModal", () => {
 
     it("drops the grants of an item no longer magic", () => {
       const onSave = vi.fn()
-      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", charges: 3 }] } })} onSave={onSave} onCancel={vi.fn()} />)
+      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 3 }] } })} onSave={onSave} onCancel={vi.fn()} />)
       fireEvent.click(screen.getByText("This is a Magic Item"))
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))
       expect(onSave.mock.calls[0][0].modifiers).toBeUndefined()
@@ -495,22 +495,22 @@ describe("EquipmentItemModal", () => {
 
     it("lowers a spell's charges per cast along with Max Charges, so it can still be cast from the item", () => {
       const onSave = vi.fn()
-      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", charges: 5 }, { spellId: "burning", charges: 1 }] } })} onSave={onSave} onCancel={vi.fn()} />)
+      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 5 }, { spellId: "burning", chargesPerCast: 1 }] } })} onSave={onSave} onCancel={vi.fn()} />)
       fireEvent.click(screen.getByTestId("modifier-group-charges"))
       setNumericValue(screen.getByTestId("item-max-uses"), "3")
       expect(screen.getByRole("spinbutton", { name: "Fireball Charges per cast" })).toHaveValue(3)
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))
       expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
         maxUses: 3,
-        modifiers: { grantedSpells: [{ spellId: "fireball", charges: 3 }, { spellId: "burning", charges: 1 }] },
+        modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 3 }, { spellId: "burning", chargesPerCast: 1 }] },
       }))
     })
 
     it("never saves charges per cast above Max Charges, even from an item already stored that way", () => {
       const onSave = vi.fn()
-      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ maxUses: 3, modifiers: { grantedSpells: [{ spellId: "fireball", charges: 5 }] } })} onSave={onSave} onCancel={vi.fn()} />)
+      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ maxUses: 3, modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 5 }] } })} onSave={onSave} onCancel={vi.fn()} />)
       fireEvent.click(screen.getByTestId("equipment-modal-submit"))
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ modifiers: { grantedSpells: [{ spellId: "fireball", charges: 3 }] } }))
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 3 }] } }))
     })
 
     it("opens the Granted Spells group for an item with granted spells when the item changes, and closes it for one without", async () => {
@@ -519,7 +519,7 @@ describe("EquipmentItemModal", () => {
       const group = () => screen.getByTestId("modifier-group-granted-spells")
       expect(group()).toHaveAttribute("aria-expanded", "false")
 
-      setItem(staff({ id: "other", modifiers: { grantedSpells: [{ spellId: "fireball", charges: 3 }] } }))
+      setItem(staff({ id: "other", modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 3 }] } }))
       await waitFor(() => expect(group()).toHaveAttribute("aria-expanded", "true"))
 
       setItem(staff({ id: "plain" }))
@@ -527,7 +527,7 @@ describe("EquipmentItemModal", () => {
     })
 
     it("has no accessibility violations with spells granted", async () => {
-      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", charges: 3 }, { spellId: "burning", charges: 1 }] } })} onSave={vi.fn()} onCancel={vi.fn()} />)
+      render(() => <EquipmentItemModal spells={spells} open={true} editingItem={staff({ modifiers: { grantedSpells: [{ spellId: "fireball", chargesPerCast: 3 }, { spellId: "burning", chargesPerCast: 1 }] } })} onSave={vi.fn()} onCancel={vi.fn()} />)
       expect((await axe(screen.getByRole("dialog"))).violations).toHaveLength(0)
     })
   })

@@ -53,7 +53,7 @@ describe("ActionCard", () => {
   // hook comes from the unique one the list gives the card
   describe("test hooks", () => {
     it("prefixes every hook with the card's own data-test, so two cards with one name stay apart", () => {
-      const props = { name: "Hunter's Mark", maxUses: 8, uses: 1, onUsesChange: vi.fn() }
+      const props = { name: "Hunter's Mark", maxUses: 8, spentUses: 1, onUsesChange: vi.fn() }
       render(() => (
         <>
           <ActionCard {...makeProps({ ...props, "data-test": "action-card-bonus-ba1" })} />
@@ -67,7 +67,7 @@ describe("ActionCard", () => {
     })
 
     it("prefixes the expanded view's hooks apart from the card face's", () => {
-      render(() => <ActionCard {...makeProps({ maxUses: 2, uses: 0, onUsesChange: vi.fn(), onEdit: vi.fn() })} />)
+      render(() => <ActionCard {...makeProps({ maxUses: 2, spentUses: 0, onUsesChange: vi.fn(), onEdit: vi.fn() })} />)
       expand()
       expect(screen.getByTestId("action-card-test-expanded")).toBeInTheDocument()
       for (const part of ["close", "edit-button", "uses"]) expect(screen.getByTestId(`action-card-test-expanded-${part}`)).toBeInTheDocument()
@@ -393,7 +393,7 @@ describe("ActionCard", () => {
       const onCast = vi.fn()
       render(() => (
         <>
-          <ActionCard {...makeProps({ "data-test": "pips", name: "Pips", maxUses: 2, uses: 0, onUsesChange: vi.fn() })} />
+          <ActionCard {...makeProps({ "data-test": "pips", name: "Pips", maxUses: 2, spentUses: 0, onUsesChange: vi.fn() })} />
           <ActionCard {...makeProps({ "data-test": "cast", name: "Spell", spellLevel: 1, onCast, castable: () => true })} />
           <ActionCard {...makeProps({ "data-test": "tip", name: "Tip", attackBonus: 6, attackBonusTooltip: "+6 (Str)" })} />
         </>
@@ -551,14 +551,14 @@ describe("ActionCard", () => {
 
     it("works the uses tracker from the expanded view too", () => {
       const onUsesChange = vi.fn()
-      render(() => <ActionCard {...makeProps({ maxUses: 2, uses: 0, onUsesChange })} />)
+      render(() => <ActionCard {...makeProps({ maxUses: 2, spentUses: 0, onUsesChange })} />)
       expand()
       fireEvent.click(within(expandedView()).getAllByLabelText("Charge available (click to use)")[0])
       expect(onUsesChange).toHaveBeenCalled()
     })
 
     it("has no accessibility violations", async () => {
-      render(() => <ActionCard {...makeProps({ damage: "1d6", gain: "1d4", onEdit: vi.fn(), maxUses: 2, uses: 0, onUsesChange: vi.fn() })} />)
+      render(() => <ActionCard {...makeProps({ damage: "1d6", gain: "1d4", onEdit: vi.fn(), maxUses: 2, spentUses: 0, onUsesChange: vi.fn() })} />)
       expand()
       expect((await axe(expandedView())).violations).toHaveLength(0)
     })
@@ -566,7 +566,7 @@ describe("ActionCard", () => {
 
   describe("uses tracker vs casting", () => {
     it("shows PipTracker when maxUses=3 and onCast is not provided", () => {
-      render(() => <ActionCard {...makeProps({ maxUses: 3, uses: 0, onUsesChange: vi.fn() })} />)
+      render(() => <ActionCard {...makeProps({ maxUses: 3, spentUses: 0, onUsesChange: vi.fn() })} />)
       expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(3)
     })
 
@@ -574,8 +574,8 @@ describe("ActionCard", () => {
       const CustomIcon = () => <svg class="custom-icon" aria-hidden="true" />
       render(() => (
         <>
-          <ActionCard {...makeProps({ "data-test": "plain", name: "Plain", maxUses: 1, uses: 0, onUsesChange: vi.fn() })} />
-          <ActionCard {...makeProps({ "data-test": "custom", name: "Custom", maxUses: 1, uses: 0, onUsesChange: vi.fn(), pipIcon: CustomIcon })} />
+          <ActionCard {...makeProps({ "data-test": "plain", name: "Plain", maxUses: 1, spentUses: 0, onUsesChange: vi.fn() })} />
+          <ActionCard {...makeProps({ "data-test": "custom", name: "Custom", maxUses: 1, spentUses: 0, onUsesChange: vi.fn(), pipIcon: CustomIcon })} />
         </>
       ))
       expect(screen.getByTestId("plain-uses-slot-0").querySelector(".lucide-sparkle")).not.toBeNull()
@@ -583,13 +583,13 @@ describe("ActionCard", () => {
     })
 
     it("shows StepperInput when maxUses=8 and onCast is not provided", () => {
-      render(() => <ActionCard {...makeProps({ maxUses: 8, uses: 0, onUsesChange: vi.fn() })} />)
+      render(() => <ActionCard {...makeProps({ maxUses: 8, spentUses: 0, onUsesChange: vi.fn() })} />)
       expect(screen.getByRole("button", { name: /increase/i })).toBeInTheDocument()
       expect(screen.getByRole("button", { name: /decrease/i })).toBeInTheDocument()
     })
 
     it("shows no tracker when maxUses=0", () => {
-      render(() => <ActionCard {...makeProps({ maxUses: 0, uses: 0, onUsesChange: vi.fn() })} />)
+      render(() => <ActionCard {...makeProps({ maxUses: 0, spentUses: 0, onUsesChange: vi.fn() })} />)
       expect(screen.queryByLabelText("Charge available (click to use)")).not.toBeInTheDocument()
       expect(screen.queryByRole("button", { name: /increase/i })).not.toBeInTheDocument()
     })
@@ -848,7 +848,7 @@ describe("ActionCard", () => {
 
     const rageProps = (overrides: Partial<ActionCardProps> = {}) => makeProps({
       name: "Rage", duration: "10 minutes", activation: "use", onCast: vi.fn(), castable: () => true, onEnd: vi.fn(),
-      maxUses: 2, uses: 0, onUsesChange: vi.fn(), ...overrides,
+      maxUses: 2, spentUses: 0, onUsesChange: vi.fn(), ...overrides,
     })
 
     it("has a Use button beside its uses tracker", () => {
@@ -1107,14 +1107,14 @@ describe("ActionCard", () => {
     })
 
     it("renders PipTracker uses as non-interactive spans when maxUses is set", () => {
-      renderReadOnly({ maxUses: 3, uses: 0, onUsesChange: vi.fn() })
+      renderReadOnly({ maxUses: 3, spentUses: 0, onUsesChange: vi.fn() })
       expect(screen.queryByRole("button", { name: /charge/i })).not.toBeInTheDocument()
       // Read-only: named by state, since they cannot be clicked
       expect(screen.getAllByRole("img", { name: "Charge available" })).toHaveLength(3)
     })
 
     it("renders StepperInput without ± buttons when maxUses is large", () => {
-      renderReadOnly({ maxUses: 8, uses: 0, onUsesChange: vi.fn() })
+      renderReadOnly({ maxUses: 8, spentUses: 0, onUsesChange: vi.fn() })
       expect(screen.queryByRole("button", { name: /increase/i })).not.toBeInTheDocument()
       expect(screen.queryByRole("button", { name: /decrease/i })).not.toBeInTheDocument()
       expect(screen.getByRole("spinbutton")).toBeInTheDocument()
@@ -1132,7 +1132,7 @@ describe("ActionCard", () => {
 
     it("shows its reorder controls in place of its own, and hands its element to the sortable list", () => {
       const r = reorder(() => <button type="button">Reorder Test Action</button>)
-      render(() => <ActionCard {...makeProps({ maxUses: 3, uses: 0, onUsesChange: vi.fn(), reorder: r })} />)
+      render(() => <ActionCard {...makeProps({ maxUses: 3, spentUses: 0, onUsesChange: vi.fn(), reorder: r })} />)
       expect(screen.getByTestId("action-card-test-reorder")).toContainElement(screen.getByRole("button", { name: "Reorder Test Action" }))
       expect(screen.queryByTestId("action-card-test-uses")).not.toBeInTheDocument()
       expect(r.ref).toHaveBeenCalledWith(screen.getByTestId("action-card-test"))

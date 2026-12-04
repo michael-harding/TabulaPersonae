@@ -109,7 +109,7 @@ export interface ActionCardProps {
   highlights?: string
   description?: string
 
-  uses?: number
+  spentUses?: number
   maxUses?: number
   rechargeOn?: "short-rest" | "long-rest"
   onUsesChange?: (v: number) => void
@@ -367,9 +367,8 @@ export function ActionCard(props: ActionCardProps) {
         <Show
           when={(props.maxUses ?? 0) <= 5}
           fallback={
-            // value/onChange are inverted: display shows remaining uses, storage tracks used count
             <StepperInput data-test={hook("uses-stepper", inExpanded)}
-              value={remainingUses(props.uses, props.maxUses)}
+              value={remainingUses(props.spentUses, props.maxUses)}
               min={0}
               max={props.maxUses}
               onChange={(v) => props.onUsesChange!(spentFromRemaining(v, props.maxUses))}
@@ -382,7 +381,7 @@ export function ActionCard(props: ActionCardProps) {
             data-test={hook("uses", inExpanded)}
             icon={props.pipIcon}
             total={props.maxUses!}
-            used={props.uses ?? 0}
+            used={props.spentUses ?? 0}
             onToggle={props.onUsesChange!}
             usedTitle="Charge spent (click to restore)"
             availableTitle="Charge available (click to use)"

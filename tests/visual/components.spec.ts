@@ -109,7 +109,7 @@ test.describe("Spells in effect", () => {
 const lastingFeature = {
   ...testCharacter,
   classFeatures: testCharacter.classFeatures?.map((feature) => (feature.id === "cf3"
-    ? { ...feature, name: "Rage", duration: "10 minutes", maxUses: 3, uses: 1, rollAdvantage: ["strength-save" as const] }
+    ? { ...feature, name: "Rage", duration: "10 minutes", maxUses: 3, spentUses: 1, rollAdvantage: ["strength-save" as const] }
     : feature)),
 }
 

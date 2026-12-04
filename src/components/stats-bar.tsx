@@ -12,18 +12,14 @@ import { useHpDisplay } from "@/hooks/use-hp-display"
 import { cn, SPELL_EFFECT_COLOR, TEMP_HP_COLOR } from "@/lib/utils"
 
 /**
- * Where the menu button floats on pages without a stats bar: exactly where the stats bar holds it
- * (below the 6px HP strip and the row's 6px padding, inside its 16px side padding), so the button
- * is in the same place on every page. Keep it in step with the layout below.
+ * Must match where the stats bar below holds the button: under its 6px HP strip and 6px row padding, inside
+ * its 16px side padding.
  */
 export const MENU_BUTTON_FLOATING = "fixed left-4 top-3 z-40"
 
-// The status pills: spells and features in effect, advantage and disadvantage, and conditions
 const PILL = "inline-flex items-center px-1.5 py-0.5 text-xs font-medium rounded-full"
-// A pill ending in A and D badges: the badges sit closer to its edge than text would
 const PILL_WITH_BADGES = "gap-1 pr-0.5"
 
-/** The A and D badges at a pill's right, each named for a screen reader. */
 function PillAdvantageBadges(props: { kinds: AdvantageKind[]; pillTest: string }) {
   return (
     <>
@@ -35,7 +31,6 @@ function PillAdvantageBadges(props: { kinds: AdvantageKind[]; pillTest: string }
 
 interface StatsBarProps {
   character: Character
-  /** The menu button, at the bar's left. The public sheet has none. */
   menu?: JSX.Element
 }
 
@@ -55,8 +50,7 @@ export function StatsBar(props: StatsBarProps) {
   const conditions = createMemo(() => displayedConditions(props.character))
   const effects = createMemo(() => activeEffects(props.character))
   const combatAdvantages = () => props.character.combatAdvantages ?? []
-  // Resolved once: a JSX prop is a getter that builds a new instance of the menu on every read, and
-  // the bar needs it in three places
+  // Resolved once: a JSX prop is a getter that builds a new instance of the menu on every read
   const menu = children(() => props.menu)
 
   const initiativeValue = () => (
@@ -70,7 +64,6 @@ export function StatsBar(props: StatsBarProps) {
 
   return (
     <div data-sem="stats-bar" data-test="stats-bar" class="sticky top-0 z-50 backdrop-blur contrast-more:bg-background border-b">
-      {/* HP progress bar */}
       <div class="relative h-1.5 w-full overflow-hidden">
         <div
           class={`absolute left-0 top-0 h-full transition-all duration-300 ${hpColor()}`}
@@ -84,16 +77,13 @@ export function StatsBar(props: StatsBarProps) {
         </Show>
       </div>
 
-      {/* Stats row. With the menu, at least as tall as the button's 44px target, which stays at the
-          top as conditions and spells wrap the row onto more lines. */}
+      {/* At least as tall as the menu button's 44px target */}
       <div class={cn("flex items-center gap-4 px-4", menu() ? "min-h-11 py-1.5" : "py-2")}>
         <Show when={menu()}>
           <div class="shrink-0 self-start">{menu()}</div>
         </Show>
         <div class="flex min-w-0 flex-1 items-center justify-between gap-4">
-          {/* Left: combat stats + conditions */}
           <div class="flex items-center gap-3 flex-wrap min-w-0">
-            {/* AC */}
             <div class="flex items-center gap-1 shrink-0">
               <ShieldIcon class="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span class="text-xs text-muted-foreground">AC</span>
@@ -102,7 +92,6 @@ export function StatsBar(props: StatsBarProps) {
 
             <div class="w-px h-4 bg-border shrink-0" />
 
-            {/* Initiative: a tooltip only to say what gives advantage or disadvantage on it */}
             <Show when={initiativeAdvantage().tooltip} fallback={initiativeValue()}>
               {(tooltip) => (
                 <Tooltip content={tooltip()} triggerFocusable triggerLabel={withAdvantageLabel(`Initiative ${formatModifier(initiative())}`, initiativeAdvantage().kinds)}>
@@ -111,7 +100,6 @@ export function StatsBar(props: StatsBarProps) {
               )}
             </Show>
 
-            {/* Hit/DC — only if spellcasting ability set */}
             <Show when={hasSpellcasting()}>
               <div class="w-px h-4 bg-border shrink-0" />
               <Tooltip content={spellTooltip()} triggerFocusable triggerLabel={`${withAdvantageLabel(`Spell Hit ${formatModifier(hitBonus())}`, spellAttackAdvantage().kinds)}, Spell Save DC ${spellSaveDC()}`}>
@@ -126,7 +114,6 @@ export function StatsBar(props: StatsBarProps) {
               </Tooltip>
             </Show>
 
-            {/* Spells and features in effect, then advantage and disadvantage added in combat, then conditions */}
             <Show when={effects().length > 0 || combatAdvantages().length > 0 || conditions().length > 0}>
               <div class="w-px h-4 bg-border shrink-0" />
               <div class="flex items-center gap-1.5 flex-wrap">
@@ -135,7 +122,6 @@ export function StatsBar(props: StatsBarProps) {
                     const kinds = () => advantageKinds(effect)
                     const pillTest = () => `status-${effect.concentration ? "concentration" : "duration"}-${effect.id}`
                     return (
-                      // Solid while concentrating, outlined otherwise; the hidden lead-in says which to a screen reader
                       <span
                         data-test={pillTest()}
                         class={cn(PILL, effect.concentration ? SPELL_EFFECT_COLOR.concentration : SPELL_EFFECT_COLOR.duration, kinds().length > 0 && PILL_WITH_BADGES)}
@@ -169,7 +155,6 @@ export function StatsBar(props: StatsBarProps) {
             </Show>
           </div>
 
-          {/* Right: HP */}
           <div class="flex items-center gap-1.5 shrink-0">
             <Heart class="h-3.5 w-3.5 text-destructive shrink-0" aria-hidden="true" />
             <span class="text-sm font-bold whitespace-nowrap">

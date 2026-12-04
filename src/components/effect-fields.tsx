@@ -10,22 +10,12 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { ABILITY_DISPLAY_NAMES, ABILITY_KEYS, DAMAGE_TYPE_OPTIONS, GAIN_TYPE_OPTIONS } from "@/lib/character-utils"
 import type { AbilityScores, AttackSaveFields, AttackSource, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
 
-// Shared by every form that authors damage or gain (spells, features, custom actions, items), or an
-// attack roll and save (features, custom actions), so the fields always appear together and in the
-// same layout.
-
 interface EffectFieldsProps<T> {
-  /** Prefix for each control's id and data-test, e.g. "spell" gives "spell-damage". Page-unique. */
   idPrefix: string
   value: T
   onChange: (patch: Partial<T>) => void
-  /** What this kind of entry usually holds, e.g. "e.g. 8d6" for a spell. */
   placeholder: string
-  /**
-   * Adds the amount added per slot level above the entry's own, for entries cast with a higher slot
-   * (spells). Its placeholder, e.g. "e.g. 1d6".
-   */
-  perLevelPlaceholder?: string
+  perSlotLevelPlaceholder?: string
 }
 
 export function DamageFields(props: EffectFieldsProps<DamageValues & { damagePerSlotLevel?: string }>) {
@@ -44,11 +34,11 @@ export function DamageFields(props: EffectFieldsProps<DamageValues & { damagePer
             onValueChange={(v) => props.onChange({ damageType: v })} options={DAMAGE_TYPE_OPTIONS} />
         </div>
       </div>
-      <Show when={props.perLevelPlaceholder}>
+      <Show when={props.perSlotLevelPlaceholder}>
         <div>
           <Label for={id("damage-per-level")}>Damage per Higher Level</Label>
           <Input id={id("damage-per-level")} data-test={id("damage-per-level")} value={props.value.damagePerSlotLevel ?? ""}
-            onInput={(e) => props.onChange({ damagePerSlotLevel: e.currentTarget.value })} placeholder={props.perLevelPlaceholder} />
+            onInput={(e) => props.onChange({ damagePerSlotLevel: e.currentTarget.value })} placeholder={props.perSlotLevelPlaceholder} />
         </div>
       </Show>
       <Checkbox
@@ -79,11 +69,11 @@ export function GainFields(props: EffectFieldsProps<GainValues & { gainPerSlotLe
             onValueChange={(v) => props.onChange({ gainType: v })} options={GAIN_TYPE_OPTIONS} />
         </div>
       </div>
-      <Show when={props.perLevelPlaceholder}>
+      <Show when={props.perSlotLevelPlaceholder}>
         <div>
           <Label for={id("gain-per-level")}>Gain per Higher Level</Label>
           <Input id={id("gain-per-level")} data-test={id("gain-per-level")} value={props.value.gainPerSlotLevel ?? ""}
-            onInput={(e) => props.onChange({ gainPerSlotLevel: e.currentTarget.value })} placeholder={props.perLevelPlaceholder} />
+            onInput={(e) => props.onChange({ gainPerSlotLevel: e.currentTarget.value })} placeholder={props.perSlotLevelPlaceholder} />
         </div>
       </Show>
       <Checkbox
@@ -98,19 +88,16 @@ export function GainFields(props: EffectFieldsProps<GainValues & { gainPerSlotLe
   )
 }
 
-/** The attack roll and saving throw fields of a form, as AttackSaveFields edits them. */
 export interface AttackSaveValues {
   attackRoll: boolean
   attackAbility: AttackSource
   attackProficient: boolean
   attackBonus: number
-  /** '' for no saving throw. */
   saveAbility: keyof AbilityScores | ''
   saveDCAbility: AttackSource
   saveDC: number
 }
 
-// What a newly ticked attack roll and a newly picked saving throw start from
 export const ATTACK_SAVE_DEFAULTS: AttackSaveValues = {
   attackRoll: false, attackAbility: "strength", attackProficient: true, attackBonus: 0,
   saveAbility: "", saveDCAbility: "constitution", saveDC: 0,
@@ -119,7 +106,6 @@ export const ATTACK_SAVE_DEFAULTS: AttackSaveValues = {
 const isAbilitySource = (source: AttackSource): source is keyof AbilityScores =>
   (ABILITY_KEYS as string[]).includes(source)
 
-/** The form's fields for an entry's stored attack roll and saving throw. */
 export function attackSaveToForm(entry: AttackSaveFields): AttackSaveValues {
   return {
     attackRoll: !!entry.attackRoll,
@@ -132,10 +118,7 @@ export function attackSaveToForm(entry: AttackSaveFields): AttackSaveValues {
   }
 }
 
-/**
- * The stored fields a form's attack roll and saving throw describe. A field that doesn't apply (no
- * attack roll, no save, a bonus for a calculated source) is left out; so is a proficiency that's set.
- */
+/** Proficiency is stored only when it's off, since absent means proficient. */
 export function attackSaveFromForm(form: AttackSaveValues): { [K in keyof Required<AttackSaveFields>]: AttackSaveFields[K] } {
   const attack = form.attackRoll
   const save = form.saveAbility || undefined
@@ -167,14 +150,8 @@ const SAVE_DC_SOURCE_OPTIONS = [
   { value: "custom", label: "Custom" },
 ]
 
-/**
- * An action's attack roll and the saving throw it calls for, shared by the feature and custom action
- * forms. Each value is calculated from its source (see getEntryAttack and getEntrySave), and shown
- * with its breakdown on the action card.
- */
-export function AttackSaveFields(props: Omit<EffectFieldsProps<AttackSaveValues>, "placeholder" | "perLevelPlaceholder">) {
+export function AttackSaveFields(props: Omit<EffectFieldsProps<AttackSaveValues>, "placeholder" | "perSlotLevelPlaceholder">) {
   const id = (suffix: string) => `${props.idPrefix}-${suffix}`
-  // Each group leads with the control that turns it on, and the fields it reveals appear just below
   return (
     <>
       <GroupBox aria-label="Attack Roll" data-test={id("attack-group")}>

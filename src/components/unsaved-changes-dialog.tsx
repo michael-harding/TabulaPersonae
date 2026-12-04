@@ -2,11 +2,7 @@ import { Button } from "@/components/ui/button"
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 
-/**
- * Asks what to do with the unsaved changes in the tab's modules before the player leaves the tab
- * or starts something that changes the character (a rest, a level up). Closing it any other way
- * (Escape, the close button, clicking outside) is Cancel: nothing is lost, and the player stays put.
- */
+/** Closing it any other way than its buttons is Cancel, so that nothing is lost. */
 export function UnsavedChangesDialog() {
   const guard = useUnsavedChanges()
 

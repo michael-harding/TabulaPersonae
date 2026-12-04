@@ -4,26 +4,18 @@ import Plus from "lucide-solid/icons/plus"
 import { Button } from "@/components/ui/button"
 
 interface InlineStepperProps {
-  /** Page-unique; also prefixes the `-decrease` / `-increase` button ids. */
   "data-test": string
   value: number
   onChange: (value: number) => void
   min?: number
   max?: number
-  /** What the number is, e.g. "quantity" — names the group and both buttons. */
   label: string
 }
 
 /**
- * A compact −/value/+ control that sits inline with text (e.g. "Qty: − 2 +  Weight: 2 lbs").
- *
- * The buttons stay visually 24px, and each gets Button's invisible 44×44 hit area centred on it
- * (ACCESSIBILITY.md touch targets). Overlap is prevented by layout rather than by size: the value
- * is at least 32px wide, which puts the two button centres 12 + 4 + 32 + 4 + 12 = 64px apart.
- * Each hit area reaches 22px from its centre, so the two meet over the number's outer edges with
- * an inert gap in the middle. Do not shrink the value's minimum width or the gaps below a 44px
- * centre-to-centre distance. The hit areas also extend 10px above and below and over adjacent
- * text, so keep other interactive controls out of that margin.
+ * Each 24px button has a 44×44 hit area. The value's minimum width and the gaps keep the two from
+ * overlapping, so don't shrink them below 44px centre to centre. The hit areas also reach 10px above and
+ * below, so keep other controls out of that margin.
  */
 export function InlineStepper(props: InlineStepperProps) {
   const atMin = () => props.min != null && props.value <= props.min

@@ -71,7 +71,7 @@ interface ActionFormData extends AttackSaveValues {
   gainRecurring: boolean
   range: string
   trigger: string
-  uses: number
+  spentUses: number
   maxUses: number
   rechargeOn: '' | 'short-rest' | 'long-rest'
   highlights: string
@@ -103,7 +103,7 @@ function ActionForm(props: ActionFormProps) {
     gainRecurring: props.initialData?.gainRecurring ?? false,
     range: props.initialData?.range ?? "",
     trigger: props.initialData?.trigger ?? "",
-    uses: props.initialData?.uses ?? 0,
+    spentUses: props.initialData?.spentUses ?? 0,
     maxUses: props.initialData?.maxUses ?? 0,
     rechargeOn: props.initialData?.rechargeOn ?? "",
     highlights: props.initialData?.highlights ?? "",
@@ -164,13 +164,13 @@ function ActionForm(props: ActionFormProps) {
         <div class="grid grid-cols-2 gap-2">
           <div>
             <Label for="action-uses">Uses Spent</Label>
-            <NumericInput id="action-uses" min={0} value={formData().uses}
-              onChange={(v) => setFormData(p => ({ ...p, uses: v }))} />
+            <NumericInput id="action-uses" min={0} value={formData().spentUses}
+              onChange={(v) => setFormData(p => ({ ...p, spentUses: v }))} />
           </div>
           <div>
             <Label for="action-max-uses">Max Uses (0 = unlimited)</Label>
             <NumericInput id="action-max-uses" min={0} value={formData().maxUses}
-              onChange={(v) => setFormData(p => ({ ...p, maxUses: v, uses: 0 }))} />
+              onChange={(v) => setFormData(p => ({ ...p, maxUses: v, spentUses: 0 }))} />
           </div>
         </div>
 
@@ -217,16 +217,13 @@ function createSpellAccessors(
   spellSlots: () => Record<SpellSlotLevel, SpellSlotState>,
   sources: () => SpellGrantSource[] | undefined,
 ) {
-  // A cantrip spends nothing, so it has nothing to choose from
   const freeOptions = (): CastPaymentOption[] => spell.level === 0 ? [] : freeCastSources(sources()).map((source) => ({
     id: freeCastOptionId(source),
     level: spell.level,
     available: canAffordFreeCast(source.free),
     free: { sourceName: source.shortName, cost: source.free.cost, remaining: source.free.remaining, total: source.free.total },
   }))
-  // While the spell is prepared: a slot of its own level, spent or not, and each higher level the
-  // character has slots of. Any spell of 1st level or higher can be cast with a higher slot, gaining
-  // something or not.
+  // Any spell of 1st level or higher can be cast with a higher slot, whether or not it gains anything
   const slotOptions = (): CastPaymentOption[] => {
     if (!canCastWithSlots(spell, sources())) return []
     return SPELL_SLOT_LEVELS
@@ -243,12 +240,9 @@ function createSpellAccessors(
 type ActionSection = 'actions' | 'bonus-actions' | 'reactions' | 'other'
 
 
-// The fields this module's edit form shows (see useModuleEdit for how Save writes them): edit mode
-// is where the cards of each section are reordered and set aside under "More", and where custom
-// actions are added, so Cancel discards the ones added since the last save.
+// Custom actions are in the draft so that Cancel discards the ones added since the last save
 type ActionsDraft = Pick<Character, 'actionLayout' | CustomActionField>
 
-/** The character's lists of the custom actions this module's own form edits. */
 type CustomActionField = 'attacks' | 'bonusActions' | 'reactions' | 'otherActions'
 
 const toDraft = (character: Character): ActionsDraft => ({
@@ -259,33 +253,26 @@ const toDraft = (character: Character): ActionsDraft => ({
   otherActions: character.otherActions,
 })
 
-/** A card of an Actions section: its layout key, its name, what it shows, and how it's drawn. */
 interface SectionEntry {
   key: string
   name: string
-  /** What the card shows: the card is redrawn when this changes. */
+  /** The card is redrawn when this changes. */
   value: object
   render: (reorder?: ActionCardReorder) => JSX.Element
 }
 
 interface ActionSectionBodyProps {
   section: ActionSectionKey
-  /** The section's cards, in their default order. */
+  /** In their default order. */
   entries: SectionEntry[]
   layout: ActionSectionLayout | undefined
   editing: boolean
-  /** The name of the section's "More" list: "More actions". */
   moreTitle: string
   moreOpen: boolean
   onMoreOpenChange: (open: boolean) => void
   onLayoutChange: (layout: ActionKeyLayout) => void
 }
 
-/**
- * A section's cards: those shown, then those set aside under its "More" list, collapsed. In edit
- * mode both are shown, and cards are moved in and between them by dragging, the move buttons, or
- * the menu of a card's drag handle.
- */
 function ActionSectionBody(props: ActionSectionBodyProps) {
   const byKey = createMemo(() => new Map(props.entries.map((entry) => [entry.key, entry])))
   const keys = createMemo((): ActionKeyLayout => {
@@ -307,7 +294,6 @@ function ActionSectionBody(props: ActionSectionBodyProps) {
     return `${nameOf(key)} moved to ${list === "more" ? `${props.moreTitle}, ` : ""}position ${index + 1} of ${keys()[list].length}`
   }
 
-  // A dragged card is over More once the pointer is below the "More" heading
   const listAt = (point: { y: number }) => (divider && point.y > divider.getBoundingClientRect().top ? "more" : "main")
   const onMove = (key: string, to: SortablePosition) => move(key, { list: to.list === "more" ? "more" : "main", index: to.index })
   const [dragging, setDragging] = createSignal<string | null>(null)
@@ -316,7 +302,6 @@ function ActionSectionBody(props: ActionSectionBodyProps) {
     return key != null && keys().more.includes(key)
   }
 
-  // The card for `key`, redrawn when what it shows changes
   const card = (key: string, reorder?: ActionCardReorder) => (
     <Show when={byKey().get(key)?.value} keyed>
       {(value) => untrack(() => {
@@ -332,7 +317,7 @@ function ActionSectionBody(props: ActionSectionBodyProps) {
     const name = () => nameOf(key)
     const earlier = () => earlierPosition(keys(), position(key))
     const later = () => laterPosition(keys(), position(key))
-    // Start and end are of the part the card is in; the other part takes it at the end nearest the divider
+    // Start and end are of the list the card is in. The other list takes it at the end nearest the divider.
     const lastIndex = () => keys()[position(key).list].length - 1
     const toStart = () => move(key, { list: position(key).list, index: 0 })
     const toEnd = () => move(key, { list: position(key).list, index: lastIndex() })
@@ -373,7 +358,6 @@ function ActionSectionBody(props: ActionSectionBodyProps) {
             <ActionCardList><For each={keys().main}>{(key) => card(key)}</For></ActionCardList>
           </Show>
           <Show when={keys().more.length > 0}>
-            {/* Set apart from the page by its shade, toggle and all, as the list is in edit mode */}
             <Collapsible open={props.moreOpen} onOpenChange={props.onMoreOpenChange} class={cn("rounded-lg bg-well p-2", keys().main.length > 0 && "mt-3")}>
               <CollapsibleTrigger data-test={hook("more-toggle")} class={cn("flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-muted-foreground transition-colors", HOVER_ACCENT)}>
                 <span>{props.moreTitle}</span>
@@ -398,7 +382,6 @@ function ActionSectionBody(props: ActionSectionBodyProps) {
           <span>{props.moreTitle}</span>
           <Chip variant="secondary">{keys().more.length}</Chip>
         </div>
-        {/* Marked as where set-aside cards go, set apart from the page by its shade, and lit up while a card is dragged over it */}
         <SortableList
           id="more"
           ids={keys().more}
@@ -449,7 +432,6 @@ export function ActionsModule(props: ActionsModuleProps) {
   const openAddOther = () => { setEditingOther(null); setIsOtherModalOpen(true) }
   const openEditOther = (item: Attack) => { setEditingOther(item); setIsOtherModalOpen(true) }
   const closeOtherModal = () => { setIsOtherModalOpen(false); setEditingOther(null) }
-  // The spell, feature or item an action card's Edit button opened, edited in its own module's form
   const [editingSpell, setEditingSpell] = createSignal<Spell | null>(null)
   const [editingFeature, setEditingFeature] = createSignal<Feature | null>(null)
   const [editingItem, setEditingItem] = createSignal<Equipment | null>(null)
@@ -457,7 +439,6 @@ export function ActionsModule(props: ActionsModuleProps) {
     () => `dnd-collapsible-actions-${props.character.id}`,
     ['actions', 'bonus-actions', 'reactions', 'other']
   )
-  // Which sections have their "More" list open; all closed at first, so set-aside cards stay out of the way
   const [openMore, setOpenMore] = createPersistedSetSignal<ActionSectionKey>(
     () => `dnd-collapsible-actions-more-${props.character.id}`,
     []
@@ -514,7 +495,6 @@ export function ActionsModule(props: ActionsModuleProps) {
   const equipmentByKind = createMemo(() => {
     const actions: Equipment[] = [], bonuses: Equipment[] = [], reactions: Equipment[] = [], others: Equipment[] = []
     for (const item of props.character.equipment || []) {
-      // A weapon is only used once it's in hand: one still in the pack has no actions
       if (item.type === 'weapon' && !item.equipped) continue
       if (item.actionKind === 'action')            actions.push(item)
       else if (item.actionKind === 'bonus-action') bonuses.push(item)
@@ -524,7 +504,6 @@ export function ActionsModule(props: ActionsModuleProps) {
     return { actions, bonuses, reactions, others }
   })
 
-  // Which features and items give each spell, and what's left of their free casts
   const grantSources = createMemo(() => getSpellGrantSources(props.character))
   const spellReady = (spell: Spell) => isSpellReady(spell, grantSources().get(spell.id))
 
@@ -546,9 +525,7 @@ export function ActionsModule(props: ActionsModuleProps) {
     props.onUpdate(withSpentSpellSlots(props.character, level, used))
   }
 
-  // Casting spends what the chosen option pays with: a slot of its level, or one of a feature's free
-  // casts or an item's charges (a cantrip spends nothing). A spell that lasts is put in effect. One
-  // update: two would each start from the same character, and the second would undo the first.
+  // One update: two would each start from the same character, and the second would undo the first
   const castSpell = (spell: Spell, option: CastPaymentOption | undefined) => {
     let spent = props.character
     if (option?.free) {
@@ -569,7 +546,6 @@ export function ActionsModule(props: ActionsModuleProps) {
   const activeSpellIds = createMemo(() => new Set(activeSpells(props.character).map((spell) => spell.id)))
   const activeFeatureIds = createMemo(() => new Set(activeFeatures(props.character).map((feature) => feature.id)))
 
-  // Blank optional fields are omitted rather than stored as "" or false
   const normalizeActionForm = (data: ActionFormData) => ({
     ...data,
     ...attackSaveFromForm(data),
@@ -581,10 +557,8 @@ export function ActionsModule(props: ActionsModuleProps) {
     highlights: data.highlights.trim() || undefined,
   } as const)
 
-  // In edit mode a custom action is added to the form, so Save writes it and Cancel discards it.
-  // Outside it, where a card's Edit button opens the form (a card being edited can't be opened), the
-  // change is saved at once, as a spell's, feature's or item's card saves its own form.
-  // (A reaction's form always fills in its trigger, so every list holds what the form saves.)
+  // Outside edit mode a card's Edit button opened the form, which saves at once, as a spell's, feature's or
+  // item's does
   const updateCustomActions = (field: CustomActionField, update: (list: Attack[]) => Attack[]) => {
     if (edit.isEditing()) {
       edit.setDraft((draft) => ({ ...draft, [field]: update(draft[field] ?? []) }))
@@ -592,7 +566,6 @@ export function ActionsModule(props: ActionsModuleProps) {
       props.onUpdate({ ...props.character, [field]: update(props.character[field] ?? []) })
     }
   }
-  /** Saves the form of a custom action: the one being edited, or a new one. */
   const saveCustomAction = (field: CustomActionField, editing: Attack | null, data: ActionFormData) => {
     const fields = normalizeActionForm(data)
     updateCustomActions(field, (list) => editing
@@ -612,22 +585,22 @@ export function ActionsModule(props: ActionsModuleProps) {
   const handleSaveOther = (data: ActionFormData) => { saveCustomAction('otherActions', editingOther(), data); closeOtherModal() }
   const handleDeleteOther = () => { deleteCustomAction('otherActions', editingOther()?.id); closeOtherModal() }
   const handleOtherUsesChange = (id: string, v: number) => {
-    props.onUpdate({ ...props.character, otherActions: (props.character.otherActions || []).map(o => o.id === id ? { ...o, uses: v } : o) })
+    props.onUpdate({ ...props.character, otherActions: (props.character.otherActions || []).map(o => o.id === id ? { ...o, spentUses: v } : o) })
   }
   const handleAttackUsesChange = (id: string, v: number) => {
-    props.onUpdate({ ...props.character, attacks: (props.character.attacks || []).map(a => a.id === id ? { ...a, uses: v } : a) })
+    props.onUpdate({ ...props.character, attacks: (props.character.attacks || []).map(a => a.id === id ? { ...a, spentUses: v } : a) })
   }
   const handleBonusActionUsesChange = (id: string, v: number) => {
-    props.onUpdate({ ...props.character, bonusActions: (props.character.bonusActions || []).map(b => b.id === id ? { ...b, uses: v } : b) })
+    props.onUpdate({ ...props.character, bonusActions: (props.character.bonusActions || []).map(b => b.id === id ? { ...b, spentUses: v } : b) })
   }
   const handleReactionUsesChange = (id: string, v: number) => {
-    props.onUpdate({ ...props.character, reactions: (props.character.reactions || []).map(r => r.id === id ? { ...r, uses: v } : r) })
+    props.onUpdate({ ...props.character, reactions: (props.character.reactions || []).map(r => r.id === id ? { ...r, spentUses: v } : r) })
   }
   const handleFeatureUsesChange = (feature: Feature, v: number) => {
     const field = featureListField(feature.source)
     props.onUpdate({
       ...props.character,
-      [field]: safeFeatures(props.character[field]).map(f => f.id === feature.id ? { ...f, uses: v } : f),
+      [field]: safeFeatures(props.character[field]).map(f => f.id === feature.id ? { ...f, spentUses: v } : f),
     })
   }
   const handleEquipmentUsesChange = (id: string, v: number) => {
@@ -636,7 +609,7 @@ export function ActionsModule(props: ActionsModuleProps) {
       equipment: (props.character.equipment || []).map((item) => {
         if (item.id !== id) return item
         const clamped = Math.max(0, Math.min(v, effectiveEquipmentMaxUses(item)))
-        return hasChargesTracking(item) ? { ...item, charges: clamped } : { ...item, consumedUses: clamped }
+        return hasChargesTracking(item) ? { ...item, spentCharges: clamped } : { ...item, consumedUses: clamped }
       }),
     })
   }
@@ -659,7 +632,6 @@ export function ActionsModule(props: ActionsModuleProps) {
         attackBonusTooltip={spell.attackRoll ? spellAttackTooltip() : undefined}
         attackAdvantage={spell.attackRoll ? spellAttackAdvantage() : undefined}
         advantageGrants={spell}
-        // A save that starts with an ability gets the character's DC; any other text is shown as written
         attackSave={spellSaveLabel(spell.attackSave) ?? spell.attackSave}
         attackSaveDC={spellSaveLabel(spell.attackSave) ? spellSaveDC() : undefined}
         attackSaveTooltip={spellSaveLabel(spell.attackSave) ? spellSaveDCTooltip() : undefined}
@@ -678,7 +650,6 @@ export function ActionsModule(props: ActionsModuleProps) {
         gainPerSlotLevel={spell.gainPerSlotLevel}
         highlights={spell.highlights}
         description={spell.description}
-        // A cantrip has no cast options and spends nothing
         castable={() => spell.level === 0}
         // A cantrip is only cast here when it lasts, to put it in effect
         onCast={spell.level > 0 || isSustained(spell) ? (option) => castSpell(spell, option) : undefined}
@@ -691,7 +662,6 @@ export function ActionsModule(props: ActionsModuleProps) {
     )
   }
 
-  // The attack and save badges of a feature or custom action, calculated from their sources
   const attackSaveBadges = (entry: AttackSaveData & { range?: string }) => {
     const attack = getEntryAttack(props.character, entry)
     const save = getEntrySave(props.character, entry)
@@ -724,7 +694,7 @@ export function ActionsModule(props: ActionsModuleProps) {
       gainRecurring={feature.gainRecurring}
       highlights={feature.highlights}
       description={feature.description}
-      uses={feature.uses ?? 0}
+      spentUses={feature.spentUses ?? 0}
       maxUses={effectiveMaxUses(feature, props.character)}
       rechargeOn={feature.rechargeOn}
       onUsesChange={(v) => handleFeatureUsesChange(feature, v)}
@@ -754,7 +724,7 @@ export function ActionsModule(props: ActionsModuleProps) {
       gainRecurring={item.gainRecurring}
       highlights={item.highlights}
       description={item.description}
-      uses={effectiveEquipmentUses(item)}
+      spentUses={effectiveEquipmentUses(item)}
       maxUses={effectiveEquipmentMaxUses(item)}
       rechargeOn={item.rechargeOn}
       onUsesChange={(v) => handleEquipmentUsesChange(item.id, v)}
@@ -763,7 +733,6 @@ export function ActionsModule(props: ActionsModuleProps) {
     />
   )
 
-  // The item details an item's card shows in its expanded view
   const itemDetails = (item: Equipment | null) => ({
     rarityLabel: RARITY_OPTIONS.find((o) => o.value === item?.rarity)?.label,
     advantageGrants: item?.modifiers,
@@ -773,7 +742,6 @@ export function ActionsModule(props: ActionsModuleProps) {
     quantity: item && (item.type !== "consumable" || hasChargesTracking(item)) ? item.quantity : undefined,
   })
 
-  // A custom action, bonus action, reaction or other ability, edited in this module's own form
   const renderCustomAction = (action: Attack, hookKind: string, onUsesChange: (v: number) => void, onEdit: () => void, reorder?: ActionCardReorder) => (
     <ActionCard
       data-test={`action-card-${hookKind}-${action.id}`}
@@ -790,7 +758,7 @@ export function ActionsModule(props: ActionsModuleProps) {
       gainRecurring={action.gainRecurring}
       highlights={action.highlights}
       description={action.description}
-      uses={action.uses ?? 0}
+      spentUses={action.spentUses ?? 0}
       maxUses={action.maxUses ?? 0}
       rechargeOn={action.rechargeOn}
       onUsesChange={onUsesChange}
@@ -834,7 +802,7 @@ export function ActionsModule(props: ActionsModuleProps) {
         highlights={w.highlights}
         description={w.description}
         pipIcon={asAction ? Backpack : undefined}
-        uses={asAction ? effectiveEquipmentUses(asAction) : undefined}
+        spentUses={asAction ? effectiveEquipmentUses(asAction) : undefined}
         maxUses={asAction ? effectiveEquipmentMaxUses(asAction) : undefined}
         rechargeOn={asAction?.rechargeOn}
         onUsesChange={asAction ? (v) => handleEquipmentUsesChange(asAction.id, v) : undefined}
@@ -844,7 +812,6 @@ export function ActionsModule(props: ActionsModuleProps) {
     )
   }
 
-  // Each section's cards in their default order: weapons, spells, features, items, then custom ones
   const spellEntries = (spells: Spell[], section: 'action' | 'bonus' | 'reaction'): SectionEntry[] =>
     spells.map((spell) => ({ key: actionCardKey('spell', spell.id), name: spell.name, value: spell, render: (r) => renderSpell(spell, section, r) }))
   const featureEntries = (features: Feature[]): SectionEntry[] =>
@@ -916,7 +883,6 @@ export function ActionsModule(props: ActionsModuleProps) {
           <SpellSlotTracker slots={spellSlots()} onToggle={updateSpellSlotUsed} />
         </div>
 
-        {/* Actions */}
         <Collapsible open={expandedSections().has('actions')} onOpenChange={(open: boolean) => toggleSection('actions', open)}>
           <div class="flex items-center justify-between pr-1">
             <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
@@ -937,7 +903,6 @@ export function ActionsModule(props: ActionsModuleProps) {
           </CollapsibleContent>
         </Collapsible>
 
-        {/* Bonus Actions */}
         <Collapsible open={expandedSections().has('bonus-actions')} onOpenChange={(open: boolean) => toggleSection('bonus-actions', open)}>
           <div class="flex items-center justify-between pr-1">
             <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
@@ -958,7 +923,6 @@ export function ActionsModule(props: ActionsModuleProps) {
           </CollapsibleContent>
         </Collapsible>
 
-        {/* Reactions */}
         <Collapsible open={expandedSections().has('reactions')} onOpenChange={(open: boolean) => toggleSection('reactions', open)}>
           <div class="flex items-center justify-between pr-1">
             <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
@@ -979,7 +943,6 @@ export function ActionsModule(props: ActionsModuleProps) {
           </CollapsibleContent>
         </Collapsible>
 
-        {/* Other */}
         <Collapsible open={expandedSections().has('other')} onOpenChange={(open: boolean) => toggleSection('other', open)}>
           <div class="flex items-center justify-between pr-1">
             <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
@@ -1028,7 +991,6 @@ export function ActionsModule(props: ActionsModuleProps) {
         </ModalContent>
       </Modal>
 
-      {/* Opened by a spell, feature or item card's Edit button: the same form its own module uses */}
       <SpellEditModal
         open={editingSpell() != null}
         spell={editingSpell()}

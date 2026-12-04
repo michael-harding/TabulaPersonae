@@ -4,18 +4,12 @@ import type { AbilityScores, ActionKind, Attack, Character, Equipment, Feature, 
 import { createDefaultCharacter } from "./character-types"
 import { makeSizeTrait, makeSpellcastingFeature, parseTypedSave, splitConcentrationDuration } from "./character-utils"
 
-/**
- * What a PDF yields: only the fields the sheet actually held. The grouped fields can be partly
- * filled too (three of the six ability scores), so they are partial as well. mergeWithDefault
- * fills every gap from createDefaultCharacter().
- */
+/** Holds only the fields the sheet had. mergeWithDefault fills the gaps. */
 export type ParsedCharacter = Omit<Partial<Character>, "abilityScores" | "savingThrows" | "skills"> & {
   abilityScores?: Partial<AbilityScores>
   savingThrows?: Partial<Character["savingThrows"]>
   skills?: Partial<Skills>
 }
-
-// --- Primitive parsers (exported for unit tests) ---
 
 export function parseIntField(value: string | undefined): number {
   if (!value) return 0
@@ -25,10 +19,8 @@ export function parseIntField(value: string | undefined): number {
 }
 
 /**
- * What a weapon's typed attack bonus makes its attack. A modifier ("+5", "-1", "+0") is a custom
- * attack bonus, as entered. A save ("DC 13 DEX") is a save with that custom DC. Anything else ("DC 13"
- * with no ability, "1d20+5") is no value either can hold without guessing, so it is kept as written,
- * in the card's highlights. A blank one makes no attack roll.
+ * Text that can be neither an attack bonus nor a save without guessing ("DC 13" with no ability, "1d20+5")
+ * is kept as written, in the card's highlights
  */
 export function parseWeaponAttackField(raw: string | undefined): Pick<Attack, "attackRoll" | "attackAbility" | "attackBonus" | "saveAbility" | "saveDCAbility" | "saveDC" | "highlights"> {
   const value = raw?.trim() ?? ""
@@ -77,9 +69,7 @@ export function parseDamageTypeField(value: string | undefined): { damage: strin
   return { damage: trimmed.slice(0, lastSpace), damageType: trimmed.slice(lastSpace + 1) }
 }
 
-// Splits text on === HEADING === lines. The first element has heading: null if there is
-// content before the first heading. Used by parseProficienciesLang, parseFeaturesTraitsText,
-// and parseActionsText so section-splitting logic lives in one place.
+// The first element's heading is null when there is content before the first heading
 export function splitIntoSections(text: string): Array<{ heading: string | null; content: string }> {
   const headingRe = /^===\s*(.+?)\s*===\s*$/gm
   const parts = text.split(/^===\s*.+?\s*===\s*$/m)
@@ -105,7 +95,7 @@ export function parseProficienciesLang(value: string | undefined): { languages: 
       else tokens.forEach(t => otherProficiencies.push(t))
     }
   } else {
-    // Plain comma/newline list — classify by known D&D language names
+    // Without sections, only the names tell languages from other proficiencies
     const DND_LANGUAGES = new Set([
       "common", "elvish", "dwarvish", "gnomish", "halfling", "orc",
       "abyssal", "celestial", "draconic", "deep speech", "infernal",
@@ -149,9 +139,7 @@ export function parseFeaturesTraitsText(text: string): {
   feats: Feature[]
 } {
   const output = { classFeatures: [] as Feature[], speciesTraits: [] as Feature[], feats: [] as Feature[] }
-  // classifyFeatureSection never produces "background" (it has no /BACKGROUND/ case — see
-  // Phase 2 plan: teaching the PDF importer to recognize Background sections is a deliberate,
-  // separate follow-up), so this mapping is intentionally partial rather than exhaustive over FeatureKind.
+  // Partial because classifyFeatureSection never returns "background"
   const kindToKey: Partial<Record<FeatureKind, keyof typeof output>> = {
     "class-feature": "classFeatures",
     "species-trait": "speciesTraits",
@@ -205,8 +193,7 @@ export function parseFeaturesTraitsText(text: string): {
   return output
 }
 
-// Detects an action kind from inline patterns like "• 1 Bonus Action", ": Bonus Action",
-// "• Reaction", ": 1 Action", etc. Used to annotate features from their pipe sub-items.
+// e.g. "• 1 Bonus Action" or ": Reaction"
 function extractActionKind(text: string): ActionKind | undefined {
   const m = /(?:•|:)\s*(?:\d+\s+)?(bonus\s+action|action|reaction)\s*(?:\(.*?\))?\s*$/i.exec(text.trim())
   if (!m) return undefined
@@ -232,7 +219,6 @@ export function parseActionsText(text: string): Feature[] {
     const actionKind = classifyActionSection(heading)
     if (actionKind === "skip") continue
 
-    // Items are separated by blank lines within the section
     const blocks = content.split(/\n\n+/).map(b => b.trim()).filter(Boolean)
     for (const block of blocks) {
       const lines = block.split("\n").map(l => l.trim()).filter(Boolean)
@@ -264,18 +250,15 @@ export function parseSpellcastingAbility(value: string | undefined): keyof Abili
   return ABILITY_ABBREVIATIONS[lower] ?? ""
 }
 
-/**
- * A spell's DURATION column, where concentration is written into the text ("Concentration up to 10
- * minutes"): read as the concentration setting and the duration without it ("up to 10 minutes").
- */
+/** The column writes concentration into the text: "Concentration up to 10 minutes". */
 export function parseSpellDuration(text: string): Pick<Spell, "duration" | "concentration"> {
   const { concentration, duration } = splitConcentrationDuration(text)
   return concentration ? { duration, concentration } : { duration }
 }
 
 /**
- * A spell's SAVE/HIT column: "DEX 15" is a save, kept as its ability (the DC is the character's,
- * calculated live); "+7" is a spell attack roll. Anything else is kept as written.
+ * "DEX 15" keeps only its ability, since the DC is calculated from the character. "+7" is an attack roll.
+ * Anything else is kept as written.
  */
 export function parseSpellSaveHit(raw: string | undefined): Pick<Spell, "attackRoll" | "attackSave"> {
   const value = raw?.trim() ?? ""
@@ -303,10 +286,7 @@ export function countCheckedDeathSaves(fields: Record<string, string | boolean>,
   return count
 }
 
-// --- D&D Beyond PDF-specific helpers ---
-
-// D&D Beyond embeds long text as hex-encoded UTF-16 strings starting with FEFF (BOM).
-// This also handles the "FEFF2022" pattern for bullet/proficiency markers.
+// D&D Beyond embeds long text as hex-encoded UTF-16 starting with FEFF (the BOM)
 export function decodeDndbeyondHexString(raw: string): string {
   const cleanHex = raw.replace(/[\s\n]/g, "")
   if (!/^[0-9A-Fa-f]+$/i.test(cleanHex) || cleanHex.length < 4 || cleanHex.length % 2 !== 0) return raw
@@ -317,7 +297,7 @@ export function decodeDndbeyondHexString(raw: string): string {
     bytes.push(parseInt(cleanHex.slice(i, i + 2), 16))
   }
 
-  // Skip BOM (first 2 bytes), decode UTF-16 BE pairs
+  // Skips the BOM
   let result = ""
   for (let i = 2; i < bytes.length - 1; i += 2) {
     const code = (bytes[i] << 8) | bytes[i + 1]
@@ -326,22 +306,19 @@ export function decodeDndbeyondHexString(raw: string): string {
   return result
 }
 
-// Returns the decoded display value of a field (handles FEFF hex encoding).
-// PDF text fields store line breaks as literal "\n" (two chars) — normalize to real newline.
+// PDF text fields store a line break as the two characters "\n"
 function decodeValue(raw: string): string {
   if (!raw) return ""
   const decoded = decodeDndbeyondHexString(raw)
   return decoded.replace(/\\n/g, "\n").replace(/\\r/g, "")
 }
 
-// A proficiency field is "marked" when it has any non-empty content after decoding.
-// D&D Beyond uses "P" for proficiency, "E" for expertise, or a bullet character (FEFF2022).
+// D&D Beyond marks it with "P", "E" (expertise) or a bullet
 function isProficient(raw: string): boolean {
   return decodeValue(raw).trim().length > 0
 }
 
-// A checkbox's value is the name of its "on" state when ticked (/Inspired for Heroic Inspiration,
-// /Yes for most others) and /Off, or no value at all, when not.
+// A ticked checkbox holds the name of its "on" state (/Inspired, /Yes), and an unticked one /Off or nothing
 function isCheckboxOn(raw: string): boolean {
   const state = decodeValue(raw).trim()
   return state.length > 0 && state.toLowerCase() !== "off"
@@ -352,7 +329,7 @@ function isExpertise(raw: string): boolean {
   return decoded === "E" || decoded === "★"
 }
 
-// Parse "N Slots OO..." → { total: N, used: (N - count of 'O') }
+// In "4 Slots OO", each O is a slot not yet spent
 function parseSpellSlotHeader(raw: string): { total: number; used: number } | null {
   if (!raw) return null
   const match = /(\d+)\s+Slots?\s*([O○●]*)/i.exec(raw)
@@ -362,7 +339,6 @@ function parseSpellSlotHeader(raw: string): { total: number; used: number } | nu
   return { total, used: Math.max(0, total - openCount) }
 }
 
-// Parse "N lb." → N (0 for "--" or blank)
 function parseWeight(raw: string): number {
   if (!raw || raw.trim() === "--") return 0
   const match = /(\d+(?:\.\d+)?)/.exec(raw)
@@ -376,14 +352,13 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     return typeof raw === "string" ? decodeValue(raw).trim() : ""
   }
 
-  // --- Identity ---
-  // CharacterName may include "[player: Michael]" suffix — strip it
+  // May have a "[player: Name]" suffix
   const rawName = f("CharacterName")
   const nameMatch = rawName.match(/^(.*?)\s*\[player:/i)
   const characterName = nameMatch ? nameMatch[1].trim() : rawName
   if (characterName) result.name = characterName
 
-  // "CLASS  LEVEL" has a double space; trim normalizes the key on extraction
+  // D&D Beyond's field name has a double space
   const classLevel = f("CLASS  LEVEL") || f("CLASS LEVEL")
   if (classLevel) {
     const parsed = parseClassLevel(classLevel)
@@ -403,7 +378,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   const xp = f("EXPERIENCE POINTS")
   if (xp) result.experiencePoints = parseIntField(xp)
 
-  // --- Ability scores ---
   const abilityEntries: Array<[string, keyof AbilityScores]> = [
     ["STR", "strength"], ["DEX", "dexterity"], ["CON", "constitution"],
     ["INT", "intelligence"], ["WIS", "wisdom"], ["CHA", "charisma"],
@@ -415,8 +389,7 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   if (Object.keys(abilityScores).length > 0) result.abilityScores = abilityScores
 
-  // --- Saving throws ---
-  // D&D Beyond uses "StrProf", "DexProf", etc. — non-empty = proficient
+  // Any content at all means proficient
   const stProfMap: Array<[string, keyof AbilityScores]> = [
     ["StrProf", "strength"], ["DexProf", "dexterity"], ["ConProf", "constitution"],
     ["IntProf", "intelligence"], ["WisProf", "wisdom"], ["ChaProf", "charisma"],
@@ -428,8 +401,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   if (Object.keys(savingThrows).length > 0) result.savingThrows = savingThrows
 
-  // --- Skills ---
-  // D&D Beyond uses "AthleticsProf", "AcrobaticsProf", etc.
   const PDF_SKILL_PROF_MAP: Record<string, keyof Skills> = {
     AcrobaticsProf: "acrobatics",
     AnimalHandlingProf: "animalHandling",
@@ -469,7 +440,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   if (hasAnySkill) result.skills = skills
 
-  // --- Combat stats ---
   const ac = f("AC")
   if (ac) result.armorClass = parseIntField(ac)
 
@@ -492,12 +462,10 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   if (tempHP && tempHP !== "--") hp.temporary = parseIntField(tempHP)
   if (Object.keys(hp).length > 0) result.hitPoints = hp as Character["hitPoints"]
 
-  // "Total" is the hit dice field (e.g. "2d10")
+  // Holds the hit dice, e.g. "2d10"
   const hitDice = f("Total")
   if (hitDice) result.hitDice = hitDice
 
-  // --- Weapon attacks ---
-  // First weapon uses "Wpn Name", subsequent use "Wpn Name 2", "Wpn Name 3", etc.
   const attacks: Attack[] = []
   const weaponSlots = [
     { name: "Wpn Name", atk: "Wpn1 AtkBonus", dmg: "Wpn1 Damage", notes: "Wpn Notes 1" },
@@ -524,7 +492,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   if (attacks.length > 0) result.attacks = attacks
 
-  // --- Coins ---
   const coinEntries: Array<[string, keyof NonNullable<Character["coins"]>]> = [
     ["CP", "cp"], ["SP", "sp"], ["EP", "ep"], ["GP", "gp"], ["PP", "pp"],
   ]
@@ -535,7 +502,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   if (Object.keys(coins).length > 0) result.coins = coins as NonNullable<Character["coins"]>
 
-  // --- Equipment ---
   const equipment: Equipment[] = []
   for (let i = 0; i <= 25; i++) {
     const eqName = f(`Eq Name${i}`)
@@ -554,7 +520,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   if (equipment.length > 0) result.equipment = equipment
 
-  // --- Proficiencies & Languages ---
   const profLang = f("ProficienciesLang")
   if (profLang) {
     const { languages, otherProficiencies } = parseProficienciesLang(profLang)
@@ -562,9 +527,7 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     result.otherProficiencies = otherProficiencies
   }
 
-  // --- Features (pages 1–3) ---
-  // FeaturesTraits1/2/3 are one continuous text split across PDF pages; concatenate before parsing.
-  // Actions1/2 likewise.
+  // Each set of fields is one continuous text split across PDF pages
   const allClassFeatures: Feature[] = []
   const allSpeciesTraits: Feature[] = []
   const allFeats: Feature[] = []
@@ -582,14 +545,13 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   if (allSpeciesTraits.length > 0) result.speciesTraits = allSpeciesTraits
   if (allFeats.length > 0) result.feats = allFeats
 
-  // --- Biography (page 3) ---
   const bioEntries: Array<[string, keyof Pick<Character, "age" | "height" | "weight" | "eyes" | "skin" | "hair" | "alignment" | "appearance" | "alliesAndOrganizations" | "personalityTraits" | "ideals" | "bonds" | "flaws" | "backstory">]> = [
     ["AGE", "age"], ["HEIGHT", "height"], ["WEIGHT", "weight"],
     ["EYES", "eyes"], ["SKIN", "skin"], ["HAIR", "hair"],
     ["ALIGNMENT", "alignment"],
     ["Appearance", "appearance"],
     ["AlliesOrganizations", "alliesAndOrganizations"],
-    // D&D Beyond has trailing space on "PersonalityTraits " — handled by trimming in extractPdfFields
+    // D&D Beyond's name for it has a trailing space, which extractPdfFields trims
     ["PersonalityTraits", "personalityTraits"],
     ["Ideals", "ideals"], ["Bonds", "bonds"],
     ["Flaws", "flaws"], ["Backstory", "backstory"],
@@ -598,21 +560,18 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     const val = f(pdfKey)
     if (val) result[charKey] = val
   }
-  // Size is granted by a Species Trait, so the sheet's size becomes one
   const size = f("SIZE")
   if (size) {
     result.speciesTraits = [...(result.speciesTraits ?? []), makeSizeTrait(size, "Grants this character's size, from the imported character sheet.")]
   }
 
-  // --- Spellcasting (page 4) ---
   const spellcastingClass = f("spellCastingClass0")
   if (spellcastingClass) result.spellcastingClass = spellcastingClass
 
   const spellcastingAbility = parseSpellcastingAbility(f("spellCastingAbility0"))
   if (spellcastingAbility) result.spellcastingAbility = spellcastingAbility
 
-  // Parse spell slots from section headers: "2 Slots OO". The spellcasting ability and the slots are
-  // given by a Spellcasting class feature, so the sheet's become one, from the sheet's level on.
+  // Each level's header gives its slots: "2 Slots OO"
   const slotTotals: Partial<Record<SpellSlotLevel, number>> = {}
   const spentSlots: Partial<Record<SpellSlotLevel, number>> = {}
   for (let i = 1; i <= 9; i++) {
@@ -637,13 +596,10 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     if (Object.keys(spentSlots).length > 0) result.spentSpellSlots = spentSlots
   }
 
-  // Parse individual spells
   const spells: Spell[] = []
-  // Determine level ranges from section headers
   const levelBySpellIndex: Record<number, number> = {}
   let currentLevel = 0
   for (let i = 0; i <= 49; i++) {
-    // Check if there's a section header before this spell
     const header = f(`spellHeader${i}`)
     if (header) {
       const levelMatch = header.match(/(\d+)(?:st|nd|rd|th)?\s*LEVEL/i)
@@ -671,14 +627,11 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   if (spells.length > 0) result.spells = spells
 
-  // --- Heroic Inspiration ---
   const inspirationRaw = fields["Inspiration"] as string | undefined
   if (inspirationRaw != null) result.heroicInspiration = isCheckboxOn(inspirationRaw)
 
   return result
 }
-
-// --- Merge helpers ---
 
 function mergeSkills(defaults: Skills, parsed?: Partial<Skills>): Skills {
   if (!parsed) return defaults
@@ -705,13 +658,11 @@ export function mergeWithDefault(parsed: ParsedCharacter): Character {
   }
 }
 
-// --- PDF field extraction via Widget annotations ---
-// D&D Beyond exports PDFs with character data stored in Widget annotations (not AcroForm).
-// The /V key on each Widget annotation contains the field value.
+// D&D Beyond stores the character in Widget annotations, not an AcroForm. Each one's /V key holds the
+// field's value.
 
-// The text of a field's name or value. D&D Beyond writes both as PDF strings; a checkbox's value
-// is a PDF name instead (/Inspired, /Off). No other PDF object type holds text this parser reads.
-// A hex string is returned as its raw hex digits, not decoded: decodeDndbeyondHexString does that.
+// A checkbox's value is a PDF name (/Off) rather than a string. A hex string is returned as raw digits, for
+// decodeDndbeyondHexString.
 function pdfObjectText(object: PDFObject | undefined): string {
   if (object instanceof PDFString || object instanceof PDFHexString) return object.asString()
   if (object instanceof PDFName) return object.decodeText()

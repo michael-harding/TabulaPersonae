@@ -56,7 +56,7 @@ test.describe("Effects that cross modules", () => {
   test("using a feature that lasts shows it in the stats bar and gives its advantage until a rest ends it", async ({ page }) => {
     const rage: Feature = {
       id: "rage", name: "Rage", description: "", source: "class-feature", featureType: "Action", actionKind: "bonus-action",
-      duration: "10 minutes", maxUses: 2, uses: 0, rechargeOn: "long-rest", rollAdvantage: ["strength-save"],
+      duration: "10 minutes", maxUses: 2, spentUses: 0, rechargeOn: "long-rest", rollAdvantage: ["strength-save"],
     }
     await seedGuest(page, { ...testCharacter, classFeatures: [...(testCharacter.classFeatures ?? []), rage] })
     await openSheet(page, testCharacter.id)

@@ -48,13 +48,9 @@ export const RARITY_OPTIONS: { value: ItemRarity; label: string }[] = [
   { value: "artifact", label: "Artifact" },
 ]
 
-// An item need not be used as an action at all
 const ITEM_ACTION_KIND_OPTIONS: { value: ActionKind | ""; label: string }[] = [{ value: "", label: "None" }, ...ACTION_KIND_OPTIONS]
 
-// Advantage and disadvantage don't need a magic item, unlike every other ItemModifiers field (see
-// getEquipmentSkillEffectTotals and isItemRollAdvantageActive) — the item summary line renders them
-// in a separate block, so this excludes them from the "has any magic-gated modifier" check that
-// controls that shared block's visibility and active/inactive styling.
+// Unlike every other ItemModifiers field, these don't need a magic item
 const ADVANTAGE_KEYS: readonly string[] = ["skillAdvantage", "skillDisadvantage", "rollAdvantage", "rollDisadvantage"] satisfies (keyof ItemModifiers)[]
 
 export function hasOtherModifierFields(mods: ItemModifiers | undefined): boolean {
@@ -73,7 +69,7 @@ interface EquipmentFormData {
   equipped: boolean
   type: EquipmentType
   actionKind: ActionKind | ""
-  // A non-weapon item's effect when used as an action (a weapon's damage is in weaponStats)
+  // For a non-weapon item used as an action: a weapon's damage is in weaponStats
   damage: string
   damageType: string
   damageRecurring: boolean
@@ -96,7 +92,7 @@ interface EquipmentFormData {
   requiresAttunement: boolean
   attuned: boolean
   rarity: ItemRarity
-  charges: number
+  spentCharges: number
   consumedUses: number
   maxUses: number
   rechargeOn: "" | "short-rest" | "long-rest"
@@ -144,7 +140,7 @@ const defaultEquipmentForm: EquipmentFormData = {
   requiresAttunement: true,
   attuned: false,
   rarity: "common",
-  charges: 0,
+  spentCharges: 0,
   consumedUses: 0,
   maxUses: 0,
   rechargeOn: "",
@@ -178,7 +174,6 @@ interface EquipmentFormProps {
   onSubmit: (data: EquipmentFormData) => void
   onCancel: () => void
   editing: boolean
-  /** The character's spells, which the item's Granted Spells pick from. */
   spells: readonly Spell[]
 }
 
@@ -221,7 +216,7 @@ function hasCombatBonusValues(d: EquipmentFormData): boolean {
   return d.modifierArmorClass !== 0 || d.modifierInitiative !== 0 || d.modifierWeaponBonus !== 0
 }
 function hasChargesValues(d: EquipmentFormData): boolean {
-  return d.charges !== 0 || d.maxUses !== 0 || d.rechargeOn !== ""
+  return d.spentCharges !== 0 || d.maxUses !== 0 || d.rechargeOn !== ""
 }
 
 const EQUIPMENT_TYPES: { value: EquipmentType; label: string }[] = [
@@ -246,10 +241,8 @@ const ARMOR_TYPE_OPTIONS: { value: "light" | "medium" | "heavy" | "shield"; labe
   { value: "shield", label: "Shield (+2 stacks with armor)" },
 ]
 
-// formDataFromItem copies some fields by reference (weaponStats, armorStats, modifier lists).
-// When the item comes from the character's Solid store, those are reactive proxies, and
-// structuredClone throws on a proxy. Unwrap to the raw data first, then deep-copy so form edits
-// never write through to the store.
+// Fields copied by reference from the character's Solid store are reactive proxies, which structuredClone
+// throws on
 function cloneFormData(data: EquipmentFormData): EquipmentFormData {
   return structuredClone(unwrap(data))
 }
@@ -267,11 +260,9 @@ function EquipmentForm(props: EquipmentFormProps) {
   const [openUses, setOpenUses] = createSignal(hasChargesValues(props.initialData))
   const [openGrantedSpells, setOpenGrantedSpells] = createSignal(props.initialData.modifierGrantedSpells.length > 0)
   const spellName = () => spellNameResolver(props.spells)
-  // An item with charges spends them on a cast; one without casts its spells for free
   const tracksCharges = () => formData.magic && formData.maxUses > 0
-  // A spell added here is cast from the item, for one charge when the item has them
   const setGrantedSpellIds = (ids: string[]) => setFormData("modifierGrantedSpells", ids.map((spellId) =>
-    formData.modifierGrantedSpells.find((grant) => grant.spellId === spellId) ?? { spellId, charges: tracksCharges() ? 1 : 0 }))
+    formData.modifierGrantedSpells.find((grant) => grant.spellId === spellId) ?? { spellId, chargesPerCast: tracksCharges() ? 1 : 0 }))
   const validation = useFormValidation(() => [requiredText("item-name", "Item Name", formData.name)])
   createEffect(
     on(
@@ -454,8 +445,7 @@ function EquipmentForm(props: EquipmentFormProps) {
               when={formData.armorStats?.armorType !== "shield"}
               fallback={
                 <div>
-                  {/* A shield's bonus is fixed, so there is no field to label. <output> is the
-                      element for a read-only value that a <label> is allowed to point at. */}
+                  {/* <output> is the element for a read-only value that a <label> may point at */}
                   <Label for="armor-ac-bonus">AC Bonus</Label>
                   <output id="armor-ac-bonus" class="block text-sm text-muted-foreground mt-2">+2 (fixed)</output>
                 </div>
@@ -603,19 +593,18 @@ function EquipmentForm(props: EquipmentFormProps) {
                   <Label for="item-uses-charges">Uses Spent</Label>
                   <NumericInput id="item-uses-charges" data-test="item-uses-charges" min={0}
                     max={formData.maxUses}
-                    value={formData.charges}
-                    onChange={(v) => setFormData("charges", v)} />
+                    value={formData.spentCharges}
+                    onChange={(v) => setFormData("spentCharges", v)} />
                 </div>
                 <div>
                   <Label for="item-max-uses">Max Charges (0 = none)</Label>
                   <NumericInput id="item-max-uses" data-test="item-max-uses" min={0} value={formData.maxUses}
                     onChange={(v) => setFormData({
                       maxUses: v,
-                      charges: Math.min(formData.charges, v),
-                      // A spell's charges per cast follow Max Charges down, as buildModifiers saves them.
-                      // At 0 the item stops tracking charges, and the field is hidden and saved as 0
+                      spentCharges: Math.min(formData.spentCharges, v),
+                      // Keeps the charges per cast within Max Charges, as buildModifiers does
                       modifierGrantedSpells: formData.modifierGrantedSpells.map((grant) =>
-                        v > 0 && grant.charges > v ? { ...grant, charges: v } : grant),
+                        v > 0 && grant.chargesPerCast > v ? { ...grant, chargesPerCast: v } : grant),
                     })} />
                 </div>
               </div>
@@ -647,7 +636,6 @@ function EquipmentForm(props: EquipmentFormProps) {
                 emptyText={props.spells.length === 0 ? "Add spells on the Spells tab first" : undefined}
                 onChange={setGrantedSpellIds}
               />
-              {/* What each spell's cast spends, once the item has charges. Adding and removing stays on the chips above */}
               <Show when={tracksCharges()}>
                 <For each={formData.modifierGrantedSpells}>
                   {(grant, i) => (
@@ -663,8 +651,8 @@ function EquipmentForm(props: EquipmentFormProps) {
                           class="w-20"
                           min={0}
                           max={formData.maxUses}
-                          value={grant.charges}
-                          onChange={(v) => setFormData("modifierGrantedSpells", i(), "charges", v)}
+                          value={grant.chargesPerCast}
+                          onChange={(v) => setFormData("modifierGrantedSpells", i(), "chargesPerCast", v)}
                         />
                       </div>
                     </div>
@@ -940,7 +928,7 @@ function formDataFromItem(item: Equipment | null): EquipmentFormData {
     requiresAttunement: item.requiresAttunement ?? true,
     attuned: item.attuned ?? false,
     rarity: item.rarity ?? "common",
-    charges: item.charges ?? 0,
+    spentCharges: item.spentCharges ?? 0,
     consumedUses: item.consumedUses ?? 0,
     maxUses: item.maxUses ?? 0,
     rechargeOn: item.rechargeOn ?? "",
@@ -978,8 +966,7 @@ function formDataFromItem(item: Equipment | null): EquipmentFormData {
 function buildModifiers(formData: EquipmentFormData): ItemModifiers | undefined {
   const modifiers: ItemModifiers = {}
 
-  // Advantage and disadvantage don't need a magic item (see getEquipmentSkillEffectTotals and
-  // isItemRollAdvantageActive), so these are built outside the magic gate below.
+  // Outside the magic gate below: these don't need a magic item
   const { skillAdvantage, skillDisadvantage, rollAdvantage, rollDisadvantage } = formData.modifierAdvantage
   if (skillAdvantage?.length) modifiers.skillAdvantage = skillAdvantage
   if (skillDisadvantage?.length) modifiers.skillDisadvantage = skillDisadvantage
@@ -1030,11 +1017,10 @@ function buildModifiers(formData: EquipmentFormData): ItemModifiers | undefined 
     if (formData.modifierLanguages.length > 0) modifiers.languages = formData.modifierLanguages
     if (formData.modifierProficiencies.length > 0) modifiers.proficiencies = formData.modifierProficiencies
 
-    // A cast from an item without charges spends none, whatever the field held while it had them. One
-    // never costs more than the item's Max Charges, or it could never be cast from the item
+    // A cast that cost more than Max Charges could never be made
     const tracksCharges = formData.maxUses > 0
-    const grantedSpells = formData.modifierGrantedSpells.map(({ spellId, charges }): ItemSpellGrant =>
-      ({ spellId, charges: tracksCharges ? Math.min(formData.maxUses, Math.max(0, charges)) : 0 }))
+    const grantedSpells = formData.modifierGrantedSpells.map(({ spellId, chargesPerCast }): ItemSpellGrant =>
+      ({ spellId, chargesPerCast: tracksCharges ? Math.min(formData.maxUses, Math.max(0, chargesPerCast)) : 0 }))
     if (grantedSpells.length > 0) modifiers.grantedSpells = grantedSpells
   }
 
@@ -1045,15 +1031,13 @@ function usesFields(formData: EquipmentFormData) {
   const hasCharges = formData.magic && formData.maxUses > 0
   const tracksConsumption = formData.type === "consumable" && formData.actionKind !== ""
   return {
-    charges: hasCharges ? formData.charges : undefined,
+    spentCharges: hasCharges ? formData.spentCharges : undefined,
     maxUses: hasCharges ? formData.maxUses : undefined,
     rechargeOn: hasCharges ? (formData.rechargeOn || undefined) : undefined,
     consumedUses: (tracksConsumption && (formData.consumedUses ?? 0) > 0) ? formData.consumedUses : undefined,
   }
 }
 
-// A non-weapon item's damage and gain apply only while it's used as an action; otherwise they're
-// cleared, as are blank ones.
 function actionEffectFields(formData: EquipmentFormData) {
   const applies = formData.type !== "weapon" && formData.actionKind !== ""
   return {
@@ -1080,7 +1064,6 @@ function magicFields(formData: EquipmentFormData) {
 interface EquipmentItemModalProps {
   open: boolean
   editingItem: Equipment | null
-  /** The character's spells, which the item's Granted Spells pick from. */
   spells: readonly Spell[]
   onSave: (item: Equipment) => void
   onCancel: () => void

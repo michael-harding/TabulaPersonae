@@ -22,9 +22,7 @@ export function RestModal(props: RestModalProps) {
   const [dicesToSpend, setDicesToSpend] = createSignal(0)
   const [rollResult, setRollResult] = createSignal<{ rolls: number[]; total: number } | null>(null)
 
-  // Hit die size is only ever set via a Feature grant — with no such feature there's no valid
-  // hit die to speak of, so the whole "spend hit dice" section stays hidden rather than falling
-  // back to a base/legacy value the user has no way to see or control.
+  // No fallback die when no feature grants one: the user could neither see nor control it
   const activeHitDiceSize = () => getEffectiveHitDiceSize(props.character)
   const hasHitDieFeature = () => activeHitDiceSize() != null
   const dieSize = () => activeHitDiceSize() as DieSize
@@ -33,9 +31,8 @@ export function RestModal(props: RestModalProps) {
   const availableHitDice = () => totalHitDice() - spentHitDice()
   const conMod = () => getAbilityModifier(getEffectiveAbilityScore(props.character, "constitution"))
 
-  // A feature's spells' free casts recharge with its uses (see Feature.spellCastsSpent)
-  const resetMatching = <T extends { rechargeOn?: string; spellCastsSpent?: Record<string, number> }>(actions: T[], ...types: string[]): T[] =>
-    actions.map((a) => (a.rechargeOn && types.includes(a.rechargeOn) ? withSpellCastsRecharged({ ...a, uses: 0 }) : a))
+  const resetMatching = <T extends { rechargeOn?: string; spentFreeCastsBySpellId?: Record<string, number> }>(actions: T[], ...types: string[]): T[] =>
+    actions.map((a) => (a.rechargeOn && types.includes(a.rechargeOn) ? withSpellCastsRecharged({ ...a, spentUses: 0 }) : a))
 
   const rechargingFeatures = () => {
     const all = [
@@ -58,10 +55,8 @@ export function RestModal(props: RestModalProps) {
     })
   }
 
-  // The spells and features in effect whose duration this rest outlasts
   const endingSpells = () => spellsEndedByRest(props.character, restType())
   const endingFeatures = () => featuresEndedByRest(props.character, restType())
-  // Every rest ends the advantage and disadvantage added in combat
   const endingCombatAdvantages = () => props.character.combatAdvantages ?? []
   const combatAdvantagesAfter = (char: Character) => (char.combatAdvantages?.length ? { combatAdvantages: [] } : {})
 
@@ -110,8 +105,7 @@ export function RestModal(props: RestModalProps) {
         hitPoints: { ...char.hitPoints, current: getEffectiveMaxHp(char), temporary: 0 },
         spentHitDice: 0,
         spentSpellSlots: {},
-        // A long rest removes one level of Exhaustion. 2014 adds "if the creature also ate and drank",
-        // which the sheet takes as given for every long rest.
+        // 2014 also requires food and drink, which the sheet takes as given
         ...((char.exhaustionLevel ?? 0) > 0 ? { exhaustionLevel: (char.exhaustionLevel ?? 0) - 1 } : {}),
         attacks: resetMatching(attacks, "short-rest", "long-rest"),
         bonusActions: resetMatching(bonusActions, "short-rest", "long-rest"),
@@ -139,7 +133,6 @@ export function RestModal(props: RestModalProps) {
         </ModalHeader>
 
         <div class="space-y-4">
-          {/* Rest type selector */}
           <div class="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -163,7 +156,6 @@ export function RestModal(props: RestModalProps) {
             </button>
           </div>
 
-          {/* Benefits */}
           <div class="p-3 rounded-lg space-y-1">
             <div class="text-sm font-medium">Benefits</div>
             <Show
@@ -188,7 +180,6 @@ export function RestModal(props: RestModalProps) {
             </Show>
           </div>
 
-          {/* Hit Dice section — short rest only, and only when a feature grants a hit die size */}
           <Show when={restType() === "short" && hasHitDieFeature()}>
             <div class="space-y-2">
               <div class="flex items-center justify-between">
@@ -233,7 +224,6 @@ export function RestModal(props: RestModalProps) {
                 </Show>
               </Show>
 
-              {/* Roll result */}
               <Show when={rollResult()}>
                 {(result) => (
                   <div class="p-3 bg-green-500/10 border border-green-500/30 rounded-lg">
@@ -246,7 +236,6 @@ export function RestModal(props: RestModalProps) {
             </div>
           </Show>
 
-          {/* Recharging features */}
           <div class="space-y-2">
             <div class="text-sm font-medium">Recharging Features</div>
             <Show
@@ -272,7 +261,6 @@ export function RestModal(props: RestModalProps) {
             </Show>
           </div>
 
-          {/* Spells this rest ends: those whose duration it outlasts */}
           <Show when={endingSpells().length > 0}>
             <div class="space-y-2">
               <div class="text-sm font-medium" id="rest-ending-spells-heading">Ending Spells</div>

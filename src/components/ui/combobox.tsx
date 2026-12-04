@@ -11,10 +11,8 @@ type ComboboxProps = {
   placeholder?: string
   disabled?: boolean
   class?: string
-  /** Set on the text input, so a `<Label for={id}>` names the combobox. */
   id?: string
   "aria-label"?: string
-  /** Set on the text input; spread `validation.controlProps(id)` to mark it invalid and point to its error. */
   "aria-invalid"?: "true"
   "aria-describedby"?: string
   "data-test"?: string
@@ -23,14 +21,13 @@ type ComboboxProps = {
 export function Combobox(props: ComboboxProps) {
   const [inputValue, setInputValue] = createSignal(untrack(() => props.value ?? ""))
   const [open, setOpen] = createSignal(false)
-  // Only filter after the user has typed; on initial focus, show all options
+  // False until the user types, so that focusing the input shows every option
   const [filtering, setFiltering] = createSignal(false)
   const [activeIndex, setActiveIndex] = createSignal(-1)
   let containerRef!: HTMLDivElement
   let inputRef!: HTMLInputElement
   let listRef!: HTMLUListElement
 
-  // Sync external value changes into the input
   createEffect(on(() => props.value, (value) => { setInputValue(value ?? "") }, { defer: true }))
 
   const filtered = createMemo(() => {
@@ -40,8 +37,6 @@ export function Combobox(props: ComboboxProps) {
   })
 
   const listId = createUniqueId()
-  // The list is only rendered while there is something to show, so that is when the input is
-  // expanded and has a list to control.
   const listShown = () => open() && filtered().length > 0
 
   const handleSelect = (option: string) => {
@@ -60,7 +55,7 @@ export function Combobox(props: ComboboxProps) {
   }
 
   const handleBlur = (e: FocusEvent) => {
-    // If focus moves inside the container (clicking an option), don't commit yet
+    // Clicking an option moves focus within the container, which isn't leaving the field
     if (containerRef.contains(e.relatedTarget as Node)) return
     setOpen(false)
     setFiltering(false)
@@ -100,7 +95,6 @@ export function Combobox(props: ComboboxProps) {
       if (activeIndex() >= 0 && activeIndex() < options.length) {
         handleSelect(options[activeIndex()])
       } else {
-        // Commit typed value
         const val = inputValue().trim()
         if (val !== (props.value ?? "")) props.onValueChange?.(val)
         setOpen(false)
@@ -118,9 +112,8 @@ export function Combobox(props: ComboboxProps) {
     }
   }
 
-  // A second click on the input (or chevron) closes the list, so it can be dismissed without
-  // moving the pointer off the control it covers. The first click on an unfocused input opens the
-  // list via onFocus, so only clicks that start on the already-focused input toggle it.
+  // A second click closes the list. The first click on an unfocused input opens it through onFocus, so only
+  // a click that starts on the focused input may toggle it.
   let toggleOnClick: boolean | null = null
   const handleInputMouseDown = () => {
     toggleOnClick = document.activeElement === inputRef ? !open() : null
@@ -132,7 +125,7 @@ export function Combobox(props: ComboboxProps) {
     toggleOnClick = null
   }
   const handleChevronClick = () => {
-    // Read the state before focusing, because focusing an unfocused input opens the list.
+    // Read before focusing, because focusing an unfocused input opens the list
     const wasOpen = open()
     inputRef.focus()
     setOpen(!wasOpen)
@@ -152,9 +145,7 @@ export function Combobox(props: ComboboxProps) {
 
   return (
     <div data-sem="combobox" ref={containerRef} class={cn("relative", props.class)}>
-      {/* The input and chevron overhang the 1px top/bottom border (-my-px) so each is a full 44px
-          tall hit target rather than 42px inside the border (ACCESSIBILITY.md touch targets).
-          The border is this wrapper's, so it is the one that shows an invalid input, like Input's. */}
+      {/* The input and chevron overhang this wrapper's 1px border (-my-px), so that each is a full 44px tall */}
       <div
         class="flex h-11 w-full items-center rounded-md border border-input bg-background ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 has-[input[aria-invalid=true]]:border-destructive"
       >
@@ -186,7 +177,7 @@ export function Combobox(props: ComboboxProps) {
           type="button"
           tabIndex={-1}
           disabled={props.disabled}
-          // preventDefault keeps focus in the input instead of moving it to this (unfocusable-by-Tab) button.
+          // Keeps focus in the input
           onMouseDown={(e) => e.preventDefault()}
           onClick={handleChevronClick}
           class="-my-px flex h-[calc(100%+2px)] w-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground disabled:pointer-events-none"
@@ -202,8 +193,7 @@ export function Combobox(props: ComboboxProps) {
           ref={listRef}
           id={listId}
           role="listbox"
-          // Named like its input: by the same aria-label, or, when the input is named by a
-          // <label for={id}>, by pointing at the input. "Options" is only for a combobox given neither.
+          // "Options" is only for a combobox with neither an aria-label nor an id for a <Label> to point at
           aria-label={props["aria-label"] ?? (props.id == null ? "Options" : undefined)}
           aria-labelledby={props["aria-label"] == null && props.id != null ? props.id : undefined}
           class="absolute z-50 max-h-60 w-full overflow-auto rounded-md border bg-popover text-popover-foreground shadow-md mt-1"

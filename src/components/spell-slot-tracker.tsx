@@ -7,7 +7,6 @@ import { PipTracker } from "@/components/ui/pip-tracker"
 import { useReadOnly } from "@/lib/read-only-context"
 
 interface SpellSlotTrackerProps {
-  /** The character's slots at each level (see getSpellSlots). */
   slots: Record<SpellSlotLevel, SpellSlotState>
   onToggle: (level: SpellSlotLevel, used: number) => void
 }

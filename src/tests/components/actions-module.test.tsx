@@ -36,7 +36,7 @@ function makeAttack(overrides: Partial<Attack> = {}): Attack {
 function freeCastRing(spellId: string, overrides: Partial<Equipment> = {}): Equipment {
   return {
     id: "ring-1", name: "Ring of Spells", quantity: 1, weight: 0, description: "", equipped: true, type: "other", magic: true,
-    modifiers: { grantedSpells: [{ spellId, charges: 0 }] },
+    modifiers: { grantedSpells: [{ spellId, chargesPerCast: 0 }] },
     ...overrides,
   }
 }
@@ -134,7 +134,7 @@ describe("ActionsModule", () => {
     })
 
     it("renders an existing other action's name", () => {
-      const other = { id: "o1", name: "Sneak Attack", type: "ability" as ActionType, description: "", uses: 0, maxUses: 0 }
+      const other = { id: "o1", name: "Sneak Attack", type: "ability" as ActionType, description: "", spentUses: 0, maxUses: 0 }
       render(() => <ActionsModule character={makeCharacter({ otherActions: [other] })} onUpdate={vi.fn()} />)
       expect(screen.getByText("Sneak Attack")).toBeInTheDocument()
     })
@@ -804,7 +804,7 @@ describe("ActionsModule", () => {
 
     const rage: Feature = {
       id: "rage", name: "Rage", description: "", source: "class-feature", featureType: "Action", actionKind: "bonus-action",
-      duration: "10 minutes", maxUses: 2, uses: 0, rollAdvantage: ["strength-save"],
+      duration: "10 minutes", maxUses: 2, spentUses: 0, rollAdvantage: ["strength-save"],
     }
     const duplicity: Feature = { id: "dup", name: "Invoke Duplicity", description: "", source: "class-feature", featureType: "Action", actionKind: "action", duration: "1 minute", concentration: true }
     const bless = makeSpell({ id: "bless", name: "Bless", concentration: true, duration: "Concentration, up to 1 minute" })
@@ -826,16 +826,16 @@ describe("ActionsModule", () => {
       const { onUpdate, character } = renderLive()
       press("Use Rage")
       expect(onUpdate).toHaveBeenCalledOnce()
-      expect(character().classFeatures?.[0].uses).toBe(1)
+      expect(character().classFeatures?.[0].spentUses).toBe(1)
       expect(character().activeFeatureIds).toEqual(["rage"])
       press("End Rage")
-      expect(character().classFeatures?.[0].uses).toBe(1)
+      expect(character().classFeatures?.[0].spentUses).toBe(1)
       expect(character().activeFeatureIds).toEqual([])
       expect(screen.getByRole("button", { name: "Use Rage" })).toBeEnabled()
     })
 
     it("disables Use once no uses are left", () => {
-      renderLive({ classFeatures: [{ ...rage, uses: 2 }] })
+      renderLive({ classFeatures: [{ ...rage, spentUses: 2 }] })
       expect(screen.getByRole("button", { name: "Use Rage" })).toBeDisabled()
     })
 
@@ -1005,7 +1005,7 @@ describe("ActionsModule", () => {
     const mistyStep = makeSpell({ id: "misty", name: "Misty Step", level: 2, castingTime: "1 bonus action" })
     const feyTouched = (effects: FeatureEffects = {}, overrides: Partial<Feature> = {}): Feature => ({
       id: "fey", name: "Fey Touched", description: "", source: "feat", featureType: "Spells", rechargeOn: "long-rest",
-      levelEffects: [{ level: 1, effects: { grantedSpells: ["misty"], grantedSpellsSlots: true, grantedSpellsFreeCasts: 1, ...effects } }],
+      levelEffects: [{ level: 1, effects: { grantedSpellIds: ["misty"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1, ...effects } }],
       ...overrides,
     })
     function renderLive(overrides: Partial<Character> = {}, slots: Parameters<typeof withSpellSlots>[1] = { 2: { total: 2 } }) {
@@ -1025,7 +1025,7 @@ describe("ActionsModule", () => {
     })
 
     it("leaves out an unprepared spell whose feature tier isn't reached yet", () => {
-      renderLive({ level: 2, feats: [feyTouched({}, { levelEffects: [{ level: 3, effects: { grantedSpells: ["misty"], grantedSpellsSlots: true } }] })] })
+      renderLive({ level: 2, feats: [feyTouched({}, { levelEffects: [{ level: 3, effects: { grantedSpellIds: ["misty"], grantedSpellsUseSlots: true } }] })] })
       expect(screen.queryByRole("button", { name: "Cast Misty Step" })).not.toBeInTheDocument()
     })
 
@@ -1033,12 +1033,12 @@ describe("ActionsModule", () => {
       const { character } = renderLive({ feats: [feyTouched()] })
       expect(select()).toHaveTextContent("Fey Touched (1/1)")
       cast()
-      expect(character().feats![0].spellCastsSpent).toEqual({ misty: 1 })
+      expect(character().feats![0].spentFreeCastsBySpellId).toEqual({ misty: 1 })
       expect(getSpellSlots(character())[2].used).toBe(0)
       expect(select()).toHaveTextContent("2nd")
       cast()
       expect(getSpellSlots(character())[2].used).toBe(1)
-      expect(character().feats![0].spellCastsSpent).toEqual({ misty: 1 })
+      expect(character().feats![0].spentFreeCastsBySpellId).toEqual({ misty: 1 })
     })
 
     it("spends a slot instead when one is chosen, leaving the free cast", () => {
@@ -1047,7 +1047,7 @@ describe("ActionsModule", () => {
       fireEvent.click(screen.getByRole("option", { name: "2nd" }))
       cast()
       expect(getSpellSlots(character())[2].used).toBe(1)
-      expect(character().feats![0].spellCastsSpent).toBeUndefined()
+      expect(character().feats![0].spentFreeCastsBySpellId).toBeUndefined()
     })
 
     // The card already names the feat in Granted By, so the choice doesn't repeat its kind
@@ -1058,22 +1058,22 @@ describe("ActionsModule", () => {
     })
 
     it("casts a spell given only free casts without a select, and without offering slots", () => {
-      const { character } = renderLive({ feats: [feyTouched({ grantedSpellsSlots: undefined })] })
+      const { character } = renderLive({ feats: [feyTouched({ grantedSpellsUseSlots: undefined })] })
       expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
       cast()
-      expect(character().feats![0].spellCastsSpent).toEqual({ misty: 1 })
+      expect(character().feats![0].spentFreeCastsBySpellId).toEqual({ misty: 1 })
       expect(screen.getByRole("button", { name: "Cast Misty Step" })).toBeDisabled()
     })
 
     it("spends the item's charges for its cost per cast", () => {
       const staff: Equipment = {
         id: "staff", name: "Staff of Teleportation", quantity: 1, weight: 4, description: "", equipped: true, type: "other", magic: true,
-        maxUses: 10, charges: 2, rechargeOn: "long-rest", modifiers: { grantedSpells: [{ spellId: "misty", charges: 3 }] },
+        maxUses: 10, spentCharges: 2, rechargeOn: "long-rest", modifiers: { grantedSpells: [{ spellId: "misty", chargesPerCast: 3 }] },
       }
       const { character } = renderLive({ equipment: [staff] })
       expect(screen.getByTestId("action-card-bonus-spell-misty-free-casts")).toHaveTextContent("Staff of Teleportation (8/10)")
       cast()
-      expect(character().equipment[0].charges).toBe(5)
+      expect(character().equipment[0].spentCharges).toBe(5)
     })
 
     it("offers no free cast from an item that isn't equipped", () => {
@@ -1097,18 +1097,18 @@ describe("ActionsModule", () => {
 
     describe("BonusAction with maxUses <= 5", () => {
       it("renders pip buttons when maxUses = 3", () => {
-        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ uses: 0, maxUses: 3 })] })} onUpdate={vi.fn()} />)
+        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ spentUses: 0, maxUses: 3 })] })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(3)
         expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument()
       })
 
       it("clicking a pip calls onUpdate with incremented uses on the correct bonus action", () => {
         const onUpdate = vi.fn()
-        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ uses: 0, maxUses: 3 })] })} onUpdate={onUpdate} />)
+        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ spentUses: 0, maxUses: 3 })] })} onUpdate={onUpdate} />)
         fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
         expect(onUpdate).toHaveBeenCalledWith(
           expect.objectContaining({
-            bonusActions: expect.arrayContaining([expect.objectContaining({ id: "ba-1", uses: 1 })]),
+            bonusActions: expect.arrayContaining([expect.objectContaining({ id: "ba-1", spentUses: 1 })]),
           })
         )
       })
@@ -1116,29 +1116,29 @@ describe("ActionsModule", () => {
 
     describe("BonusAction with maxUses > 5", () => {
       it("renders stepper +/- buttons when maxUses = 8", () => {
-        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ uses: 0, maxUses: 8 })] })} onUpdate={vi.fn()} />)
+        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ spentUses: 0, maxUses: 8 })] })} onUpdate={vi.fn()} />)
         expect(screen.getByRole("button", { name: /increase/i })).toBeInTheDocument()
         expect(screen.getByRole("button", { name: /decrease/i })).toBeInTheDocument()
       })
 
       it("clicking + (more available) calls onUpdate with uses - 1", () => {
         const onUpdate = vi.fn()
-        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ uses: 2, maxUses: 8 })] })} onUpdate={onUpdate} />)
+        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ spentUses: 2, maxUses: 8 })] })} onUpdate={onUpdate} />)
         fireEvent.click(screen.getByRole("button", { name: /increase/i }))
         expect(onUpdate).toHaveBeenCalledWith(
           expect.objectContaining({
-            bonusActions: expect.arrayContaining([expect.objectContaining({ id: "ba-1", uses: 1 })]),
+            bonusActions: expect.arrayContaining([expect.objectContaining({ id: "ba-1", spentUses: 1 })]),
           })
         )
       })
 
       it("clicking - (fewer available) calls onUpdate with uses + 1", () => {
         const onUpdate = vi.fn()
-        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ uses: 2, maxUses: 8 })] })} onUpdate={onUpdate} />)
+        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ spentUses: 2, maxUses: 8 })] })} onUpdate={onUpdate} />)
         fireEvent.click(screen.getByRole("button", { name: /decrease/i }))
         expect(onUpdate).toHaveBeenCalledWith(
           expect.objectContaining({
-            bonusActions: expect.arrayContaining([expect.objectContaining({ id: "ba-1", uses: 3 })]),
+            bonusActions: expect.arrayContaining([expect.objectContaining({ id: "ba-1", spentUses: 3 })]),
           })
         )
       })
@@ -1146,7 +1146,7 @@ describe("ActionsModule", () => {
 
     describe("BonusAction with maxUses = 0", () => {
       it("renders no tracker UI", () => {
-        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ uses: 0, maxUses: 0 })] })} onUpdate={vi.fn()} />)
+        render(() => <ActionsModule character={makeCharacter({ bonusActions: [makeBonusAction({ spentUses: 0, maxUses: 0 })] })} onUpdate={vi.fn()} />)
         expect(screen.queryByLabelText("Charge available (click to use)")).not.toBeInTheDocument()
         expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument()
       })
@@ -1154,17 +1154,17 @@ describe("ActionsModule", () => {
 
     describe("Reaction with maxUses <= 5", () => {
       it("renders pip buttons when maxUses = 2", () => {
-        render(() => <ActionsModule character={makeCharacter({ reactions: [makeReaction({ uses: 0, maxUses: 2 })] })} onUpdate={vi.fn()} />)
+        render(() => <ActionsModule character={makeCharacter({ reactions: [makeReaction({ spentUses: 0, maxUses: 2 })] })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
       })
 
       it("clicking a pip calls onUpdate with incremented uses on the correct reaction", () => {
         const onUpdate = vi.fn()
-        render(() => <ActionsModule character={makeCharacter({ reactions: [makeReaction({ uses: 0, maxUses: 2 })] })} onUpdate={onUpdate} />)
+        render(() => <ActionsModule character={makeCharacter({ reactions: [makeReaction({ spentUses: 0, maxUses: 2 })] })} onUpdate={onUpdate} />)
         fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
         expect(onUpdate).toHaveBeenCalledWith(
           expect.objectContaining({
-            reactions: expect.arrayContaining([expect.objectContaining({ id: "rx-1", uses: 1 })]),
+            reactions: expect.arrayContaining([expect.objectContaining({ id: "rx-1", spentUses: 1 })]),
           })
         )
       })
@@ -1172,24 +1172,24 @@ describe("ActionsModule", () => {
 
     describe("Reaction with maxUses = 0", () => {
       it("renders no tracker UI", () => {
-        render(() => <ActionsModule character={makeCharacter({ reactions: [makeReaction({ uses: 0, maxUses: 0 })] })} onUpdate={vi.fn()} />)
+        render(() => <ActionsModule character={makeCharacter({ reactions: [makeReaction({ spentUses: 0, maxUses: 0 })] })} onUpdate={vi.fn()} />)
         expect(screen.queryByLabelText("Charge available (click to use)")).not.toBeInTheDocument()
       })
     })
 
     describe("Attack with maxUses", () => {
       it("renders 2 pip buttons on an attack card with maxUses = 2", () => {
-        render(() => <ActionsModule character={makeCharacter({ attacks: [makeAttack({ uses: 0, maxUses: 2 })] })} onUpdate={vi.fn()} />)
+        render(() => <ActionsModule character={makeCharacter({ attacks: [makeAttack({ spentUses: 0, maxUses: 2 })] })} onUpdate={vi.fn()} />)
         expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
       })
 
       it("clicking a pip calls onUpdate with updated uses on the attack", () => {
         const onUpdate = vi.fn()
-        render(() => <ActionsModule character={makeCharacter({ attacks: [makeAttack({ uses: 0, maxUses: 2 })] })} onUpdate={onUpdate} />)
+        render(() => <ActionsModule character={makeCharacter({ attacks: [makeAttack({ spentUses: 0, maxUses: 2 })] })} onUpdate={onUpdate} />)
         fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
         expect(onUpdate).toHaveBeenCalledWith(
           expect.objectContaining({
-            attacks: expect.arrayContaining([expect.objectContaining({ id: "atk-1", uses: 1 })]),
+            attacks: expect.arrayContaining([expect.objectContaining({ id: "atk-1", spentUses: 1 })]),
           })
         )
       })
@@ -1395,7 +1395,7 @@ describe("ActionsModule", () => {
             level: 3,
             classFeatures: [makeFeature({
               name: "Lay on Hands", actionKind: "action",
-              maxUsesMode: "per-level", maxUsesPerLevel: 5, uses: 0,
+              maxUsesMode: "per-level", maxUsesPerLevel: 5, spentUses: 0,
             })],
           })}
           onUpdate={vi.fn()}
@@ -1411,7 +1411,7 @@ describe("ActionsModule", () => {
           character={makeCharacter({
             level: 5,
             useCalculatedProficiencyBonus: true,
-            classFeatures: [makeFeature({ name: "Second Wind", actionKind: "action", maxUsesMode: "proficiency-bonus", uses: 0 })],
+            classFeatures: [makeFeature({ name: "Second Wind", actionKind: "action", maxUsesMode: "proficiency-bonus", spentUses: 0 })],
           })}
           onUpdate={vi.fn()}
         />
@@ -1442,7 +1442,7 @@ describe("ActionsModule", () => {
     it("shows pip tracker when feature has maxUses > 0", () => {
       render(() => (
         <ActionsModule
-          character={makeCharacter({ classFeatures: [makeFeature({ actionKind: "action", maxUses: 3, uses: 0 })] })}
+          character={makeCharacter({ classFeatures: [makeFeature({ actionKind: "action", maxUses: 3, spentUses: 0 })] })}
           onUpdate={vi.fn()}
         />
       ))
@@ -1463,14 +1463,14 @@ describe("ActionsModule", () => {
       const onUpdate = vi.fn()
       render(() => (
         <ActionsModule
-          character={makeCharacter({ classFeatures: [makeFeature({ id: "cf-1", actionKind: "action", maxUses: 3, uses: 0 })] })}
+          character={makeCharacter({ classFeatures: [makeFeature({ id: "cf-1", actionKind: "action", maxUses: 3, spentUses: 0 })] })}
           onUpdate={onUpdate}
         />
       ))
       fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          classFeatures: expect.arrayContaining([expect.objectContaining({ id: "cf-1", uses: 1 })]),
+          classFeatures: expect.arrayContaining([expect.objectContaining({ id: "cf-1", spentUses: 1 })]),
         })
       )
     })
@@ -1479,14 +1479,14 @@ describe("ActionsModule", () => {
       const onUpdate = vi.fn()
       render(() => (
         <ActionsModule
-          character={makeCharacter({ speciesTraits: [makeFeature({ id: "st-1", source: "species-trait", actionKind: "action", maxUses: 2, uses: 0 })] })}
+          character={makeCharacter({ speciesTraits: [makeFeature({ id: "st-1", source: "species-trait", actionKind: "action", maxUses: 2, spentUses: 0 })] })}
           onUpdate={onUpdate}
         />
       ))
       fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          speciesTraits: expect.arrayContaining([expect.objectContaining({ id: "st-1", uses: 1 })]),
+          speciesTraits: expect.arrayContaining([expect.objectContaining({ id: "st-1", spentUses: 1 })]),
         })
       )
     })
@@ -1495,14 +1495,14 @@ describe("ActionsModule", () => {
       const onUpdate = vi.fn()
       render(() => (
         <ActionsModule
-          character={makeCharacter({ feats: [makeFeature({ id: "ft-1", source: "feat", actionKind: "action", maxUses: 2, uses: 0 })] })}
+          character={makeCharacter({ feats: [makeFeature({ id: "ft-1", source: "feat", actionKind: "action", maxUses: 2, spentUses: 0 })] })}
           onUpdate={onUpdate}
         />
       ))
       fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          feats: expect.arrayContaining([expect.objectContaining({ id: "ft-1", uses: 1 })]),
+          feats: expect.arrayContaining([expect.objectContaining({ id: "ft-1", spentUses: 1 })]),
         })
       )
     })
@@ -1511,14 +1511,14 @@ describe("ActionsModule", () => {
       const onUpdate = vi.fn()
       render(() => (
         <ActionsModule
-          character={makeCharacter({ backgroundFeatures: [makeFeature({ id: "bg-1", source: "background", actionKind: "action", maxUses: 2, uses: 0 })] })}
+          character={makeCharacter({ backgroundFeatures: [makeFeature({ id: "bg-1", source: "background", actionKind: "action", maxUses: 2, spentUses: 0 })] })}
           onUpdate={onUpdate}
         />
       ))
       fireEvent.click(screen.getAllByLabelText("Charge available (click to use)")[0])
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          backgroundFeatures: expect.arrayContaining([expect.objectContaining({ id: "bg-1", uses: 1 })]),
+          backgroundFeatures: expect.arrayContaining([expect.objectContaining({ id: "bg-1", spentUses: 1 })]),
         })
       )
     })
@@ -1562,7 +1562,7 @@ describe("ActionsModule", () => {
     describe("a weapon used as an action", () => {
       const flameTongue = (overrides: Partial<Equipment> = {}): Equipment => ({
         id: "mw-1", name: "Flame Tongue", quantity: 1, weight: 3, description: "", equipped: true, type: "weapon",
-        magic: true, maxUses: 3, charges: 1, rechargeOn: "long-rest", actionKind: "action",
+        magic: true, maxUses: 3, spentCharges: 1, rechargeOn: "long-rest", actionKind: "action",
         weaponStats: { damage: "1d8", damageType: "Slashing", weaponRange: "5 ft", attackAbility: "str", proficient: true },
         ...overrides,
       })
@@ -1577,7 +1577,7 @@ describe("ActionsModule", () => {
         // One of three charges spent: using another spends two
         fireEvent.click(within(screen.getByTestId("action-card-weapon-mw-1-uses")).getAllByRole("button")[1])
 
-        expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ equipment: [expect.objectContaining({ id: "mw-1", charges: 2 })] }))
+        expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ equipment: [expect.objectContaining({ id: "mw-1", spentCharges: 2 })] }))
       })
 
       // You can't stab someone with a dagger that's still in your pack: it's only in the inventory

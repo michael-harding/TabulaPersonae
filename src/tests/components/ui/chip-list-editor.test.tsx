@@ -434,7 +434,7 @@ describe("ChipListEditor", () => {
         values={["athletics", "stealth"]}
         onChange={onChange}
         renderChip={(v, remove) => (
-          <CheckableChip data-test={`skills-${v}`} removeLabel={`Remove ${v}`} onRemove={remove} checkLabel="Exp" checkAriaLabel={`Expertise for ${v}`} checked={false} onCheckedChange={vi.fn()}>
+          <CheckableChip data-test={`skills-${v}`} removeAriaLabel={`Remove ${v}`} onRemove={remove} checkLabel="Exp" checkAriaLabel={`Expertise for ${v}`} checked={false} onCheckedChange={vi.fn()}>
             {v.toUpperCase()}
           </CheckableChip>
         )}

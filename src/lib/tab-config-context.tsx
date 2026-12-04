@@ -44,11 +44,10 @@ export const TabConfigProvider: ParentComponent = (props) => {
           const existingFirebaseConfig = await getTabConfigFromFirebase(u.uid)
           if (cancelled) return
           if (existingFirebaseConfig) {
-            // Cloud already has a config — prefer it and discard the anonymous local copy
+            // The account's config wins over one made without an account
             localStorage.removeItem(LOCAL_TAB_CONFIG_KEY)
             setTabConfig(existingFirebaseConfig)
           } else {
-            // No cloud config yet — migrate the local anonymous config
             const saved = await saveTabConfigToFirebase(localConfig, u.uid)
             if (cancelled) return
             if (saved) {

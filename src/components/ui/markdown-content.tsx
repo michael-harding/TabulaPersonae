@@ -22,7 +22,6 @@ export const MarkdownContent: Component<MarkdownContentProps> = (props) => {
     <div
       data-sem="markdown-content"
       data-test={props["data-test"]}
-      // cn, so a text size in props.class replaces the default rather than competing with it
       class={cn("markdown-content text-sm", props.class)}
       // eslint-disable-next-line solid/no-innerhtml -- sanitized via DOMPurify.sanitize() above; approved exception per CONSTITUTION.md §10.3
       innerHTML={html()}

@@ -21,11 +21,9 @@ export interface AuthContextType {
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<void>
   /**
-   * Signs out. For a signed-in user this first removes all of their data from the device, and the
-   * page must be reloaded afterwards (Firestore has been shut down to clear its cache). It
-   * rejects if the offline data could not be removed, leaving the user signed in and the rest of
-   * their data in place — but Firestore may already be shut down, so the page must be reloaded
-   * then too.
+   * The page must be reloaded afterwards, whether this resolves or rejects: Firestore is shut down to clear
+   * its cache. It rejects if that cache could not be removed, leaving the user signed in and the rest of
+   * their data in place.
    */
   logout: () => Promise<void>
   resetPassword: (email: string) => Promise<void>
@@ -41,13 +39,12 @@ export function useAuth() {
 
 export { AuthContext }
 
-// Moves characters created without an account into the account that has just signed in. A
-// character leaves this device's storage only once its upload has succeeded. Every write is
-// handed to Firestore before this first waits for anything, so they are all queued ahead of
-// whatever reads the account's characters in response to the sign-in.
+// A character leaves this device's storage only once its upload has succeeded. Every write is handed to
+// Firestore before this first waits for anything, so they are queued ahead of the reads the sign-in sets
+// off.
 async function uploadLocalCharacters(userId: string) {
-  // Offline, Firestore holds each write pending until the server answers, so none of them could
-  // be confirmed and removed from this device. They are uploaded on the next load with a connection.
+  // Offline, no write could be confirmed, so no character could be removed from this device. The next load
+  // with a connection uploads them.
   if (!navigator.onLine) return
 
   const localChars = readLocalCharacters()
@@ -74,7 +71,6 @@ async function uploadLocalCharacters(userId: string) {
 export const AuthProvider: ParentComponent = (props) => {
   const [user, setUser] = createSignal<User | null>(null)
   const isSkipAuth = localStorage.getItem('dnd-skip-auth') === 'true'
-  // Skip auth means we don't wait for Firebase — loading resolves immediately
   const [loading, setLoading] = createSignal(!isSkipAuth)
   // Fixed for the life of the page: the flag is only ever changed together with a reload (see
   // Auth.tsx and sidebar-menu.tsx).
@@ -83,31 +79,27 @@ export const AuthProvider: ParentComponent = (props) => {
   if (!isSkipAuth) {
     try {
       let wasSignedIn = false
-      // Nothing here may wait: each event has to be fully applied before the next one arrives, or
-      // a sign-in still waiting would overwrite the sign-out that followed it.
+      // Nothing here may wait, or a sign-in still waiting would overwrite the sign-out that followed it
       const unsubscribe = onAuthStateChanged(getFirebaseAuth(), (firebaseUser) => {
         if (firebaseUser) {
           // Not awaited: signing in must complete even if the upload never does (Firestore can
           // be unreachable while the browser reports a connection).
           // unknown: a rejected promise can carry any value
           uploadLocalCharacters(firebaseUser.uid).catch((error: unknown) => {
-            // e.g. the browser refuses the write
             console.error('Failed to upload characters stored on this device:', error)
           })
         }
         setUser(firebaseUser)
         setLoading(false)
-        // Signed out while the page was open — here, or in another tab. Either way the sign-out
-        // deleted Firestore's cache, which shuts Firestore down in every tab (see
+        // Signed out here or in another tab. Either way Firestore is now shut down in every tab (see
         // clearFirestoreCache), so this page can read and save nothing until it is reloaded.
         if (wasSignedIn && firebaseUser == null) window.location.reload()
         wasSignedIn = firebaseUser != null
       })
       onCleanup(unsubscribe)
     } catch (error) {
-      // Firebase could not be reached at all (see firebase.ts), so no sign-in state will ever
-      // arrive. Finish loading signed out so the app runs on local storage instead of waiting
-      // forever; signing in still reports the failure when it is attempted.
+      // Firebase failed to initialize (see firebase.ts), so no sign-in state will ever arrive. Finish
+      // loading signed out, so that the app runs on local storage instead of waiting forever.
       console.error('Auth is unavailable; continuing signed out:', error)
       setLoading(false)
     }
@@ -135,9 +127,8 @@ export const AuthProvider: ParentComponent = (props) => {
     try {
       // Without an account (skip-auth) the characters exist only on this device and stay there.
       if (user()) {
-        // Before signOut, so the user is never signed out with their data left behind: if the
-        // cache cannot be cleared this throws and they remain signed in. The cache goes first
-        // because it is the step that can fail, and nothing else is removed unless it succeeds.
+        // The cache goes first because it is the step that can fail: the user then stays signed in, rather
+        // than being signed out with their data left behind
         await clearFirestoreCache()
         clearLocalUserData()
       }

@@ -8,11 +8,8 @@ export const CollapsibleTrigger = CollapsiblePrimitive.Trigger
 export const CollapsibleContent = CollapsiblePrimitive.Content
 
 /**
- * The expander chevron for a CollapsibleTrigger. It reads the open state from the enclosing
- * Collapsible, so it always points down when closed and up when open, with no per-site wiring.
- * shrink-0 stops a crowded header row on a narrow screen from squeezing the icon smaller.
- * The rotation is the static indicator ACCESSIBILITY.md §10 requires: under reduced motion
- * the global rule in globals.css makes it instant rather than removing it.
+ * Its rotation is the static indicator ACCESSIBILITY.md §10 requires: under reduced motion globals.css makes
+ * it instant rather than removing it.
  */
 export function CollapsibleChevron(props: { class?: string; "data-test"?: string }) {
   const context = useCollapsibleContext()

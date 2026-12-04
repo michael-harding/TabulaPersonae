@@ -8,19 +8,16 @@ type TooltipProps = {
   children: JSX.Element
   class?: string
   triggerClass?: string
-  /** The child has no focus of its own (plain text, an icon), so the trigger takes the tab stop. */
+  /** For a child with no focus of its own (plain text, an icon). */
   triggerFocusable?: boolean
   /**
-   * The focusable trigger's accessible name. Without it the trigger is named by its own text, so
-   * give one whenever that text alone does not say what it is: a bare "+3" whose label sits
-   * outside the trigger, or a one-letter "R" badge. Only used with `triggerFocusable`.
+   * Needed when the trigger's own text doesn't say what it is, such as a bare "+3" or a one-letter "R"
+   * badge. Only used with `triggerFocusable`.
    */
   triggerLabel?: string
   /**
-   * A click or tap on the trigger pins the tooltip open, so touch users (who cannot hover) can
-   * read it and anyone can select its text. A second click, a click outside both the trigger and
-   * the tooltip, or Escape closes it. Only for children with no click action of their own.
-   * Defaults to `triggerFocusable`.
+   * Lets touch users, who can't hover, pin the tooltip open. Only for children with no click action of their
+   * own. Defaults to `triggerFocusable`.
    */
   toggleOnClick?: boolean
 } & Omit<ComponentProps<typeof TooltipPrimitive>, "children" | "open" | "defaultOpen" | "onOpenChange">
@@ -28,12 +25,13 @@ type TooltipProps = {
 export function Tooltip(props: TooltipProps) {
   const [local, rest] = splitProps(props, ["content", "children", "class", "triggerClass", "triggerFocusable", "triggerLabel", "toggleOnClick"])
   const toggleOnClick = () => local.toggleOnClick ?? local.triggerFocusable ?? false
-  // Kobalte's own hover/focus state, kept apart from the pin so its many implicit closes
-  // (pointer leave, blur, click, scroll) cannot close a tooltip the user pinned.
+  // Kept apart from the pin, so that Kobalte's implicit closes (pointer leave, blur, click, scroll) can't
+  // close a pinned tooltip
   const [hoverOpen, setHoverOpen] = createSignal(false)
   const [pinned, setPinned] = createSignal(false)
   const isPinned = () => toggleOnClick() && pinned()
-  // A group takes no name from its content, so an unlabelled trigger names itself by pointing at its own text.
+  // A group takes no name from its content, so an unlabelled trigger names itself by pointing at its own
+  // text
   const triggerId = createUniqueId()
   // undefined until mounted: the trigger always renders, the content only while open.
   let triggerElement: HTMLElement | undefined
@@ -70,9 +68,8 @@ export function Tooltip(props: TooltipProps) {
         id={local.triggerFocusable ? triggerId : undefined}
         aria-label={local.triggerFocusable ? local.triggerLabel : undefined}
         aria-labelledby={local.triggerFocusable && !local.triggerLabel ? triggerId : undefined}
-        // Bound on the element itself (not delegated): iOS Safari only fires click on a
-        // non-interactive element that has its own listener, and the trigger must not take a
-        // pointer cursor to get one — clicking reveals context, it does not act on the value.
+        // Bound to the element, not delegated: iOS Safari fires click on a non-interactive element only when
+        // it has its own listener, and the trigger must not take a pointer cursor to get one
         on:click={() => {
           if (toggleOnClick()) setPinned((wasPinned) => !wasPinned)
         }}

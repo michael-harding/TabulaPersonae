@@ -2,11 +2,7 @@ import { createEffect, onCleanup, type Accessor } from "solid-js"
 
 import { sheetColorAttributes } from "@/lib/sheet-color"
 
-/**
- * Gives the page a character's sheet colour while the calling sheet is mounted. Set on <body>
- * rather than the sheet's own root, so the popups portaled to <body> (modals, menus, popovers,
- * tooltips) show the sheet colour too. Removed again when the colour is reset or the sheet unmounts.
- */
+/** Set on <body>, so that the popups portaled there show it too. */
 export function useSheetColor(hex: Accessor<string | undefined>) {
   createEffect(() => {
     const attrs = sheetColorAttributes(hex())

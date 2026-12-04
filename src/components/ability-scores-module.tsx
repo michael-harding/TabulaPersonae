@@ -21,7 +21,6 @@ interface AbilityScoresModuleProps {
 const DEFAULT_SCORES = { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 }
 const DEFAULT_SAVES = { strength: false, dexterity: false, constitution: false, intelligence: false, wisdom: false, charisma: false }
 
-// The fields this module's edit form shows (see useModuleEdit for how Save writes them)
 const toDraft = (c: Character) => ({
   abilityScores: c.abilityScores || DEFAULT_SCORES,
   savingThrows: c.savingThrows || DEFAULT_SAVES,

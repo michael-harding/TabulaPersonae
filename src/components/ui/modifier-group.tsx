@@ -5,9 +5,7 @@ import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger
 export function ModifierGroup(props: ParentProps<{ label: string; open: boolean; onOpenChange: (open: boolean) => void; "data-test"?: string }>) {
   return (
     <Collapsible data-sem="modifier-group" open={props.open} onOpenChange={props.onOpenChange}>
-      {/* A full 44px-tall row (ACCESSIBILITY.md touch targets) at the same text size as the
-          modal's other field labels. text-left: a <button> centres its text, which shows once a
-          long label wraps onto a second line. */}
+      {/* text-left, because a <button> centres its text, which shows once a long label wraps */}
       <CollapsibleTrigger data-test={props["data-test"]} class="flex min-h-11 w-full items-center justify-between gap-2 border-t text-left text-sm font-medium text-muted-foreground hover:text-foreground">
         <span>{props.label}</span>
         <CollapsibleChevron />

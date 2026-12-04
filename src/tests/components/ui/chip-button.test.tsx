@@ -187,7 +187,7 @@ describe("CheckableChip", () => {
     const { container } = render(() => (
       <CheckableChip
         data-test="skill-athletics"
-        removeLabel="Remove Athletics"
+        removeAriaLabel="Remove Athletics"
         onRemove={onRemove}
         checkLabel="Exp"
         checkAriaLabel="Expertise for Athletics"

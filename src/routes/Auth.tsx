@@ -96,13 +96,13 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
     }
   }
 
-  // Forgot password needs only the email; Sign In and Create Account check every field. Whichever
-  // was tried last decides which checks apply as the user goes on editing.
+  // Forgot password needs only the email. Whichever was tried last decides which checks apply as the user
+  // goes on editing.
   const [resetting, setResetting] = createSignal(false)
   const emailIssue = () =>
     requiredText("auth-email", "Email", email())
       ?? (EMAIL_PATTERN.test(email().trim()) ? undefined : { fieldId: "auth-email", message: "Enter a valid email address" })
-  // Spaces are characters like any other in a password, so one of only spaces is not blank
+  // A password of only spaces is not blank
   const validation = useFormValidation(() => resetting() ? [emailIssue()] : [
     emailIssue(),
     requiredText("auth-password", "Password", password(), { whitespaceIsText: true })
@@ -110,10 +110,8 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
     isSignUp() && (requiredText("confirm-password", "Confirm Password", confirmPassword(), { whitespaceIsText: true })
       ?? (password() !== confirmPassword() ? { fieldId: "confirm-password", message: "Passwords do not match" } : undefined)),
   ])
-  // Switching between Sign In and Sign Up changes which checks apply: start again from no messages.
   createEffect(on(isSignUp, () => validation.reset(), { defer: true }))
 
-  // Each attempt starts by clearing the last one's server message, so it never sits beside new ones
   const handleSubmit = (e: Event) => {
     e.preventDefault()
     setError("")
@@ -242,8 +240,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
   )
 }
 
-// Something@something.something: enough to catch a typo before the round trip to the server, which
-// has the final say (ARCHITECTURE.md: UI validation is additive to server-side validation).
+// Only catches a typo before the round trip to the server, which has the final say (ARCHITECTURE.md)
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function Auth() {

@@ -11,7 +11,6 @@ export function rollMany(count: number, sides: DieSize): { rolls: number[]; tota
   return { rolls, total: rolls.reduce((a, b) => a + b, 0) }
 }
 
-// Parses "1d8", "2d6", "d10" → { count, sides }. Returns null for invalid or unsupported die sizes.
 export function parseDiceString(s: string): { count: number; sides: DieSize } | null {
   const match = s.match(/^(\d*)d(\d+)$/i)
   if (!match) return null
@@ -20,14 +19,12 @@ export function parseDiceString(s: string): { count: number; sides: DieSize } | 
   return { count: match[1] ? parseInt(match[1], 10) : 1, sides: sides as DieSize }
 }
 
-// A signed term of a damage or gain expression: dice ("2d6"), a flat number, or anything else
-// ("WIS"), which is kept as written.
+// "other" is anything else, such as "WIS", which is kept as written
 type DiceTerm =
   | { kind: "dice"; count: number; sides: number }
   | { kind: "flat"; amount: number }
   | { kind: "other"; negative: boolean; text: string }
 
-// Terms are split at each + or -; the spaces inside a term ("8d6 fire") are kept.
 function parseTerms(expr: string): DiceTerm[] {
   const terms: DiceTerm[] = []
   for (const [, sign, rawBody] of expr.matchAll(/([+-]?)([^+-]+)/g)) {
@@ -42,7 +39,6 @@ function parseTerms(expr: string): DiceTerm[] {
   return terms
 }
 
-// An expression written with spaces around its signs ("2d8 + 3") is formatted the same way
 const isSpaced = (expr: string) => /\s[+-]|[+-]\s/.test(expr.trim())
 
 function formatTerms(terms: DiceTerm[], spaced: boolean): string {
@@ -59,12 +55,8 @@ function formatTerms(terms: DiceTerm[], spaced: boolean): string {
 }
 
 /**
- * A damage or gain expression scaled up by `steps` multiples of `perLevel`, as when a spell is cast
- * with a higher slot: `value` is the scaled total ("8d6" + 2 × "1d6" gives "10d6") and `added` the
- * part the steps add ("2d6"). Dice of the same size and flat numbers are combined, and a single word
- * of `base` ("WIS") is kept as written. Anything else can't be combined safely: a `base` with other
- * text ("8d6 fire") is kept exactly as written with the added part shown after it, and a `perLevel`
- * that isn't only dice and numbers is shown alongside the base rather than folded into a wrong total.
+ * A `base` with other text ("8d6 fire"), or a `perLevel` that isn't only dice and numbers, can't be combined
+ * safely. The added part is then shown beside the base instead of being folded into a wrong total.
  */
 export function scaleDiceExpression(base: string, perLevel: string, steps: number): { value: string; added: string } {
   if (steps <= 0 || !perLevel.trim()) return { value: base, added: "" }
@@ -91,7 +83,6 @@ export function scaleDiceExpression(base: string, perLevel: string, steps: numbe
       if (same?.kind === "dice") {
         same.count += add.count
       } else {
-        // A new die size goes after the dice already there
         const lastDice = result.findLastIndex((t) => t.kind === "dice")
         result.splice(lastDice + 1, 0, { ...add })
       }

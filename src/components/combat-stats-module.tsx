@@ -29,19 +29,15 @@ interface CombatStatsModuleProps {
   onUpdate: (character: Character) => void
 }
 
-// What a combat advantage applies to; "" is nothing on the sheet
 const COMBAT_ADVANTAGE_TARGET_OPTIONS: SelectOption[] = [
   { value: "", label: "Reminder only" },
   ...ADVANTAGE_TARGETS.map((target) => ({ value: target, label: advantageTargetLabel(target) })),
 ]
 
-/**
- * The advantages, or the disadvantages, added in combat: a reason typed with the skill or
- * roll it applies to, if any, beside it. Saved as they change, in either mode.
- */
+/** Saved as they change, in view and edit mode. */
 function CombatAdvantageList(props: { kind: AdvantageKind; character: Character; onUpdate: (character: Character) => void }) {
   const isReadOnly = useReadOnly()
-  // Null: the next entry is only a reminder (see CombatAdvantage.appliesTo)
+  // Null: the next entry is only a reminder
   const [appliesTo, setAppliesTo] = createSignal<CombatAdvantage["appliesTo"]>(null)
   const title = () => (props.kind === "advantage" ? "Advantage" : "Disadvantage")
 
@@ -91,9 +87,8 @@ function CombatAdvantageList(props: { kind: AdvantageKind; character: Character;
   )
 }
 
-// The fields this module's edit form shows (see useModuleEdit for how Save writes them).
-// Conditions, exhaustion, advantage and disadvantage, condition immunities and death saves save as
-// they change, in either mode.
+// Conditions, exhaustion, combat advantages, condition immunities and death saves are left out: they save as
+// they change, in view and edit mode
 const toDraft = (c: Character) => ({
   hitPoints: {
     current: c.hitPoints?.current ?? 0,
@@ -195,7 +190,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
     hpPercentage, hpColor, tempHpWidth, tempHpLeft,
   } = useHpDisplay(() => props.character)
 
-  // Exhaustion is listed with the conditions but stored as a level, not as one of them
   const exhaustionLevel = () => props.character.exhaustionLevel ?? 0
   const conditionValues = () => [...(props.character.conditions ?? []), ...(exhaustionLevel() > 0 ? [EXHAUSTION] : [])]
   const conditionLabel = (condition: string) =>
@@ -203,7 +197,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
 
   const setConditions = (next: string[]) => {
     if (isReadOnly) return
-    // Choosing Exhaustion starts it at level 1; removing it ends it
     const level = next.includes(EXHAUSTION) ? Math.max(exhaustionLevel(), 1) : 0
     props.onUpdate({
       ...props.character,
@@ -362,7 +355,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
       onCancel={edit.cancel}
       contentClass="space-y-6"
     >
-        {/* Hit Points */}
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <Label class="flex items-center gap-2">
@@ -437,7 +429,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
           </Show>
         </div>
 
-        {/* Death Saves — only at 0 HP */}
         <Show when={currentHP() === 0}>
           <div class="space-y-3">
             <Label class="flex items-center gap-2">
@@ -495,7 +486,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
           </div>
         </Show>
 
-        {/* Conditions */}
         <ChipListEditor
           label="Conditions"
           labelClass="text-sm text-muted-foreground"
@@ -524,11 +514,9 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
           </div>
         </Show>
 
-        {/* Advantage and disadvantage added in combat: each counts on the skill or roll it applies to */}
         <CombatAdvantageList kind="advantage" character={props.character} onUpdate={props.onUpdate} />
         <CombatAdvantageList kind="disadvantage" character={props.character} onUpdate={props.onUpdate} />
 
-        {/* Condition Immunities */}
         <ChipListEditor
           label="Condition Immunities"
           labelClass="text-sm text-muted-foreground"
@@ -546,9 +534,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
           onChange={setConditionImmunities}
         />
 
-        {/* Other Combat Stats */}
         <div class="grid grid-cols-2 gap-4">
-          {/* AC */}
           <div class="text-center">
             <CalculatedValue data-test="armor-class"
               label="Armor Class"
@@ -557,7 +543,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
             />
           </div>
 
-          {/* Initiative */}
           <div class="text-center">
             <CalculatedValue data-test="initiative"
               label="Initiative"
@@ -568,7 +553,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
             />
           </div>
 
-          {/* Speed */}
           <div class="text-center">
             <CalculatedValue data-test="speed"
               label="Speed"
@@ -596,7 +580,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
             </Show>
           </div>
 
-          {/* Proficiency Bonus */}
           <div class="text-center">
             <CalculatedValue data-test="proficiency-bonus"
               label="Proficiency Bonus"
@@ -606,7 +589,6 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
             />
           </div>
 
-          {/* Passive Perception — both editions */}
           <div class="text-center">
             <CalculatedValue data-test="passive-perception"
               label={passivePerceptionLabel()}

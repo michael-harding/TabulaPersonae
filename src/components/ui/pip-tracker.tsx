@@ -5,25 +5,23 @@ import Sparkle from "lucide-solid/icons/sparkle"
 
 import { Tooltip } from "@/components/ui/tooltip"
 
-/** An icon a tracker can mark its pips with: any lucide icon. */
 export type PipIcon = Component<{ class?: string; "aria-hidden"?: "true" }>
 
 interface PipTrackerProps {
-  /** Page-unique; each slot's hook is `${data-test}-slot-${index}`. */
   "data-test": string
   total: number
   used: number
   onToggle: (newUsed: number) => void
   usedTitle?: string
   availableTitle?: string
-  /** What a read-only slot is called, which cannot be clicked: the titles above say how to click. */
+  /** For a read-only slot: the titles above say how to click. */
   usedLabel?: string
   availableLabel?: string
   filledClass?: string
   emptyClass?: string
   /**
-   * Marks each available pip, so colour is not all that tells it from a used one (ACCESSIBILITY.md
-   * §9). A sparkle unless given another. Null is for a tracker that marks them with filledIcon.
+   * Keeps colour from being all that tells an available pip from a used one (ACCESSIBILITY.md §9). Null is
+   * for a tracker that uses filledIcon instead.
    */
   icon?: PipIcon | null
   filledIcon?: JSX.Element
@@ -38,7 +36,7 @@ export function PipTracker(props: PipTrackerProps) {
   const slotTitle = (index: number) => (index < props.used ? usedTitle() : availableTitle())
   const slotLabel = (index: number) => (index < props.used ? props.usedLabel ?? "Used slot" : props.availableLabel ?? "Available slot")
 
-  // Leaving icon unset gets the sparkle; null, which mergeProps keeps, gets no icon
+  // mergeProps replaces only undefined, so a null icon stays null
   const icon = mergeProps({ icon: Sparkle as PipIcon | null }, props)
   // White reads on --muted, the default available pip, in both themes (theme-contrast.test.ts)
   const availableIcon = () => (

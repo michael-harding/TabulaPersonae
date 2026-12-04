@@ -32,7 +32,7 @@ const hitPointsEffects = (character: Character) =>
   character.classFeatures?.find((feature) => feature.featureType === "Hit Points")?.levelEffects?.[0]?.effects
 
 function makeInput(overrides: Partial<LevelUpInput> = {}): LevelUpInput {
-  return { level: 2, flatHitPoints: 0, rolledHitPoints: {}, ...overrides }
+  return { level: 2, flatHitPoints: 0, rolledHitPointsByLevel: {}, ...overrides }
 }
 
 describe("levelsGained", () => {
@@ -91,19 +91,19 @@ describe("applyLevelUp", () => {
 
   it("records each gained level's roll, keeping the earlier ones", () => {
     const character = withHitPoints(makeCharacter({ level: 2 }), { hitDiceSize: 10, hitPointsMode: "rolled", hitPointsRolledLevels: [10, 6] })
-    const leveled = applyLevelUp(character, makeInput({ level: 4, rolledHitPoints: { 3: 4, 4: 9 } }))
+    const leveled = applyLevelUp(character, makeInput({ level: 4, rolledHitPointsByLevel: { 3: 4, 4: 9 } }))
     expect(hitPointsEffects(leveled)?.hitPointsRolledLevels).toEqual([10, 6, 4, 9])
   })
 
   it("keeps a roll already recorded for a gained level that has none entered", () => {
     const character = withHitPoints(makeCharacter({ level: 2 }), { hitDiceSize: 10, hitPointsMode: "rolled", hitPointsRolledLevels: [10, 6, 7] })
-    const leveled = applyLevelUp(character, makeInput({ level: 4, rolledHitPoints: { 4: 2 } }))
+    const leveled = applyLevelUp(character, makeInput({ level: 4, rolledHitPointsByLevel: { 4: 2 } }))
     expect(hitPointsEffects(leveled)?.hitPointsRolledLevels).toEqual([10, 6, 7, 2])
   })
 
   it("leaves a per-level Hit Points feature as it is", () => {
     const character = withHitPoints(makeCharacter(), { hitDiceSize: 8, hitPointsMode: "per-level", hitPointsPerLevelAmount: 6 })
-    const leveled = applyLevelUp(character, makeInput({ flatHitPoints: 99, rolledHitPoints: { 2: 3 } }))
+    const leveled = applyLevelUp(character, makeInput({ flatHitPoints: 99, rolledHitPointsByLevel: { 2: 3 } }))
     expect(hitPointsEffects(leveled)).toEqual({ hitDiceSize: 8, hitPointsMode: "per-level", hitPointsPerLevelAmount: 6 })
   })
 

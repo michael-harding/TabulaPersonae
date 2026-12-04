@@ -17,82 +17,54 @@ const REMOVE_VARIANT = {
   destructive: "destructive",
 } as const
 
-// Values are compared ignoring case and surrounding space, so "fire" and "Fire" are one entry.
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 type ChipListEditorProps<T extends string> = {
-  /**
-   * Page-unique, and the prefix of the hooks inside: the add chip is `${id}-add`, the text input
-   * `${id}-input`, its cancel button `${id}-cancel`, each chip `${id}-remove-${value}`, each menu
-   * option `${id}-option-${value}`, and the menu's custom entry `${id}-custom`.
-   */
   "data-test": string
   label: string
-  /** Render the label as a section heading rather than a form-field label. */
   heading?: boolean
   labelClass?: string
-  /** Singular noun for one value, e.g. "language" — names the controls ("Add language", "Remove language Elvish"). */
+  /** Singular, e.g. "language". Names the controls: "Add language". */
   itemLabel: string
-  /** No two the same: a value is removed by what it is. Give values that read the same an optionLabel. */
+  /** Must be unique, since a value is removed by what it is. Give values that read the same an optionLabel. */
   values: T[]
-  /** Called with the whole list after a value is added or removed. */
   onChange: (next: T[]) => void
-  /**
-   * The closed set of values to pick from. When given, the "+ Add" chip opens a menu of them
-   * (picking a value already in the list removes it); when omitted, any typed text can be added.
-   */
+  /** Without it, any typed text can be added. */
   options?: T[]
-  /**
-   * With `options`: also accept values outside the set. The menu ends with a "Custom…" entry
-   * that swaps the menu's "+ Add" chip for the free-text input and its "+ Add" chip.
-   */
+  /** Only with `options`. */
   allowCustom?: boolean
   /**
-   * Without `options`: keep the free-text input hidden until the "+ Add" chip beside the label is
-   * clicked, as the "Custom…" entry does, for a list that is always editable and would otherwise
-   * always show an empty input.
+   * Only without `options`, for a list that is always editable and would otherwise always show an empty
+   * input.
    */
   addOpensInput?: boolean
-  /** A control between the free-text input and its "+ Add" chip, e.g. a select for more of the value to add. */
   inputAccessory?: JSX.Element
   /**
-   * Adds typed text in place of onChange, for a value made from more than the text (e.g. with the
-   * inputAccessory). Returns whether it was added: false, as for a duplicate, keeps the text in the input.
+   * Replaces onChange for typed text, for a value made from more than the text. Returning false keeps the
+   * text in the input.
    */
   onAdd?: (text: string) => boolean
-  /** Called when a free-text input shown on request closes, with or without adding: the place to reset the inputAccessory. */
+  /** Called whether or not anything was added. */
   onInputClose?: () => void
-  /** Display text for a value, when it differs from the value itself. */
   optionLabel?: (value: T) => string
-  /** Placeholder for the free-text input. */
   placeholder?: string
-  /** Chip colour. Defaults to "secondary". */
   variant?: keyof typeof REMOVE_VARIANT
-  /** Values that come from elsewhere (a feature, an item) — shown as read-only chips after the editable ones. */
+  /** Read-only, since they come from elsewhere (a feature, an item). */
   grantedValues?: string[]
   grantedTooltip?: (value: string) => string
-  /** Shown in place of the chips when there are none. */
   emptyText?: string
-  /** False shows the values as display chips with no add/remove controls. Defaults to true. */
   editing?: boolean
-  /** Replaces the default remove chip for a value while editing, e.g. with a CheckableChip. */
   renderChip?: (value: T, remove: () => void) => JSX.Element
 }
 
 /**
- * The one editor for a list of values shown as chips — proficiencies, languages, resistances,
- * immunities, conditions, advantage/disadvantage. Values are removed by clicking their chip and
- * added through a single "+ Add" chip: next to the label, opening a menu, for a closed list; or
- * beside a text input for free text. A closed list that allows custom values shows one or the
- * other, never both, and so does free text with `addOpensInput`. An input opened that way stays
- * until something is added or it is cancelled, not just left: focus can leave it by a slip of the
- * keyboard, or for a rulebook in another window. With `editing` false it is the matching read-only
- * display.
+ * An input opened on request closes only when something is added or it is cancelled, not on blur: focus can
+ * leave it by a slip of the keyboard, or for a rulebook in another window.
  */
 export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) {
   const [newValue, setNewValue] = createSignal("")
   const [customOpen, setCustomOpen] = createSignal(false)
-  // Set while the input closes, so the label's "+ Add" chip takes focus when it reappears.
+  // Set while the input closes, so that the label's "+ Add" chip takes focus when it reappears
   let refocusMenu = false
   const refocusAddChip = (el: HTMLButtonElement) => {
     if (!refocusMenu) return
@@ -105,8 +77,6 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
   const text = (value: T) => props.optionLabel?.(value) ?? value
   const addLabel = () => `Add ${props.itemLabel}`
   const isEmpty = () => props.values.length === 0 && (props.grantedValues ?? []).length === 0
-  // Whether the input stays hidden until asked for: by the menu's "Custom…" entry, or by the
-  // label's "+ Add" chip with addOpensInput
   const inputOnRequest = () => !!props.options || !!props.addOpensInput
   const cancelLabel = () => `Cancel adding ${props.itemLabel}`
 
@@ -141,16 +111,14 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
       if (!props.onAdd(typed)) return
     } else {
       if (held(typed) != null) return
-      // Typing an option's name in any case adds the option itself, not a second spelling of it.
       add((props.options?.find((option) => sameText(option, typed)) ?? typed) as T)
     }
     setNewValue("")
     closeCustom(refocus)
   }
 
-  // Typed text is added only by Enter or the "+ Add" chip, so the sheet asks about it before it
-  // would be lost (leaving the tab, a rest), as it does about the form's own unsaved changes.
-  // Saving adds it, unless the list already holds it; either way the input is left empty.
+  // Typed text that hasn't been added would be lost on leaving the tab, so the sheet asks about it as it
+  // does about a form's own changes
   useUnsavedChanges().registerPendingInput({
     hasChanges: () => editing() && trimmed() !== "",
     save: () => {
@@ -260,7 +228,6 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
         </div>
       </Show>
       <Show when={editing() && (!inputOnRequest() || customOpen())}>
-        {/* Wraps rather than squeezing the input when an accessory leaves it too little room */}
         <div class="flex flex-wrap items-center gap-2">
           <Input
             ref={(el: HTMLInputElement) => { if (customOpen()) queueMicrotask(() => el.focus()) }}
@@ -275,7 +242,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
                 addTyped()
               } else if (e.key === "Escape" && customOpen()) {
                 e.preventDefault()
-                // Only the custom input should close, not a surrounding Modal — see SelectTrigger.
+                // Keeps this Escape from also closing a surrounding Modal: see SelectTrigger
                 e.stopImmediatePropagation()
                 closeCustom(true)
               }

@@ -4,18 +4,10 @@ import CircleAlert from "lucide-solid/icons/circle-alert"
 import type { FormValidation } from "@/hooks/use-form-validation"
 import { cn } from "@/lib/utils"
 
-// The UI half of the form validation standard (ACCESSIBILITY.md §11); the state lives in
-// useFormValidation. A form with a required field shows RequiredLegend and FormErrorSummary at its
-// top, marks each required field's Label `required` and its control `required`, spreads
-// `validation.controlProps(id)` onto the control, and puts a FieldError right after it. The submit
-// button stays enabled, and the form saves only when `validation.validate()` returns true: a
-// disabled button would not say why. A form of a single field uses the lighter form described on
-// FieldError.
+// The UI half of the form validation standard (ACCESSIBILITY.md §11); the state lives in useFormValidation.
+// A form's submit button stays enabled, because a disabled one would not say why.
 
-/**
- * The legend explaining the asterisk that a `required` Label shows. With `all`, it says instead that
- * every field is required, for a form whose fields all are: their Labels then show no asterisk.
- */
+/** `all` is for a form whose fields are all required: their Labels then show no asterisk. */
 export function RequiredLegend(props: { all?: boolean; class?: string }) {
   return (
     <p data-test="required-legend" class={cn("text-xs text-muted-foreground", props.class)}>
@@ -27,10 +19,8 @@ export function RequiredLegend(props: { all?: boolean; class?: string }) {
 }
 
 /**
- * The list of everything to fix, shown above the form after a failed submit. It takes focus on each
- * failed attempt and is a live region (role="alert"), so a screen reader announces it at once; each
- * entry moves focus to its field. The field messages themselves are not live as well: they would
- * be announced a second time, on top of the summary.
+ * Takes focus and is announced on each failed attempt. The field messages aren't live as well, or they would
+ * be announced twice.
  */
 export function FormErrorSummary(props: { validation: FormValidation; class?: string }) {
   let ref: HTMLDivElement | undefined
@@ -40,9 +30,7 @@ export function FormErrorSummary(props: { validation: FormValidation; class?: st
     if (issues().length > 0) ref?.focus()
   }, { defer: true }))
 
-  // Rendered only while there are issues: an empty role="alert" would still read as an error to
-  // anything that looks for one. Screen readers announce an alert as it is inserted, and it takes
-  // focus besides, so it does not need to be in place beforehand like a polite live region.
+  // An empty role="alert" would still read as an error to anything that looks for one
   return (
     <Show when={issues().length > 0}>
       <div
@@ -81,10 +69,8 @@ export function FormErrorSummary(props: { validation: FormValidation; class?: st
 }
 
 /**
- * A field's error message, placed right after its control; the control points to it via `controlProps`.
- *
- * `announce` is for a form of a single field, which has no FormErrorSummary or RequiredLegend: the
- * message is then the alert itself, and on a failed submit focus stays in (or returns to) the field.
+ * `announce` is for a form of a single field, which has no FormErrorSummary: the message is then the alert
+ * itself, and focus stays in the field.
  */
 export function FieldError(props: { validation: FormValidation; fieldId: string; announce?: boolean; class?: string }) {
   return (

@@ -305,7 +305,7 @@ describe("CharacterSheet saving", () => {
     }
     const ring: Equipment = {
       id: "ring", name: "Ring", quantity: 1, weight: 0, description: "", type: "other", magic: true, equipped: false,
-      modifiers: { grantedSpells: [{ spellId: "bless", charges: 0 }] },
+      modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] },
     }
     await renderWith({ spells: [bless], equipment: [ring], activeSpellIds: ["bless"], heroicInspiration: false })
 

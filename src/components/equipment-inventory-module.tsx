@@ -55,9 +55,8 @@ import { spellNameResolver } from "@/lib/feature-effect-lines"
 const roundToOneDecimal = (n: number): number => Math.round(n * 10) / 10
 
 /**
- * What an item gives advantage and disadvantage on. Apart from its other modifiers, which need a
- * magic item. Skills only need it equipped, while rolls may also need it attuned: they're listed
- * together unless only the skills apply.
+ * Skills only need the item equipped, while rolls may also need it attuned, so the two are listed together
+ * unless only the skills apply.
  */
 function ItemAdvantageLines(props: { item: Equipment }) {
   const lines = () => {
@@ -198,7 +197,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
       equipment: safeEquipment().map((item) => {
         if (item.id !== itemId) return item
         const clamped = Math.max(0, Math.min(uses, effectiveEquipmentMaxUses(item)))
-        return hasChargesTracking(item) ? { ...item, charges: clamped } : { ...item, consumedUses: clamped }
+        return hasChargesTracking(item) ? { ...item, spentCharges: clamped } : { ...item, consumedUses: clamped }
       }),
     }
     props.onUpdate(updated)
@@ -227,7 +226,6 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
         </CardTitle>
       </CardHeader>
       <CardContent class="space-y-4">
-        {/* Carrying Capacity */}
         <div data-test="carrying-capacity-row" class="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>Carrying Capacity: {totalWeight()} /</span>
           <CalculatedValue data-test="carrying-capacity"
@@ -245,7 +243,6 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
           </Show>
         </div>
 
-        {/* Coins */}
         <div>
           <h2 class="font-semibold mb-2 text-sm flex items-center gap-2">
             <Coins class="h-4 w-4 text-primary" aria-hidden="true" />
@@ -289,7 +286,6 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
 
         <Separator />
 
-        {/* Magic Items */}
         <div data-sem="magic-items-section" data-test="magic-items-section">
           <h2 class="font-semibold text-sm flex items-center gap-2 mb-2">
             <Gem class="h-4 w-4 text-primary" aria-hidden="true" />
@@ -541,7 +537,6 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                     <div class="flex-1">
                       <div class="flex items-center gap-2 flex-wrap">
                         <div class="flex items-center gap-2">
-                          {/* The item name is the equipped checkbox's label (wrapped in the card's heading). */}
                           <Show when={!isReadOnly} fallback={<h3 data-test={`equipment-item-name-${item.id}`} class="font-medium">{item.name}</h3>}>
                             <Tooltip content="Toggle equipped">
                               <Checkbox
