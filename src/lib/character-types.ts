@@ -270,10 +270,10 @@ export type RequiredFeatureType = 'Hit Points' | 'Ability Score Improvement' | '
 // Persisted, and shown as labels. A "(legacy)" type works like its required type but can't be picked for a
 // new feature.
 export type FeatureTypeValue =
-  | 'Custom' | 'Action' | 'Spellcasting' | 'Prepared Spells' | 'Hit Points' | 'Ability Score Improvement' | 'Size' | 'Creature Type'
+  | 'Custom' | 'Action' | 'Spellcasting' | 'Hit Points' | 'Ability Score Improvement' | 'Size' | 'Creature Type'
   | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Advantage/Disadvantage' | 'Other Proficiency'
   | 'Speed' | 'Senses' | 'Damage Resistance/Immunity/Vulnerability' | 'Condition Immunity' | 'Language' | 'Carrying Capacity'
-  | 'Ability Scores' | 'Max HP Bonus' | 'Spells'
+  | 'Ability Scores' | 'Max HP Bonus' | 'Granted Spells'
   | `${RequiredFeatureType} (legacy)`
 
 export type MaxUsesMode = 'flat' | 'per-level' | 'proficiency-bonus'

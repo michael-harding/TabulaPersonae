@@ -131,10 +131,10 @@ describe("RestModal", () => {
       expect(updated.attacks![0].spentUses).toBe(0)
     })
 
-    it("leaves a long-rest Spells feature's free casts spent on a short rest", () => {
+    it("leaves a long-rest Granted Spells feature's free casts spent on a short rest", () => {
       const onRest = vi.fn()
       const fey: Feature = {
-        id: "fey", name: "Fey Touched", description: "", source: "feat", featureType: "Spells", rechargeOn: "long-rest", spentFreeCastsBySpellId: { misty: 1 },
+        id: "fey", name: "Fey Touched", description: "", source: "feat", featureType: "Granted Spells", rechargeOn: "long-rest", spentFreeCastsBySpellId: { misty: 1 },
         levelEffects: [{ level: 1, effects: { grantedSpellIds: ["misty"], grantedSpellsFreeCasts: 1 } }],
       }
       openModal(makeCharacter({ feats: [fey] }), onRest)
@@ -428,10 +428,10 @@ describe("RestModal", () => {
       expect(within(dialog).getByText("Arcane Recovery")).toBeInTheDocument()
     })
 
-    it("restores a Spells feature's free casts with its uses, on its own rest only", () => {
+    it("restores a Granted Spells feature's free casts with its uses, on its own rest only", () => {
       const onRest = vi.fn()
       const spells = (id: string, rechargeOn: Feature["rechargeOn"]): Feature => ({
-        id, name: id, description: "", source: "feat", featureType: "Spells", rechargeOn, spentFreeCastsBySpellId: { misty: 1 },
+        id, name: id, description: "", source: "feat", featureType: "Granted Spells", rechargeOn, spentFreeCastsBySpellId: { misty: 1 },
         levelEffects: [{ level: 1, effects: { grantedSpellIds: ["misty"], grantedSpellsFreeCasts: 1 } }],
       })
       openModal(makeCharacter({ feats: [spells("fey", "long-rest"), spells("never", undefined)] }), onRest)

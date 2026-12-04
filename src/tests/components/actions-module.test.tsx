@@ -1043,7 +1043,7 @@ describe("ActionsModule", () => {
 
     const mistyStep = makeSpell({ id: "misty", name: "Misty Step", level: 2, castingTime: "1 bonus action" })
     const feyTouched = (effects: FeatureEffects = {}, overrides: Partial<Feature> = {}): Feature => ({
-      id: "fey", name: "Fey Touched", description: "", source: "feat", featureType: "Spells", rechargeOn: "long-rest",
+      id: "fey", name: "Fey Touched", description: "", source: "feat", featureType: "Granted Spells", rechargeOn: "long-rest",
       levelEffects: [{ level: 1, effects: { grantedSpellIds: ["misty"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1, ...effects } }],
       ...overrides,
     })

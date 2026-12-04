@@ -193,16 +193,15 @@ const FEATURE_TYPE_COVERED_BY: Record<string, string | null> = {
   "Condition Immunity": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"),
   "Custom": "feature-add", // a new feature starts as Custom
   "Damage Resistance/Immunity/Vulnerability": null,
+  "Granted Spells": null, // a spell chip list, a slots checkbox and a free casts count per level
   "Language": null,
   "Max HP Bonus": null,
   "Other Proficiency": featureTypeBaseline("Language"), // a text input and Add per level
-  "Prepared Spells": null,
   "Saving Throw Proficiency": null,
   "Senses": featureTypeBaseline("Speed"), // a grid of number inputs per level
   "Skill Proficiency": featureTypeBaseline("Damage Resistance/Immunity/Vulnerability"), // a chip-list row per level
   "Speed": null,
   "Spellcasting": "spell-slots", // the Edit Slots case opens the fixture's Spellcasting feature
-  "Spells": null, // a spell chip list, a slots checkbox and a free casts count per level
 }
 
 export const FEATURE_TYPES = Object.keys(FEATURE_TYPE_COVERED_BY)

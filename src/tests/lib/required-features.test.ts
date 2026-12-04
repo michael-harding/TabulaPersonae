@@ -47,7 +47,7 @@ describe("isRequiredFeature / effectFeatureType", () => {
     expect(isRequiredFeature({ featureType: "Speed" })).toBe(false)
     expect(isRequiredFeature({ featureType: "Language" })).toBe(false)
     expect(isRequiredFeature({ featureType: "Custom" })).toBe(false)
-    expect(isRequiredFeature({ featureType: "Prepared Spells" })).toBe(false)
+    expect(isRequiredFeature({ featureType: "Spellcasting" })).toBe(false)
     expect(isRequiredFeature({})).toBe(false)
     expect(effectFeatureType("Senses")).toBe("Senses")
     expect(effectFeatureType("Custom")).toBe("Custom")

@@ -105,26 +105,26 @@ describe("SpellsModule", () => {
       expect(screen.getByText("Prepared Spells")).toBeInTheDocument()
     })
 
-    it("shows the prepared count alone when no Prepared Spells feature applies", () => {
+    it("shows the prepared count alone when no feature gives a limit", () => {
       const spells = [makeSpell({ id: "a", level: 1, prepared: true }), makeSpell({ id: "b", level: 1, prepared: false })]
       render(() => <SpellsModule character={makeCharacter({ spells })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("prepared-spells")).toHaveTextContent(/^Prepared Spells1$/)
     })
 
-    it("shows the prepared count against the Prepared Spells features' total, naming each in its tooltip", async () => {
+    it("shows the prepared count against the features' total, naming each in its tooltip", async () => {
       const prepared = (id: string, name: string, source: "class-feature" | "feat", count: number) => ({
-        id, name, description: "", source, featureType: "Prepared Spells" as const, levelEffects: [{ level: 1, effects: { preparedSpells: count } }],
+        id, name, description: "", source, featureType: "Spellcasting" as const, levelEffects: [{ level: 1, effects: { preparedSpells: count } }],
       })
       const character = makeCharacter({
         spells: [makeSpell({ id: "a", level: 1, prepared: true }), makeSpell({ id: "b", level: 2, prepared: true }), makeSpell({ id: "c", level: 0, prepared: true })],
-        classFeatures: [prepared("p1", "Prepared Spells", "class-feature", 4)],
+        classFeatures: [prepared("p1", "Spellcasting", "class-feature", 4)],
         feats: [prepared("p2", "Magic Initiate", "feat", 1)],
       })
       render(() => <SpellsModule character={character} onUpdate={vi.fn()} />)
       // Cantrips are never prepared spells
       expect(screen.getByTestId("prepared-spells")).toHaveTextContent(/^Prepared Spells2 \/ 5$/)
       const trigger = screen.getByRole("group", { name: "Prepared Spells: 2 of 5" })
-      await expectTapTooltip(trigger, "4 (Prepared Spells Class Feature) + 1 (Magic Initiate Feat)")
+      await expectTapTooltip(trigger, "4 (Spellcasting Class Feature) + 1 (Magic Initiate Feat)")
     })
 
     it("does not show stat bar when there are no spells", () => {
@@ -544,7 +544,7 @@ describe("SpellsModule", () => {
       // Added after the character's own class features, which are kept
       expect(saved.classFeatures?.slice(0, -1)).toEqual(character.classFeatures)
       expect(saved.classFeatures?.at(-1)).toMatchObject({
-        name: "Spellcasting & Spell Slots",
+        name: "Spellcasting",
         source: "class-feature",
         featureType: "Spellcasting",
         levelEffects: [{ level: 1, effects: { spellSlots: { 1: 2 } } }],
@@ -719,7 +719,7 @@ describe("SpellsModule", () => {
     beforeEach(() => cleanupPortals())
 
     const lifeDomain = (overrides: Partial<Feature> = {}): Feature => ({
-      id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells",
+      id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Granted Spells",
       levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }],
       ...overrides,
     })

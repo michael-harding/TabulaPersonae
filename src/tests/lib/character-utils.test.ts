@@ -3033,7 +3033,7 @@ describe("isSpellReady", () => {
 describe("spells granted by features and items", () => {
   const character = (overrides: Partial<Character> = {}): Character => ({ ...createDefaultCharacter(), level: 5, ...overrides })
   const spellsFeature = (levelEffects: Feature["levelEffects"], overrides: Partial<Feature> = {}): Feature => ({
-    id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells", levelEffects, ...overrides,
+    id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Granted Spells", levelEffects, ...overrides,
   })
   const wand = (overrides: Partial<Equipment> = {}): Equipment => ({
     id: "wand", name: "Wand of Healing", quantity: 1, weight: 1, description: "", equipped: true, type: "other", magic: true,
@@ -3213,7 +3213,7 @@ describe("withSpells", () => {
   })
 
   it("keeps in effect an unprepared spell a feature keeps prepared", () => {
-    const life: Feature = { id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells", levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] }
+    const life: Feature = { id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Granted Spells", levelEffects: [{ level: 1, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }] }
     const before = character({ spells: [prepared(bless)], classFeatures: [life], activeSpellIds: ["bless"] })
     expect(withSpells(before, [{ ...bless, prepared: false }]).activeSpellIds).toEqual(["bless"])
   })
@@ -3227,7 +3227,7 @@ describe("withActiveEffectsReconciled", () => {
     modifiers: { grantedSpells: [{ spellId: "bless", chargesPerCast: 0 }] }, ...overrides,
   })
   const life = (level: number): Feature => ({
-    id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Spells",
+    id: "life", name: "Life Domain", description: "", source: "class-feature", featureType: "Granted Spells",
     levelEffects: [{ level, effects: { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true } }],
   })
   const unpreparedBless: Spell = { ...bless, prepared: false }
@@ -3501,7 +3501,7 @@ describe("spell slots from Spellcasting features", () => {
   // A Ranger-style table: each row is all the slots from its level on
   const ranger = makeFeature({
     id: "slots",
-    name: "Spellcasting & Spell Slots",
+    name: "Spellcasting",
     featureType: "Spellcasting",
     levelEffects: [
       { level: 2, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 2 } } },
@@ -3574,8 +3574,8 @@ describe("getPreparedSpellsLimit", () => {
   // A Cleric-style table: each row is how many spells can be prepared from its level on
   const cleric = makeFeature({
     id: "prepared",
-    name: "Prepared Spells",
-    featureType: "Prepared Spells",
+    name: "Spellcasting",
+    featureType: "Spellcasting",
     levelEffects: [
       { level: 1, effects: { preparedSpells: 4 } },
       { level: 2, effects: { preparedSpells: 5 } },
@@ -3594,18 +3594,18 @@ describe("getPreparedSpellsLimit", () => {
   })
 
   it("names the feature in the breakdown", () => {
-    expect(getPreparedSpellsLimit(atLevel(1))?.breakdown).toBe("4 (Prepared Spells Class Feature)")
+    expect(getPreparedSpellsLimit(atLevel(1))?.breakdown).toBe("4 (Spellcasting Class Feature)")
   })
 
-  it("adds up separate Prepared Spells features, naming each", () => {
-    const initiate = makeFeature({ id: "mi", name: "Magic Initiate", source: "feat", featureType: "Prepared Spells", levelEffects: [{ level: 1, effects: { preparedSpells: 1 } }] })
+  it("adds up separate features, naming each", () => {
+    const initiate = makeFeature({ id: "mi", name: "Magic Initiate", source: "feat", featureType: "Spellcasting", levelEffects: [{ level: 1, effects: { preparedSpells: 1 } }] })
     expect(getPreparedSpellsLimit(atLevel(4, { feats: [initiate] }))).toEqual({
       total: 8,
-      breakdown: "7 (Prepared Spells Class Feature) + 1 (Magic Initiate Feat)",
+      breakdown: "7 (Spellcasting Class Feature) + 1 (Magic Initiate Feat)",
     })
   })
 
-  it("is undefined with no Prepared Spells feature, or before its first row's level", () => {
+  it("is undefined with no feature giving a limit, or before its first row's level", () => {
     expect(getPreparedSpellsLimit(createDefaultCharacter())).toBeUndefined()
     const later = makeFeature({ ...cleric, levelEffects: [{ level: 3, effects: { preparedSpells: 2 } }] })
     expect(getPreparedSpellsLimit(atLevel(2, { classFeatures: [later] }))).toBeUndefined()
@@ -3613,7 +3613,7 @@ describe("getPreparedSpellsLimit", () => {
 
   it("ignores negative or non-numeric counts from external JSON", () => {
     // @ts-expect-error a string is outside FeatureEffects, but a hand-edited import file can hold one
-    const odd = makeFeature({ id: "odd", featureType: "Prepared Spells", levelEffects: [{ level: 1, effects: { preparedSpells: "x" } }, { level: 2, effects: { preparedSpells: -3 } }] })
+    const odd = makeFeature({ id: "odd", featureType: "Spellcasting", levelEffects: [{ level: 1, effects: { preparedSpells: "x" } }, { level: 2, effects: { preparedSpells: -3 } }] })
     expect(getPreparedSpellsLimit(atLevel(2, { classFeatures: [odd] }))).toBeUndefined()
   })
 })
@@ -3651,7 +3651,7 @@ describe("findSpellcastingFeature / givesSpellSlots", () => {
 describe("makeSpellcastingFeature", () => {
   it("makes a Spellcasting class feature giving the ability and slots from the level on", () => {
     expect(makeSpellcastingFeature({ spellcastingAbility: "intelligence", spellSlots: { 1: 4 } }, 7, "From an import.")).toEqual({
-      id: expect.any(String), name: "Spellcasting & Spell Slots", description: "From an import.", source: "class-feature", featureType: "Spellcasting",
+      id: expect.any(String), name: "Spellcasting", description: "From an import.", source: "class-feature", featureType: "Spellcasting",
       levelEffects: [{ level: 7, effects: { spellcastingAbility: "intelligence", spellSlots: { 1: 4 } } }],
     })
   })

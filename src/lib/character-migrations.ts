@@ -1,5 +1,5 @@
-import type { AttackSaveFields, Character, Equipment, Feature, ItemSpellGrant, SenseType, Spell, SpellSlotLevel } from "./character-types"
-import { ABILITY_KEYS, calculateEquippedAC, clampCharacterLevel, EXHAUSTION, getActiveFeatureEffects, getEffectiveMovementSpeeds, getEffectiveSenses, givesSpellSlots, hasChargesTracking, inferFeatureType, makeSizeTrait, makeSpellcastingFeature, normalizeDamageTypes, parseHitDiceSize, parseTypedSave, safeFeatures, SENSE_TYPES, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME } from "./character-utils"
+import type { AttackSaveFields, Character, Equipment, Feature, FeatureTypeValue, ItemSpellGrant, SenseType, Spell, SpellSlotLevel } from "./character-types"
+import { ABILITY_KEYS, calculateEquippedAC, clampCharacterLevel, EXHAUSTION, getActiveFeatureEffects, getEffectiveMovementSpeeds, getEffectiveSenses, givesSpellSlots, hasChargesTracking, inferFeatureType, makeSizeTrait, makeSpellcastingFeature, normalizeDamageTypes, parseHitDiceSize, parseTypedSave, safeFeatures, SENSE_TYPES, SPELL_SLOT_LEVELS } from "./character-utils"
 import { ensureRequiredFeatures, FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
 // Exported for the legacy-character test fixtures, which must leave out exactly these keys
@@ -130,23 +130,21 @@ function withLegacySpellSlots(lists: Record<FeatureListField, Feature[]>, totals
   return classFeatures.map((feature, i) => (i === index ? { ...target, levelEffects } : feature))
 }
 
-// Its Name field was hidden, so a feature carrying this name got it from the type, not from the player
 const OLD_SPELLCASTING_TYPE = "Spellcasting Ability"
 
-function retypeSpellcastingAbility(features: Feature[]): Feature[] | undefined {
-  // A stored type the current FeatureTypeValue no longer has
-  const isOld = (feature: Feature) => (feature.featureType as string | undefined) === OLD_SPELLCASTING_TYPE
-  if (!features.some(isOld)) return undefined
-  return features.map((feature) => isOld(feature)
-    ? { ...feature, featureType: "Spellcasting", name: feature.name === OLD_SPELLCASTING_TYPE ? SPELLCASTING_FEATURE_NAME : feature.name }
-    : feature)
-}
+const RETIRED_FEATURE_TYPES = new Map<string | undefined, FeatureTypeValue>([
+  ["", "Custom"],
+  [OLD_SPELLCASTING_TYPE, "Spellcasting"],
+  ["Prepared Spells", "Spellcasting"],
+  ["Spells", "Granted Spells"],
+])
 
-/** Stored with featureType '' before the Custom type took that role. */
-function retypeUntypedFeatures(features: Feature[]): Feature[] | undefined {
-  const isUntyped = (feature: Feature) => (feature.featureType as string | undefined) === ""
-  if (!features.some(isUntyped)) return undefined
-  return features.map((feature) => (isUntyped(feature) ? { ...feature, featureType: "Custom" } : feature))
+function replaceRetiredType(feature: Feature): Feature {
+  const featureType = RETIRED_FEATURE_TYPES.get(feature.featureType)
+  if (!featureType) return feature
+  // The Name field was hidden for this type, so a feature carrying its name got it from the app, not the player
+  const namedByApp = feature.featureType as string === OLD_SPELLCASTING_TYPE && feature.name === OLD_SPELLCASTING_TYPE
+  return { ...feature, featureType, name: namedByApp ? featureType : feature.name }
 }
 
 /** Must not be gated on CALCULATED_VALUE_FLAGS: see migrateCharacter. */
@@ -343,8 +341,7 @@ export function migrateCharacter(raw: unknown): Character {
     const current = safeFeatures((patch[field] as Feature[] | undefined) ?? raw[field])
     const renamed = mapChanged(current, renameFeatureFields)
     const backfilled = backfillFeatureTypes(renamed) ?? renamed
-    const untypedRetyped = retypeUntypedFeatures(backfilled) ?? backfilled
-    const retyped = retypeSpellcastingAbility(untypedRetyped) ?? untypedRetyped
+    const retyped = mapChanged(backfilled, replaceRetiredType)
     const attacksMigrated = migrateTypedAttacks(retyped) ?? retyped
     if (attacksMigrated !== current) patch[field] = attacksMigrated
     featureLists[field] = attacksMigrated

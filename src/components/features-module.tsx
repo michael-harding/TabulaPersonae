@@ -12,7 +12,7 @@ import Layers from "lucide-solid/icons/layers"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { AbilityScores, Character, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, ActionKind, ActionType, Skills, HitPointsMode, MaxUsesMode, Spell, SpellSlotLevel, AdvantageGrants, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
-import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent, activeFeatures, featuresWithLimitedUses, featureUsesSource, isSustained } from "@/lib/character-utils"
+import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent, activeFeatures, featuresWithLimitedUses, featureUsesSource, isSustained } from "@/lib/character-utils"
 import { DIE_SIZES } from "@/lib/dice"
 import { featureEffectLines, spellcastingAbilityOf, spellNameResolver } from "@/lib/feature-effect-lines"
 import { effectFeatureType, isRequiredFeature, isRequiredFeatureType } from "@/lib/required-features"
@@ -94,14 +94,11 @@ const SINGLE_EFFECT_TYPES: FeatureTypeValue[] = ['Hit Points', 'Ability Score Im
 // can have several, told apart by name.
 const NAMELESS_FEATURE_TYPES: FeatureTypeValue[] = ['Hit Points', 'Ability Score Improvement', 'Size', 'Creature Type']
 const TIERED_EFFECT_TYPES: FeatureTypeValue[] = [
-  'Spellcasting', 'Prepared Spells',
+  'Spellcasting',
   'Saving Throw Proficiency', 'Skill Proficiency', 'Advantage/Disadvantage', 'Other Proficiency',
   'Speed', 'Senses', 'Damage Resistance/Immunity/Vulnerability', 'Condition Immunity', 'Language', 'Carrying Capacity',
-  'Ability Scores', 'Spells',
+  'Ability Scores', 'Granted Spells',
 ]
-// Each tier is a whole row of the class's table, so only the highest tier reached counts (see
-// getActiveFeatureEffects)
-const TABLE_EFFECT_TYPES: FeatureTypeValue[] = ['Spellcasting', 'Prepared Spells']
 // Every character already has its one feature of each required type (see required-features.ts)
 const FEATURE_TYPES: FeatureTypeValue[] = (['Custom', 'Action', ...SINGLE_EFFECT_TYPES, ...TIERED_EFFECT_TYPES] as FeatureTypeValue[])
   .filter((t) => !isRequiredFeatureType(t))
@@ -186,7 +183,7 @@ export function hasSpellFreeCasts(levelEffects: readonly FeatureLevelEffect[]): 
 
 export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & Pick<Feature, 'source'>): Feature {
   const action = !!form.actionKind
-  const spells = form.featureType === 'Spells'
+  const spells = form.featureType === 'Granted Spells'
   const sustained = action && isSustained(form)
   // Spending another feature's uses hides this one's own, so they aren't kept
   const ownUses = action && !form.usesFromFeatureId
@@ -232,7 +229,7 @@ export function withFeatureType(form: FeatureFormData, type: FeatureTypeValue): 
     ...form,
     featureType: type,
     // The only way NAMELESS_FEATURE_TYPES ever get a name
-    name: form.name.trim() === '' ? defaultFeatureName(type) : form.name,
+    name: form.name.trim() === '' && type !== 'Custom' ? type : form.name,
     actionKind: type === 'Action' ? 'action' : '',
     ...ACTION_FIELD_DEFAULTS,
     level: 1,
@@ -240,12 +237,8 @@ export function withFeatureType(form: FeatureFormData, type: FeatureTypeValue): 
   }
 }
 
-function defaultFeatureName(type: FeatureTypeValue): string {
-  if (type === 'Custom') return ''
-  return type === 'Spellcasting' ? SPELLCASTING_FEATURE_NAME : type
-}
-
-// A table row usually adds a little to the one before it, so the next starts as a copy
+// Each Spellcasting tier is a whole row of the class's table, and only the highest one reached counts (see
+// getActiveFeatureEffects). A row usually adds a little to the one before it, so the next starts as a copy.
 function nextTableTier(tiers: FeatureLevelEffect[]): FeatureLevelEffect {
   if (tiers.length === 0) return { level: 1, effects: {} }
   const highest = tiers.reduce((top, tier) => (tier.level > top.level ? tier : top))
@@ -285,7 +278,7 @@ function computeInitialEffectGroups(effects: FeatureEffects): Record<EffectGroup
 type TieredEffectType =
   | 'Saving Throw Proficiency' | 'Skill Proficiency' | 'Advantage/Disadvantage' | 'Other Proficiency'
   | 'Speed' | 'Senses' | 'Damage Resistance/Immunity/Vulnerability' | 'Condition Immunity' | 'Language' | 'Carrying Capacity'
-  | 'Ability Scores' | 'Spellcasting' | 'Prepared Spells' | 'Spells'
+  | 'Ability Scores' | 'Spellcasting' | 'Granted Spells'
 
 function LevelEffectRow(props: {
   featureType: TieredEffectType
@@ -627,7 +620,7 @@ function LevelEffectRow(props: {
         </div>
       </Show>
 
-      <Show when={props.featureType === 'Spells'}>
+      <Show when={props.featureType === 'Granted Spells'}>
         <ChipListEditor
           label="Spells"
           itemLabel="spell"
@@ -660,7 +653,7 @@ function LevelEffectRow(props: {
         </div>
       </Show>
 
-      <Show when={props.featureType === 'Prepared Spells'}>
+      <Show when={props.featureType === 'Spellcasting'}>
         <div class="space-y-1">
           <Label for={`fx-prepared-spells-${props.index}`} class="text-xs">Prepared Spells</Label>
           <NumericInput
@@ -673,9 +666,6 @@ function LevelEffectRow(props: {
             onChange={(v) => update({ preparedSpells: v || undefined })}
           />
         </div>
-      </Show>
-
-      <Show when={props.featureType === 'Spellcasting'}>
         <div class="space-y-1">
           <Label class="text-xs">Spell Slots</Label>
           <div class="grid grid-cols-3 gap-2">
@@ -766,7 +756,7 @@ function FeatureForm(props: FeatureFormProps) {
     setFormData((d) => {
       const levelEffects = d.levelEffects.map((t, i) => (i === index ? { ...t, ...patch } : t))
       // Only when the first free cast appears, so that a None picked later is kept
-      const firstFreeCasts = d.featureType === 'Spells' && d.rechargeOn === ''
+      const firstFreeCasts = d.featureType === 'Granted Spells' && d.rechargeOn === ''
         && !hasSpellFreeCasts(d.levelEffects) && hasSpellFreeCasts(levelEffects)
       return { ...d, levelEffects, ...(firstFreeCasts ? { rechargeOn: 'long-rest' as const } : {}) }
     })
@@ -783,7 +773,7 @@ function FeatureForm(props: FeatureFormProps) {
 
   const addLevelEffect = () => {
     const newIndex = formData().levelEffects.length
-    const tier = TABLE_EFFECT_TYPES.includes(effectType()) ? nextTableTier(formData().levelEffects) : { level: 1, effects: {} }
+    const tier = effectType() === 'Spellcasting' ? nextTableTier(formData().levelEffects) : { level: 1, effects: {} }
     setFormData((d) => ({ ...d, levelEffects: [...d.levelEffects, tier] }))
     setEffectGroupsOpen((g) => ({ ...g, [newIndex]: computeInitialEffectGroups({}) }))
   }
@@ -1150,17 +1140,12 @@ function FeatureForm(props: FeatureFormProps) {
                 </Select>
               </div>
               <p data-test="spellcasting-hint" class="text-xs text-muted-foreground">
-                Each level lists all the spell slots the character has from that level on, like a row of your class's spell slot table. The highest level the character has reached applies. The spellcasting ability applies from the first level.
+                Each level lists how many spells the character can prepare and all the spell slots they have from that level on, like a row of your class's table. The highest level the character has reached applies. The spellcasting ability applies from the first level.
               </p>
             </Show>
-            <Show when={effectType() === 'Spells'}>
+            <Show when={effectType() === 'Granted Spells'}>
               <p data-test="spells-hint" class="text-xs text-muted-foreground">
                 Each level adds the spells the character gains from that level on. Spells cast with spell slots are always prepared. Free casts are counted for each spell and recharge on the rest chosen below.
-              </p>
-            </Show>
-            <Show when={effectType() === 'Prepared Spells'}>
-              <p data-test="prepared-spells-hint" class="text-xs text-muted-foreground">
-                Each level gives the number of spells the character can prepare from that level on, like a row of your class's table. The highest level the character has reached applies.
               </p>
             </Show>
             <Index each={formData().levelEffects}>
@@ -1182,7 +1167,7 @@ function FeatureForm(props: FeatureFormProps) {
               <Plus class="h-3 w-3" aria-hidden="true" />
               Add Level
             </Button>
-            <Show when={effectType() === 'Spells' && hasSpellFreeCasts(formData().levelEffects)}>
+            <Show when={effectType() === 'Granted Spells' && hasSpellFreeCasts(formData().levelEffects)}>
               <div class="space-y-1">
                 <Label for="feature-spells-recharge">Free Casts Recharge On</Label>
                 <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData((d) => ({ ...d, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>

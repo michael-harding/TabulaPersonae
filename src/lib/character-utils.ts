@@ -617,8 +617,6 @@ export function allFeatures(character: Pick<Character, FeatureListField>): Featu
   return Object.values(FEATURE_LIST_BY_KIND).flatMap((field) => safeFeatures(character[field]))
 }
 
-export const SPELLCASTING_FEATURE_NAME = "Spellcasting & Spell Slots"
-
 export function givesSpellSlots(feature: Feature): boolean {
   return (feature.levelEffects ?? []).some((tier) => Object.values(tier.effects.spellSlots ?? {}).some((count) => (count ?? 0) > 0))
 }
@@ -645,7 +643,7 @@ export function makeSpellcastingFeature(
 ): Feature {
   return {
     id: crypto.randomUUID(),
-    name: SPELLCASTING_FEATURE_NAME,
+    name: "Spellcasting",
     description,
     source: "class-feature",
     featureType: "Spellcasting",

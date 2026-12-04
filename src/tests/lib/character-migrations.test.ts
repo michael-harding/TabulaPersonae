@@ -1,7 +1,7 @@
 import { migrateCharacter, migrateCharacters } from "@/lib/character-migrations"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character, Feature } from "@/lib/character-types"
-import { getEffectiveHitDiceSize, getEffectiveSize, getEffectiveSpellcastingAbility, getSpellSlots } from "@/lib/character-utils"
+import { getEffectiveHitDiceSize, getEffectiveSize, getEffectiveSpellcastingAbility, getPreparedSpellsLimit, getSpellSlots } from "@/lib/character-utils"
 
 describe("migrateCharacter", () => {
   it("is a no-op for an already-current character", () => {
@@ -279,6 +279,45 @@ describe("migrateCharacter", () => {
       expect(migrateCharacter(migrated)).toBe(migrated)
     })
 
+    it.each([
+      ["Prepared Spells", "Spellcasting", { preparedSpells: 4 }],
+      ["Spells", "Granted Spells", { grantedSpellIds: ["bless"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 }],
+    ])("retypes a %s Feature as %s in every list, keeping the rest of it", (oldType, newType, effects) => {
+      const stored = (id: string, source: string) => ({
+        id, name: oldType, description: "From the book.", source, featureType: oldType, rechargeOn: "long-rest",
+        spentFreeCastsBySpellId: { bless: 1 }, levelEffects: [{ level: 1, effects }],
+      })
+      const base = createDefaultCharacter()
+      const migrated = migrateCharacter({
+        ...base,
+        classFeatures: [...base.classFeatures!, stored("c", "class-feature")],
+        speciesTraits: [...base.speciesTraits!, stored("s", "species-trait")],
+        backgroundFeatures: [stored("b", "background")],
+        feats: [stored("f", "feat")],
+      })
+      expect(migrated.classFeatures!.at(-1)).toEqual({ ...stored("c", "class-feature"), featureType: newType })
+      expect(migrated.speciesTraits!.at(-1)).toEqual({ ...stored("s", "species-trait"), featureType: newType })
+      expect(migrated.backgroundFeatures).toEqual([{ ...stored("b", "background"), featureType: newType }])
+      expect(migrated.feats).toEqual([{ ...stored("f", "feat"), featureType: newType }])
+      expect(migrateCharacter(migrated)).toBe(migrated)
+    })
+
+    it("keeps the spell slots and prepared spell limit of a character with a feature for each", () => {
+      const base = createDefaultCharacter()
+      const migrated = migrateCharacter({
+        ...base,
+        level: 2,
+        classFeatures: [
+          ...base.classFeatures!,
+          { id: "slots", name: "Spellcasting", description: "", source: "class-feature", featureType: "Spellcasting", levelEffects: [{ level: 1, effects: { spellcastingAbility: "wisdom", spellSlots: { 1: 2 } } }] },
+          { id: "prepared", name: "Prepared Spells", description: "", source: "class-feature", featureType: "Prepared Spells", levelEffects: [{ level: 1, effects: { preparedSpells: 4 } }, { level: 2, effects: { preparedSpells: 5 } }] },
+        ],
+      })
+      expect(getPreparedSpellsLimit(migrated)).toEqual({ total: 5, breakdown: "5 (Prepared Spells Class Feature)" })
+      expect(getSpellSlots(migrated)[1].total).toBe(2)
+      expect(getEffectiveSpellcastingAbility(migrated)).toBe("wisdom")
+    })
+
     it("gives a legacy-synthesized Spellcasting Feature the correct featureType", () => {
       const raw = { ...createDefaultCharacter(), classFeatures: [], spellcastingAbility: "intelligence", hitDice: "" }
       delete raw.useCalculatedArmorClass // saved before the calculated-value flags: a legacy character
@@ -382,7 +421,7 @@ describe("migrateCharacter", () => {
     it("take the new default name when named after the old type, and keep any other name", () => {
       const raw = createDefaultCharacter()
       const migrated = migrateCharacter({ ...raw, classFeatures: [...raw.classFeatures!, old(), old({ id: "w", name: "Wizard Spellcasting" })] })
-      expect(migrated.classFeatures!.filter((f) => f.featureType === "Spellcasting").map((f) => f.name)).toEqual(["Spellcasting & Spell Slots", "Wizard Spellcasting"])
+      expect(migrated.classFeatures!.filter((f) => f.featureType === "Spellcasting").map((f) => f.name)).toEqual(["Spellcasting", "Wizard Spellcasting"])
     })
   })
 
@@ -407,7 +446,7 @@ describe("migrateCharacter", () => {
       const raw = legacyCharacter({ level: 5, spellSlots: legacySlots({ 1: { total: 4, used: 1 }, 2: { total: 3, used: 0 }, 3: { total: 2, used: 2 } }) })
       const migrated = migrateCharacter(raw)
       expect(spellcastingFeatures(migrated)).toEqual([expect.objectContaining({
-        name: "Spellcasting & Spell Slots", source: "class-feature", featureType: "Spellcasting",
+        name: "Spellcasting", source: "class-feature", featureType: "Spellcasting",
         levelEffects: [{ level: 5, effects: { spellSlots: { 1: 4, 2: 3, 3: 2 } } }],
       })])
       expect(migrated.spentSpellSlots).toEqual({ 1: 1, 3: 2 })
@@ -443,7 +482,7 @@ describe("migrateCharacter", () => {
     it("adds the slots to a feature of the old Spellcasting Ability type", () => {
       const ability = { id: "sa", name: "Spellcasting Ability", description: "", source: "class-feature", featureType: "Spellcasting Ability", levelEffects: [{ level: 1, effects: { spellcastingAbility: "intelligence" } }] }
       const migrated = migrateCharacter(legacyCharacter({ level: 2, classFeatures: withClassFeature(ability), spellSlots: legacySlots({ 1: { total: 3, used: 0 } }) }))
-      expect(spellcastingFeatures(migrated)).toEqual([expect.objectContaining({ id: "sa", name: "Spellcasting & Spell Slots" })])
+      expect(spellcastingFeatures(migrated)).toEqual([expect.objectContaining({ id: "sa", name: "Spellcasting" })])
       expect(spellcastingFeatures(migrated)[0].levelEffects?.at(-1)).toEqual({ level: 2, effects: { spellcastingAbility: "intelligence", spellSlots: { 1: 3 } } })
     })
 
@@ -477,7 +516,7 @@ describe("migrateCharacter", () => {
     })
 
     it("adds no slots when a feature already gives some, but still drops the old field", () => {
-      const feature = { id: "slots", name: "Spellcasting & Spell Slots", description: "", source: "class-feature" as const, featureType: "Spellcasting" as const, levelEffects: [{ level: 1, effects: { spellSlots: { 1: 2 } } }] }
+      const feature = { id: "slots", name: "Spellcasting", description: "", source: "class-feature" as const, featureType: "Spellcasting" as const, levelEffects: [{ level: 1, effects: { spellSlots: { 1: 2 } } }] }
       const migrated = migrateCharacter({ ...createDefaultCharacter(), level: 3, classFeatures: withClassFeature(feature), spellSlots: legacySlots({ 1: { total: 4, used: 1 } }) })
       expect(spellcastingFeatures(migrated)).toEqual([feature])
       expect(migrated).not.toHaveProperty("spellSlots")

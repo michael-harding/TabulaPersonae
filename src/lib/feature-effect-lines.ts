@@ -35,9 +35,6 @@ export function formatFeatureEffectsLine(featureType: FeatureTypeValue, effects:
     case 'Ability Score Improvement':
       if ((effects.abilityScoreImprovementLevels?.length ?? 0) > 0) parts.push(`Levels: ${effects.abilityScoreImprovementLevels!.join(', ')}`)
       break
-    case 'Prepared Spells':
-      if (effects.preparedSpells) parts.push(`Prepared Spells: ${effects.preparedSpells}`)
-      break
     case 'Saving Throw Proficiency':
       if ((effects.savingThrowProficiencies?.length ?? 0) > 0) {
         parts.push(`Saving Throws: ${effects.savingThrowProficiencies!.map((a) => ABILITY_ABBREVIATIONS[a]).join(', ')}`)
@@ -103,7 +100,7 @@ export function formatFeatureEffectsLine(featureType: FeatureTypeValue, effects:
       fmtGroup('Base Max', effects.abilityScoreBaseMax, (v) => `${v}`)
       break
     }
-    case 'Spells': {
+    case 'Granted Spells': {
       const ids = effects.grantedSpellIds ?? []
       if (ids.length === 0) break
       parts.push(`Spells: ${ids.map((id) => spellName?.(id) ?? "Unknown spell").join(', ')}`)
@@ -114,6 +111,7 @@ export function formatFeatureEffectsLine(featureType: FeatureTypeValue, effects:
     }
     // The ability gets a line of its own (see featureEffectLines)
     case 'Spellcasting': {
+      if (effects.preparedSpells) parts.push(`Prepared Spells: ${effects.preparedSpells}`)
       const slots = SPELL_SLOT_LEVELS.filter((level) => (effects.spellSlots?.[level] ?? 0) > 0)
       if (slots.length > 0) parts.push(`Spell Slots: ${slots.map((level) => `${effects.spellSlots![level]} × ${ordinal(level)}`).join(', ')}`)
       break

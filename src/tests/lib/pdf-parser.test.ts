@@ -652,7 +652,7 @@ describe("pdf-parser", () => {
         const result = mapFieldsToCharacter({ "CLASS  LEVEL": "Wizard 3", spellCastingAbility0: "INT", spellSlotHeader1: "4 Slots OO", spellSlotHeader2: "2 Slots OO" })
         const features = spellSlotsFeatures(result)
         expect(features).toHaveLength(1)
-        expect(features[0]).toMatchObject({ name: "Spellcasting & Spell Slots", source: "class-feature" })
+        expect(features[0]).toMatchObject({ name: "Spellcasting", source: "class-feature" })
         expect(features[0].levelEffects).toEqual([{ level: 3, effects: { spellcastingAbility: "intelligence", spellSlots: { 1: 4, 2: 2 } } }])
       })
 
