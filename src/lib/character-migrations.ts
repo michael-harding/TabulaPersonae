@@ -1,4 +1,5 @@
-import type { AttackSaveFields, Character, Equipment, Feature, FeatureTypeValue, ItemSpellGrant, SenseType, Spell, SpellSlotLevel } from "./character-types"
+import type { ActionKind, AttackSaveFields, Character, Equipment, Feature, FeatureTypeValue, ItemSpellGrant, SenseType, Spell, SpellSlotLevel } from "./character-types"
+import { actionCardKey } from "./action-layout"
 import { ABILITY_KEYS, calculateEquippedAC, clampCharacterLevel, EXHAUSTION, getActiveFeatureEffects, getEffectiveMovementSpeeds, getEffectiveSenses, givesSpellSlots, hasChargesTracking, inferFeatureType, makeSizeTrait, makeSpellcastingFeature, normalizeDamageTypes, parseHitDiceSize, parseTypedSave, safeFeatures, SENSE_TYPES, SPELL_SLOT_LEVELS } from "./character-utils"
 import { ensureRequiredFeatures, FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
 
@@ -24,8 +25,13 @@ interface RetiredFields {
   useCalculatedSize?: unknown
   /** Before spell slots were a Class Feature: `{ 1: { total, used }, ..., 9: { total, used } }`. */
   spellSlots?: unknown
+  /** Before actions were all features, spells or items: lists of custom actions. */
+  attacks?: unknown
+  bonusActions?: unknown
+  reactions?: unknown
+  otherActions?: unknown
 }
-const RETIRED_FIELDS: (keyof RetiredFields)[] = ["size", "useCalculatedSize", "spellSlots"]
+const RETIRED_FIELDS: (keyof RetiredFields)[] = ["size", "useCalculatedSize", "spellSlots", "attacks", "bonusActions", "reactions", "otherActions"]
 
 /** Any earlier version of the app may have written it, so any field may be missing. */
 type StoredCharacter = Partial<Character> & RetiredFields
@@ -206,7 +212,64 @@ function migrateTypedAttacks<T extends object>(entries: T[]): T[] | undefined {
   return changed ? next : undefined
 }
 
-const CUSTOM_ACTION_FIELDS = ['attacks', 'bonusActions', 'reactions', 'otherActions'] as const
+const CUSTOM_ACTION_LISTS: [keyof RetiredFields, ActionKind][] = [
+  ['attacks', 'action'],
+  ['bonusActions', 'bonus-action'],
+  ['reactions', 'reaction'],
+  ['otherActions', 'other'],
+]
+
+// A custom action's type could be stored as one of these rather than as the label shown
+const CUSTOM_ACTION_TYPE_LABELS = new Map([
+  ['attack', 'Attack'],
+  ['ability', 'Ability'],
+  ['class-feature', 'Class Feature'],
+  ['feat', 'Feat'],
+  ['species-ability', 'Species Ability'],
+  ['other', 'Other'],
+  ['weapon', 'Attack'],
+  ['spell', 'Ability'],
+])
+
+/** A custom action never said where it came from, so each becomes a Class Feature. */
+function importCustomActions(raw: StoredCharacter): Feature[] {
+  return CUSTOM_ACTION_LISTS.flatMap(([field, actionKind]) => {
+    const stored = raw[field]
+    if (!Array.isArray(stored)) return []
+    const actions = stored
+      .filter((entry): entry is Partial<Feature> => typeof entry === 'object' && entry != null)
+      .map((action) => renameFields(action, { uses: "spentUses" }))
+    return (migrateTypedAttacks(actions) ?? actions).map(({ trigger, ...action }): Feature => ({
+      ...action,
+      ...(actionKind === 'reaction' && trigger ? { trigger } : {}),
+      id: action.id ?? crypto.randomUUID(),
+      name: action.name ?? "",
+      description: action.description ?? "",
+      source: 'class-feature',
+      featureType: 'Action',
+      actionKind,
+      ...(action.type ? { type: CUSTOM_ACTION_TYPE_LABELS.get(action.type) ?? action.type } : {}),
+    }))
+  })
+}
+
+const CUSTOM_ACTION_KEY = "custom:"
+
+/** A custom action keeps its id as a feature, so only its key's source changes. */
+function renameCustomActionKeys(layout: NonNullable<Character["actionLayout"]>): NonNullable<Character["actionLayout"]> | undefined {
+  let changed = false
+  const rename = (keys: string[]) => keys.map((key) => {
+    if (!key.startsWith(CUSTOM_ACTION_KEY)) return key
+    changed = true
+    return actionCardKey("feature", key.slice(CUSTOM_ACTION_KEY.length))
+  })
+  const next = Object.fromEntries(Object.entries(layout).map(([section, lists]) => [section, {
+    ...lists,
+    ...(lists?.main ? { main: rename(lists.main) } : {}),
+    ...(lists?.more ? { more: rename(lists.more) } : {}),
+  }]))
+  return changed ? next : undefined
+}
 
 type SpellWithItemLink = Spell & { grantedBy?: unknown; freeCast?: unknown }
 
@@ -267,8 +330,6 @@ function mapChanged<T>(list: T[], change: (entry: T) => T): T[] {
 
 const renameSpellFields = (spell: Spell): Spell =>
   renameFields(spell, { damagePerLevel: "damagePerSlotLevel", gainPerLevel: "gainPerSlotLevel" })
-
-const renameCustomActionFields = <T extends object>(action: T): T => renameFields(action, { uses: "spentUses" })
 
 function renameFeatureFields(feature: Feature): Feature {
   const renamed = renameFields(feature, { uses: "spentUses", spellCastsSpent: "spentFreeCastsBySpellId" })
@@ -347,14 +408,10 @@ export function migrateCharacter(raw: unknown): Character {
     featureLists[field] = attacksMigrated
   }
 
-  for (const field of CUSTOM_ACTION_FIELDS) {
-    const stored: unknown = raw[field] // legacy data — may be absent or not a list
-    if (!Array.isArray(stored)) continue
-    const actions = stored.filter((entry): entry is object => typeof entry === 'object' && entry != null)
-    const renamed = mapChanged(actions, renameCustomActionFields)
-    const migrated = migrateTypedAttacks(renamed) ?? renamed
-    if (migrated !== actions) patch[field] = migrated
-  }
+  const customActions = importCustomActions(raw)
+  if (customActions.length > 0) featureLists.classFeatures = patch.classFeatures = [...featureLists.classFeatures, ...customActions]
+  const actionLayout = raw.actionLayout && renameCustomActionKeys(raw.actionLayout)
+  if (actionLayout) patch.actionLayout = actionLayout
 
   // After the types are settled, which it relies on
   const legacySlots = readLegacySpellSlots(raw)

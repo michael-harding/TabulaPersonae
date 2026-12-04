@@ -327,10 +327,6 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
 
 function actionEntries(character: Character): (AttackSaveFields & Pick<Feature, "id" | "name" | "highlights">)[] {
   return [
-    ...(character.attacks ?? []),
-    ...(character.bonusActions ?? []),
-    ...(character.reactions ?? []),
-    ...(character.otherActions ?? []),
     ...FEATURE_LIST_FIELDS.flatMap((field) => safeFeatures(character[field])),
   ]
 }

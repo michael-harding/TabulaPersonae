@@ -1,6 +1,6 @@
 import type { ActionSectionLayout } from "./character-types"
 
-export type ActionCardSource = "weapon" | "spell" | "feature" | "item" | "custom"
+export type ActionCardSource = "weapon" | "spell" | "feature" | "item"
 
 export const actionCardKey = (source: ActionCardSource, id: string) => `${source}:${id}`
 

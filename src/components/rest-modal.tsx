@@ -2,7 +2,7 @@ import { createSignal, For, Show } from "solid-js"
 import FlameKindling from "lucide-solid/icons/flame-kindling"
 import Dices from "lucide-solid/icons/dices"
 
-import type { Character, Equipment } from "@/lib/character-types"
+import type { Character, Equipment, Feature } from "@/lib/character-types"
 import { getAbilityModifier, formatModifier, getEffectiveAbilityScore, getEffectiveHitDiceSize, rollHitDice, safeFeatures, getEffectiveMaxHp, reconcileEquipmentRest, featuresEndedByRest, spellsEndedByRest, withEffectsEndedByRest, RECHARGE_ON_LABELS, withSpellCastsRecharged, combatAdvantageLabel } from "@/lib/character-utils"
 import { type DieSize } from "@/lib/dice"
 import { Modal, ModalContent, ModalHeader, ModalTitle, ModalFooter } from "@/components/ui/modal"
@@ -31,15 +31,11 @@ export function RestModal(props: RestModalProps) {
   const availableHitDice = () => totalHitDice() - spentHitDice()
   const conMod = () => getAbilityModifier(getEffectiveAbilityScore(props.character, "constitution"))
 
-  const resetMatching = <T extends { rechargeOn?: string; spentFreeCastsBySpellId?: Record<string, number> }>(actions: T[], ...types: string[]): T[] =>
-    actions.map((a) => (a.rechargeOn && types.includes(a.rechargeOn) ? withSpellCastsRecharged({ ...a, spentUses: 0 }) : a))
+  const resetMatching = (features: Feature[], ...types: string[]): Feature[] =>
+    features.map((f) => (f.rechargeOn && types.includes(f.rechargeOn) ? withSpellCastsRecharged({ ...f, spentUses: 0 }) : f))
 
   const rechargingFeatures = () => {
     const all = [
-      ...(props.character.attacks ?? []),
-      ...(props.character.bonusActions ?? []),
-      ...(props.character.reactions ?? []),
-      ...(props.character.otherActions ?? []),
       ...safeFeatures(props.character.classFeatures),
       ...safeFeatures(props.character.speciesTraits),
       ...safeFeatures(props.character.feats),
@@ -69,10 +65,6 @@ export function RestModal(props: RestModalProps) {
 
   const handleConfirm = () => {
     const char = withEffectsEndedByRest(props.character, restType())
-    const attacks = char.attacks ?? []
-    const bonusActions = char.bonusActions ?? []
-    const reactions = char.reactions ?? []
-    const otherActions = char.otherActions ?? []
 
     if (restType() === "short") {
       const spent = dicesToSpend()
@@ -87,10 +79,6 @@ export function RestModal(props: RestModalProps) {
         ...char,
         hitPoints: { ...char.hitPoints, current: newHP },
         spentHitDice: spentHitDice() + spent,
-        attacks: resetMatching(attacks, "short-rest"),
-        bonusActions: resetMatching(bonusActions, "short-rest"),
-        reactions: resetMatching(reactions, "short-rest"),
-        otherActions: resetMatching(otherActions, "short-rest"),
         classFeatures: resetMatching(safeFeatures(char.classFeatures), "short-rest"),
         speciesTraits: resetMatching(safeFeatures(char.speciesTraits), "short-rest"),
         feats: resetMatching(safeFeatures(char.feats), "short-rest"),
@@ -107,10 +95,6 @@ export function RestModal(props: RestModalProps) {
         spentSpellSlots: {},
         // 2014 also requires food and drink, which the sheet takes as given
         ...((char.exhaustionLevel ?? 0) > 0 ? { exhaustionLevel: (char.exhaustionLevel ?? 0) - 1 } : {}),
-        attacks: resetMatching(attacks, "short-rest", "long-rest"),
-        bonusActions: resetMatching(bonusActions, "short-rest", "long-rest"),
-        reactions: resetMatching(reactions, "short-rest", "long-rest"),
-        otherActions: resetMatching(otherActions, "short-rest", "long-rest"),
         classFeatures: resetMatching(safeFeatures(char.classFeatures), "short-rest", "long-rest"),
         speciesTraits: resetMatching(safeFeatures(char.speciesTraits), "short-rest", "long-rest"),
         feats: resetMatching(safeFeatures(char.feats), "short-rest", "long-rest"),

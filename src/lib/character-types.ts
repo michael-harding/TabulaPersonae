@@ -284,6 +284,8 @@ export interface Feature extends UseableEntry, DamageFields, GainFields, AttackS
   source: FeatureKind
   actionKind?: ActionKind
   type?: ActionType
+  /** Only for a 'reaction' actionKind. */
+  trigger?: string
   range?: string
   /** Absent for a feature that doesn't last. */
   duration?: string
@@ -304,22 +306,6 @@ export interface Feature extends UseableEntry, DamageFields, GainFields, AttackS
   /** Ids of spells the feature no longer gives are ignored. */
   spentFreeCastsBySpellId?: Record<string, number>
 }
-
-interface ActionBase extends UseableEntry, DamageFields, GainFields, AttackSaveFields {
-  type: ActionType
-  range?: string
-  trigger?: string
-}
-
-export type Attack = ActionBase
-
-export type BonusAction = ActionBase
-
-export interface Reaction extends ActionBase {
-  trigger: string
-}
-
-export type OtherAction = ActionBase
 
 export type ActionSectionKey = 'action' | 'bonus-action' | 'reaction' | 'other'
 
@@ -411,10 +397,6 @@ export interface Character {
   damageVulnerabilities?: string[]
   conditionImmunities?: string[]
 
-  attacks: Attack[]
-  bonusActions: BonusAction[]
-  reactions: Reaction[]
-  otherActions: OtherAction[]
   /** Missing: every card in main, in the default order. */
   actionLayout?: Partial<Record<ActionSectionKey, ActionSectionLayout>>
 
@@ -553,10 +535,6 @@ export function createDefaultCharacter(): Character {
     damageVulnerabilities: [],
     conditionImmunities: [],
 
-    attacks: [],
-    bonusActions: [],
-    reactions: [],
-    otherActions: [],
 
     personalityTraits: "",
     ideals: "",

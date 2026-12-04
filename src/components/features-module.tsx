@@ -59,7 +59,7 @@ interface FeatureFieldConfig {
   icon: typeof BookOpen
 }
 
-const FEATURE_FIELD_CONFIG: FeatureFieldConfig[] = [
+export const FEATURE_FIELD_CONFIG: FeatureFieldConfig[] = [
   { kind: 'class-feature', title: 'Class Features', singular: 'Class Feature', field: 'classFeatures', icon: BookOpen },
   { kind: 'species-trait', title: 'Species Traits',  singular: 'Species Trait',  field: 'speciesTraits', icon: Leaf    },
   { kind: 'background',    title: 'Background',      singular: 'Background Feature', field: 'backgroundFeatures', icon: ScrollText },
@@ -120,6 +120,7 @@ export interface FeatureFormData extends DamageValues, GainValues, AttackSaveVal
   featureType: FeatureTypeValue
   actionKind: ActionKind | ''
   type: string
+  trigger: string
   range: string
   duration: string
   concentration: boolean
@@ -134,7 +135,7 @@ export interface FeatureFormData extends DamageValues, GainValues, AttackSaveVal
 }
 
 const ACTION_FIELD_DEFAULTS = {
-  type: '', range: '', duration: '', concentration: false, ...ATTACK_SAVE_DEFAULTS,
+  type: '', trigger: '', range: '', duration: '', concentration: false, ...ATTACK_SAVE_DEFAULTS,
   skillAdvantage: undefined, skillDisadvantage: undefined, rollAdvantage: undefined, rollDisadvantage: undefined,
   damage: '', damageType: '', damageRecurring: false, gain: '', gainType: '', gainRecurring: false,
   spentUses: 0, maxUses: 0, maxUsesMode: 'flat', maxUsesPerLevel: 0, usesFromFeatureId: '', rechargeOn: '',
@@ -152,6 +153,7 @@ export function featureToForm(feature: Feature): FeatureFormData {
     featureType: feature.featureType ?? 'Custom',
     actionKind: feature.actionKind ?? '',
     type: feature.type ?? '',
+    trigger: feature.trigger ?? '',
     range: feature.range ?? '',
     duration: feature.duration ?? '',
     concentration: feature.concentration ?? false,
@@ -196,6 +198,7 @@ export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & 
     featureType: form.featureType,
     actionKind: form.actionKind || undefined,
     type: (action && form.type) ? form.type as ActionType : undefined,
+    trigger: (form.actionKind === 'reaction' && form.trigger.trim()) || undefined,
     range: (action && form.range) ? form.range : undefined,
     duration: (action && form.duration.trim()) || undefined,
     concentration: (action && form.concentration) || undefined,
@@ -888,6 +891,18 @@ function FeatureForm(props: FeatureFormProps) {
                 aria-label="Type"
               />
             </div>
+            <Show when={formData().actionKind === 'reaction'}>
+              <div class="space-y-1">
+                <Label for="feature-trigger">Trigger</Label>
+                <Input
+                  id="feature-trigger"
+                  data-test="feature-trigger-input"
+                  value={formData().trigger}
+                  onInput={(e) => setFormData((d) => ({ ...d, trigger: e.currentTarget.value }))}
+                  placeholder="e.g., When a creature moves out of your reach"
+                />
+              </div>
+            </Show>
             <div class="space-y-1">
               <Label for="feature-range">Range</Label>
               <Input
@@ -1377,6 +1392,9 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                               )
                             })()}
                           </Show>
+                          <Show when={feature.trigger}>
+                            <div class="text-xs text-muted-foreground" data-test={`feature-trigger-${feature.id}`}><span class="font-medium">Trigger:</span> {feature.trigger}</div>
+                          </Show>
                           <InEffectAdvantageLine data-test={`feature-advantage-${feature.id}`} grants={feature} inEffect={activeFeatureIds().has(feature.id)} />
                           <Show when={feature.description}>
                             <MarkdownContent text={feature.description!} class="text-muted-foreground" />
@@ -1512,6 +1530,8 @@ interface FeatureEditModalProps {
   /** Null adds a new one. */
   feature: Feature | null
   initialType?: FeatureTypeValue
+  /** Starts a new feature as an Action of this kind. */
+  initialActionKind?: ActionKind
   characterLevel: number
   proficiencyBonus: number
   spells: readonly Spell[]
@@ -1521,6 +1541,11 @@ interface FeatureEditModalProps {
 }
 
 export function FeatureEditModal(props: FeatureEditModalProps) {
+  const newForm = (): FeatureFormData | undefined => {
+    // withFeatureType names the feature after its type, but an action has a name of its own to fill in
+    if (props.initialActionKind) return { ...withFeatureType(defaultFeatureForm, 'Action'), name: '', actionKind: props.initialActionKind }
+    return props.initialType ? withFeatureType(defaultFeatureForm, props.initialType) : undefined
+  }
   const singular = () => FEATURE_FIELD_CONFIG.find((s) => s.kind === (props.feature?.source ?? props.kind))!.singular
   const subject = (feature: Feature | null) => (feature && isRequiredFeature(feature) ? feature.featureType : singular())
   return (
@@ -1535,7 +1560,7 @@ export function FeatureEditModal(props: FeatureEditModalProps) {
                 <ModalTitle>{feature ? "Edit" : "Add"} {subject(feature)}</ModalTitle>
               </ModalHeader>
               <FeatureForm
-                initialData={feature ? featureToForm(feature) : props.initialType ? withFeatureType(defaultFeatureForm, props.initialType) : undefined}
+                initialData={feature ? featureToForm(feature) : newForm()}
                 characterLevel={props.characterLevel}
                 proficiencyBonus={props.proficiencyBonus}
                 spells={props.spells}

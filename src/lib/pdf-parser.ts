@@ -1,8 +1,8 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, type PDFObject } from "pdf-lib"
 
-import type { AbilityScores, ActionKind, Attack, Character, Equipment, Feature, FeatureKind, Skills, Spell, SpellSlotLevel } from "./character-types"
+import type { AbilityScores, ActionKind, Character, Equipment, Feature, FeatureKind, Skills, Spell, SpellSlotLevel } from "./character-types"
 import { createDefaultCharacter } from "./character-types"
-import { makeSizeTrait, makeSpellcastingFeature, parseTypedSave, splitConcentrationDuration } from "./character-utils"
+import { getAbilityModifier, getProficiencyBonus, makeSizeTrait, makeSpellcastingFeature, parseTypedSave, splitConcentrationDuration } from "./character-utils"
 
 /** Holds only the fields the sheet had. mergeWithDefault fills the gaps. */
 export type ParsedCharacter = Omit<Partial<Character>, "abilityScores" | "savingThrows" | "skills"> & {
@@ -19,21 +19,72 @@ export function parseIntField(value: string | undefined): number {
 }
 
 /**
- * Text that can be neither an attack bonus nor a save without guessing ("DC 13" with no ability, "1d20+5")
- * is kept as written, in the card's highlights
+ * The attack bonus column of a weapon row. Text that can be neither a bonus nor a save without guessing
+ * ("DC 13" with no ability, "1d20+5") is returned as a note.
  */
-export function parseWeaponAttackField(raw: string | undefined): Pick<Attack, "attackRoll" | "attackAbility" | "attackBonus" | "saveAbility" | "saveDCAbility" | "saveDC" | "highlights"> {
+export function parseWeaponAttackField(raw: string | undefined): { bonus?: number; save?: NonNullable<ReturnType<typeof parseTypedSave>>; note?: string } {
   const value = raw?.trim() ?? ""
   if (!value) return {}
   // A minus sign may be the typographic one (U+2212)
   const modifier = /^([+\-\u2212]?)\s*(\d+)$/.exec(value)
   if (modifier) {
     const magnitude = Number(modifier[2])
-    return { attackRoll: true, attackAbility: "custom", attackBonus: modifier[1] && modifier[1] !== "+" && magnitude ? -magnitude : magnitude }
+    return { bonus: modifier[1] && modifier[1] !== "+" && magnitude ? -magnitude : magnitude }
   }
   const save = parseTypedSave(value)
-  if (save) return { saveAbility: save.saveAbility, saveDCAbility: "custom", saveDC: save.saveDC }
-  return { highlights: value }
+  return save ? { save } : { note: value }
+}
+
+interface WeaponRow {
+  name: string
+  attack: string
+  damage: string
+  notes: string
+}
+
+// "Simple, Finesse, Thrown, Range (20/60)"
+function weaponRangeFromNotes(notes: string): string {
+  const range = /range\s*\(?\s*(\d+\s*\/\s*\d+)/i.exec(notes)?.[1].replace(/\s/g, "")
+  const reach = /\breach\b/i.test(notes) ? "10 ft" : "5 ft"
+  if (!range) return reach
+  return /\bthrown\b/i.test(notes) ? `${reach}, thrown ${range} ft` : `${range} ft`
+}
+
+/**
+ * The sheet gives a weapon's final attack bonus and damage, while the app adds the ability modifier,
+ * proficiency and magic bonus itself, so they are taken back out. Anything else the sheet included, such as
+ * a fighting style, is lost.
+ */
+function weaponFieldsFromRow(
+  row: WeaponRow,
+  character: Pick<ParsedCharacter, "abilityScores" | "proficiencyBonus" | "level">,
+): Pick<Equipment, "type" | "equipped" | "weaponStats" | "highlights" | "description" | "magic" | "requiresAttunement" | "modifiers"> {
+  const { bonus: attackBonus, note } = parseWeaponAttackField(row.attack)
+  const { damage, damageType } = parseDamageTypeField(row.damage)
+  const attackAbility = /\bfinesse\b/i.test(row.notes) ? "finesse" : /\bammunition\b/i.test(row.notes) ? "dex" : "str"
+  const strength = getAbilityModifier(character.abilityScores?.strength ?? 10)
+  const dexterity = getAbilityModifier(character.abilityScores?.dexterity ?? 10)
+  const abilityModifier = attackAbility === "str" ? strength : attackAbility === "dex" ? dexterity : Math.max(strength, dexterity)
+  const magicBonus = Number(/\+([1-3])\b/.exec(row.name)?.[1] ?? 0)
+  const proficiencyBonus = character.proficiencyBonus ?? getProficiencyBonus(character.level ?? 1)
+  // An unarmed strike's damage is a number, with no dice
+  const baseDamage = /^\d+$/.test(damage)
+    ? String(Math.max(0, Number(damage) - abilityModifier - magicBonus))
+    : damage.replace(/\s*[+\-\u2212]\s*\d+$/, "")
+  return {
+    type: "weapon",
+    equipped: true,
+    weaponStats: {
+      damage: baseDamage,
+      damageType,
+      weaponRange: weaponRangeFromNotes(row.notes),
+      attackAbility,
+      proficient: attackBonus == null || attackBonus - abilityModifier - magicBonus >= proficiencyBonus,
+    },
+    ...(note ? { highlights: note } : {}),
+    description: row.notes,
+    ...(magicBonus > 0 ? { magic: true, requiresAttunement: false, modifiers: { weaponBonus: magicBonus } } : {}),
+  }
 }
 
 export function parseCheckbox(value: string | boolean | undefined): boolean {
@@ -466,32 +517,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   const hitDice = f("Total")
   if (hitDice) result.hitDice = hitDice
 
-  const attacks: Attack[] = []
-  const weaponSlots = [
-    { name: "Wpn Name", atk: "Wpn1 AtkBonus", dmg: "Wpn1 Damage", notes: "Wpn Notes 1" },
-    { name: "Wpn Name 2", atk: "Wpn2 AtkBonus", dmg: "Wpn2 Damage", notes: "Wpn Notes 2" },
-    { name: "Wpn Name 3", atk: "Wpn3 AtkBonus", dmg: "Wpn3 Damage", notes: "Wpn Notes 3" },
-    { name: "Wpn Name 4", atk: "Wpn4 AtkBonus", dmg: "Wpn4 Damage", notes: "Wpn Notes 4" },
-    { name: "Wpn Name 5", atk: "Wpn5 AtkBonus", dmg: "Wpn5 Damage", notes: "Wpn Notes 5" },
-    { name: "Wpn Name 6", atk: "Wpn6 AtkBonus", dmg: "Wpn6 Damage", notes: "Wpn Notes 6" },
-  ]
-  for (const slot of weaponSlots) {
-    const wpnName = f(slot.name)
-    if (!wpnName) continue
-    const { damage, damageType } = parseDamageTypeField(f(slot.dmg))
-    const notesText = f(slot.notes)
-    attacks.push({
-      id: crypto.randomUUID(),
-      name: wpnName,
-      type: "attack",
-      ...parseWeaponAttackField(f(slot.atk)),
-      damage,
-      damageType,
-      description: notesText,
-    })
-  }
-  if (attacks.length > 0) result.attacks = attacks
-
   const coinEntries: Array<[string, keyof NonNullable<Character["coins"]>]> = [
     ["CP", "cp"], ["SP", "sp"], ["EP", "ep"], ["GP", "gp"], ["PP", "pp"],
   ]
@@ -518,7 +543,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
       type: "other",
     })
   }
-  if (equipment.length > 0) result.equipment = equipment
 
   const profLang = f("ProficienciesLang")
   if (profLang) {
@@ -626,6 +650,39 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     })
   }
   if (spells.length > 0) result.spells = spells
+
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  for (let i = 1; i <= 6; i++) {
+    const name = f(i === 1 ? "Wpn Name" : `Wpn Name ${i}`)
+    if (!name) continue
+    const row: WeaponRow = { name, attack: f(`Wpn${i} AtkBonus`), damage: f(`Wpn${i} Damage`), notes: f(`Wpn Notes ${i}`) }
+    // D&D Beyond also lists attack cantrips here, and gives their damage nowhere else
+    const spell = spells.find((candidate) => sameName(candidate.name, name))
+    if (spell) {
+      Object.assign(spell, parseDamageTypeField(row.damage))
+      continue
+    }
+    const { save } = parseWeaponAttackField(row.attack)
+    if (save) {
+      // No weapon calls for a save instead of an attack roll, so this is something like a breath weapon
+      result.classFeatures = [...(result.classFeatures ?? []), {
+        id: crypto.randomUUID(),
+        name,
+        description: row.notes,
+        source: "class-feature",
+        actionKind: "action",
+        ...save,
+        saveDCAbility: "custom",
+        ...parseDamageTypeField(row.damage),
+      }]
+      continue
+    }
+    const weapon = weaponFieldsFromRow(row, result)
+    const listed = equipment.findIndex((item) => item.type === "other" && sameName(item.name, name))
+    if (listed >= 0) equipment[listed] = { ...equipment[listed], ...weapon }
+    else equipment.push({ id: crypto.randomUUID(), name, quantity: 1, weight: 0, ...weapon })
+  }
+  if (equipment.length > 0) result.equipment = equipment
 
   const inspirationRaw = fields["Inspiration"] as string | undefined
   if (inspirationRaw != null) result.heroicInspiration = isCheckboxOn(inspirationRaw)

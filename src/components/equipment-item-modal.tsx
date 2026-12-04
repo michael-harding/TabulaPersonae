@@ -287,6 +287,8 @@ function EquipmentForm(props: EquipmentFormProps) {
   const handleTypeChange = (type: string) => {
     setFormData("type", type as EquipmentType)
     if (type === "weapon") {
+      // Only an equipped weapon has an action card
+      if (!props.editing && props.initialData.actionKind) setFormData("equipped", true)
       if (!formData.weaponStats) setFormData("weaponStats", { damage: "", damageType: "slashing", weaponRange: "5 ft", attackAbility: "str", proficient: true })
     } else {
       if (formData.weaponStats) setFormData("weaponStats", undefined)
@@ -905,8 +907,8 @@ function EquipmentForm(props: EquipmentFormProps) {
   )
 }
 
-function formDataFromItem(item: Equipment | null): EquipmentFormData {
-  if (!item) return defaultEquipmentForm
+function formDataFromItem(item: Equipment | null, initialActionKind: ActionKind | undefined): EquipmentFormData {
+  if (!item) return { ...defaultEquipmentForm, actionKind: initialActionKind ?? "" }
   return {
     name: item.name,
     quantity: item.quantity,
@@ -1064,6 +1066,8 @@ function magicFields(formData: EquipmentFormData) {
 interface EquipmentItemModalProps {
   open: boolean
   editingItem: Equipment | null
+  /** What a new item starts out used as. */
+  initialActionKind?: ActionKind
   spells: readonly Spell[]
   onSave: (item: Equipment) => void
   onCancel: () => void
@@ -1097,7 +1101,7 @@ export function EquipmentItemModal(props: EquipmentItemModalProps) {
           <ModalTitle>{props.editingItem ? "Edit Item" : "Add New Item"}</ModalTitle>
         </ModalHeader>
         <EquipmentForm
-          initialData={formDataFromItem(props.editingItem)}
+          initialData={formDataFromItem(props.editingItem, props.initialActionKind)}
           onSubmit={handleSubmit}
           onCancel={props.onCancel}
           editing={!!props.editingItem}

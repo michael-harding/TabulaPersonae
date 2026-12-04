@@ -339,6 +339,8 @@ interface SpellEditModalProps {
   open: boolean
   /** Null adds a new one. */
   spell: Spell | null
+  /** What a new spell starts with in place of the defaults. */
+  initialForm?: Partial<SpellFormData>
   grantSources: readonly SpellGrantSource[]
   onSave: (spell: Spell) => void
   onCancel: () => void
@@ -351,7 +353,7 @@ export function SpellEditModal(props: SpellEditModalProps) {
       <ModalContent class="max-w-2xl">
         <ModalHeader><ModalTitle>{props.spell ? "Edit Spell" : "Add New Spell"}</ModalTitle></ModalHeader>
         <SpellForm
-          initialData={props.spell ? spellToForm(props.spell) : defaultSpellForm}
+          initialData={props.spell ? spellToForm(props.spell) : { ...defaultSpellForm, ...props.initialForm }}
           onSubmit={handleSubmit}
           onCancel={props.onCancel}
           editing={!!props.spell}
