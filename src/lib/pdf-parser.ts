@@ -374,11 +374,11 @@ export function decodeDndbeyondHexString(raw: string): string {
   return result
 }
 
-// PDF text fields store a line break as the two characters "\n"
+// PDF text fields store a line break as the two characters "\n", and put a backslash before a bracket
 function decodeValue(raw: string): string {
   if (!raw) return ""
   const decoded = decodeDndbeyondHexString(raw)
-  return decoded.replace(/\\n/g, "\n").replace(/\\r/g, "")
+  return decoded.replace(/\\([nr()\\])/g, (_, escaped: string) => ({ n: "\n", r: "" })[escaped] ?? escaped)
 }
 
 // D&D Beyond marks it with "P", "E" (expertise) or a bullet
@@ -448,6 +448,58 @@ function abilityScoreIncreases(description: string): Partial<AbilityScores> {
     if (amount) increases[ability] = Number(amount)
   }
   return increases
+}
+
+interface SpellRow {
+  spell: Spell
+  /** The class or feature that gives the spell, e.g. "Paladin’s Smite (Always Prepared)". */
+  source: string
+  notes: string
+}
+
+const ALWAYS_PREPARED_SUFFIX = /\s*\(always prepared\)$/i
+
+function withSpellsGranted(feature: Feature, rows: SpellRow[]): Feature {
+  const describedAsPrepared = /\balways have\b[^.]*\bprepared\b/i.test(feature.description)
+  // A tier has one setting for all its spells, so spells that differ go in separate tiers
+  const tiers = new Map<string, FeatureEffects>()
+  let rechargeOn: Feature["rechargeOn"]
+  for (const spell of new Set(rows.map((row) => row.spell))) {
+    const spellRows = rows.filter((row) => row.spell === spell)
+    // "1/LR, 30 ft. Cube, V/S/M"
+    const freeCast = spellRows.map((row) => /(?:^|,\s*)(\d+)\/(LR|SR)\b/.exec(row.notes)).find((match) => match != null)
+    const freeCasts = Number(freeCast?.[1] ?? 0)
+    if (freeCast) rechargeOn ??= freeCast[2] === "SR" ? "short-rest" : "long-rest"
+    const usesSlots = spell.level > 0 && (describedAsPrepared || spellRows.some((row) => ALWAYS_PREPARED_SUFFIX.test(row.source)))
+    const key = `${usesSlots}:${freeCasts}`
+    tiers.set(key, {
+      grantedSpellIds: [...(tiers.get(key)?.grantedSpellIds ?? []), spell.id],
+      ...(usesSlots ? { grantedSpellsUseSlots: true } : {}),
+      ...(freeCasts ? { grantedSpellsFreeCasts: freeCasts } : {}),
+    })
+  }
+  return {
+    ...feature,
+    featureType: "Granted Spells",
+    levelEffects: [...tiers.values()].map((effects) => ({ level: 1, effects })),
+    ...(rechargeOn ? { rechargeOn } : {}),
+  }
+}
+
+// "1 / Long Rest • Special" or "Lay On Hands: Healing Pool: 10 / Long Rest • 1 Bonus Action"
+const LIMITED_USES = /^(?:.*:\s*)?(\d+)\s*\/\s*(short|long) rest\s*(?:•|$)/im
+
+/** Only an action can have limited uses, so a feature that is no other kind of action becomes "other". */
+function withLimitedUses(feature: Feature): Feature {
+  if (!isTextOnly(feature) && !feature.actionKind) return feature
+  const [, uses, rest] = LIMITED_USES.exec(feature.description) ?? []
+  if (!Number(uses)) return feature
+  return {
+    ...feature,
+    actionKind: feature.actionKind ?? "other",
+    maxUses: Number(uses),
+    rechargeOn: rest.toLowerCase() === "short" ? "short-rest" : "long-rest",
+  }
 }
 
 /** Must come after everything that reads the sheet's ability scores, as it lowers them. */
@@ -714,7 +766,9 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     if (Object.keys(spentSlots).length > 0) result.spentSpellSlots = spentSlots
   }
 
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
   const spells: Spell[] = []
+  const spellRows: SpellRow[] = []
   // A header's number is unrelated to those of the spells under it (spellHeader3 can come just before
   // spellName20), so only the fields' order on the page gives a spell's level
   let currentLevel = 0
@@ -730,7 +784,16 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     if (!i) continue
     const preparedRaw = f(`spellPrepared${i}`)
     const prepared = preparedRaw.trim().toUpperCase() === "P"
-    spells.push({
+    const source = f(`spellSource${i}`)
+    const notes = f(`spellNotes${i}`)
+    // A feature's spell has one row for its free casts and another for casting it with slots
+    const listed = spellRows.find((row) => source && row.source === source && row.spell.level === currentLevel && sameName(row.spell.name, value))
+    if (listed) {
+      listed.spell.prepared ||= prepared
+      spellRows.push({ spell: listed.spell, source, notes })
+      continue
+    }
+    const spell: Spell = {
       id: crypto.randomUUID(),
       name: value,
       level: currentLevel,
@@ -740,14 +803,15 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
       components: f(`spellComponents${i}`),
       ...parseSpellDuration(f(`spellDuration${i}`)),
       ...parseSpellSaveHit(f(`spellSaveHit${i}`)),
-      description: f(`spellNotes${i}`),
+      description: notes,
       prepared,
       known: true,
-    })
+    }
+    spells.push(spell)
+    spellRows.push({ spell, source, notes })
   }
   if (spells.length > 0) result.spells = spells
 
-  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
   for (let i = 1; i <= 6; i++) {
     const name = f(i === 1 ? "Wpn Name" : `Wpn Name ${i}`)
     if (!name) continue
@@ -782,9 +846,14 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
 
   applySpeciesTraitText(result)
 
-  // D&D Beyond lists some headings of the class's rules as features, such as "Proficiencies"
   for (const field of ["classFeatures", "speciesTraits", "feats"] as const) {
-    if (result[field]) result[field] = result[field].filter((feature) => feature.description || !isTextOnly(feature))
+    result[field] &&= result[field]
+      .map((feature) => {
+        const rows = spellRows.filter((row) => sameName(row.source.replace(ALWAYS_PREPARED_SUFFIX, ""), feature.name))
+        return isTextOnly(feature) && rows.length > 0 ? withSpellsGranted(feature, rows) : withLimitedUses(feature)
+      })
+      // D&D Beyond lists some headings of the class's rules as features, such as "Proficiencies"
+      .filter((feature) => feature.description || !isTextOnly(feature))
   }
 
   const inspirationRaw = fields["Inspiration"] as string | undefined
