@@ -80,7 +80,7 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
     <EditableModule
       data-sem="character-basic-info-module"
       data-test="character-basic-info-module"
-      icon={<User class="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={<User class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Character Information"
       isEditing={edit.isEditing()}
       onEdit={edit.start}

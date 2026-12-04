@@ -46,7 +46,7 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
   return (
     <EditableModule data-test="ability-scores-module"
       data-sem="ability-scores-module"
-      icon={<Zap class="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={<Zap class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Ability Scores"
       isEditing={isEditing()}
       onEdit={edit.start}

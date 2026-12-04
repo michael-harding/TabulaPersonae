@@ -346,7 +346,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
     <EditableModule
       data-sem="combat-stats-module"
       data-test="combat-stats-module"
-      icon={<ShieldIcon class="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={<ShieldIcon class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Combat Stats"
       isEditing={edit.isEditing()}
       onEdit={edit.start}

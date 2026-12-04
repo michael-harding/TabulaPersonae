@@ -176,7 +176,7 @@ export function SpellsModule(props: SpellsModuleProps) {
   return (
     <EditableModule data-test="spells-module"
       data-sem="spells-module"
-      icon={<Sparkles class="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={<Sparkles class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Spells"
       isEditing={edit.isEditing()}
       onEdit={edit.start}
@@ -335,74 +335,54 @@ export function SpellsModule(props: SpellsModuleProps) {
                         >
                           <For each={levelSpells()}>
                             {(spell) => (
-                              <div class="border rounded-lg p-3 space-y-2">
-                                <div class="flex items-start justify-between">
-                                  <div class="flex-1">
-                                    <div class="flex items-center gap-2 mb-1">
-                                      <Show when={!isReadOnly} fallback={<h3 data-test={`spell-name-${spell.id}`} class="font-medium">{spell.name}</h3>}>
-                                        <Show when={spell.level === 0}>
-                                          <Tooltip content={alwaysPrepared(spell) ? alwaysPreparedTooltip(sourcesOf(spell), true) : "Known"}>
-                                            <Checkbox
-                                              data-test={`spell-known-${spell.id}`}
-                                              checked={alwaysPrepared(spell) || (spell.known ?? true)}
-                                              disabled={alwaysPrepared(spell)}
-                                              onChange={() => toggleKnown(spell.id)}
-                                              aria-label={`Known: ${spell.name}`}
-                                              flush
-                                              label={spell.name}
-                                              labelHeading="h3"
-                                              labelTestId={`spell-name-${spell.id}`}
-                                              labelClass="font-medium cursor-pointer select-none"
-                                            />
-                                          </Tooltip>
-                                        </Show>
-                                        <Show when={spell.level > 0}>
-                                          <Tooltip content={alwaysPrepared(spell) ? alwaysPreparedTooltip(sourcesOf(spell), false) : "Prepared"}>
-                                            <Checkbox
-                                              data-test={`spell-prepared-${spell.id}`}
-                                              checked={isPrepared(spell)}
-                                              disabled={alwaysPrepared(spell) || !(spell.known ?? true)}
-                                              onChange={() => togglePrepared(spell.id)}
-                                              aria-label={`Prepared: ${spell.name}`}
-                                              flush
-                                              label={spell.name}
-                                              labelHeading="h3"
-                                              labelTestId={`spell-name-${spell.id}`}
-                                              labelClass="font-medium cursor-pointer select-none data-[disabled]:cursor-default"
-                                            />
-                                          </Tooltip>
-                                        </Show>
-                                      </Show>
-                                      <Chip variant="outline" class="text-xs">{spell.school}</Chip>
-                                      <Chip variant="outline" class="text-xs">Level: {spell.level}</Chip>
-                                      <Show when={spell.ritual}>
-                                        <Tooltip content="Ritual" triggerFocusable triggerLabel="Ritual">
-                                          <Chip data-test={`spell-ritual-${spell.id}`} variant="secondary" class="text-xs">R</Chip>
+                              <div class="border rounded-lg p-3 space-y-1">
+                                <div class="flex items-start justify-between gap-4">
+                                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <Show when={!isReadOnly} fallback={<h3 data-test={`spell-name-${spell.id}`} class="font-medium">{spell.name}</h3>}>
+                                      <Show when={spell.level === 0}>
+                                        <Tooltip content={alwaysPrepared(spell) ? alwaysPreparedTooltip(sourcesOf(spell), true) : "Known"}>
+                                          <Checkbox
+                                            data-test={`spell-known-${spell.id}`}
+                                            checked={alwaysPrepared(spell) || (spell.known ?? true)}
+                                            disabled={alwaysPrepared(spell)}
+                                            onChange={() => toggleKnown(spell.id)}
+                                            aria-label={`Known: ${spell.name}`}
+                                            flush
+                                            label={spell.name}
+                                            labelHeading="h3"
+                                            labelTestId={`spell-name-${spell.id}`}
+                                            labelClass="font-medium cursor-pointer select-none"
+                                          />
                                         </Tooltip>
                                       </Show>
-                                      <SpellGrantChips data-test={`spell-granted-${spell.id}`} sources={sourcesOf(spell)} />
-                                    </div>
-                                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-muted-foreground mb-2">
-                                      <Show when={spell.castingTime}><div><span class="font-medium">Time:</span> {spell.castingTime}</div></Show>
-                                      <Show when={spell.range}><div><span class="font-medium">Range:</span> {spell.range}</div></Show>
-                                      <Show when={spell.components}><div><span class="font-medium">Components:</span> {spell.components}</div></Show>
-                                      <Show when={spell.duration}><div><span class="font-medium">Duration:</span> {spell.duration}</div></Show>
-                                    </div>
-                                    <div class="flex flex-wrap gap-4 mb-2">
-                                      <Show when={spell.damage}><div class="text-sm font-semibold"><span class="font-medium">Damage:</span> {spell.damage}</div></Show>
-                                      <Show when={spell.attackSave}><div class="text-sm font-semibold"><span class="font-medium">Attack/Save:</span> {spell.attackSave}</div></Show>
-                                      <Show when={spell.gain}><div class="text-sm font-semibold"><span class="font-medium">Gain:</span> {spell.gain}</div></Show>
-                                    </div>
-                                    <InEffectAdvantageLine class="mb-2" data-test={`spell-advantage-${spell.id}`} grants={spell} inEffect={inEffect(spell.id)} />
-                                    <Show when={spell.description}>
-                                      <div class="mb-2">
-                                        <span class="font-medium">Description:</span>
-                                        <MarkdownContent text={spell.description!} class="text-muted-foreground" />
-                                      </div>
+                                      <Show when={spell.level > 0}>
+                                        <Tooltip content={alwaysPrepared(spell) ? alwaysPreparedTooltip(sourcesOf(spell), false) : "Prepared"}>
+                                          <Checkbox
+                                            data-test={`spell-prepared-${spell.id}`}
+                                            checked={isPrepared(spell)}
+                                            disabled={alwaysPrepared(spell) || !(spell.known ?? true)}
+                                            onChange={() => togglePrepared(spell.id)}
+                                            aria-label={`Prepared: ${spell.name}`}
+                                            flush
+                                            label={spell.name}
+                                            labelHeading="h3"
+                                            labelTestId={`spell-name-${spell.id}`}
+                                            labelClass="font-medium cursor-pointer select-none data-[disabled]:cursor-default"
+                                          />
+                                        </Tooltip>
+                                      </Show>
                                     </Show>
+                                    <Chip variant="outline" class="text-xs">{spell.school}</Chip>
+                                    <Chip variant="outline" class="text-xs">Level: {spell.level}</Chip>
+                                    <Show when={spell.ritual}>
+                                      <Tooltip content="Ritual" triggerFocusable triggerLabel="Ritual">
+                                        <Chip data-test={`spell-ritual-${spell.id}`} variant="secondary" class="text-xs">R</Chip>
+                                      </Tooltip>
+                                    </Show>
+                                    <SpellGrantChips data-test={`spell-granted-${spell.id}`} sources={sourcesOf(spell)} />
                                   </div>
                                   <Show when={!isReadOnly}>
-                                    <div class="flex items-center gap-2 ml-4">
+                                    <div class="flex shrink-0 items-center gap-2">
                                       <Tooltip content="Edit spell">
                                         <Button data-test={`edit-spell-${spell.id}`} variant="ghost" size="sm" aria-label={`Edit ${spell.name}`} onClick={() => setEditingSpell(spell)}>
                                           <Edit class="h-4 w-4" aria-hidden="true" />
@@ -413,6 +393,26 @@ export function SpellsModule(props: SpellsModuleProps) {
                                           <Trash2 class="h-4 w-4" aria-hidden="true" />
                                         </ConfirmButton>
                                       </Tooltip>
+                                    </div>
+                                  </Show>
+                                </div>
+                                <div>
+                                  <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-muted-foreground mb-2">
+                                    <Show when={spell.castingTime}><div><span class="font-medium">Time:</span> {spell.castingTime}</div></Show>
+                                    <Show when={spell.range}><div><span class="font-medium">Range:</span> {spell.range}</div></Show>
+                                    <Show when={spell.components}><div><span class="font-medium">Components:</span> {spell.components}</div></Show>
+                                    <Show when={spell.duration}><div><span class="font-medium">Duration:</span> {spell.duration}</div></Show>
+                                  </div>
+                                  <div class="flex flex-wrap gap-4 mb-2">
+                                    <Show when={spell.damage}><div class="text-sm font-semibold"><span class="font-medium">Damage:</span> {spell.damage}</div></Show>
+                                    <Show when={spell.attackSave}><div class="text-sm font-semibold"><span class="font-medium">Attack/Save:</span> {spell.attackSave}</div></Show>
+                                    <Show when={spell.gain}><div class="text-sm font-semibold"><span class="font-medium">Gain:</span> {spell.gain}</div></Show>
+                                  </div>
+                                  <InEffectAdvantageLine class="mb-2" data-test={`spell-advantage-${spell.id}`} grants={spell} inEffect={inEffect(spell.id)} />
+                                  <Show when={spell.description}>
+                                    <div class="mb-2">
+                                      <span class="font-medium">Description:</span>
+                                      <MarkdownContent text={spell.description!} class="text-muted-foreground" />
                                     </div>
                                   </Show>
                                 </div>

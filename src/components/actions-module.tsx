@@ -870,7 +870,7 @@ export function ActionsModule(props: ActionsModuleProps) {
   return (
     <EditableModule data-test="actions-module"
       data-sem="actions-module"
-      icon={<Sword class="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={<Sword class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Actions & Attacks"
       isEditing={edit.isEditing()}
       onEdit={edit.start}
@@ -884,15 +884,15 @@ export function ActionsModule(props: ActionsModuleProps) {
         </div>
 
         <Collapsible open={expandedSections().has('actions')} onOpenChange={(open: boolean) => toggleSection('actions', open)}>
-          <div class="flex items-center justify-between pr-1">
+          <div class="flex flex-wrap items-center gap-2 pr-1">
             <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
-              <Target class="h-5 w-5 text-primary" aria-hidden="true" />
+              <Target class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
               <span class="text-lg font-semibold">Actions</span>
               <Chip variant="secondary">{actionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
             <Show when={!isReadOnly && edit.isEditing()}>
-              <Button data-test="add-action-button" variant="outline" size="sm" class="gap-1 h-7 ml-2" onClick={openAddAction}>
+              <Button data-test="add-action-button" variant="outline" size="sm" class="gap-1 h-7 ml-auto" onClick={openAddAction}>
                 <Plus class="h-3 w-3" aria-hidden="true" />
                 Add Action
               </Button>
@@ -904,15 +904,15 @@ export function ActionsModule(props: ActionsModuleProps) {
         </Collapsible>
 
         <Collapsible open={expandedSections().has('bonus-actions')} onOpenChange={(open: boolean) => toggleSection('bonus-actions', open)}>
-          <div class="flex items-center justify-between pr-1">
+          <div class="flex flex-wrap items-center gap-2 pr-1">
             <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
-              <Clock class="h-5 w-5 text-primary" aria-hidden="true" />
+              <Clock class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
               <span class="text-lg font-semibold">Bonus Actions</span>
               <Chip variant="secondary">{bonusActionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
             <Show when={!isReadOnly && edit.isEditing()}>
-              <Button data-test="add-bonus-action-button" variant="outline" size="sm" class="gap-1 h-7 ml-2" onClick={openAddBonusAction}>
+              <Button data-test="add-bonus-action-button" variant="outline" size="sm" class="gap-1 h-7 ml-auto" onClick={openAddBonusAction}>
                 <Plus class="h-3 w-3" aria-hidden="true" />
                 Add Bonus Action
               </Button>
@@ -924,15 +924,15 @@ export function ActionsModule(props: ActionsModuleProps) {
         </Collapsible>
 
         <Collapsible open={expandedSections().has('reactions')} onOpenChange={(open: boolean) => toggleSection('reactions', open)}>
-          <div class="flex items-center justify-between pr-1">
+          <div class="flex flex-wrap items-center gap-2 pr-1">
             <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
-              <Shield class="h-5 w-5 text-primary" aria-hidden="true" />
+              <Shield class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
               <span class="text-lg font-semibold">Reactions</span>
               <Chip variant="secondary">{reactionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
             <Show when={!isReadOnly && edit.isEditing()}>
-              <Button data-test="add-reaction-button" variant="outline" size="sm" class="gap-1 h-7 ml-2" onClick={openAddReaction}>
+              <Button data-test="add-reaction-button" variant="outline" size="sm" class="gap-1 h-7 ml-auto" onClick={openAddReaction}>
                 <Plus class="h-3 w-3" aria-hidden="true" />
                 Add Reaction
               </Button>
@@ -944,15 +944,15 @@ export function ActionsModule(props: ActionsModuleProps) {
         </Collapsible>
 
         <Collapsible open={expandedSections().has('other')} onOpenChange={(open: boolean) => toggleSection('other', open)}>
-          <div class="flex items-center justify-between pr-1">
+          <div class="flex flex-wrap items-center gap-2 pr-1">
             <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
-              <Sparkles class="h-5 w-5 text-primary" aria-hidden="true" />
+              <Sparkles class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
               <span class="text-lg font-semibold">Other</span>
               <Chip variant="secondary">{otherEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
             <Show when={!isReadOnly && edit.isEditing()}>
-              <Button data-test="add-other-button" variant="outline" size="sm" class="gap-1 h-7 ml-2" onClick={openAddOther}>
+              <Button data-test="add-other-button" variant="outline" size="sm" class="gap-1 h-7 ml-auto" onClick={openAddOther}>
                 <Plus class="h-3 w-3" aria-hidden="true" />
                 Add Other
               </Button>

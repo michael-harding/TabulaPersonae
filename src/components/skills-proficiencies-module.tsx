@@ -223,7 +223,7 @@ export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps)
     <EditableModule
       data-sem="skills-proficiencies-module"
       data-test="skills-proficiencies-module"
-      icon={<BookOpen class="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={<BookOpen class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Skills & Proficiencies"
       isEditing={edit.isEditing()}
       onEdit={edit.start}

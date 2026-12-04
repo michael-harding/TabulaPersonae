@@ -206,12 +206,12 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
   return (
     <Card data-sem="equipment-inventory-module">
       <CardHeader>
-        <CardTitle class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <Package class="h-5 w-5 text-primary" aria-hidden="true" />
+        <CardTitle class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-1 items-center gap-2">
+            <Package class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
             Equipment & Inventory
           </div>
-          <div class="flex items-center gap-2">
+          <div class="ml-auto flex items-center gap-2">
             <Chip variant="outline" class="gap-1">
               <Scale class="h-3 w-3" aria-hidden="true" />
               {totalWeight()} lbs

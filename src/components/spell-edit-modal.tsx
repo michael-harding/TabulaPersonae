@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Combobox } from "@/components/ui/combobox"
+import { GroupBox } from "@/components/ui/group-box"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { DamageFields, GainFields } from "@/components/effect-fields"
 import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isSustained, type SpellGrantSource } from "@/lib/character-utils"
@@ -118,66 +119,79 @@ export function SpellForm(props: SpellFormProps) {
         <FieldError validation={validation} fieldId="spell-name" />
       </div>
 
-      <div class="grid grid-cols-2 gap-4">
-        <DamageFields idPrefix="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} placeholder="e.g. 8d6" perSlotLevelPlaceholder="e.g. 1d6" />
-        <GainFields idPrefix="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} placeholder="e.g. 2d8" perSlotLevelPlaceholder="e.g. 1d8" />
+      <GroupBox aria-label="Spell Details" data-test="spell-details-group">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Label for="spell-level">Level</Label>
+            <Select options={SPELL_LEVEL_OPTIONS} value={formData().level.toString()} onValueChange={(v: string) => setFormData((p) => ({ ...p, level: parseInt(v) }))}>
+              <SelectTrigger id="spell-level" data-test="spell-level-select"><SelectValue /></SelectTrigger>
+              <SelectContent />
+            </Select>
+          </div>
+          <div>
+            <Label for="spell-school">School</Label>
+            <Combobox id="spell-school" data-test="spell-school-combobox" value={formData().school} onValueChange={(v) => setFormData((p) => ({ ...p, school: v }))} options={SPELL_SCHOOLS} />
+          </div>
+          <div>
+            <Label for="casting-time">Casting Time</Label>
+            <Combobox id="casting-time" data-test="spell-casting-time-combobox" value={formData().castingTime} onValueChange={(v) => setFormData((p) => ({ ...p, castingTime: v }))} options={CASTING_TIMES} />
+          </div>
+          <div>
+            <Label for="range">Range</Label>
+            <Input id="range" data-test="spell-range" value={formData().range} onInput={(e) => setFormData((p) => ({ ...p, range: e.currentTarget.value }))} placeholder="Touch" />
+          </div>
+          <div>
+            <Label for="components">Components</Label>
+            <Input id="components" data-test="spell-components" value={formData().components} onInput={(e) => setFormData((p) => ({ ...p, components: e.currentTarget.value }))} placeholder="V, S, M" />
+          </div>
+          <div>
+            <Label for="duration">Duration</Label>
+            <Input id="duration" data-test="spell-duration" value={formData().duration} onInput={(e) => setFormData((p) => ({ ...p, duration: e.currentTarget.value }))} placeholder="Instantaneous" />
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-x-6 gap-y-2">
+          <Checkbox
+            data-test="spell-concentration-checkbox"
+            checked={!!formData().concentration}
+            onChange={(checked: boolean) => setFormData((p) => ({ ...p, concentration: checked }))}
+            label="Concentration"
+            labelClass="text-sm font-medium leading-none cursor-pointer"
+            containerClass="gap-3 min-h-[44px]"
+          />
+          <Checkbox
+            data-test="spell-ritual-checkbox"
+            checked={!!formData().ritual}
+            onChange={(checked: boolean) => setFormData((p) => ({ ...p, ritual: checked }))}
+            label="Ritual"
+            labelClass="text-sm font-medium leading-none cursor-pointer"
+            containerClass="gap-3 min-h-[44px]"
+          />
+        </div>
+      </GroupBox>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <GroupBox aria-label="Spell Damage" data-test="spell-damage-group">
+          <DamageFields idPrefix="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} placeholder="e.g. 8d6" perSlotLevelPlaceholder="e.g. 1d6" />
+        </GroupBox>
+        <GroupBox aria-label="Spell Gain" data-test="spell-gain-group">
+          <GainFields idPrefix="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} placeholder="e.g. 2d8" perSlotLevelPlaceholder="e.g. 1d8" />
+        </GroupBox>
       </div>
 
-      <div class="grid grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end">
         <div>
           <Label for="attack-save">Attack/Save</Label>
           <Combobox id="attack-save" data-test="spell-attack-save" value={formData().attackSave || ""} onValueChange={(v) => setFormData((p) => ({ ...p, attackSave: v }))} options={SAVE_ABILITIES} placeholder="e.g. DEX" />
         </div>
-        <div>
-          <Label for="at-higher-level">At Higher Level</Label>
-          <Input id="at-higher-level" data-test="spell-at-higher-level" value={formData().atHigherLevel || ""} onInput={(e) => setFormData((p) => ({ ...p, atHigherLevel: e.currentTarget.value }))} placeholder="e.g. +1d6 per level" />
-        </div>
-      </div>
-
-      {/* Separate from Attack/Save: a spell can call for both an attack roll and a save */}
-      <Checkbox
-        data-test="spell-attack-roll-checkbox"
-        checked={formData().attackRoll}
-        onChange={(checked: boolean) => setFormData((p) => ({ ...p, attackRoll: checked }))}
-        label="Has attack roll"
-        labelClass="text-sm font-medium leading-none cursor-pointer"
-        containerClass="gap-3 min-h-[44px]"
-      />
-
-      <div class="grid grid-cols-2 gap-4">
-        <div>
-          <Label for="spell-level">Level</Label>
-          <Select options={SPELL_LEVEL_OPTIONS} value={formData().level.toString()} onValueChange={(v: string) => setFormData((p) => ({ ...p, level: parseInt(v) }))}>
-            <SelectTrigger id="spell-level" data-test="spell-level-select"><SelectValue /></SelectTrigger>
-            <SelectContent />
-          </Select>
-        </div>
-        <div>
-          <Label for="spell-school">School</Label>
-          <Combobox id="spell-school" data-test="spell-school-combobox" value={formData().school} onValueChange={(v) => setFormData((p) => ({ ...p, school: v }))} options={SPELL_SCHOOLS} />
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-4">
-        <div>
-          <Label for="casting-time">Casting Time</Label>
-          <Combobox id="casting-time" data-test="spell-casting-time-combobox" value={formData().castingTime} onValueChange={(v) => setFormData((p) => ({ ...p, castingTime: v }))} options={CASTING_TIMES} />
-        </div>
-        <div>
-          <Label for="range">Range</Label>
-          <Input id="range" data-test="spell-range" value={formData().range} onInput={(e) => setFormData((p) => ({ ...p, range: e.currentTarget.value }))} placeholder="Touch" />
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-4">
-        <div>
-          <Label for="components">Components</Label>
-          <Input id="components" data-test="spell-components" value={formData().components} onInput={(e) => setFormData((p) => ({ ...p, components: e.currentTarget.value }))} placeholder="V, S, M" />
-        </div>
-        <div>
-          <Label for="duration">Duration</Label>
-          <Input id="duration" data-test="spell-duration" value={formData().duration} onInput={(e) => setFormData((p) => ({ ...p, duration: e.currentTarget.value }))} placeholder="Instantaneous" />
-        </div>
+        {/* Separate from Attack/Save: a spell can call for both an attack roll and a save */}
+        <Checkbox
+          data-test="spell-attack-roll-checkbox"
+          checked={formData().attackRoll}
+          onChange={(checked: boolean) => setFormData((p) => ({ ...p, attackRoll: checked }))}
+          label="Has attack roll"
+          labelClass="text-sm font-medium leading-none cursor-pointer"
+          containerClass="gap-3 min-h-[44px]"
+        />
       </div>
 
       <div>
@@ -188,6 +202,11 @@ export function SpellForm(props: SpellFormProps) {
       <div>
         <Label for="description">Description</Label>
         <Textarea id="description" data-test="spell-description" value={formData().description} onInput={(e) => setFormData((p) => ({ ...p, description: e.currentTarget.value }))} placeholder="Spell description and effects" rows={4} />
+      </div>
+
+      <div>
+        <Label for="at-higher-level">At Higher Level</Label>
+        <Input id="at-higher-level" data-test="spell-at-higher-level" value={formData().atHigherLevel || ""} onInput={(e) => setFormData((p) => ({ ...p, atHigherLevel: e.currentTarget.value }))} placeholder="e.g. +1d6 per level" />
       </div>
 
       <Show
@@ -228,25 +247,6 @@ export function SpellForm(props: SpellFormProps) {
           </Tooltip>
         </Show>
       </Show>
-
-      <div class="flex flex-wrap gap-x-6 gap-y-2">
-        <Checkbox
-          data-test="spell-concentration-checkbox"
-          checked={!!formData().concentration}
-          onChange={(checked: boolean) => setFormData((p) => ({ ...p, concentration: checked }))}
-          label="Concentration"
-          labelClass="text-sm font-medium leading-none cursor-pointer"
-          containerClass="gap-3 min-h-[44px]"
-        />
-        <Checkbox
-          data-test="spell-ritual-checkbox"
-          checked={!!formData().ritual}
-          onChange={(checked: boolean) => setFormData((p) => ({ ...p, ritual: checked }))}
-          label="Ritual"
-          labelClass="text-sm font-medium leading-none cursor-pointer"
-          containerClass="gap-3 min-h-[44px]"
-        />
-      </div>
 
       <Show when={isSustained(formData())}>
         <InEffectAdvantageFields idPrefix="spell" subject="spell" value={formData()} onChange={(patch) => setFormData((p) => ({ ...p, ...patch }))} />

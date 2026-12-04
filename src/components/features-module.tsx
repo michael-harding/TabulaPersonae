@@ -1248,9 +1248,9 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                 open={expandedSections().has(section.kind)}
                 onOpenChange={(open: boolean) => toggleExpanded(section.kind, open)}
               >
-                <div class="flex items-center justify-between pr-1">
+                <div class="flex flex-wrap items-center gap-2 pr-1">
                   <CollapsibleTrigger class={cn("flex flex-1 items-center gap-2 p-3 rounded-md transition-colors text-left", HOVER_ACCENT)}>
-                    <section.icon class="h-4 w-4 text-primary" aria-hidden="true" />
+                    <section.icon class="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                     <span class="font-semibold">{section.title}</span>
                     <Chip variant="secondary">{features().length}</Chip>
                     <CollapsibleChevron class="ml-auto" />
@@ -1260,7 +1260,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                       data-test={`add-feature-${section.kind}`}
                       variant="outline"
                       size="sm"
-                      class="gap-1 h-7 ml-2"
+                      class="gap-1 h-7 ml-auto"
                       onClick={() => setIsAddOpen(section.kind)}
                     >
                       <Plus class="h-3 w-3" aria-hidden="true" />

@@ -169,6 +169,26 @@ describe("SpellEditModal", () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ damagePerSlotLevel: "2d6", gainPerSlotLevel: "1d8" }))
   })
 
+  it("groups the spell's details, damage and gain", () => {
+    render(() => <SpellEditModal open spell={makeSpell()} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
+    const details = screen.getByRole("group", { name: "Spell Details" })
+    const damage = screen.getByRole("group", { name: "Spell Damage" })
+    const gain = screen.getByRole("group", { name: "Spell Gain" })
+    for (const label of ["Level", "School", "Casting Time", "Range", "Components", "Duration", "Concentration", "Ritual"]) {
+      expect(within(details).getByLabelText(label)).toBeInTheDocument()
+    }
+    expect(within(damage).getByRole("textbox", { name: "Damage per Higher Level" })).toBeInTheDocument()
+    expect(within(gain).getByRole("textbox", { name: "Gain per Higher Level" })).toBeInTheDocument()
+  })
+
+  it("edits At Higher Level", () => {
+    const onSave = vi.fn()
+    render(() => <SpellEditModal open spell={makeSpell()} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
+    fireEvent.input(screen.getByLabelText("At Higher Level"), { target: { value: "+1d6 per level" } })
+    fireEvent.click(screen.getByTestId("spell-form-submit"))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ atHigherLevel: "+1d6 per level" }))
+  })
+
   it("keeps its actions in the sticky modal footer", () => {
     render(() => <SpellEditModal open spell={null} grantSources={[]} onSave={vi.fn()} onCancel={vi.fn()} />)
     const footer = screen.getByTestId("modal-footer")

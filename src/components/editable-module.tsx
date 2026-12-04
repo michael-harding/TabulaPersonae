@@ -46,14 +46,14 @@ export function EditableModule(props: EditableModuleProps) {
   return (
     <Card data-sem={props["data-sem"]} data-test={props["data-test"]} onKeyDown={handleKeyDown}>
       <CardHeader>
-        <CardTitle class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
+        <CardTitle class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-1 items-center gap-2">
             {props.icon}
             {props.title}
             {!props.isEditing && props.headerExtra}
           </div>
           <Show when={!isReadOnly}>
-            <div class="flex gap-1">
+            <div class="ml-auto flex gap-1">
             {props.headerActions}
             {props.isEditing ? (
               <div class="flex gap-1">
