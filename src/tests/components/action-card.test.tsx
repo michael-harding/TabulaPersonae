@@ -2,7 +2,7 @@ import { createSignal, type JSX } from "solid-js"
 import { axe } from "vitest-axe"
 
 import { ActionCard, ActionCardList, CAST_FEEDBACK_MS } from "@/components/action-card"
-import type { ActionCardProps, CastOption } from "@/components/action-card"
+import type { ActionCardProps, CastPaymentOption } from "@/components/action-card"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 
 import { render as renderUi, screen, fireEvent, waitFor, within, cleanup, cleanupPortals, finishClosing } from "../test-utils"
@@ -11,14 +11,14 @@ import { render as renderUi, screen, fireEvent, waitFor, within, cleanup, cleanu
 const render = (ui: () => JSX.Element) => renderUi(() => <ActionCardList>{ui()}</ActionCardList>)
 
 /** Slot cast options: each level and how many of its slots are left. */
-function slots(remaining: Record<number, number>): () => CastOption[] {
-  return () => Object.entries(remaining).map(([level, left]) => ({ value: `slot:${level}`, level: Number(level), available: left > 0 }))
+function slots(remaining: Record<number, number>): () => CastPaymentOption[] {
+  return () => Object.entries(remaining).map(([level, left]) => ({ id: `slot:${level}`, level: Number(level), available: left > 0 }))
 }
 
 /** A free cast option from a source, at the spell's level. */
-function freeCast(sourceName: string, level: number, free: Partial<NonNullable<CastOption["free"]>> = {}): CastOption {
+function freeCast(sourceName: string, level: number, free: Partial<NonNullable<CastPaymentOption["free"]>> = {}): CastPaymentOption {
   const option = { sourceName, cost: 1, ...free }
-  return { value: `free:${sourceName}`, level, available: option.remaining == null || option.remaining >= option.cost, free: option }
+  return { id: `free:${sourceName}`, level, available: option.remaining == null || option.remaining >= option.cost, free: option }
 }
 
 function makeProps(overrides: Partial<ActionCardProps> = {}): ActionCardProps {
@@ -488,13 +488,13 @@ describe("ActionCard", () => {
     })
 
     it("shows the level a feature is gained at", () => {
-      render(() => <ActionCard {...makeProps({ atLevel: 3 })} />)
+      render(() => <ActionCard {...makeProps({ gainedAtLevel: 3 })} />)
       expand()
       expect(within(expandedView()).getByText("At Level:").parentElement).toHaveTextContent("At Level: 3")
     })
 
     it("shows an item's rarity, attunement, and quantity", () => {
-      render(() => <ActionCard {...makeProps({ rarity: "Very Rare", requiresAttunement: true, attuned: true, quantity: 2 })} />)
+      render(() => <ActionCard {...makeProps({ rarityLabel: "Very Rare", requiresAttunement: true, attuned: true, quantity: 2 })} />)
       expand()
       const view = expandedView()
       expect(within(view).getByText("Rarity:").parentElement).toHaveTextContent("Rarity: Very Rare")
@@ -610,7 +610,7 @@ describe("ActionCard", () => {
       const onCast = vi.fn()
       render(() => <ActionCard {...makeProps({ spellLevel: 2, onCast, castOptions: slots({ 2: 1 }) })} />)
       fireEvent.click(screen.getByRole("button", { name: "Cast Test Action" }))
-      expect(onCast).toHaveBeenCalledWith(expect.objectContaining({ value: "slot:2", level: 2 }))
+      expect(onCast).toHaveBeenCalledWith(expect.objectContaining({ id: "slot:2", level: 2 }))
     })
 
     it("casts a spell with no cast options (a cantrip) with none", () => {
@@ -658,7 +658,7 @@ describe("ActionCard", () => {
       fireEvent.click(select())
       fireEvent.click(screen.getByRole("option", { name: "5th" }))
       fireEvent.click(screen.getByRole("button", { name: "Cast Fireball" }))
-      expect(onCast).toHaveBeenCalledWith(expect.objectContaining({ value: "slot:5", level: 5 }))
+      expect(onCast).toHaveBeenCalledWith(expect.objectContaining({ id: "slot:5", level: 5 }))
       expect(select()).toHaveTextContent("3rd")
     })
 
@@ -759,7 +759,7 @@ describe("ActionCard", () => {
     const flush = () => new Promise<void>((resolve) => queueMicrotask(resolve))
 
     it("replaces Cast and the slot select with an end button, on the card and in the expanded view", () => {
-      render(() => <ActionCard {...spellProps({ active: true, castOptions: levels })} />)
+      render(() => <ActionCard {...spellProps({ inEffect: true, castOptions: levels })} />)
       expect(endButton()).toHaveAttribute("data-test", "action-card-test-end-button")
       expect(endButton()).toHaveClass("h-11", "w-11")
       expect(endButton().querySelector(".lucide-x")).not.toBeNull()
@@ -771,15 +771,15 @@ describe("ActionCard", () => {
     })
 
     it("shows Cast while the spell isn't in effect", () => {
-      render(() => <ActionCard {...spellProps({ active: false })} />)
+      render(() => <ActionCard {...spellProps({ inEffect: false })} />)
       expect(screen.getByRole("button", { name: "Cast Bless" })).toBeInTheDocument()
       expect(screen.queryByRole("button", { name: "End Bless" })).not.toBeInTheDocument()
     })
 
     it("ends the spell on a single click and announces it", () => {
-      const [active, setActive] = createSignal(true)
-      const onEnd = vi.fn(() => setActive(false))
-      render(() => <ActionCard {...spellProps({ active: active(), onEnd })} />)
+      const [inEffect, setInEffect] = createSignal(true)
+      const onEnd = vi.fn(() => setInEffect(false))
+      render(() => <ActionCard {...spellProps({ inEffect: inEffect(), onEnd })} />)
       fireEvent.click(endButton())
       expect(onEnd).toHaveBeenCalledOnce()
       expect(screen.getByRole("button", { name: "Cast Bless" })).toBeInTheDocument()
@@ -787,8 +787,8 @@ describe("ActionCard", () => {
     })
 
     it("moves focus to the Cast button that replaces the end button", async () => {
-      const [active, setActive] = createSignal(true)
-      render(() => <ActionCard {...spellProps({ active: active(), onEnd: () => setActive(false) })} />)
+      const [inEffect, setInEffect] = createSignal(true)
+      render(() => <ActionCard {...spellProps({ inEffect: inEffect(), onEnd: () => setInEffect(false) })} />)
       endButton().focus()
       fireEvent.click(endButton())
       await flush()
@@ -796,8 +796,8 @@ describe("ActionCard", () => {
     })
 
     it("moves focus to the card's name when the Cast button that replaces it is disabled", async () => {
-      const [active, setActive] = createSignal(true)
-      render(() => <ActionCard {...spellProps({ active: active(), castable: () => false, onEnd: () => setActive(false) })} />)
+      const [inEffect, setInEffect] = createSignal(true)
+      render(() => <ActionCard {...spellProps({ inEffect: inEffect(), castable: () => false, onEnd: () => setInEffect(false) })} />)
       fireEvent.click(endButton())
       await flush()
       expect(screen.getByRole("button", { name: "Cast Bless" })).toBeDisabled()
@@ -806,9 +806,9 @@ describe("ActionCard", () => {
 
     // A double tap spends one slot and doesn't end the spell it just cast
     it("keeps the cast feedback showing before the end button appears, then moves focus to it", async () => {
-      const [active, setActive] = createSignal(false)
-      const onCast = vi.fn(() => setActive(true))
-      render(() => <ActionCard {...spellProps({ active: active(), onCast })} />)
+      const [inEffect, setInEffect] = createSignal(false)
+      const onCast = vi.fn(() => setInEffect(true))
+      render(() => <ActionCard {...spellProps({ inEffect: inEffect(), onCast })} />)
       const cast = screen.getByRole("button", { name: "Cast Bless" })
       cast.focus()
       fireEvent.click(cast)
@@ -822,8 +822,8 @@ describe("ActionCard", () => {
     })
 
     it("clears the announcement once the spell is cast again", () => {
-      const [active, setActive] = createSignal(true)
-      render(() => <ActionCard {...spellProps({ active: active(), onEnd: () => setActive(false), onCast: () => setActive(true) })} />)
+      const [inEffect, setInEffect] = createSignal(true)
+      render(() => <ActionCard {...spellProps({ inEffect: inEffect(), onEnd: () => setInEffect(false), onCast: () => setInEffect(true) })} />)
       fireEvent.click(endButton())
       fireEvent.click(screen.getByRole("button", { name: "Cast Bless" }))
       vi.advanceTimersByTime(CAST_FEEDBACK_MS)
@@ -831,13 +831,13 @@ describe("ActionCard", () => {
     })
 
     it("has no end button on a read-only sheet", () => {
-      render(() => <ReadOnlyProvider value={true}><ActionCard {...spellProps({ active: true })} /></ReadOnlyProvider>)
+      render(() => <ReadOnlyProvider value={true}><ActionCard {...spellProps({ inEffect: true })} /></ReadOnlyProvider>)
       expect(screen.queryByRole("button", { name: "End Bless" })).not.toBeInTheDocument()
     })
 
     it("has no accessibility violations while in effect", async () => {
       vi.useRealTimers()
-      const { container } = render(() => <ActionCard {...spellProps({ active: true })} />)
+      const { container } = render(() => <ActionCard {...spellProps({ inEffect: true })} />)
       expect((await axe(container)).violations).toHaveLength(0)
     })
   })
@@ -865,8 +865,8 @@ describe("ActionCard", () => {
     })
 
     it("announces its use, then swaps Use for an end button", () => {
-      const [active, setActive] = createSignal(false)
-      render(() => <ActionCard {...rageProps({ active: active(), onCast: () => setActive(true), onEnd: () => setActive(false) })} />)
+      const [inEffect, setInEffect] = createSignal(false)
+      render(() => <ActionCard {...rageProps({ inEffect: inEffect(), onCast: () => setInEffect(true), onEnd: () => setInEffect(false) })} />)
       fireEvent.click(screen.getByRole("button", { name: "Use Rage" }))
       expect(screen.getByTestId("action-card-test-use-status")).toHaveTextContent("Rage used")
       expect(screen.getByTestId("action-card-test-use-icon")).toBeInTheDocument()
@@ -943,12 +943,12 @@ describe("ActionCard", () => {
       fireEvent.click(screen.getByRole("option", { name: "3rd" }))
       expect(select()).toHaveTextContent("3rd")
       fireEvent.click(screen.getByRole("button", { name: "Cast Misty Step" }))
-      expect(onCast).toHaveBeenLastCalledWith(expect.objectContaining({ value: "slot:3" }))
+      expect(onCast).toHaveBeenLastCalledWith(expect.objectContaining({ id: "slot:3" }))
       expect(select()).toHaveTextContent("Fey Touched (1/1)")
       // Past the cast feedback, which ignores presses
       vi.advanceTimersByTime(CAST_FEEDBACK_MS)
       fireEvent.click(screen.getByRole("button", { name: "Cast Misty Step" }))
-      expect(onCast).toHaveBeenLastCalledWith(expect.objectContaining({ value: "free:Fey Touched", free: expect.objectContaining({ sourceName: "Fey Touched" }) }))
+      expect(onCast).toHaveBeenLastCalledWith(expect.objectContaining({ id: "free:Fey Touched", free: expect.objectContaining({ sourceName: "Fey Touched" }) }))
     })
 
     it("defaults to a slot of the spell's own level once the free casts are spent, and mutes them", () => {
@@ -1014,7 +1014,7 @@ describe("ActionCard", () => {
     const renderSpell = (overrides: Partial<ActionCardProps> = {}) => render(() => (
       <ActionCard {...makeProps({
         name: "Fireball", spellLevel: 3, onCast: vi.fn(), castOptions: levels,
-        damage: "8d6", damageType: "Fire", damagePerLevel: "1d6", gain: "2d8+3", gainType: "Healing", gainPerLevel: "1d8",
+        damage: "8d6", damageType: "Fire", damagePerSlotLevel: "1d6", gain: "2d8+3", gainType: "Healing", gainPerSlotLevel: "1d8",
         ...overrides,
       })} />
     ))
@@ -1057,7 +1057,7 @@ describe("ActionCard", () => {
     })
 
     it("leaves a value without a per-level amount as entered", () => {
-      renderSpell({ gainPerLevel: undefined })
+      renderSpell({ gainPerSlotLevel: undefined })
       choose("5th")
       expect(screen.getByTestId("action-card-test-gain-badge")).toHaveTextContent("2d8+3")
       expect(screen.queryByRole("group", { name: /^Gain/ })).not.toBeInTheDocument()

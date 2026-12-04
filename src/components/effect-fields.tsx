@@ -28,7 +28,7 @@ interface EffectFieldsProps<T> {
   perLevelPlaceholder?: string
 }
 
-export function DamageFields(props: EffectFieldsProps<DamageValues & { damagePerLevel?: string }>) {
+export function DamageFields(props: EffectFieldsProps<DamageValues & { damagePerSlotLevel?: string }>) {
   const id = (suffix: string) => `${props.idPrefix}-${suffix}`
   return (
     <div class="space-y-1">
@@ -47,8 +47,8 @@ export function DamageFields(props: EffectFieldsProps<DamageValues & { damagePer
       <Show when={props.perLevelPlaceholder}>
         <div>
           <Label for={id("damage-per-level")}>Damage per Higher Level</Label>
-          <Input id={id("damage-per-level")} data-test={id("damage-per-level")} value={props.value.damagePerLevel ?? ""}
-            onInput={(e) => props.onChange({ damagePerLevel: e.currentTarget.value })} placeholder={props.perLevelPlaceholder} />
+          <Input id={id("damage-per-level")} data-test={id("damage-per-level")} value={props.value.damagePerSlotLevel ?? ""}
+            onInput={(e) => props.onChange({ damagePerSlotLevel: e.currentTarget.value })} placeholder={props.perLevelPlaceholder} />
         </div>
       </Show>
       <Checkbox
@@ -63,7 +63,7 @@ export function DamageFields(props: EffectFieldsProps<DamageValues & { damagePer
   )
 }
 
-export function GainFields(props: EffectFieldsProps<GainValues & { gainPerLevel?: string }>) {
+export function GainFields(props: EffectFieldsProps<GainValues & { gainPerSlotLevel?: string }>) {
   const id = (suffix: string) => `${props.idPrefix}-${suffix}`
   return (
     <div class="space-y-1">
@@ -82,8 +82,8 @@ export function GainFields(props: EffectFieldsProps<GainValues & { gainPerLevel?
       <Show when={props.perLevelPlaceholder}>
         <div>
           <Label for={id("gain-per-level")}>Gain per Higher Level</Label>
-          <Input id={id("gain-per-level")} data-test={id("gain-per-level")} value={props.value.gainPerLevel ?? ""}
-            onInput={(e) => props.onChange({ gainPerLevel: e.currentTarget.value })} placeholder={props.perLevelPlaceholder} />
+          <Input id={id("gain-per-level")} data-test={id("gain-per-level")} value={props.value.gainPerSlotLevel ?? ""}
+            onInput={(e) => props.onChange({ gainPerSlotLevel: e.currentTarget.value })} placeholder={props.perLevelPlaceholder} />
         </div>
       </Show>
       <Checkbox

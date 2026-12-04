@@ -706,6 +706,39 @@ describe("migrateCharacter", () => {
     })
   })
 
+  describe("upcast fields", () => {
+    const spell = (overrides: Record<string, unknown>) => ({
+      id: "fireball", name: "Fireball", level: 3, school: "Evocation", castingTime: "1 action", range: "150 feet", components: "V, S, M",
+      duration: "Instantaneous", description: "", prepared: true, known: true, ...overrides,
+    })
+    const migrateSpells = (...spells: unknown[]) => migrateCharacter({ ...createDefaultCharacter(), spells }).spells
+
+    it("moves the amounts to their new names and removes the old ones", () => {
+      expect(migrateSpells(spell({ damagePerLevel: "1d6", gainPerLevel: "1d8" }))).toEqual([spell({ damagePerSlotLevel: "1d6", gainPerSlotLevel: "1d8" })])
+    })
+
+    it("adds no amount a spell didn't have", () => {
+      const [damageOnly, blank, neither] = migrateSpells(spell({ damagePerLevel: "1d6" }), spell({ damagePerLevel: "" }), spell({}))
+      expect(damageOnly).not.toHaveProperty("gainPerSlotLevel")
+      expect(blank).not.toHaveProperty("damagePerSlotLevel")
+      expect(blank).not.toHaveProperty("damagePerLevel")
+      expect(neither).toEqual(spell({}))
+    })
+
+    it("keeps the amount already under the new name when a spell has both", () => {
+      expect(migrateSpells(spell({ damagePerLevel: "1d6", damagePerSlotLevel: "2d6" }))).toEqual([spell({ damagePerSlotLevel: "2d6" })])
+    })
+
+    it("renames them on a spell that also has an old item link", () => {
+      expect(migrateSpells(spell({ damagePerLevel: "1d6", grantedBy: "gone", freeCast: true }))).toEqual([spell({ damagePerSlotLevel: "1d6" })])
+    })
+
+    it("leaves a character already using the new names as it is", () => {
+      const character = { ...createDefaultCharacter(), spells: [spell({ damagePerSlotLevel: "1d6" })] }
+      expect(migrateCharacter(character)).toBe(character)
+    })
+  })
+
   describe("useCalculatedSenses backfill", () => {
     it("backfills to true when the stored sense already matches the calculated total", () => {
       const raw = { ...createDefaultCharacter(), classFeatures: [], senses: { darkvision: 0 } }

@@ -927,7 +927,7 @@ describe("ActionsModule", () => {
     })
 
     it("scales the spell's damage to the chosen slot", () => {
-      render(() => <ActionsModule character={makeCharacterWithUpcast({ spellOverrides: { damage: "3d4+3", damageType: "Force", damagePerLevel: "1d4+1" } })} onUpdate={vi.fn()} />)
+      render(() => <ActionsModule character={makeCharacterWithUpcast({ spellOverrides: { damage: "3d4+3", damageType: "Force", damagePerSlotLevel: "1d4+1" } })} onUpdate={vi.fn()} />)
       const badge = () => screen.getByTestId("action-card-action-spell-sp-upcast-damage-badge")
       expect(badge()).toHaveTextContent("3d4+3")
       fireEvent.click(slotSelect())

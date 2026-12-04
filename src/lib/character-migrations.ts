@@ -311,6 +311,22 @@ function moveItemSpellGrants(spells: Spell[], equipment: Equipment[]): { spells:
   return { spells: nextSpells, equipment: nextEquipment }
 }
 
+type SpellWithOldUpcastFields = Spell & { damagePerLevel?: string; gainPerLevel?: string }
+
+function renameUpcastFields(spells: Spell[]): Spell[] | undefined {
+  const isOld = (spell: Spell) => "damagePerLevel" in spell || "gainPerLevel" in spell
+  if (!spells.some(isOld)) return undefined
+  return spells.map((spell) => {
+    if (!isOld(spell)) return spell
+    const { damagePerLevel, gainPerLevel, ...rest } = spell as SpellWithOldUpcastFields
+    return {
+      ...(damagePerLevel ? { damagePerSlotLevel: damagePerLevel } : {}),
+      ...(gainPerLevel ? { gainPerSlotLevel: gainPerLevel } : {}),
+      ...rest,
+    }
+  })
+}
+
 /**
  * Flags introduced after launch default to "calculated" for brand-new characters (see
  * createDefaultCharacter), but characters saved before a given flag existed have no such key in
@@ -421,6 +437,8 @@ export function migrateCharacter(raw: unknown): Character {
       patch.spells = moved.spells
       if (moved.equipment.some((item, i) => item !== equipment[i])) patch.equipment = moved.equipment
     }
+    const renamed = renameUpcastFields(moved?.spells ?? raw.spells)
+    if (renamed) patch.spells = renamed
   }
 
   for (const field of DAMAGE_TYPE_LIST_FIELDS) {

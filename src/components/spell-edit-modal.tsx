@@ -29,8 +29,8 @@ export interface SpellFormData extends DamageValues, GainValues, AdvantageGrants
   attackRoll: boolean
   attackSave?: string
   atHigherLevel?: string
-  damagePerLevel: string
-  gainPerLevel: string
+  damagePerSlotLevel: string
+  gainPerSlotLevel: string
   highlights: string
   description: string
   prepared: boolean
@@ -77,8 +77,8 @@ export const defaultSpellForm: SpellFormData = {
   gainType: "",
   gainRecurring: false,
   atHigherLevel: "",
-  damagePerLevel: "",
-  gainPerLevel: "",
+  damagePerSlotLevel: "",
+  gainPerSlotLevel: "",
   highlights: "",
   description: "",
   prepared: false,
@@ -292,8 +292,8 @@ export function spellToForm(spell: Spell): SpellFormData {
     gainType: spell.gainType || "",
     gainRecurring: spell.gainRecurring ?? false,
     atHigherLevel: spell.atHigherLevel || "",
-    damagePerLevel: spell.damagePerLevel || "",
-    gainPerLevel: spell.gainPerLevel || "",
+    damagePerSlotLevel: spell.damagePerSlotLevel || "",
+    gainPerSlotLevel: spell.gainPerSlotLevel || "",
     concentration: spell.concentration ?? false,
     ritual: spell.ritual ?? false,
     skillAdvantage: spell.skillAdvantage,
@@ -333,8 +333,8 @@ export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
     gainType: form.gainType || undefined,
     gainRecurring: (!!form.gain?.trim() && form.gainRecurring) || undefined,
     atHigherLevel: form.atHigherLevel,
-    damagePerLevel: form.damagePerLevel.trim() || undefined,
-    gainPerLevel: form.gainPerLevel.trim() || undefined,
+    damagePerSlotLevel: form.damagePerSlotLevel.trim() || undefined,
+    gainPerSlotLevel: form.gainPerSlotLevel.trim() || undefined,
     concentration: form.concentration,
     ritual: form.ritual,
     // A spell that doesn't last hides the lists, so they aren't kept where they can't be seen or apply.

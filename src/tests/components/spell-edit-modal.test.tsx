@@ -79,10 +79,10 @@ describe("spellFromForm", () => {
   })
 
   it("stores the per-level damage and gain, omitting blank ones", () => {
-    expect(spellFromForm(makeForm({ damagePerLevel: " 1d6 ", gainPerLevel: "1d8" }))).toMatchObject({ damagePerLevel: "1d6", gainPerLevel: "1d8" })
-    const blank = spellFromForm(makeForm({ damagePerLevel: "  ", gainPerLevel: "" }))
-    expect(blank.damagePerLevel).toBeUndefined()
-    expect(blank.gainPerLevel).toBeUndefined()
+    expect(spellFromForm(makeForm({ damagePerSlotLevel: " 1d6 ", gainPerSlotLevel: "1d8" }))).toMatchObject({ damagePerSlotLevel: "1d6", gainPerSlotLevel: "1d8" })
+    const blank = spellFromForm(makeForm({ damagePerSlotLevel: "  ", gainPerSlotLevel: "" }))
+    expect(blank.damagePerSlotLevel).toBeUndefined()
+    expect(blank.gainPerSlotLevel).toBeUndefined()
   })
 
   it("stores attackRoll only when set", () => {
@@ -124,19 +124,19 @@ describe("spellToForm", () => {
       level: 3, damage: "8d6", damageType: "Fire", damageRecurring: true,
       gain: "2d4", gainType: "Temp HP", gainRecurring: true, highlights: "Big *boom*",
       concentration: true, ritual: false, attackRoll: true, attackSave: "DEX save", atHigherLevel: "+1d6",
-      damagePerLevel: "1d6", gainPerLevel: "1d4", duration: "1 minute", skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
+      damagePerSlotLevel: "1d6", gainPerSlotLevel: "1d4", duration: "1 minute", skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
     })
     expect(spellFromForm(spellToForm(spell), spell)).toEqual(expect.objectContaining({
       id: spell.id, level: 3, damage: "8d6", damageType: "Fire", damageRecurring: true,
       gain: "2d4", gainType: "Temp HP", gainRecurring: true, highlights: "Big *boom*",
-      attackRoll: true, attackSave: "DEX save", damagePerLevel: "1d6", gainPerLevel: "1d4",
+      attackRoll: true, attackSave: "DEX save", damagePerSlotLevel: "1d6", gainPerSlotLevel: "1d4",
       skillAdvantage: ["stealth"], skillDisadvantage: ["perception"], rollAdvantage: ["attacks"], rollDisadvantage: ["initiative"],
     }))
   })
 
   it("fills blanks for a spell saved before the new fields existed", () => {
     const form = spellToForm(makeSpell())
-    expect(form).toMatchObject({ damageType: "", damageRecurring: false, gainType: "", gainRecurring: false, highlights: "", attackRoll: false, damagePerLevel: "", gainPerLevel: "" })
+    expect(form).toMatchObject({ damageType: "", damageRecurring: false, gainType: "", gainRecurring: false, highlights: "", attackRoll: false, damagePerSlotLevel: "", gainPerSlotLevel: "" })
   })
 })
 
@@ -161,12 +161,12 @@ describe("SpellEditModal", () => {
 
   it("edits the damage and gain added per higher slot level", () => {
     const onSave = vi.fn()
-    render(() => <SpellEditModal open spell={makeSpell({ level: 3, damagePerLevel: "1d6" })} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
+    render(() => <SpellEditModal open spell={makeSpell({ level: 3, damagePerSlotLevel: "1d6" })} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
     expect(screen.getByLabelText("Damage per Higher Level")).toHaveValue("1d6")
     fireEvent.input(screen.getByLabelText("Damage per Higher Level"), { target: { value: "2d6" } })
     fireEvent.input(screen.getByLabelText("Gain per Higher Level"), { target: { value: "1d8" } })
     fireEvent.click(screen.getByTestId("spell-form-submit"))
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ damagePerLevel: "2d6", gainPerLevel: "1d8" }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ damagePerSlotLevel: "2d6", gainPerSlotLevel: "1d8" }))
   })
 
   it("keeps its actions in the sticky modal footer", () => {

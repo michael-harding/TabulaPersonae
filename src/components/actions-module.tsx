@@ -27,7 +27,7 @@ import { Combobox } from "@/components/ui/combobox"
 import { Chip } from "@/components/ui/chip"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent, CollapsibleChevron } from "@/components/ui/collapsible"
 import { SpellSlotTracker } from "@/components/spell-slot-tracker"
-import { ActionCard, ActionCardList, type ActionCardReorder, type CastOption } from "@/components/action-card"
+import { ActionCard, ActionCardList, type ActionCardReorder, type CastPaymentOption } from "@/components/action-card"
 import { SortableGroup, SortableHandle, SortableList, SortableMoveButton, createSortableItem, type SortablePosition } from "@/components/ui/sortable"
 import { actionCardKey, earlierPosition, laterPosition, moveCard, resolveLayout, type ActionCardPosition, type ActionKeyLayout } from "@/lib/action-layout"
 import { SpellEditModal } from "@/components/spell-edit-modal"
@@ -208,9 +208,7 @@ function ActionForm(props: ActionFormProps) {
   )
 }
 
-/** The character's list a feature is stored in. */
-/** A free cast option's value: the source that pays for it. */
-const freeCastValue = (source: Pick<SpellGrantSource, "key">) => `free:${source.key}`
+const freeCastOptionId = (source: Pick<SpellGrantSource, "key">) => `free:${source.key}`
 
 // Each accessor reads the spell's level when called: an edit keeps the same spell object (the store
 // reconciles by id), so the card isn't redrawn when the level changes.
@@ -220,8 +218,8 @@ function createSpellAccessors(
   sources: () => SpellGrantSource[] | undefined,
 ) {
   // A cantrip spends nothing, so it has nothing to choose from
-  const freeOptions = (): CastOption[] => spell.level === 0 ? [] : freeCastSources(sources()).map((source) => ({
-    value: freeCastValue(source),
+  const freeOptions = (): CastPaymentOption[] => spell.level === 0 ? [] : freeCastSources(sources()).map((source) => ({
+    id: freeCastOptionId(source),
     level: spell.level,
     available: canAffordFreeCast(source.free),
     free: { sourceName: source.shortName, cost: source.free.cost, remaining: source.free.remaining, total: source.free.total },
@@ -229,16 +227,16 @@ function createSpellAccessors(
   // While the spell is prepared: a slot of its own level, spent or not, and each higher level the
   // character has slots of. Any spell of 1st level or higher can be cast with a higher slot, gaining
   // something or not.
-  const slotOptions = (): CastOption[] => {
+  const slotOptions = (): CastPaymentOption[] => {
     if (!canCastWithSlots(spell, sources())) return []
     return SPELL_SLOT_LEVELS
       .filter((level) => level === spell.level || (level > spell.level && spellSlots()[level].total > 0))
       .map((level) => {
         const slots = spellSlots()[level]
-        return { value: `slot:${level}`, level, available: slots.used < slots.total }
+        return { id: `slot:${level}`, level, available: slots.used < slots.total }
       })
   }
-  const castOptions = (): CastOption[] => [...freeOptions(), ...slotOptions()]
+  const castOptions = (): CastPaymentOption[] => [...freeOptions(), ...slotOptions()]
   return { castOptions }
 }
 
@@ -551,10 +549,10 @@ export function ActionsModule(props: ActionsModuleProps) {
   // Casting spends what the chosen option pays with: a slot of its level, or one of a feature's free
   // casts or an item's charges (a cantrip spends nothing). A spell that lasts is put in effect. One
   // update: two would each start from the same character, and the second would undo the first.
-  const castSpell = (spell: Spell, option: CastOption | undefined) => {
+  const castSpell = (spell: Spell, option: CastPaymentOption | undefined) => {
     let spent = props.character
     if (option?.free) {
-      const source = freeCastSources(grantSources().get(spell.id)).find((candidate) => freeCastValue(candidate) === option.value)
+      const source = freeCastSources(grantSources().get(spell.id)).find((candidate) => freeCastOptionId(candidate) === option.id)
       if (!source || !canAffordFreeCast(source.free)) return
       spent = withFreeCastSpent(props.character, source, spell.id)
     } else if (option) {
@@ -676,15 +674,15 @@ export function ActionsModule(props: ActionsModuleProps) {
         gain={spell.gain}
         gainType={spell.gainType}
         gainRecurring={spell.gainRecurring}
-        damagePerLevel={spell.damagePerLevel}
-        gainPerLevel={spell.gainPerLevel}
+        damagePerSlotLevel={spell.damagePerSlotLevel}
+        gainPerSlotLevel={spell.gainPerSlotLevel}
         highlights={spell.highlights}
         description={spell.description}
         // A cantrip has no cast options and spends nothing
         castable={() => spell.level === 0}
         // A cantrip is only cast here when it lasts, to put it in effect
         onCast={spell.level > 0 || isSustained(spell) ? (option) => castSpell(spell, option) : undefined}
-        active={activeSpellIds().has(spell.id)}
+        inEffect={activeSpellIds().has(spell.id)}
         onEnd={() => endSpell(spell.id)}
         castOptions={spell.level > 0 ? castOptions : undefined}
         onEdit={() => setEditingSpell(spell)}
@@ -712,7 +710,7 @@ export function ActionsModule(props: ActionsModuleProps) {
       data-test={`action-card-feature-${feature.id}`}
       name={feature.name}
       badgeLabel={FEATURE_KIND_LABELS[feature.source] ?? feature.source}
-      atLevel={feature.level}
+      gainedAtLevel={feature.level}
       range={feature.range}
       concentration={feature.concentration}
       duration={feature.duration}
@@ -734,7 +732,7 @@ export function ActionsModule(props: ActionsModuleProps) {
       activation="use"
       onCast={isSustained(feature) ? () => props.onUpdate(withFeatureUsed(props.character, feature)) : undefined}
       castable={() => hasUseLeft(feature, props.character)}
-      active={activeFeatureIds().has(feature.id)}
+      inEffect={activeFeatureIds().has(feature.id)}
       onEnd={() => props.onUpdate(withFeatureEnded(props.character, feature.id))}
       onEdit={() => setEditingFeature(feature)}
       reorder={reorder}
@@ -767,7 +765,7 @@ export function ActionsModule(props: ActionsModuleProps) {
 
   // The item details an item's card shows in its expanded view
   const itemDetails = (item: Equipment | null) => ({
-    rarity: RARITY_OPTIONS.find((o) => o.value === item?.rarity)?.label,
+    rarityLabel: RARITY_OPTIONS.find((o) => o.value === item?.rarity)?.label,
     advantageGrants: item?.modifiers,
     requiresAttunement: item?.requiresAttunement,
     attuned: item?.attuned,
