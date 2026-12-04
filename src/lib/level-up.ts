@@ -317,7 +317,7 @@ function trackedValues(before: Character, after: Character): TrackedValue[] {
     if (entry.saveAbility && entry.saveDCAbility !== "custom") {
       values.push({
         id: `save-dc-${id}`, group: "Attacks", label: `${entry.name} Save DC`,
-        value: (c) => { const e = entryOf(c); const save = e && getEntrySave(c, e); return save ? String(save.dc) : "" },
+        value: (c) => { const e = entryOf(c); const save = e && getEntrySave(c, e); return save?.dc != null ? String(save.dc) : "" },
       })
     }
   }

@@ -331,6 +331,15 @@ describe("ActionsModule", () => {
       await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("8 + 3 (Prof) + 2 (Con)"))
     })
 
+    it("shows a feature's save without a DC or tooltip when its DC is none", () => {
+      const feature: Feature = { id: "ft-1", name: "Relentless", description: "", source: "species-trait", actionKind: "action", saveAbility: "constitution", saveDCAbility: "none" }
+      render(() => <ActionsModule character={fighter({ speciesTraits: [feature] })} onUpdate={vi.fn()} />)
+      const badge = screen.getByTestId("action-card-feature-ft-1-attack-save-badge")
+      expect(badge).toHaveTextContent("CON Save")
+      expect(badge).not.toHaveTextContent("DC")
+      expect(screen.queryByRole("group", { name: /CON Save/ })).not.toBeInTheDocument()
+    })
+
     it("shows a custom action's +0 attack bonus as entered, with a Custom tooltip", async () => {
       render(() => <ActionsModule character={fighter({ attacks: [makeAttack({ attackBonus: 0 })] })} onUpdate={vi.fn()} />)
       expect(screen.getByTestId("action-card-attack-atk-1-attack-badge")).toHaveTextContent("Attack+0")

@@ -33,8 +33,8 @@ export interface AttackSaveFields {
   /** Only for a 'custom' attackAbility. Nothing is added to it. */
   attackBonus?: number
   saveAbility?: keyof AbilityScores
-  /** Absent means 'constitution'. */
-  saveDCAbility?: AttackSource
+  /** Absent means 'constitution'. 'none' is for a save with no DC of the character's, such as a creature's own save. */
+  saveDCAbility?: AttackSource | 'none'
   /** Only for a 'custom' saveDCAbility. Nothing is added to it. */
   saveDC?: number
 }

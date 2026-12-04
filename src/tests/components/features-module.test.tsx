@@ -879,6 +879,31 @@ describe("FeaturesModule", () => {
       }))
     })
 
+    it("saves a saving throw with no DC", () => {
+      const onUpdate = vi.fn()
+      render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
+      const modal = openActionForm()
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Saving Throw" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "Constitution" }))
+      fireEvent.click(within(modal).getByRole("combobox", { name: "Save DC" }))
+      fireEvent.click(within(modal).getByRole("option", { name: "None" }))
+      expect(within(modal).queryByLabelText("DC")).not.toBeInTheDocument()
+      fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        classFeatures: expect.arrayContaining([expect.objectContaining({
+          name: "Breath Weapon", saveAbility: "constitution", saveDCAbility: "none", saveDC: undefined,
+        })]),
+      }))
+    })
+
+    it("shows None when editing a saving throw with no DC", () => {
+      render(() => <FeaturesModule character={makeCharacter({ classFeatures: [makeFeature({
+        featureType: "Action", actionKind: "action", saveAbility: "constitution", saveDCAbility: "none",
+      })] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: /edit action surge/i }))
+      expect(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Save DC" })).toHaveTextContent("None")
+    })
+
     it("pre-fills the new fields when editing", () => {
       render(() => <FeaturesModule character={makeCharacter({ classFeatures: [makeFeature({
         featureType: "Action", actionKind: "action", highlights: "Short", attackRoll: true, attackAbility: "custom", attackBonus: 5,

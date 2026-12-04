@@ -214,6 +214,16 @@ describe("getLevelUpSummary", () => {
     expect(change(summary, "save-dc-breath")).toMatchObject({ label: "Breath Weapon Save DC", before: "12", after: "13" })
   })
 
+  it("lists no save DC for a save that has none", () => {
+    const character = makeCharacter({
+      level: 4,
+      feats: [makeFeature({ id: "own", name: "Relentless", source: "feat", saveAbility: "constitution", saveDCAbility: "none" })],
+    })
+    const summary = summarize(character, { level: 5 })
+    expect(change(summary, "save-dc-own")).toBeUndefined()
+    expect(manual(summary, "save-dc-own")).toBeUndefined()
+  })
+
   it("lists the features gaining something in the levels gained", () => {
     const spellcasting = makeFeature({
       id: "sc", name: "Spellcasting", featureType: "Spellcasting",

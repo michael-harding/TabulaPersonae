@@ -400,6 +400,10 @@ describe("Character Utils", () => {
       expect(getEntrySave(makeFighter(), { saveAbility: "dexterity" })).toEqual({ label: "DEX Save", dc: 13, tooltip: "8 + 3 (Prof) + 2 (Con)" })
       expect(getEntrySave(makeFighter(), { saveAbility: "strength", saveDCAbility: "strength" })).toEqual({ label: "STR Save", dc: 14, tooltip: "8 + 3 (Prof) + 3 (Str)" })
     })
+
+    it("has no DC or tooltip for a save whose DC is none, ignoring a stored custom DC", () => {
+      expect(getEntrySave(makeFighter(), { saveAbility: "constitution", saveDCAbility: "none", saveDC: 13 })).toEqual({ label: "CON Save" })
+    })
   })
 
   describe("spellSaveLabel", () => {

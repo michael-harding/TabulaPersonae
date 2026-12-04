@@ -1290,8 +1290,9 @@ export interface EntryAttack {
 
 export interface EntrySave {
   label: string
-  dc: number
-  tooltip: string
+  /** Absent, like its tooltip, for a 'none' saveDCAbility. */
+  dc?: number
+  tooltip?: string
 }
 
 export function getEntryAttack(character: Character, entry: AttackSaveFields): EntryAttack | null {
@@ -1314,6 +1315,7 @@ export function getEntrySave(character: Character, entry: AttackSaveFields): Ent
   if (!entry.saveAbility) return null
   const label = `${ABILITY_ABBREVIATIONS[entry.saveAbility]} Save`
   const source = entry.saveDCAbility ?? "constitution"
+  if (source === "none") return { label }
   if (source === "custom") return { label, dc: entry.saveDC ?? 0, tooltip: "Custom" }
   if (source === "spellcasting") {
     return { label, dc: getEffectiveSpellSaveDC(character), tooltip: getEffectiveSpellSaveDCTooltip(character) }

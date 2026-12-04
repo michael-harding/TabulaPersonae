@@ -94,7 +94,7 @@ export interface AttackSaveValues {
   attackProficient: boolean
   attackBonus: number
   saveAbility: keyof AbilityScores | ''
-  saveDCAbility: AttackSource
+  saveDCAbility: NonNullable<AttackSaveFields["saveDCAbility"]>
   saveDC: number
 }
 
@@ -145,6 +145,7 @@ const SAVE_ABILITY_OPTIONS = [
 ]
 
 const SAVE_DC_SOURCE_OPTIONS = [
+  { value: "none", label: "None" },
   { value: "spellcasting", label: "Spell Save DC" },
   ...ABILITY_KEYS.map((ability) => ({ value: ability, label: `8 + Prof + ${ABILITY_DISPLAY_NAMES[ability]}` })),
   { value: "custom", label: "Custom" },
@@ -210,7 +211,7 @@ export function AttackSaveFields(props: Omit<EffectFieldsProps<AttackSaveValues>
             <div class="space-y-1">
               <Label for={id("save-dc-ability")}>Save DC</Label>
               <Select options={SAVE_DC_SOURCE_OPTIONS} value={props.value.saveDCAbility}
-                onValueChange={(v) => props.onChange({ saveDCAbility: v as AttackSource })}>
+                onValueChange={(v) => props.onChange({ saveDCAbility: v as AttackSaveValues["saveDCAbility"] })}>
                 <SelectTrigger id={id("save-dc-ability")} data-test={id("save-dc-ability")} aria-label="Save DC"><SelectValue /></SelectTrigger>
                 <SelectContent />
               </Select>
