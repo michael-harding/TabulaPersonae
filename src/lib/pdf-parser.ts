@@ -1,8 +1,8 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, type PDFObject } from "pdf-lib"
 
-import type { AbilityScores, ActionKind, Character, Equipment, Feature, FeatureKind, Skills, Spell, SpellSlotLevel } from "./character-types"
+import type { AbilityScores, ActionKind, Character, Equipment, Feature, FeatureEffects, FeatureKind, FeatureTypeValue, Skills, Spell, SpellSlotLevel } from "./character-types"
 import { createDefaultCharacter } from "./character-types"
-import { getAbilityModifier, getProficiencyBonus, makeSizeTrait, makeSpellcastingFeature, parseTypedSave, splitConcentrationDuration } from "./character-utils"
+import { ABILITY_KEYS, CREATURE_TYPES, getAbilityModifier, getProficiencyBonus, makeSizeTrait, makeSpellcastingFeature, parseTypedSave, SENSE_LABELS, SENSE_TYPES, splitConcentrationDuration } from "./character-utils"
 
 /** Holds only the fields the sheet had. mergeWithDefault fills the gaps. */
 export type ParsedCharacter = Omit<Partial<Character>, "abilityScores" | "savingThrows" | "skills"> & {
@@ -413,6 +413,65 @@ function parseWeight(raw: string): number {
   return match ? parseFloat(match[1]) : 0
 }
 
+function makeGrantingFeature(name: string, featureType: FeatureTypeValue, source: FeatureKind, effects: FeatureEffects, granted: string): Feature {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    description: `Grants this character's ${granted}, from the imported character sheet.`,
+    source,
+    featureType,
+    levelEffects: [{ level: 1, effects }],
+  }
+}
+
+function isTextOnly(feature: Feature): boolean {
+  return !feature.featureType && !feature.actionKind
+}
+
+/**
+ * The sheet often lists the granting feature as well, but only as text. That one then gets the effects, as
+ * adding the grant would show the feature twice.
+ */
+function withGrant(features: Feature[] | undefined, grant: Feature, name = new RegExp(`^${grant.name}$`, "i")): Feature[] {
+  const listed = features?.find((feature) => isTextOnly(feature) && name.test(feature.name))
+  if (!features || !listed) return [...(features ?? []), grant]
+  const { featureType, levelEffects } = grant
+  return features.map((feature) =>
+    feature === listed ? { ...feature, description: feature.description || grant.description, featureType, levelEffects } : feature,
+  )
+}
+
+function abilityScoreIncreases(description: string): Partial<AbilityScores> {
+  const increases: Partial<AbilityScores> = {}
+  for (const ability of ABILITY_KEYS) {
+    const amount = new RegExp(`\\b${ability} score increases by (\\d+)`, "i").exec(description)?.[1]
+    if (amount) increases[ability] = Number(amount)
+  }
+  return increases
+}
+
+/** Must come after everything that reads the sheet's ability scores, as it lowers them. */
+function applySpeciesTraitText(character: ParsedCharacter): void {
+  const abilityScores = { ...character.abilityScores }
+  character.speciesTraits = character.speciesTraits?.map((trait) => {
+    if (!isTextOnly(trait)) return trait
+    if (/^creature type$/i.test(trait.name)) {
+      const creatureType = CREATURE_TYPES.find((type) => new RegExp(`\\b${type}\\b`, "i").test(trait.description))
+      return creatureType ? { ...trait, featureType: "Creature Type", levelEffects: [{ level: 1, effects: { creatureType } }] } : trait
+    }
+    if (/^ability score increase$/i.test(trait.name)) {
+      const increases = abilityScoreIncreases(trait.description)
+      const abilities = ABILITY_KEYS.filter((ability) => increases[ability] != null)
+      if (abilities.length === 0 || abilities.some((ability) => abilityScores[ability] == null)) return trait
+      // The sheet's scores already include the increase, which the app adds itself
+      for (const ability of abilities) abilityScores[ability] = (abilityScores[ability] ?? 0) - (increases[ability] ?? 0)
+      return { ...trait, featureType: "Ability Scores", levelEffects: [{ level: 1, effects: { abilityScores: increases } }] }
+    }
+    return trait
+  })
+  if (character.abilityScores) character.abilityScores = abilityScores
+}
+
 /** The fields must be in the order they have on the sheet. */
 export function mapFieldsToCharacter(fields: Record<string, string | boolean>): ParsedCharacter {
   const result: ParsedCharacter = {}
@@ -516,7 +575,7 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   if (initiative) result.initiative = parseIntField(initiative)
 
   const speed = f("Speed")
-  if (speed) result.speed = parseSpeedField(speed)
+  if (/\d/.test(speed)) result.speed = parseSpeedField(speed)
 
   const profBonus = f("ProfBonus")
   if (profBonus) result.proficiencyBonus = parseIntField(profBonus)
@@ -604,7 +663,23 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   const size = f("SIZE")
   if (size) {
-    result.speciesTraits = [...(result.speciesTraits ?? []), makeSizeTrait(size, "Grants this character's size, from the imported character sheet.")]
+    result.speciesTraits = withGrant(result.speciesTraits, makeSizeTrait(size, "Grants this character's size, from the imported character sheet."))
+  }
+  if (result.speed != null) {
+    result.speciesTraits = withGrant(result.speciesTraits, makeGrantingFeature("Speed", "Speed", "species-trait", { speed: result.speed }, "walking speed"))
+  }
+  const senses = f("AdditionalSenses")
+  for (const sense of SENSE_TYPES) {
+    const range = Number(new RegExp(`${sense}\\s+(\\d+)`, "i").exec(senses)?.[1] ?? 0)
+    if (!range) continue
+    const grant = makeGrantingFeature(SENSE_LABELS[sense], "Senses", "species-trait", { senses: { [sense]: range } }, sense)
+    result.speciesTraits = withGrant(result.speciesTraits, grant, new RegExp(`\\b${sense}\\b`, "i"))
+  }
+
+  // A multiclass character's dice differ in size, and a Hit Points feature holds only one
+  const hitDiceSize = Number(/^\d*d(\d+)$/i.exec(hitDice)?.[1] ?? 0)
+  if (hitDiceSize) {
+    result.classFeatures = withGrant(result.classFeatures, makeGrantingFeature("Hit Points", "Hit Points", "class-feature", { hitDiceSize }, "hit die"))
   }
 
   const spellcastingClass = f("spellCastingClass0")
@@ -627,14 +702,15 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
   const hasSlots = Object.keys(slotTotals).length > 0
   if (spellcastingAbility || hasSlots) {
-    result.classFeatures = [
-      ...(result.classFeatures ?? []),
+    result.classFeatures = withGrant(
+      result.classFeatures,
       makeSpellcastingFeature(
         { spellcastingAbility: spellcastingAbility || undefined, spellSlots: hasSlots ? slotTotals : undefined },
         result.level ?? 1,
         "Grants this character's spellcasting ability and spell slots, from the imported character sheet. Add a level for each change in your class's spell slot table.",
       ),
-    ]
+      /^(spellcasting|pact magic)$/i,
+    )
     if (Object.keys(spentSlots).length > 0) result.spentSpellSlots = spentSlots
   }
 
@@ -703,6 +779,13 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     else equipment.push({ id: crypto.randomUUID(), name, quantity: 1, weight: 0, ...weapon })
   }
   if (equipment.length > 0) result.equipment = equipment
+
+  applySpeciesTraitText(result)
+
+  // D&D Beyond lists some headings of the class's rules as features, such as "Proficiencies"
+  for (const field of ["classFeatures", "speciesTraits", "feats"] as const) {
+    if (result[field]) result[field] = result[field].filter((feature) => feature.description || !isTextOnly(feature))
+  }
 
   const inspirationRaw = fields["Inspiration"] as string | undefined
   if (inspirationRaw != null) result.heroicInspiration = isCheckboxOn(inspirationRaw)
