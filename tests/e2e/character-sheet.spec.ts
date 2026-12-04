@@ -1,5 +1,6 @@
 import type { Locator } from "@playwright/test"
 
+import type { Feature } from "../../src/lib/character-types"
 import { testCharacter, secondCharacter } from "../visual/fixtures"
 import { byName, FEATURE_TYPES } from "../popup-cases"
 import { openSheet, openSidebar, reload, seedGuest } from "./helpers"
@@ -122,6 +123,35 @@ test.describe("Action card expanded view", () => {
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toBeHidden()
     await expect(name).toBeFocused()
+  })
+})
+
+test.describe("Action card description", () => {
+  test("has no tab stops where the card cuts it short, and the expanded view has them all", async ({ page }) => {
+    const table = `| ${Array(30).fill("A wide column").join(" | ")} |\n|${"---|".repeat(30)}\n| 1 |`
+    const rules: Feature = {
+      id: "rules", name: "Rules", source: "class-feature", featureType: "Action", actionKind: "action",
+      description: `One\n\nTwo\n\nThree\n\n[The rules](https://example.com)\n\n${table}`,
+    }
+    await seedGuest(page, { ...testCharacter, spells: [], equipment: [], classFeatures: [rules], speciesTraits: [], feats: [] }, { expandSections: true })
+    await openSheet(page, testCharacter.id)
+    const card = page.locator('[data-test="action-card-feature-rules"]')
+    const preview = page.locator('[data-test="action-card-feature-rules-description"]')
+    // The table has become scrollable, and so would be a tab stop too
+    await expect(preview.locator('[tabindex="0"]')).toHaveCount(1)
+
+    await page.locator('[data-test="action-card-feature-rules-name"]').focus()
+    await page.keyboard.press("Tab")
+    await expect(card.locator(":focus")).toHaveCount(0)
+
+    // The card still opens from a click on the description. Forced, because the click is meant to land on the
+    // card behind the inert text
+    await preview.click({ force: true })
+    const expanded = page.locator('[data-test="action-card-feature-rules-expanded"]')
+    await expanded.getByRole("link", { name: "The rules" }).focus()
+    await expect(expanded.getByRole("link", { name: "The rules" })).toBeFocused()
+    await expanded.getByRole("group", { name: "Scrollable table" }).focus()
+    await expect(expanded.getByRole("group", { name: "Scrollable table" })).toBeFocused()
   })
 })
 

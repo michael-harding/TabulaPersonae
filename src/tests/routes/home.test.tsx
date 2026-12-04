@@ -276,10 +276,11 @@ describe("Home importing from the menu", () => {
 
     await waitFor(() => expect(mockStorageManager.saveCharacter).toHaveBeenCalledTimes(2))
     const saved: Character[] = mockStorageManager.saveCharacter.mock.calls.map(([character]) => character)
-    expect(saved.map((c) => c.name)).toEqual(["First", "Second"])
+    // The first is saved last, so that it is the most recent
+    expect(saved.map((c) => c.name)).toEqual(["Second", "First"])
     expect(saved.map((c) => c.id)).not.toContain("file-1")
     expect(saved[0].id).not.toBe(saved[1].id)
-    expect(mockNavigate).toHaveBeenCalledWith(`/character/${saved[0].id}`)
+    expect(mockNavigate).toHaveBeenCalledWith(`/character/${saved[1].id}`)
   })
 
   it.each([

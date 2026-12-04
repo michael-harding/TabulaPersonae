@@ -409,6 +409,30 @@ describe("pdf-parser", () => {
           .toMatchObject({ name, attackBonus, damage: shown })
       })
 
+      // Regression: an ability the notes don't name was always taken as Strength
+      it.each([
+        { case: "a Monk's Unarmed Strike", STR: "10", DEX: "16", name: "Unarmed Strike", attack: "+5", damage: "1d6+3 Bludgeoning", notes: "", attackAbility: "finesse", attackBonus: 5, shown: "1d6+3" },
+        { case: "flat damage", STR: "10", DEX: "16", name: "Unarmed Strike", attack: "+5", damage: "4 Bludgeoning", notes: "", attackAbility: "finesse", attackBonus: 5, shown: "1+3" },
+        { case: "a bow with no notes and the lower Dexterity", STR: "16", DEX: "12", name: "Shortbow", attack: "+3", damage: "1d6+1 Piercing", notes: "", attackAbility: "dex", attackBonus: 3, shown: "1d6+1" },
+        { case: "a magic weapon", STR: "8", DEX: "16", name: "Quarterstaff, +1", attack: "+6", damage: "1d8+4 Bludgeoning", notes: "Simple, Versatile", attackAbility: "finesse", attackBonus: 6, shown: "1d8+4" },
+        { case: "a negative modifier", STR: "8", DEX: "6", name: "Club", attack: "+1", damage: "1d4\u22121 Bludgeoning", notes: "Simple, Light", attackAbility: "str", attackBonus: 1, shown: "1d4-1" },
+      ])("takes the attack ability from the sheet's numbers: $case", ({ STR, DEX, name, attack, damage, notes, attackAbility, attackBonus, shown }) => {
+        const fields = { STR, DEX, "Wpn Name": name, "Wpn1 AtkBonus": attack, "Wpn1 Damage": damage, "Wpn Notes 1": notes }
+        expect(weaponsOf(fields)[0].weaponStats).toMatchObject({ attackAbility, proficient: true })
+        expect(shownAttack(fields)).toMatchObject({ attackBonus, damage: shown })
+        expect(shownAttack(fields).highlights).toBeUndefined()
+      })
+
+      it.each([
+        { case: "another ability", name: "Shillelagh", attack: "+6", damage: "1d8+4 Force", notes: "Simple", highlights: "Imported sheet: attack +6, damage 1d8+4 Force" },
+        { case: "an attack bonus of its own", name: "Longbow", attack: "+6", damage: "1d8+2 Piercing", notes: "Martial, Ammunition, Range (150/600)", highlights: "Imported sheet: attack +6, damage 1d8+2 Piercing" },
+        { case: "a damage bonus of its own", name: "Longsword", attack: "+5", damage: "1d8+5 Slashing", notes: "Martial", highlights: "Imported sheet: attack +5, damage 1d8+5 Slashing" },
+        { case: "attack text that isn't a bonus", name: "Net", attack: "DC 13", damage: "1d8+5 Slashing", notes: "", highlights: "Imported sheet: attack DC 13, damage 1d8+5 Slashing" },
+        { case: "no attack", name: "Longsword", attack: "", damage: "1d8+5 Slashing", notes: "", highlights: "Imported sheet: damage 1d8+5 Slashing" },
+      ])("keeps numbers that Strength and Dexterity don't give in the highlights: $case", ({ name, attack, damage, notes, highlights }) => {
+        expect(shownAttack({ "Wpn Name": name, "Wpn1 AtkBonus": attack, "Wpn1 Damage": damage, "Wpn Notes 1": notes }).highlights).toBe(highlights)
+      })
+
       it("reads the range and the attack ability from the notes", () => {
         const [bow, pike] = weaponsOf({
           "Wpn Name": "Longbow", "Wpn Notes 1": "Martial, Ammunition, Range (150/600)",

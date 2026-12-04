@@ -127,6 +127,16 @@ describe("AuthProvider — sync local characters on login", () => {
     expect(localStorage.getItem(CHARS_KEY)).toBe("[]")
   })
 
+  // Regression: the most recently saved character was uploaded first, and so became the least recent
+  it("uploads the most recently saved character last, so that it stays the most recent", async () => {
+    localStorage.setItem(CHARS_KEY, JSON.stringify([char1, char2]))
+    const { authStateCallback } = renderProvider()
+
+    await authStateCallback(testUser)
+
+    expect(mockSaveCharacterToFirebase.mock.calls.map(([character]) => character.id)).toEqual(["char-2", "char-1"])
+  })
+
   it("skips Firebase upload when there are no local characters", async () => {
     const { authStateCallback } = renderProvider()
 

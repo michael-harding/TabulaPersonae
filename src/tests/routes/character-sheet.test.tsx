@@ -20,6 +20,7 @@ vi.mock("@/lib/theme", () => ({
 }))
 
 import { createSignal } from "solid-js"
+import { useParams } from "@solidjs/router"
 import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 
@@ -218,6 +219,46 @@ describe("CharacterSheet loading", () => {
     await waitFor(() => expect(consoleError).toHaveBeenCalledWith("Failed to load character:", failure))
     await waitFor(() => expect(screen.queryByText("Loading character...")).not.toBeInTheDocument())
     consoleError.mockRestore()
+  })
+
+  // Regression: following a sidebar link to another sheet, then going Back, could show and save the other
+  // character under this one's URL
+  describe("when the sheet changes to another character before the last one has loaded", () => {
+    // Built for each load, as storage does: the sheet's store changes the object it was given
+    const loaded = () => [{ ...testCharacter }, { ...testCharacter, id: "other-id", name: "Someone Else" }]
+
+    async function leaveWhileLoading() {
+      const loads: PromiseWithResolvers<Character[]>[] = []
+      mockStorageManager.getCharacters.mockImplementation(() => {
+        loads.push(Promise.withResolvers<Character[]>())
+        return loads.at(-1)!.promise
+      })
+      const [id, setId] = createSignal("other-id")
+      vi.mocked(useParams).mockReturnValueOnce({ get id() { return id() } })
+      render(() => <CharacterSheet />)
+      setId("test-id")
+      await waitFor(() => expect(loads).toHaveLength(2))
+      return { otherLoad: loads[0], currentLoad: loads[1] }
+    }
+
+    it("shows the current one, even if the other finishes loading last", async () => {
+      const { otherLoad, currentLoad } = await leaveWhileLoading()
+      currentLoad.resolve(loaded())
+      await screen.findByRole("heading", { name: testCharacter.name })
+      otherLoad.resolve(loaded())
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(testCharacter.name)
+    })
+
+    it("keeps loading until the current one is ready, and isn't redirected when the other doesn't exist", async () => {
+      const { otherLoad, currentLoad } = await leaveWhileLoading()
+      otherLoad.resolve([])
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(screen.getByText("Loading character...")).toBeInTheDocument()
+      expect(mockNavigate).not.toHaveBeenCalled()
+      currentLoad.resolve(loaded())
+      expect(await screen.findByRole("heading", { name: testCharacter.name })).toBeInTheDocument()
+    })
   })
 
   it("names the character in the page title, and falls back to the app name when it has none", async () => {

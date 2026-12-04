@@ -60,8 +60,14 @@ describe("saveImportedCharacters", () => {
     expect(await saved).toBe(true)
     expect(imported.map((character) => character.name)).toEqual(["Frodo", "Sam"])
     expect(new Set([...imported.map((character) => character.id), "file-1", "file-2"]).size).toBe(4)
-    expect(saveCharacter.mock.calls).toEqual([[imported[0]], [imported[1]]])
     expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  // Regression: an exported list, most recently saved first, came back reversed
+  it("saves the last character first, so that the most recently saved stays the most recent", () => {
+    const { imported } = saveImportedCharacters([frodo, sam], saveCharacter)
+
+    expect(saveCharacter.mock.calls).toEqual([[imported[1]], [imported[0]]])
   })
 
   it("leaves the characters it was given untouched", () => {

@@ -72,14 +72,14 @@ test.describe("Importing JSON", () => {
     await expect(page.getByRole("heading", { name: testCharacter.name })).toBeVisible()
   })
 
-  test("several characters are all saved, and the first one is opened", async ({ page }) => {
+  test("several characters are all saved, in the same order, and the first one is opened", async ({ page }) => {
     await seedGuest(page, [])
     await page.goto("/")
     await importFile(page, jsonFile("party.json", [testCharacter, secondCharacter]))
 
     await expect(page.getByText("Imported 2 characters successfully!")).toBeVisible()
     const stored = await storedCharacters(page)
-    expect(stored.map((c) => c.name).sort()).toEqual([testCharacter.name, secondCharacter.name].sort())
+    expect(stored.map((c) => c.name)).toEqual([testCharacter.name, secondCharacter.name])
     const first = stored.find((c) => c.name === testCharacter.name)!
     await expect(page).toHaveURL(`/character/${first.id}`)
     await expect(page.getByRole("heading", { name: testCharacter.name })).toBeVisible()

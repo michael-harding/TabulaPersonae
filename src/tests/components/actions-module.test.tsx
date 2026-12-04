@@ -1660,24 +1660,26 @@ describe("ActionsModule", () => {
       expect(within(modal).getByTestId("feature-name-input")).toHaveValue("")
     })
 
-    it.each(SECTIONS)("starts an item added from $button as used for its kind", async ({ button, actionKind, label }) => {
+    it.each(SECTIONS)("starts an item added from $button as used for its kind, and equipped", async ({ button, actionKind, label }) => {
       const onUpdate = vi.fn()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={onUpdate} />)
       const modal = await add(userEvent.setup(), button, "item")
       expect(within(modal).getByTestId("item-action-kind")).toHaveTextContent(label)
       fireEvent.input(within(modal).getByTestId("item-name"), { target: { value: "Caltrops" } })
       fireEvent.click(within(modal).getByRole("button", { name: /add item/i }))
-      expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ equipment: [expect.objectContaining({ name: "Caltrops", actionKind, equipped: false })] }))
+      expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ equipment: [expect.objectContaining({ name: "Caltrops", actionKind, equipped: true })] }))
     })
 
-    it("equips an item once it's made a weapon, since only an equipped weapon has a card", async () => {
+    it("keeps the player's choice not to equip an added item when its type changes", async () => {
       const user = userEvent.setup()
       render(() => <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />)
       const modal = await add(user, "add-action-button", "item")
-      expect(within(modal).getByRole("checkbox", { name: "Currently equipped" })).not.toBeChecked()
+      const equipped = within(modal).getByRole("checkbox", { name: "Currently equipped" })
+      expect(equipped).toBeChecked()
+      fireEvent.click(equipped)
       fireEvent.click(within(modal).getByTestId("item-type"))
       fireEvent.click(within(modal).getByRole("option", { name: "Weapon" }))
-      expect(within(modal).getByRole("checkbox", { name: "Currently equipped" })).toBeChecked()
+      expect(equipped).not.toBeChecked()
     })
 
     it.each(SECTIONS.filter((section) => section.castingTime != null))("starts a spell added from $button with its casting time, prepared so that it's listed", async ({ button, castingTime }) => {

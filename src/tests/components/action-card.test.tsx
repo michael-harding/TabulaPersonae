@@ -131,6 +131,12 @@ describe("ActionCard", () => {
       expect(description).toHaveClass("line-clamp-2")
     })
 
+    // Regression: a link below the cut was a tab stop nobody could see. The e2e tests check the tab order itself
+    it("makes the cut-short description inert, since the expanded view has it all", () => {
+      render(() => <ActionCard {...makeProps({ description: "See [the rules](https://example.com)" })} />)
+      expect(screen.getByTestId("action-card-test-description")).toHaveProperty("inert", true)
+    })
+
     it("shows the description as Markdown", () => {
       render(() => <ActionCard {...makeProps({ description: "A **great** action." })} />)
       expect(screen.getByText("great").tagName).toBe("STRONG")

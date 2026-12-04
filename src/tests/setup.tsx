@@ -66,7 +66,7 @@ vi.mock("@solidjs/router", async () => {
   return {
     useNavigate: () => mockNavigate,
     useBeforeLeave: mockUseBeforeLeave,
-    useParams: () => ({ id: "test-id" }),
+    useParams: vi.fn(() => ({ id: "test-id" })),
     useSearchParams: () => [{}, vi.fn()],
     useLocation: () => ({ pathname: "/", search: "", hash: "", state: null, key: "" }),
     // An <a> with the link's own attributes (class, data-test, target, ...), so tests can check

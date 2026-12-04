@@ -24,7 +24,9 @@ vi.mock('firebase/firestore', () => ({
       this.seconds = seconds; this.nanoseconds = nanoseconds
     }
     toDate() { return new Date(this.seconds * 1000) }
-    static now() { return new MockTimestamp(Date.now() / 1000, 0) }
+    toMillis() { return this.seconds * 1000 + this.nanoseconds / 1e6 }
+    static now() { return MockTimestamp.fromMillis(Date.now()) }
+    static fromMillis(millis: number) { return new MockTimestamp(Math.floor(millis / 1000), (millis % 1000) * 1e6) }
   },
 }))
 
@@ -112,6 +114,19 @@ describe('saveCharacterToFirebase', () => {
     expect(options.merge).toBeUndefined()
     expect([...mask].sort()).toEqual(Object.keys(written).sort())
     expect(mask).toEqual(expect.arrayContaining(['name', 'abilityScores', 'userId', 'updatedAt']))
+  })
+
+  // The character list is ordered by updatedAt
+  it('gives characters saved within the same millisecond increasing times', async () => {
+    vi.useFakeTimers({ now: Date.now() + 60_000 })
+    const savedAt = Date.now()
+    try {
+      await Promise.all(['time-1', 'time-2', 'time-3'].map((id) => saveCharacterToFirebase(character(id), userId)))
+    } finally {
+      vi.useRealTimers()
+    }
+    const times = mockSetDoc.mock.calls.map(([, written]) => ((written as Record<string, unknown>).updatedAt as Timestamp).toMillis())
+    expect(times).toEqual([savedAt, savedAt + 1, savedAt + 2])
   })
 
   it('names each field as a single path segment, so a key containing a dot is not split', async () => {
