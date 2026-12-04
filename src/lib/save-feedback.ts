@@ -29,13 +29,16 @@ interface ImportedCharacters {
   saved: Promise<boolean>
 }
 
-/** Each gets a new id, so that importing never overwrites an existing character. */
+/**
+ * Each gets a new id, so that importing never overwrites an existing character. They are given the most
+ * recently saved first, so the last is saved first to keep that order.
+ */
 export function saveImportedCharacters(
   characters: Character[],
   saveCharacter: (character: Character) => Promise<boolean>,
 ): ImportedCharacters {
   const imported = characters.map((character) => ({ ...character, id: crypto.randomUUID() }))
-  const allSaved = Promise.all(imported.map((character) => saveCharacter(character)))
+  const allSaved = Promise.all([...imported].reverse().map((character) => saveCharacter(character)))
     .then((results) => results.every(Boolean))
   const description = imported.length === 1
     ? `${imported[0].name || "The imported character"} could not be saved.`

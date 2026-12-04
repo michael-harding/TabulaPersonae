@@ -33,6 +33,8 @@ function updateTabStop(wrapper: HTMLElement) {
 interface MarkdownContentProps {
   text: string
   class?: string
+  /** For a preview that cuts the text short, where a link or table past the cut would be an unseen tab stop. */
+  inert?: boolean
   "data-test"?: string
 }
 
@@ -60,6 +62,7 @@ export const MarkdownContent: Component<MarkdownContentProps> = (props) => {
       ref={root}
       data-sem="markdown-content"
       data-test={props["data-test"]}
+      inert={props.inert}
       class={cn("markdown-content text-sm", props.class)}
       // eslint-disable-next-line solid/no-innerhtml -- sanitized via DOMPurify.sanitize() above; approved exception per CONSTITUTION.md §10.3
       innerHTML={html()}

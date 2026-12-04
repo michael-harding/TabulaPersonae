@@ -47,7 +47,8 @@ async function uploadLocalCharacters(userId: string) {
   // with a connection uploads them.
   if (!navigator.onLine) return
 
-  const localChars = readLocalCharacters()
+  // The most recently saved is uploaded last, so that it stays the most recent
+  const localChars = readLocalCharacters().reverse()
   if (localChars.length === 0) return
 
   const results = await Promise.all(localChars.map(async (char) => {

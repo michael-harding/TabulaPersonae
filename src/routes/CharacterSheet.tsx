@@ -69,9 +69,14 @@ export default function CharacterSheet() {
     }
     const id = params.id
     const sm = storageManager()
+    // A link in the sidebar, or the browser's Back, changes the id without remounting the sheet. A load still
+    // running for the last id must then change nothing, or its character would be shown and saved under this URL
+    let isCurrent = true
+    onCleanup(() => { isCurrent = false })
     setIsLoading(true)
     sm.getCharacters()
       .then(async (allChars) => {
+        if (!isCurrent) return
         setCharacters(allChars)
         const found = allChars.find((c) => c.id === id)
         if (found) {
@@ -79,6 +84,7 @@ export default function CharacterSheet() {
         } else {
           // Fallback for characters created offline and not yet in the query cache
           const single = await sm.getCharacter(id!)
+          if (!isCurrent) return
           if (single) {
             setCharStore("data", reconcile(single))
           } else {
@@ -87,7 +93,7 @@ export default function CharacterSheet() {
         }
       })
       .catch((error) => console.error("Failed to load character:", error))
-      .finally(() => setIsLoading(false))
+      .finally(() => { if (isCurrent) setIsLoading(false) })
   })
 
   createEffect(() => {

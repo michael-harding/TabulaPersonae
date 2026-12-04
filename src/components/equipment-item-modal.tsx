@@ -287,8 +287,6 @@ function EquipmentForm(props: EquipmentFormProps) {
   const handleTypeChange = (type: string) => {
     setFormData("type", type as EquipmentType)
     if (type === "weapon") {
-      // Only an equipped weapon has an action card
-      if (!props.editing && props.initialData.actionKind) setFormData("equipped", true)
       if (!formData.weaponStats) setFormData("weaponStats", { damage: "", damageType: "slashing", weaponRange: "5 ft", attackAbility: "str", proficient: true })
     } else {
       if (formData.weaponStats) setFormData("weaponStats", undefined)
@@ -908,7 +906,7 @@ function EquipmentForm(props: EquipmentFormProps) {
 }
 
 function formDataFromItem(item: Equipment | null, initialActionKind: ActionKind | undefined): EquipmentFormData {
-  if (!item) return { ...defaultEquipmentForm, actionKind: initialActionKind ?? "" }
+  if (!item) return { ...defaultEquipmentForm, actionKind: initialActionKind ?? "", equipped: initialActionKind != null }
   return {
     name: item.name,
     quantity: item.quantity,
@@ -1066,7 +1064,7 @@ function magicFields(formData: EquipmentFormData) {
 interface EquipmentItemModalProps {
   open: boolean
   editingItem: Equipment | null
-  /** What a new item starts out used as. */
+  /** What a new item starts out used as. It then also starts equipped, as a weapon needs to be to have an action card. */
   initialActionKind?: ActionKind
   spells: readonly Spell[]
   onSave: (item: Equipment) => void

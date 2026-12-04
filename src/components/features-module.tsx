@@ -1196,8 +1196,8 @@ function FeatureForm(props: FeatureFormProps) {
       </div>
 
       <ModalFooter>
-        <Button variant="outline" onClick={props.onCancel}>Cancel</Button>
-        <Button onClick={handleSubmit}>Save</Button>
+        <Button data-test="feature-form-cancel" variant="outline" onClick={props.onCancel}>Cancel</Button>
+        <Button data-test="feature-form-submit" onClick={handleSubmit}>Save</Button>
       </ModalFooter>
     </div>
   )

@@ -31,13 +31,22 @@ const CHARACTERS_COLLECTION = 'characters';
 // never seen — set by another device or a newer app version — which must be left alone.
 const knownFields = new Map<string, Set<string>>();
 
+let lastUpdatedAt = 0
+
+// Characters saved together (an import, a sign-in's upload) can share a millisecond, which would leave their
+// order in the character list to chance
+function nextUpdatedAt(): Timestamp {
+  lastUpdatedAt = Math.max(Date.now(), lastUpdatedAt + 1)
+  return Timestamp.fromMillis(lastUpdatedAt)
+}
+
 export async function saveCharacterToFirebase(character: Character, userId: string): Promise<boolean> {
   try {
     const rawData = { ...character, userId };
     // Firestore rejects undefined values, which the JSON round trip drops. updatedAt is set afterwards, as
     // the round trip would turn the Timestamp into a plain object.
     const characterData = JSON.parse(JSON.stringify(rawData));
-    characterData.updatedAt = Timestamp.now();
+    characterData.updatedAt = nextUpdatedAt();
 
     if (character.id) {
       const characterRef = doc(getDb(), CHARACTERS_COLLECTION, character.id);

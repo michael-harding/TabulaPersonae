@@ -53,7 +53,7 @@ function SidebarLink(props: { href: string; "data-test": string; onFollow: () =>
     props.onFollow()
   }
   return (
-    <A href={props.href} data-test={props["data-test"]} class={cn(ROW, CURRENT_PAGE)} onClick={handleClick}>
+    <A href={props.href} data-sem="sidebar-link" data-test={props["data-test"]} class={cn(ROW, CURRENT_PAGE)} onClick={handleClick}>
       {props.children}
     </A>
   )

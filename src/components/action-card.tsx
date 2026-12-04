@@ -530,7 +530,7 @@ export function ActionCard(props: ActionCardProps) {
             <Show when={props.description}>
               {/* The line clamp doesn't count a table's or code block's lines, so max-h cuts those short. It
                   leaves room for two lines with a paragraph or heading gap between them */}
-              {(description) => <MarkdownContent text={description()} class="max-h-11 text-xs line-clamp-2" data-test={hook("description", false)} />}
+              {(description) => <MarkdownContent inert text={description()} class="max-h-11 text-xs line-clamp-2" data-test={hook("description", false)} />}
             </Show>
           }
         >

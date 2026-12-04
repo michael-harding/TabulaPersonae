@@ -50,38 +50,55 @@ function weaponRangeFromNotes(notes: string): string {
   return /\bthrown\b/i.test(notes) ? `${reach}, thrown ${range} ft` : `${range} ft`
 }
 
+const TRAILING_MODIFIER = /\s*([+\-\u2212])\s*(\d+)$/
+
 /**
  * The sheet gives a weapon's final attack bonus and damage, while the app adds the ability modifier,
- * proficiency and magic bonus itself, so they are taken back out. Anything else the sheet included, such as
- * a fighting style, is lost.
+ * proficiency and magic bonus itself, so they are taken back out. The notes rarely name the ability (a Monk's
+ * Unarmed Strike has none), so it is the one that gives the sheet's numbers. Numbers that none gives, such as
+ * with Shillelagh or a fighting style, are kept in the highlights.
  */
 function weaponFieldsFromRow(
   row: WeaponRow,
   character: Pick<ParsedCharacter, "abilityScores" | "proficiencyBonus" | "level">,
 ): Pick<Equipment, "type" | "equipped" | "weaponStats" | "highlights" | "description" | "magic" | "requiresAttunement" | "modifiers"> {
+  type AttackAbility = NonNullable<Equipment["weaponStats"]>["attackAbility"]
   const { bonus: attackBonus, note } = parseWeaponAttackField(row.attack)
   const { damage, damageType } = parseDamageTypeField(row.damage)
-  const attackAbility = /\bfinesse\b/i.test(row.notes) ? "finesse" : /\bammunition\b/i.test(row.notes) ? "dex" : "str"
   const strength = getAbilityModifier(character.abilityScores?.strength ?? 10)
   const dexterity = getAbilityModifier(character.abilityScores?.dexterity ?? 10)
-  const abilityModifier = attackAbility === "str" ? strength : attackAbility === "dex" ? dexterity : Math.max(strength, dexterity)
+  const abilityModifiers: Record<AttackAbility, number> = { str: strength, dex: dexterity, finesse: Math.max(strength, dexterity) }
   const magicBonus = Number(/\+([1-3])\b/.exec(row.name)?.[1] ?? 0)
   const proficiencyBonus = character.proficiencyBonus ?? getProficiencyBonus(character.level ?? 1)
   // An unarmed strike's damage is a number, with no dice
-  const baseDamage = /^\d+$/.test(damage)
-    ? String(Math.max(0, Number(damage) - abilityModifier - magicBonus))
-    : damage.replace(/\s*[+\-\u2212]\s*\d+$/, "")
+  const isFlatDamage = /^\d+$/.test(damage)
+  const [, damageSign, damageMagnitude] = TRAILING_MODIFIER.exec(damage) ?? []
+  const damageModifier = Number(damageMagnitude ?? 0) * (damageSign === "+" ? 1 : -1)
+
+  const givesSheetNumbers = (ability: AttackAbility) => {
+    const bonus = abilityModifiers[ability] + magicBonus
+    const givesAttack = attackBonus == null || attackBonus === bonus || attackBonus === bonus + proficiencyBonus
+    const givesDamage = !damage || (isFlatDamage ? Number(damage) >= bonus : damageModifier === bonus)
+    return givesAttack && givesDamage
+  }
+  const abilityFromNotes = /\bfinesse\b/i.test(row.notes) ? "finesse" : /\bammunition\b/i.test(row.notes) ? "dex" : "str"
+  // Finesse is before Dexterity because a weapon that isn't a bow uses Dexterity by choice
+  const matchingAbility = ([abilityFromNotes, "finesse", "dex", "str"] as const).find(givesSheetNumbers)
+  const attackAbility = matchingAbility ?? abilityFromNotes
+  const addedByApp = abilityModifiers[attackAbility] + magicBonus
+  const sheetNumbers = [row.attack && `attack ${row.attack}`, row.damage && `damage ${row.damage}`].filter(Boolean).join(", ")
+  const highlights = matchingAbility ? note : `Imported sheet: ${sheetNumbers}`
   return {
     type: "weapon",
     equipped: true,
     weaponStats: {
-      damage: baseDamage,
+      damage: isFlatDamage ? String(Math.max(0, Number(damage) - addedByApp)) : damage.replace(TRAILING_MODIFIER, ""),
       damageType,
       weaponRange: weaponRangeFromNotes(row.notes),
       attackAbility,
-      proficient: attackBonus == null || attackBonus - abilityModifier - magicBonus >= proficiencyBonus,
+      proficient: attackBonus == null || attackBonus - addedByApp >= proficiencyBonus,
     },
-    ...(note ? { highlights: note } : {}),
+    ...(highlights ? { highlights } : {}),
     description: row.notes,
     ...(magicBonus > 0 ? { magic: true, requiresAttunement: false, modifiers: { weaponBonus: magicBonus } } : {}),
   }

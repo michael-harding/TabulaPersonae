@@ -50,17 +50,18 @@ const SPELL_CASTING_TIMES: Partial<Record<ActionKind, string>> = {
 function AddMenu(props: AddMenuProps) {
   // The form opens once the closing menu has handed focus back to the button, so that the form can return
   // it there: a menu item would be gone by then. Reopening the menu first drops the choice.
-  let chosen: AddChoice | undefined
+  // Null unless the menu is closing on a choice
+  let chosen: AddChoice | null = null
   const openChosen = () => {
     const choice = chosen
     const onChoose = props.onChoose
-    chosen = undefined
+    chosen = null
     // After the menu's own focus hand-back, which follows its onCloseAutoFocus
     if (choice) queueMicrotask(() => onChoose(choice))
   }
   return (
-    <DropdownMenu onOpenChange={(open: boolean) => { if (open) chosen = undefined }}>
-      <DropdownMenuTrigger as={Button} data-test={props["data-test"]} variant="outline" size="sm" class="gap-1 h-7 ml-auto">
+    <DropdownMenu onOpenChange={(open: boolean) => { if (open) chosen = null }}>
+      <DropdownMenuTrigger as={Button} data-sem="add-menu" data-test={props["data-test"]} variant="outline" size="sm" class="gap-1 h-7 ml-auto">
         <Plus class="h-3 w-3" aria-hidden="true" />
         {props.label}
       </DropdownMenuTrigger>
@@ -281,7 +282,9 @@ export function ActionsModule(props: ActionsModuleProps) {
     toDraft,
     onUpdate: (c) => props.onUpdate(c),
   })
+  // Null while no form for a new entry is open
   const [adding, setAdding] = createSignal<{ choice: AddChoice; kind: ActionKind } | null>(null)
+  // Null when what is being added, if anything, is not a feature
   const addingFeatureKind = (): FeatureKind | null => {
     const choice = adding()?.choice
     return choice == null || choice === 'spell' || choice === 'item' ? null : choice
