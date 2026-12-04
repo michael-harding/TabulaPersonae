@@ -72,6 +72,12 @@ describe("spellFromForm", () => {
     expect(spell.highlights).toBeUndefined()
   })
 
+  it("keeps a trigger only on a spell cast as a reaction", () => {
+    expect(spellFromForm(makeForm({ castingTime: "1 reaction", trigger: " When hit " })).trigger).toBe("When hit")
+    expect(spellFromForm(makeForm({ castingTime: "1 reaction", trigger: " " })).trigger).toBeUndefined()
+    expect(spellFromForm(makeForm({ castingTime: "1 action", trigger: "When hit" }), makeSpell({ trigger: "When hit" })).trigger).toBeUndefined()
+  })
+
   it("keeps a recurring flag only with an amount", () => {
     const spell = spellFromForm(makeForm({ damage: " ", damageRecurring: true, gain: "", gainRecurring: true }))
     expect(spell.damageRecurring).toBeUndefined()
@@ -228,6 +234,17 @@ describe("SpellEditModal", () => {
     expect(screen.getByRole("combobox", { name: "Attack/Save" })).toHaveValue("Dex Save")
     fireEvent.click(screen.getByTestId("spell-form-submit"))
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ attackSave: "Dex Save" }))
+  })
+
+  it("offers a Trigger only while the casting time is a reaction", () => {
+    const onSave = vi.fn()
+    render(() => <SpellEditModal open spell={makeSpell()} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
+    expect(screen.queryByLabelText("Trigger")).not.toBeInTheDocument()
+    fireEvent.focus(screen.getByRole("combobox", { name: "Casting Time" }))
+    fireEvent.click(screen.getByRole("option", { name: "1 reaction" }))
+    fireEvent.input(screen.getByLabelText("Trigger"), { target: { value: "When you are hit" } })
+    fireEvent.click(screen.getByTestId("spell-form-submit"))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ castingTime: "1 reaction", trigger: "When you are hit" }))
   })
 
   it("does not save a spell without a name, and says why", () => {

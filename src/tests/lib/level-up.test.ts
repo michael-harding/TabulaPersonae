@@ -169,8 +169,7 @@ describe("getLevelUpSummary", () => {
   it("calls out custom attack bonuses and DCs when the proficiency bonus changes", () => {
     const character = makeCharacter({
       level: 4,
-      attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "custom", attackBonus: 5 }],
-      bonusActions: [{ id: "b1", name: "Shove", type: "ability", description: "", attackRoll: true, attackAbility: "strength" }],
+      classFeatures: [makeFeature({ id: "a1", name: "Bite", attackRoll: true, attackAbility: "custom", attackBonus: 5 }), makeFeature({ id: "b1", name: "Shove", attackRoll: true, attackAbility: "strength" })],
       feats: [makeFeature({ id: "breath", name: "Breath Weapon", source: "feat", saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13 })],
     })
     const summary = summarize(character, { level: 5 })
@@ -182,12 +181,11 @@ describe("getLevelUpSummary", () => {
 
   // Regression: an Attack/Save the migration couldn't make a save of moved to Highlights, and its DC
   // was no longer called out
-  it("calls out a DC typed into a feature's or custom action's highlights when the proficiency bonus changes", () => {
+  it("calls out a DC typed into a feature's highlights when the proficiency bonus changes", () => {
     const character = makeCharacter({
       level: 4,
-      attacks: [{ id: "a1", name: "Breath Weapon", type: "attack", description: "", highlights: "DC 13" }],
+      classFeatures: [makeFeature({ id: "a1", name: "Breath Weapon", highlights: "DC 13" }), makeFeature({ id: "f2", name: "Rage", highlights: "Advantage on STR checks" })],
       feats: [makeFeature({ id: "f1", name: "Poisoner", source: "feat", highlights: "Coats a weapon.\nConstitution saving throw DC 14 (half on a success)" })],
-      classFeatures: [makeFeature({ id: "f2", name: "Rage", highlights: "Advantage on STR checks" })],
     })
     const summary = summarize(character, { level: 5 })
     expect(manual(summary, "typed-dc-a1")).toMatchObject({ label: "Breath Weapon Highlights", value: "DC 13", reason: "Entered by hand" })
@@ -198,15 +196,15 @@ describe("getLevelUpSummary", () => {
   })
 
   it("doesn't call out custom attack bonuses when the proficiency bonus stays", () => {
-    const character = makeCharacter({ level: 2, attacks: [{ id: "a1", name: "Bite", type: "attack", description: "", attackRoll: true, attackAbility: "custom", attackBonus: 5 }] })
+    const character = makeCharacter({ level: 2, classFeatures: [makeFeature({ id: "a1", name: "Bite", attackRoll: true, attackAbility: "custom", attackBonus: 5 })] })
     expect(summarize(character, { level: 3 }).manualValues).toEqual([])
   })
 
-  it("lists the calculated attack bonuses and save DCs of features and custom actions that change", () => {
+  it("lists the calculated attack bonuses and save DCs of features that change", () => {
     const character = makeCharacter({
       level: 4,
       abilityScores: { strength: 16, dexterity: 10, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 },
-      bonusActions: [{ id: "b1", name: "Shove", type: "ability", description: "", attackRoll: true, attackAbility: "strength" }],
+      classFeatures: [makeFeature({ id: "b1", name: "Shove", attackRoll: true, attackAbility: "strength" })],
       feats: [makeFeature({ id: "breath", name: "Breath Weapon", source: "feat", saveAbility: "dexterity", saveDCAbility: "constitution" })],
     })
     const summary = summarize(character, { level: 5 })

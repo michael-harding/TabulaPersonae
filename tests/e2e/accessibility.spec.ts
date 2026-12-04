@@ -166,6 +166,29 @@ test.describe("Modals", () => {
   })
 })
 
+// ACCESSIBILITY.md §7: one modal of each kind, since every form of a kind opens and closes alike. Only
+// attribution has a ModalTrigger, which Kobalte returns focus to by itself.
+test.describe("Closing a modal returns focus to what opened it", () => {
+  for (const name of ["reaction-add", "reaction-add-spell", "feature-edit", "spell-edit", "spell-slots", "item-edit-weapon", "rest-short", "level-up", "import", "attribution"]) {
+    test(name, async ({ page }) => {
+      // What opened it is the last button clicked on the page itself: a menu's item, or a button in the
+      // sidebar, is gone once the modal is open, and its own opener stands for it
+      await page.addInitScript(() => {
+        document.addEventListener("click", (e) => {
+          const button = (e.target as Element).closest("button")
+          if (button && !button.closest("[role=dialog], [role=menu]")) document.documentElement.dataset.opener = button.dataset.test
+        }, true)
+      })
+      await openModal(page, byName(name))
+      await expect(page.getByRole("dialog").locator(":focus")).toHaveCount(1)
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      const opener = await page.evaluate(() => document.documentElement.dataset.opener)
+      await expect(page.locator(`[data-test="${opener}"]`)).toBeFocused()
+    })
+  }
+})
+
 test.describe("Popups", () => {
   for (const overlay of OVERLAYS) {
     const tag = overlay.name === "sidebar-menu" ? "@mobile " : ""

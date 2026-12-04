@@ -52,7 +52,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("@mobile opens over the card from its top edge, centered on it, inside the viewport", async ({ page }) => {
-    const card = page.locator('[data-test="action-card-attack-atk1"]')
+    const card = page.locator('[data-test="action-card-feature-atk1"]')
     // Mid-screen, with room below: near the bottom it opens upward instead (tested below)
     await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
     await card.getByRole("button", { name: "Longbow Strike" }).click()
@@ -75,7 +75,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("@mobile near the bottom of the screen, opens upward from the card's top edge", async ({ page }) => {
-    const card = page.locator('[data-test="action-card-attack-atk1"]')
+    const card = page.locator('[data-test="action-card-feature-atk1"]')
     const viewport = page.viewportSize()!
     // Leave only the card's header showing at the bottom of the screen
     const top = (await card.boundingBox())!.y
@@ -91,7 +91,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("@mobile a click outside closes it, without opening the card the click lands on", async ({ page }) => {
-    const card = page.locator('[data-test="action-card-attack-atk1"]')
+    const card = page.locator('[data-test="action-card-feature-atk1"]')
     await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
     await card.getByRole("button", { name: "Longbow Strike" }).click()
     await expect(page.getByRole("dialog", { name: "Longbow Strike" })).toBeVisible()
@@ -107,7 +107,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("@mobile closing returns focus to the card's name", async ({ page }) => {
-    const name = page.locator('[data-test="action-card-attack-atk1"]').getByRole("button", { name: "Longbow Strike" })
+    const name = page.locator('[data-test="action-card-feature-atk1"]').getByRole("button", { name: "Longbow Strike" })
     await name.click()
     await page.getByRole("button", { name: "Close Longbow Strike" }).click()
     await expect(page.getByRole("dialog")).toBeHidden()
@@ -115,7 +115,7 @@ test.describe("Action card expanded view", () => {
   })
 
   test("opens from the keyboard and closes on Escape", async ({ page }) => {
-    const name = page.locator('[data-test="action-card-attack-atk1"]').getByRole("button", { name: "Longbow Strike" })
+    const name = page.locator('[data-test="action-card-feature-atk1"]').getByRole("button", { name: "Longbow Strike" })
     await name.focus()
     await page.keyboard.press("Enter")
     await expect(page.getByRole("dialog", { name: "Longbow Strike" })).toBeVisible()
@@ -131,9 +131,9 @@ test.describe("Action card type badge", () => {
       await page.setViewportSize({ width, height: 800 })
       await seedGuest(page, testCharacter, { expandSections: true })
       await openSheet(page, testCharacter.id)
-      const card = (await page.locator('[data-test="action-card-attack-atk1"]').boundingBox())!
-      const name = (await page.locator('[data-test="action-card-attack-atk1-name"]').boundingBox())!
-      const badge = (await page.locator('[data-test="action-card-attack-atk1-type"]').boundingBox())!
+      const card = (await page.locator('[data-test="action-card-feature-atk1"]').boundingBox())!
+      const name = (await page.locator('[data-test="action-card-feature-atk1-name"]').boundingBox())!
+      const badge = (await page.locator('[data-test="action-card-feature-atk1-type"]').boundingBox())!
 
       // The card's 12px padding and 1px border
       expect(Math.abs(badge.y - card.y - 13)).toBeLessThanOrEqual(1)
@@ -153,7 +153,7 @@ test.describe("Sheet colour in popups", () => {
     // A module's card is always outlined in the sheet's primary colour
     const sheetPrimary = await borderColor(page.locator('[data-test="actions-module"]'))
 
-    await page.locator('[data-test="action-card-attack-atk1"]').getByRole("button", { name: "Longbow Strike" }).click()
+    await page.locator('[data-test="action-card-feature-atk1"]').getByRole("button", { name: "Longbow Strike" }).click()
     const view = page.getByRole("dialog", { name: "Longbow Strike" })
     await expect(view).toBeVisible()
     expect(await borderColor(view)).toBe(sheetPrimary)

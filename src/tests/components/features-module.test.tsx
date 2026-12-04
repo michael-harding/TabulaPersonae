@@ -1042,6 +1042,37 @@ describe("FeaturesModule", () => {
       expect(featureFromForm({ ...defaultFeatureForm, name: "Tough", highlights: " +2 HP/level " }, { source: "feat" }).highlights).toBe("+2 HP/level")
     })
 
+    it("keeps a trigger only on a reaction", () => {
+      const form = { ...actionForm, trigger: " When hit " }
+      expect(featureFromForm({ ...form, actionKind: "reaction" }, { source: "feat" }).trigger).toBe("When hit")
+      expect(featureFromForm({ ...form, actionKind: "reaction", trigger: " " }, { source: "feat" }).trigger).toBeUndefined()
+      expect(featureFromForm({ ...form, actionKind: "action" }, { source: "feat" }).trigger).toBeUndefined()
+    })
+
+    const dodge = makeFeature({ id: "dodge", name: "Uncanny Dodge", featureType: "Action", actionKind: "reaction", trigger: "When hit" })
+
+    it("lists a reaction's trigger, and saves a change to it", () => {
+      const onUpdate = vi.fn()
+      render(() => <FeaturesModule character={makeCharacter({ classFeatures: [dodge] })} onUpdate={onUpdate} />)
+      expect(screen.getByTestId("feature-trigger-dodge")).toHaveTextContent("Trigger: When hit")
+      fireEvent.click(screen.getByRole("button", { name: "Edit Uncanny Dodge" }))
+      const modal = screen.getByRole("dialog")
+      expect(within(modal).getByLabelText("Trigger")).toHaveValue("When hit")
+      fireEvent.input(within(modal).getByLabelText("Trigger"), { target: { value: "When an attacker hits" } })
+      fireEvent.click(within(modal).getByRole("button", { name: "Save" }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ classFeatures: [expect.objectContaining({ id: "dodge", trigger: "When an attacker hits" })] }))
+    })
+
+    it("offers a Trigger only for a reaction", () => {
+      render(() => <FeaturesModule character={makeCharacter({ classFeatures: [dodge] })} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Edit Uncanny Dodge" }))
+      const modal = screen.getByRole("dialog")
+      expect(within(modal).getByLabelText("Trigger")).toBeInTheDocument()
+      fireEvent.click(within(modal).getByTestId("feature-action-kind-select"))
+      fireEvent.click(within(modal).getByRole("option", { name: "Action" }))
+      expect(within(modal).queryByLabelText("Trigger")).not.toBeInTheDocument()
+    })
+
     it("round-trips through featureToForm", () => {
       const feature = makeFeature({
         featureType: "Action", actionKind: "action", type: "Attack", range: "15 ft", attackRoll: true, attackAbility: "custom", attackBonus: 5,

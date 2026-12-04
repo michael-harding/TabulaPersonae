@@ -19,6 +19,7 @@ async function openAddAction(page: Page): Promise<{ dialog: Locator; description
   await openSheet(page, id)
   await page.locator('[data-test="actions-module-edit"]').click()
   await page.locator('[data-test="add-action-button"]').click()
+  await page.locator('[data-test="add-action-button-class-feature"]').click()
   const dialog = page.getByRole("dialog")
   await finishAnimations(page)
   return { dialog, description: dialog.getByLabel("Description", { exact: true }) }
@@ -47,7 +48,7 @@ test("a description grows to fit pasted and typed text, and fits it again when t
 
   expect((await axeBuilder(page).include("[role=dialog]").analyze()).violations).toEqual([])
 
-  await dialog.getByLabel("Action Name").fill("Darkvision")
+  await dialog.locator('[data-test="feature-name-input"]').fill("Darkvision")
   await dialog.getByRole("button", { name: /^(add|save)/i }).click()
   await expect(dialog).toBeHidden()
 
@@ -62,8 +63,10 @@ test("a description grows to fit pasted and typed text, and fits it again when t
 test("typing at the end of a long description leaves the modal scrolled where it was", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 600 })
   const { dialog, description } = await openAddAction(page)
-  await description.fill(longText(12))
-  await dialog.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await description.fill(longText(40))
+  // The caret has to be in view, or typing would rightly scroll to it
+  await description.evaluate((el) => el.scrollIntoView({ block: "end" }))
+  await dialog.evaluate((el) => { el.scrollTop += 50 })
   await description.press("ControlOrMeta+End")
   const scrolled = await dialog.evaluate((el) => el.scrollTop)
   expect(scrolled).toBeGreaterThan(0)

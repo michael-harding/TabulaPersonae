@@ -130,48 +130,79 @@ test.describe("Combat tab", () => {
     expect((await storedCharacter(page, id)).skills.arcana).toEqual({ proficient: true, expertise: true })
   })
 
-  test("adding, renaming and deleting an action", async ({ page }) => {
+  test("@mobile adding an action as a feature, and renaming it from its card", async ({ page }) => {
     await open(page)
     await page.locator('[data-test="actions-module-edit"]').click()
     await page.locator('[data-test="add-action-button"]').click()
+    await page.getByRole("menuitem", { name: "Class Feature" }).click()
     const dialog = page.getByRole("dialog")
-    await dialog.getByLabel("Action Name").fill("Shove")
-    await dialog.getByRole("button", { name: /^(add|save)/i }).click()
+    await expect(dialog.locator('[data-test="feature-action-kind-select"]')).toHaveText("Action")
+    await expect(dialog.locator('[data-test="feature-name-input"]')).toHaveValue("")
+    await dialog.locator('[data-test="feature-name-input"]').fill("Shove")
+    await dialog.getByRole("button", { name: "Save" }).click()
     await expect(dialog).toBeHidden()
-    // An action added in edit mode is saved with the module
-    await page.locator('[data-test="actions-module-save"]').click()
 
+    // It's saved at once, without saving the module
     await reload(page)
-    const shove = (await storedCharacter(page, id)).attacks.find((a) => a.name === "Shove")
-    expect(shove).toBeDefined()
-    const card = actionCard(page, `attack-${shove!.id}`)
+    const shove = (await storedCharacter(page, id)).classFeatures?.find((feature) => feature.name === "Shove")
+    expect(shove).toMatchObject({ featureType: "Action", actionKind: "action" })
+    const card = actionCard(page, `feature-${shove!.id}`)
     await expect(card).toContainText("Shove")
 
     // Edit is in the card's expanded view, which opens over the card
     await card.getByRole("button", { name: "Shove" }).click()
     await page.getByRole("button", { name: "Edit Shove" }).click()
-    await dialog.getByLabel("Action Name").fill("Grapple")
-    await dialog.getByRole("button", { name: /^(add|save)/i }).click()
+    await dialog.locator('[data-test="feature-name-input"]').fill("Grapple")
+    await dialog.getByRole("button", { name: "Save" }).click()
     await reload(page)
     await expect(card).toContainText("Grapple")
     await expect(card).not.toContainText("Shove")
+  })
 
-    await card.getByRole("button", { name: "Grapple" }).click()
-    await page.getByRole("button", { name: "Edit Grapple" }).click()
-    await confirmClick(dialog.locator('[data-test="action-form-delete"]'))
+  test("adding a reaction spell and a weapon from the Actions module", async ({ page }) => {
+    await open(page)
+    await page.locator('[data-test="actions-module-edit"]').click()
+    const dialog = page.getByRole("dialog")
+
+    // From the keyboard, which must land in the form and come back to the Add button
+    const addReaction = page.locator('[data-test="add-reaction-button"]')
+    await addReaction.focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("menuitem", { name: "Spell" }).press("Enter")
+    await expect(dialog.locator('[data-test="spell-casting-time-combobox"]')).toHaveValue("1 reaction")
+    await expect(dialog.locator(":focus")).toHaveCount(1)
+    await dialog.locator('[data-test="spell-name"]').fill("Shield")
+    await dialog.getByLabel("Trigger").fill("When you are hit by an attack roll")
+    await dialog.locator('[data-test="spell-form-submit"]').click()
+    await expect(dialog).toBeHidden()
+    await expect(addReaction).toBeFocused()
+
+    await page.locator('[data-test="add-action-button"]').click()
+    await page.getByRole("menuitem", { name: "Item" }).click()
+    await dialog.locator('[data-test="item-name"]').fill("Whip")
+    await dialog.locator('[data-test="item-type"]').click()
+    await page.getByRole("option", { name: "Weapon" }).click()
+    await dialog.getByRole("button", { name: "Add Item" }).click()
+    await expect(dialog).toBeHidden()
+
     await reload(page)
-    await expect(card).toHaveCount(0)
-    expect((await storedCharacter(page, id)).attacks.map((a) => a.name)).not.toContain("Grapple")
+    const stored = await storedCharacter(page, id)
+    const shield = stored.spells.find((spell) => spell.name === "Shield")
+    const whip = stored.equipment.find((item) => item.name === "Whip")
+    expect(shield).toMatchObject({ castingTime: "1 reaction", trigger: "When you are hit by an attack roll", prepared: true })
+    expect(whip).toMatchObject({ type: "weapon", actionKind: "action", equipped: true })
+    await expect(actionCard(page, `reaction-spell-${shield!.id}`)).toContainText("Trigger: When you are hit by an attack roll")
+    await expect(actionCard(page, `weapon-${whip!.id}`)).toBeVisible()
   })
 
   test("restoring a use of a limited-use action", async ({ page }) => {
     await open(page)
     // All 3 uses of Speak with Animals are spent
-    await actionCard(page, "other-oa1").getByRole("button", { name: "Charge spent (click to restore)" }).first().click()
+    await actionCard(page, "feature-oa1").getByRole("button", { name: "Charge spent (click to restore)" }).first().click()
 
     await reload(page)
-    await expect(actionCard(page, "other-oa1").getByRole("button", { name: "Charge available (click to use)" })).toHaveCount(1)
-    expect((await storedCharacter(page, id)).otherActions.find((a) => a.name === "Speak with Animals")?.spentUses).toBe(2)
+    await expect(actionCard(page, "feature-oa1").getByRole("button", { name: "Charge available (click to use)" })).toHaveCount(1)
+    expect((await storedCharacter(page, id)).classFeatures?.find((feature) => feature.name === "Speak with Animals")?.spentUses).toBe(2)
   })
 
   test("@mobile casting a spell with a chosen higher slot", async ({ page }) => {

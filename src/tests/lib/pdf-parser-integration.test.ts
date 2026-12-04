@@ -10,6 +10,7 @@ import { resolve } from "path"
 import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, type PDFObject } from "pdf-lib"
 import { describe, it, expect } from "vitest"
 
+import { getEquippedWeaponAttacks } from "@/lib/character-utils"
 import { parsePdfBuffer, mergeWithDefault } from "@/lib/pdf-parser"
 
 const PDF_PATH = resolve(__dirname, "../test-for-import.pdf")
@@ -253,6 +254,17 @@ describe("PDF parser integration — Urush Greenshield (D&D Beyond export)", () 
     })
   })
 
+  describe("weapons", () => {
+    it("makes the listed Longsword a weapon with the sheet's attack, and adds the Unarmed Strike", async () => {
+      const character = mergeWithDefault(await parsePdfBuffer(loadTestPdf()))
+      expect(character.equipment.filter((item) => item.name === "Longsword")).toHaveLength(1)
+      expect(getEquippedWeaponAttacks(character)).toEqual([
+        expect.objectContaining({ name: "Longsword", attackBonus: 4, damage: "1d8+2", damageType: "Slashing", description: "Martial, Versatile, Sap" }),
+        expect.objectContaining({ name: "Unarmed Strike", attackBonus: 4, damage: "1+2", damageType: "Bludgeoning" }),
+      ])
+    })
+  })
+
   describe("mergeWithDefault produces a valid Character", () => {
     it("produces a complete, Firebase-safe character with no undefined values", async () => {
       const file = loadTestPdf()
@@ -283,7 +295,6 @@ describe("PDF parser integration — Urush Greenshield (D&D Beyond export)", () 
       expect(hasUndefined(reparsed)).toBeNull()
 
       // Verify arrays are arrays (not undefined)
-      expect(Array.isArray(character.attacks)).toBe(true)
       expect(Array.isArray(character.spells)).toBe(true)
       expect(Array.isArray(character.equipment)).toBe(true)
     })

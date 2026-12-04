@@ -3,7 +3,7 @@ import { axe } from "vitest-axe"
 
 import { RestModal } from "@/components/rest-modal"
 import { createDefaultCharacter } from "@/lib/character-types"
-import type { Character, Attack, BonusAction, Feature, Equipment, OtherAction, Spell } from "@/lib/character-types"
+import type { Character, Feature, Equipment, Spell } from "@/lib/character-types"
 import { getSpellSlots, makeSpellcastingFeature } from "@/lib/character-utils"
 
 import { render, screen, fireEvent, within, cleanupPortals } from "../test-utils"
@@ -25,18 +25,6 @@ function makeCharacter(overrides: Partial<Character> = {}): Character {
     abilityScores: { ...createDefaultCharacter().abilityScores, constitution: 14 }, // +2 mod
     ...overrides,
   }
-}
-
-function makeAttack(overrides: Partial<Attack> = {}): Attack {
-  return { id: "a1", name: "Lay on Hands", type: "class-feature", description: "", ...overrides }
-}
-
-function makeBonusAction(overrides: Partial<BonusAction> = {}): BonusAction {
-  return { id: "b1", name: "Second Wind", type: "class-feature", description: "", ...overrides }
-}
-
-function makeOtherAction(overrides: Partial<OtherAction> = {}): OtherAction {
-  return { id: "o1", name: "Speak with Animals", type: "ability", description: "", ...overrides }
 }
 
 function makeFeature(overrides: Partial<Feature> = {}): Feature {
@@ -100,7 +88,7 @@ describe("RestModal", () => {
 
     it("lists actions with rechargeOn 'short-rest' in the features section", () => {
       const char = makeCharacter({
-        attacks: [makeAttack({ rechargeOn: "short-rest", name: "Action Shot" })],
+        classFeatures: [makeFeature({ actionKind: "action", rechargeOn: "short-rest", name: "Action Shot" })],
       })
       openModal(char)
       expect(within(getDialog()).getByText("Action Shot")).toBeInTheDocument()
@@ -108,7 +96,7 @@ describe("RestModal", () => {
 
     it("does not list actions with rechargeOn 'long-rest' in short rest features", () => {
       const char = makeCharacter({
-        attacks: [makeAttack({ rechargeOn: "long-rest", name: "Arcane Recovery" })],
+        classFeatures: [makeFeature({ actionKind: "action", rechargeOn: "long-rest", name: "Arcane Recovery" })],
       })
       openModal(char)
       expect(within(getDialog()).queryByText("Arcane Recovery")).not.toBeInTheDocument()
@@ -122,13 +110,13 @@ describe("RestModal", () => {
     it("calls onRest with uses reset for short-rest actions on confirm with 0 dice", () => {
       const onRest = vi.fn()
       const char = makeCharacter({
-        attacks: [makeAttack({ rechargeOn: "short-rest", spentUses: 2, maxUses: 3 })],
+        classFeatures: [makeFeature({ actionKind: "action", rechargeOn: "short-rest", spentUses: 2, maxUses: 3 })],
       })
       openModal(char, onRest)
       fireEvent.click(within(getDialog()).getByRole("button", { name: /confirm rest/i }))
       expect(onRest).toHaveBeenCalledOnce()
       const updated: Character = onRest.mock.calls[0][0]
-      expect(updated.attacks![0].spentUses).toBe(0)
+      expect(updated.classFeatures![0].spentUses).toBe(0)
     })
 
     it("leaves a long-rest Granted Spells feature's free casts spent on a short rest", () => {
@@ -416,9 +404,9 @@ describe("RestModal", () => {
 
     it("lists both short-rest and long-rest actions in recharging features", () => {
       const char = makeCharacter({
-        attacks: [
-          makeAttack({ id: "a1", name: "Quick Strike", rechargeOn: "short-rest" }),
-          makeAttack({ id: "a2", name: "Arcane Recovery", rechargeOn: "long-rest" }),
+        classFeatures: [
+          makeFeature({ actionKind: "action", id: "a1", name: "Quick Strike", rechargeOn: "short-rest" }),
+          makeFeature({ actionKind: "action", id: "a2", name: "Arcane Recovery", rechargeOn: "long-rest" }),
         ],
       })
       openModal(char)
@@ -566,21 +554,17 @@ describe("RestModal", () => {
     it("calls onRest with uses reset for both short-rest and long-rest actions", () => {
       const onRest = vi.fn()
       const char = makeCharacter({
-        attacks: [
-          makeAttack({ id: "a1", name: "Quick Strike", rechargeOn: "short-rest", spentUses: 1, maxUses: 2 }),
-          makeAttack({ id: "a2", name: "Power Word", rechargeOn: "long-rest", spentUses: 1, maxUses: 1 }),
-        ],
-        bonusActions: [
-          makeBonusAction({ rechargeOn: "short-rest", spentUses: 2, maxUses: 3 }),
+        classFeatures: [
+          makeFeature({ actionKind: "action", id: "a1", name: "Quick Strike", rechargeOn: "short-rest", spentUses: 1, maxUses: 2 }),
+          makeFeature({ actionKind: "action", id: "a2", name: "Power Word", rechargeOn: "long-rest", spentUses: 1, maxUses: 1 }),
+          makeFeature({ id: "a3", actionKind: "bonus-action", rechargeOn: "short-rest", spentUses: 2, maxUses: 3 }),
         ],
       })
       openModal(char, onRest)
       switchToLong()
       fireEvent.click(within(getDialog()).getByRole("button", { name: /confirm rest/i }))
       const updated: Character = onRest.mock.calls[0][0]
-      expect(updated.attacks![0].spentUses).toBe(0)
-      expect(updated.attacks![1].spentUses).toBe(0)
-      expect(updated.bonusActions![0].spentUses).toBe(0)
+      expect(updated.classFeatures!.map((f) => f.spentUses)).toEqual([0, 0, 0])
     })
 
     it("calls onRest with class feature uses reset on long rest", () => {
@@ -665,9 +649,9 @@ describe("RestModal", () => {
     const pick = (name: RegExp) => fireEvent.click(within(getDialog()).getByRole("button", { name }))
     const confirm = () => fireEvent.click(within(getDialog()).getByRole("button", { name: /confirm rest/i }))
     const char = () => makeCharacter({
-      otherActions: [
-        makeOtherAction({ id: "o1", name: "Bardic Trick", rechargeOn: "short-rest", spentUses: 1, maxUses: 1 }),
-        makeOtherAction({ id: "o2", name: "Speak with Animals", rechargeOn: "long-rest", spentUses: 3, maxUses: 3 }),
+      classFeatures: [
+        makeFeature({ actionKind: "other", id: "o1", name: "Bardic Trick", rechargeOn: "short-rest", spentUses: 1, maxUses: 1 }),
+        makeFeature({ actionKind: "other", id: "o2", name: "Speak with Animals", rechargeOn: "long-rest", spentUses: 3, maxUses: 3 }),
       ],
     })
 
@@ -678,7 +662,7 @@ describe("RestModal", () => {
       expect(within(getDialog()).queryByText("Speak with Animals")).not.toBeInTheDocument()
       confirm()
       const updated: Character = onRest.mock.calls[0][0]
-      expect(updated.otherActions.map((a) => a.spentUses)).toEqual([0, 3])
+      expect(updated.classFeatures!.map((a) => a.spentUses)).toEqual([0, 3])
     })
 
     it("lists and resets every recharging other action on a long rest", () => {
@@ -689,7 +673,7 @@ describe("RestModal", () => {
       expect(within(getDialog()).getByText("Speak with Animals")).toBeInTheDocument()
       confirm()
       const updated: Character = onRest.mock.calls[0][0]
-      expect(updated.otherActions.map((a) => a.spentUses)).toEqual([0, 0])
+      expect(updated.classFeatures!.map((a) => a.spentUses)).toEqual([0, 0])
     })
   })
 

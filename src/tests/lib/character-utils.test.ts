@@ -2594,7 +2594,7 @@ describe("advantage on attacks", () => {
     expect(getSpellAttackAdvantage(given).kinds).toEqual([])
   })
 
-  it("treats a feature's or custom action's attack as a spell's with the spell attack bonus, else as a weapon's", () => {
+  it("treats a feature's attack as a spell's with the spell attack bonus, else as a weapon's", () => {
     const spellAttack = { attackRoll: true, attackAbility: "spellcasting" as const, range: "5 ft" }
     expect(getEntryAttackAdvantage(character("spell-attacks"), spellAttack)?.kinds).toEqual(["advantage"])
     expect(getEntryAttackAdvantage(character("melee-weapon-attacks"), spellAttack)?.kinds).toEqual([])

@@ -48,6 +48,11 @@ function expectMigrated(character: Character) {
   expect(character).toHaveProperty("useCalculatedArmorClass")
   expect(character.spentSpellSlots).toEqual({ 1: 1 })
   expect(character).not.toHaveProperty("spellSlots")
+  // Each custom action became one class feature, set aside in the card layout as before
+  expect(features.filter((f) => f.id === "la-shove")).toEqual([expect.objectContaining({ name: "Shove", featureType: "Action", actionKind: "action", attackBonus: 4 })])
+  expect(features.filter((f) => f.id === "la-parry")).toEqual([expect.objectContaining({ name: "Parry", featureType: "Action", actionKind: "reaction", trigger: "When hit in melee" })])
+  expect(character.actionLayout).toEqual({ action: { main: [], more: ["feature:la-shove"] } })
+  for (const field of ["attacks", "bonusActions", "reactions", "otherActions"]) expect(character).not.toHaveProperty(field)
 }
 
 /** The generated features are listed on the Features tab. */

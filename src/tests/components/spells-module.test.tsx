@@ -673,6 +673,13 @@ describe("SpellsModule", () => {
     })
   })
 
+  it("lists the trigger of a spell that has one", () => {
+    const shield = makeSpell({ id: "shield", name: "Shield", castingTime: "1 reaction", trigger: "When you are hit" })
+    render(() => <SpellsModule character={makeCharacter({ spells: [shield, makeSpell()] })} onUpdate={vi.fn()} />)
+    expect(screen.getByTestId("spell-trigger-shield")).toHaveTextContent("Trigger: When you are hit")
+    expect(screen.queryByTestId("spell-trigger-spell-1")).not.toBeInTheDocument()
+  })
+
   describe("skill advantage and disadvantage", () => {
     const enhance = makeSpell({
       id: "enhance", name: "Enhance Ability", level: 2, concentration: true, duration: "Concentration, up to 1 hour",

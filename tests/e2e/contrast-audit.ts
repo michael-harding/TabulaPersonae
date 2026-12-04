@@ -1,6 +1,6 @@
 import { type Page, type TestInfo } from "@playwright/test"
 
-import { leaveTabWithUnsavedChanges } from "../popup-cases"
+import { addReaction, leaveTabWithUnsavedChanges } from "../popup-cases"
 import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
 import { blockFirestore, createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
@@ -220,12 +220,11 @@ export const SCENES: Scene[] = [
     },
   },
   {
-    name: "action editor",
+    name: "reaction editor",
     within: DIALOG,
     open: async (page) => {
       await openGuestSheet(page, "Combat")
-      await page.locator('[data-test="actions-module-edit"]').click()
-      await page.locator('[data-test="add-action-button"]').click()
+      await addReaction(page)
       await expect(page.getByRole("dialog")).toBeVisible()
     },
   },
