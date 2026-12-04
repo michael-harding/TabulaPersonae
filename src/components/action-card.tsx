@@ -119,7 +119,10 @@ export interface ActionCardProps {
   castable?: () => boolean
   /** The option is undefined for an entry with none (a cantrip, or a feature). */
   onCast?: (option: CastPaymentOption | undefined) => void
-  /** Free casts first, then slots from the spell's own level up. */
+  /**
+   * Free casts first, then slots from the spell's own level up. A feature that spends another's uses has that
+   * one as its only option.
+   */
   castOptions?: () => CastPaymentOption[]
   inEffect?: boolean
   onEnd?: () => void
@@ -344,7 +347,7 @@ export function ActionCard(props: ActionCardProps) {
             <Chip variant="outline" class="max-w-full text-xs text-muted-foreground">
               <span class="truncate">
                 {option.free!.sourceName} {freeCastCount(option.free!)}
-                <span class="sr-only"> free {option.free!.cost > 1 ? "charges" : "casts"} left</span>
+                <span class="sr-only"> {activation() === "use" ? "uses" : option.free!.cost > 1 ? "free charges" : "free casts"} left</span>
               </span>
             </Chip>
           )}

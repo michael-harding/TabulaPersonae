@@ -12,7 +12,7 @@ import Layers from "lucide-solid/icons/layers"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { AbilityScores, Character, Feature, FeatureEffects, FeatureKind, FeatureLevelEffect, FeatureTypeValue, ActionKind, ActionType, Skills, HitPointsMode, MaxUsesMode, Spell, SpellSlotLevel, AdvantageGrants, DamageFields as DamageValues, GainFields as GainValues } from "@/lib/character-types"
-import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent, activeFeatures, isSustained } from "@/lib/character-utils"
+import { safeFeatures, remainingUses, spentFromRemaining, effectiveMaxUses, getEffectiveProficiencyBonus, ABILITY_ABBREVIATIONS, SKILL_DISPLAY_NAMES, SKILL_KEYS, ADVANTAGE_TARGETS, getActiveFeatureEffects, SENSE_TYPES, SENSE_LABELS, DAMAGE_TYPE_OPTIONS, CONDITIONS, SIZES, CREATURE_TYPES, RECHARGE_ON_OPTIONS, RECHARGE_ON_LABELS, ACTION_KIND_LABELS, ACTION_KIND_OPTIONS, ordinal, SPELL_SLOT_LEVELS, SPELLCASTING_FEATURE_NAME, withFeatureSaved, MAX_CHARACTER_LEVEL, getFeatureSpellGrants, featureSpellCastsSpent, activeFeatures, featuresWithLimitedUses, featureUsesSource, isSustained } from "@/lib/character-utils"
 import { DIE_SIZES } from "@/lib/dice"
 import { featureEffectLines, spellcastingAbilityOf, spellNameResolver } from "@/lib/feature-effect-lines"
 import { effectFeatureType, isRequiredFeature, isRequiredFeatureType } from "@/lib/required-features"
@@ -130,6 +130,7 @@ export interface FeatureFormData extends DamageValues, GainValues, AttackSaveVal
   maxUses: number
   maxUsesMode: MaxUsesMode
   maxUsesPerLevel: number
+  usesFromFeatureId: string
   rechargeOn: '' | 'short-rest' | 'long-rest'
   level: number
   levelEffects: FeatureLevelEffect[]
@@ -139,7 +140,7 @@ const ACTION_FIELD_DEFAULTS = {
   type: '', range: '', duration: '', concentration: false, ...ATTACK_SAVE_DEFAULTS,
   skillAdvantage: undefined, skillDisadvantage: undefined, rollAdvantage: undefined, rollDisadvantage: undefined,
   damage: '', damageType: '', damageRecurring: false, gain: '', gainType: '', gainRecurring: false,
-  spentUses: 0, maxUses: 0, maxUsesMode: 'flat', maxUsesPerLevel: 0, rechargeOn: '',
+  spentUses: 0, maxUses: 0, maxUsesMode: 'flat', maxUsesPerLevel: 0, usesFromFeatureId: '', rechargeOn: '',
 } satisfies Partial<FeatureFormData>
 
 export const defaultFeatureForm: FeatureFormData = {
@@ -172,6 +173,7 @@ export function featureToForm(feature: Feature): FeatureFormData {
     maxUses: feature.maxUses ?? 0,
     maxUsesMode: feature.maxUsesMode ?? 'flat',
     maxUsesPerLevel: feature.maxUsesPerLevel ?? 0,
+    usesFromFeatureId: feature.usesFromFeatureId ?? '',
     rechargeOn: feature.rechargeOn ?? '',
     level: feature.level ?? 1,
     levelEffects: feature.levelEffects ?? [],
@@ -186,6 +188,8 @@ export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & 
   const action = !!form.actionKind
   const spells = form.featureType === 'Spells'
   const sustained = action && isSustained(form)
+  // Spending another feature's uses hides this one's own, so they aren't kept
+  const ownUses = action && !form.usesFromFeatureId
   return {
     ...base,
     id: base.id ?? crypto.randomUUID(),
@@ -211,11 +215,12 @@ export function featureFromForm(form: FeatureFormData, base: Partial<Feature> & 
     gainType: (action && form.gainType) ? form.gainType : undefined,
     gainRecurring: (action && form.gain && form.gainRecurring) ? true : undefined,
     level: action ? (form.level || undefined) : undefined,
-    spentUses: (action && form.spentUses) ? form.spentUses : undefined,
-    maxUses: (action && form.maxUsesMode === 'flat' && form.maxUses) ? form.maxUses : undefined,
-    maxUsesMode: (action && form.maxUsesMode !== 'flat') ? form.maxUsesMode : undefined,
-    maxUsesPerLevel: (action && form.maxUsesMode === 'per-level' && form.maxUsesPerLevel) ? form.maxUsesPerLevel : undefined,
-    rechargeOn: ((action || (spells && hasSpellFreeCasts(form.levelEffects))) && form.rechargeOn) ? form.rechargeOn : undefined,
+    spentUses: (ownUses && form.spentUses) ? form.spentUses : undefined,
+    maxUses: (ownUses && form.maxUsesMode === 'flat' && form.maxUses) ? form.maxUses : undefined,
+    maxUsesMode: (ownUses && form.maxUsesMode !== 'flat') ? form.maxUsesMode : undefined,
+    maxUsesPerLevel: (ownUses && form.maxUsesMode === 'per-level' && form.maxUsesPerLevel) ? form.maxUsesPerLevel : undefined,
+    usesFromFeatureId: (action && form.usesFromFeatureId) || undefined,
+    rechargeOn: ((ownUses || (spells && hasSpellFreeCasts(form.levelEffects))) && form.rechargeOn) ? form.rechargeOn : undefined,
     levelEffects: form.levelEffects.length > 0 ? form.levelEffects : undefined,
     spentFreeCastsBySpellId: spells ? base.spentFreeCastsBySpellId : undefined,
   }
@@ -254,6 +259,8 @@ interface FeatureFormProps {
   characterLevel: number
   proficiencyBonus: number
   spells: readonly Spell[]
+  /** The other features whose uses this one can spend. */
+  usesSources: readonly Feature[]
   onSubmit: (data: FeatureFormData) => void
   onCancel: () => void
 }
@@ -696,7 +703,15 @@ function LevelEffectRow(props: {
 }
 
 function FeatureForm(props: FeatureFormProps) {
-  const [formData, setFormData] = createSignal<FeatureFormData>(props.initialData ?? defaultFeatureForm)
+  const [formData, setFormData] = createSignal<FeatureFormData>(untrack(() => {
+    const initial = props.initialData ?? defaultFeatureForm
+    // One that was deleted or lost its uses isn't in the list, and would keep this feature's own uses hidden
+    return props.usesSources.some((source) => source.id === initial.usesFromFeatureId) ? initial : { ...initial, usesFromFeatureId: '' }
+  }))
+  const usesSourceOptions = () => [
+    { value: '', label: 'This feature' },
+    ...props.usesSources.map((source) => ({ value: source.id, label: source.name })),
+  ]
   const effectType = createMemo(() => effectFeatureType(formData().featureType))
   // A legacy type isn't offered for new features, but one opened with it must be able to return to it
   const initialType = untrack(() => props.initialData?.featureType ?? 'Custom')
@@ -918,55 +933,67 @@ function FeatureForm(props: FeatureFormProps) {
             <DamageFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} placeholder="e.g. 2d6" />
             <GainFields idPrefix="feature" value={formData()} onChange={(patch) => setFormData((d) => ({ ...d, ...patch }))} placeholder="e.g. 1d10" />
             <GroupBox aria-label="Uses" data-test="feature-uses-group">
-              <div class="grid grid-cols-2 gap-2">
-                <div class="space-y-1">
-                  <Label for="feature-uses">Uses Spent</Label>
-                  <NumericInput id="feature-uses" data-test="feature-uses-input" min={0} value={formData().spentUses}
-                    onChange={(v) => setFormData((d) => ({ ...d, spentUses: v }))} />
+              <div class="space-y-1">
+                <Label for="feature-uses-source">Spends Uses Of</Label>
+                <Select options={usesSourceOptions()} value={formData().usesFromFeatureId} onValueChange={(v) => setFormData((d) => ({ ...d, usesFromFeatureId: v }))}>
+                  <SelectTrigger id="feature-uses-source" data-test="feature-uses-source-select" aria-label="Spends Uses Of"><SelectValue /></SelectTrigger>
+                  <SelectContent />
+                </Select>
+                <Show when={props.usesSources.length === 0}>
+                  <p class="text-xs text-muted-foreground" data-test="feature-uses-source-hint">Other features with limited uses are listed here.</p>
+                </Show>
+              </div>
+              <Show when={!formData().usesFromFeatureId}>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="space-y-1">
+                    <Label for="feature-uses">Uses Spent</Label>
+                    <NumericInput id="feature-uses" data-test="feature-uses-input" min={0} value={formData().spentUses}
+                      onChange={(v) => setFormData((d) => ({ ...d, spentUses: v }))} />
+                  </div>
+                  <div class="space-y-1">
+                    <Label for="feature-uses-scaling">Uses Scaling</Label>
+                    <Select
+                      options={MAX_USES_MODE_OPTIONS}
+                      value={formData().maxUsesMode}
+                      onValueChange={(v) => setFormData((d) => ({ ...d, maxUsesMode: v as MaxUsesMode, spentUses: 0 }))}
+                    >
+                      <SelectTrigger id="feature-uses-scaling" data-test="feature-uses-scaling-select" aria-label="Uses Scaling"><SelectValue /></SelectTrigger>
+                      <SelectContent />
+                    </Select>
+                  </div>
                 </div>
+                <Switch>
+                  <Match when={formData().maxUsesMode === 'flat'}>
+                    <div class="space-y-1">
+                      <Label for="feature-max-uses">Max Uses (0 = unlimited)</Label>
+                      <NumericInput id="feature-max-uses" data-test="feature-max-uses-input" min={0} value={formData().maxUses}
+                        onChange={(v) => setFormData((d) => ({ ...d, maxUses: v, spentUses: 0 }))} />
+                    </div>
+                  </Match>
+                  <Match when={formData().maxUsesMode === 'per-level'}>
+                    <div class="space-y-1">
+                      <Label for="feature-max-uses-per-level">Max Uses per Level</Label>
+                      <NumericInput id="feature-max-uses-per-level" data-test="feature-max-uses-per-level-input" min={0} value={formData().maxUsesPerLevel}
+                        onChange={(v) => setFormData((d) => ({ ...d, maxUsesPerLevel: v, spentUses: 0 }))} />
+                      <p class="text-xs text-muted-foreground">
+                        = {formData().maxUsesPerLevel * props.characterLevel} at Level {props.characterLevel}
+                      </p>
+                    </div>
+                  </Match>
+                  <Match when={formData().maxUsesMode === 'proficiency-bonus'}>
+                    <p class="text-xs text-muted-foreground" data-test="feature-max-uses-proficiency-bonus">
+                      Max Uses = {props.proficiencyBonus} (Proficiency Bonus)
+                    </p>
+                  </Match>
+                </Switch>
                 <div class="space-y-1">
-                  <Label for="feature-uses-scaling">Uses Scaling</Label>
-                  <Select
-                    options={MAX_USES_MODE_OPTIONS}
-                    value={formData().maxUsesMode}
-                    onValueChange={(v) => setFormData((d) => ({ ...d, maxUsesMode: v as MaxUsesMode, spentUses: 0 }))}
-                  >
-                    <SelectTrigger id="feature-uses-scaling" data-test="feature-uses-scaling-select" aria-label="Uses Scaling"><SelectValue /></SelectTrigger>
+                  <Label for="feature-recharge">Recharge On</Label>
+                  <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData((d) => ({ ...d, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
+                    <SelectTrigger id="feature-recharge" data-test="feature-recharge-select"><SelectValue /></SelectTrigger>
                     <SelectContent />
                   </Select>
                 </div>
-              </div>
-              <Switch>
-                <Match when={formData().maxUsesMode === 'flat'}>
-                  <div class="space-y-1">
-                    <Label for="feature-max-uses">Max Uses (0 = unlimited)</Label>
-                    <NumericInput id="feature-max-uses" data-test="feature-max-uses-input" min={0} value={formData().maxUses}
-                      onChange={(v) => setFormData((d) => ({ ...d, maxUses: v, spentUses: 0 }))} />
-                  </div>
-                </Match>
-                <Match when={formData().maxUsesMode === 'per-level'}>
-                  <div class="space-y-1">
-                    <Label for="feature-max-uses-per-level">Max Uses per Level</Label>
-                    <NumericInput id="feature-max-uses-per-level" data-test="feature-max-uses-per-level-input" min={0} value={formData().maxUsesPerLevel}
-                      onChange={(v) => setFormData((d) => ({ ...d, maxUsesPerLevel: v, spentUses: 0 }))} />
-                    <p class="text-xs text-muted-foreground">
-                      = {formData().maxUsesPerLevel * props.characterLevel} at Level {props.characterLevel}
-                    </p>
-                  </div>
-                </Match>
-                <Match when={formData().maxUsesMode === 'proficiency-bonus'}>
-                  <p class="text-xs text-muted-foreground" data-test="feature-max-uses-proficiency-bonus">
-                    Max Uses = {props.proficiencyBonus} (Proficiency Bonus)
-                  </p>
-                </Match>
-              </Switch>
-              <div class="space-y-1">
-                <Label for="feature-recharge">Recharge On</Label>
-                <Select options={RECHARGE_ON_OPTIONS} value={formData().rechargeOn} onValueChange={(v) => setFormData((d) => ({ ...d, rechargeOn: v as '' | 'short-rest' | 'long-rest' }))}>
-                  <SelectTrigger id="feature-recharge" data-test="feature-recharge-select"><SelectValue /></SelectTrigger>
-                  <SelectContent />
-                </Select>
-              </div>
+              </Show>
             </GroupBox>
           </div>
         </Show>
@@ -1307,6 +1334,9 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                               <Show when={feature.duration}>
                                 <Chip variant="outline" class="text-xs">Duration: {feature.duration}</Chip>
                               </Show>
+                              <Show when={featureUsesSource(feature, props.character)}>
+                                {(source) => <Chip variant="outline" class="text-xs">Uses: {source().name}</Chip>}
+                              </Show>
                               <Show when={feature.rechargeOn}>
                                 <Chip variant="outline" class="text-xs">{RECHARGE_ON_LABELS[feature.rechargeOn!]}</Chip>
                               </Show>
@@ -1482,6 +1512,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
         characterLevel={props.character.level ?? 1}
         proficiencyBonus={getEffectiveProficiencyBonus(props.character)}
         spells={props.character.spells ?? []}
+        limitedUseFeatures={featuresWithLimitedUses(props.character)}
         onSave={handleSave}
         onCancel={() => { setIsAddOpen(null); setEditingFeature(null) }}
       />
@@ -1499,6 +1530,7 @@ interface FeatureEditModalProps {
   characterLevel: number
   proficiencyBonus: number
   spells: readonly Spell[]
+  limitedUseFeatures: readonly Feature[]
   onSave: (feature: Feature) => void
   onCancel: () => void
 }
@@ -1522,6 +1554,7 @@ export function FeatureEditModal(props: FeatureEditModalProps) {
                 characterLevel={props.characterLevel}
                 proficiencyBonus={props.proficiencyBonus}
                 spells={props.spells}
+                usesSources={props.limitedUseFeatures.filter((other) => other.id !== feature?.id)}
                 onSubmit={(data) => props.onSave(featureFromForm(data, feature ?? { source: props.kind }))}
                 onCancel={props.onCancel}
               />

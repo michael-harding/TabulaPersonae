@@ -292,6 +292,11 @@ export interface Feature extends UseableEntry, DamageFields, GainFields, AttackS
   // Absent means 'flat'. The other modes ignore maxUses.
   maxUsesMode?: MaxUsesMode
   maxUsesPerLevel?: number
+  /**
+   * The feature whose uses this one spends, such as Channel Divinity. Ignored when that feature has no limited
+   * uses or no longer exists, and when this one has limited uses of its own.
+   */
+  usesFromFeatureId?: string
   // Absent only until migrateCharacter backfills it
   featureType?: FeatureTypeValue
   // Every tier the character has reached applies, not only the highest

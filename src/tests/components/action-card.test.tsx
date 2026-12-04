@@ -896,6 +896,16 @@ describe("ActionCard", () => {
       expect(screen.getByRole("button", { name: "Use Rage" })).toBeInTheDocument()
     })
 
+    it("shows another feature's uses, when it spends those, as text in place of a tracker", async () => {
+      vi.useRealTimers()
+      const { container } = render(() => <ActionCard {...rageProps({ maxUses: 0, castOptions: () => [freeCast("Channel Divinity", 0, { remaining: 1, total: 2 })] })} />)
+      expect(screen.getByTestId("action-card-test-free-casts")).toHaveTextContent("Channel Divinity (1/2) uses left")
+      expect(screen.queryByTestId("action-card-test-uses")).not.toBeInTheDocument()
+      expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Use Rage" })).toBeEnabled()
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+
     it("has only a read-only tracker on a read-only sheet", () => {
       render(() => <ReadOnlyProvider value={true}><ActionCard {...rageProps()} /></ReadOnlyProvider>)
       expect(screen.queryByRole("button", { name: "Use Rage" })).not.toBeInTheDocument()

@@ -120,6 +120,18 @@ test.describe("Features that last", () => {
       await expect(page.locator('[data-test="action-card-feature-cf3"]')).toHaveScreenshot(`action-card-feature-${state}.png`)
     })
   }
+
+  test("action card — spending another feature's uses", async ({ page }) => {
+    const channelDivinity = { id: "cd", name: "Channel Divinity", description: "", source: "class-feature" as const, featureType: "Action" as const, actionKind: "other" as const, maxUses: 2, spentUses: 1 }
+    const classFeatures = [
+      ...(lastingFeature.classFeatures ?? []).map((feature) => (feature.id === "cf3"
+        ? { ...feature, name: "Conjure Undead", duration: "1 hour", maxUses: undefined, spentUses: undefined, usesFromFeatureId: "cd" }
+        : feature)),
+      channelDivinity,
+    ]
+    await openSheet(page, { ...testCharacter, classFeatures }, { tab: "Combat" })
+    await expect(page.locator('[data-test="action-card-feature-cf3"]')).toHaveScreenshot("action-card-feature-uses-source.png")
+  })
 })
 
 test.describe("ActionsModule component", () => {

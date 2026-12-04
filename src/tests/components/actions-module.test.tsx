@@ -863,6 +863,36 @@ describe("ActionsModule", () => {
       expect(screen.getAllByLabelText("Charge available (click to use)")).toHaveLength(2)
     })
 
+    describe("spending another feature's uses", () => {
+      const channelDivinity: Feature = { id: "cd", name: "Channel Divinity", description: "", source: "class-feature", featureType: "Action", actionKind: "other", maxUses: 2, spentUses: 0 }
+      const conjureUndead: Feature = { id: "undead", name: "Conjure Undead", description: "", source: "class-feature", featureType: "Action", actionKind: "action", duration: "1 hour", usesFromFeatureId: "cd" }
+      const turnUndead: Feature = { ...conjureUndead, id: "turn", name: "Turn Undead", duration: undefined }
+      const uses = (id: string) => screen.getByTestId(`action-card-feature-${id}-free-casts`)
+
+      it("spends them from either card, lasting or not, until none are left", () => {
+        const { onUpdate, character } = renderLive({ classFeatures: [channelDivinity, conjureUndead, turnUndead] })
+        expect(uses("undead")).toHaveTextContent("Channel Divinity (2/2)")
+        press("Use Conjure Undead")
+        expect(onUpdate).toHaveBeenCalledOnce()
+        expect(character()).toMatchObject({ activeFeatureIds: ["undead"], classFeatures: [{ id: "cd", spentUses: 1 }, { id: "undead" }, { id: "turn" }] })
+        expect(uses("turn")).toHaveTextContent("Channel Divinity (1/2)")
+        press("Use Turn Undead")
+        expect(character().classFeatures?.[0].spentUses).toBe(2)
+        expect(character().activeFeatureIds).toEqual(["undead"])
+        expect(screen.getByRole("button", { name: "Use Turn Undead" })).toBeDisabled()
+        press("End Conjure Undead")
+        expect(character().classFeatures?.[0].spentUses).toBe(2)
+        expect(screen.getByRole("button", { name: "Use Conjure Undead" })).toBeDisabled()
+      })
+
+      it("can be used again once a use is restored on the other feature's card", () => {
+        renderLive({ classFeatures: [{ ...channelDivinity, spentUses: 2 }, turnUndead] })
+        expect(screen.getByRole("button", { name: "Use Turn Undead" })).toBeDisabled()
+        fireEvent.click(screen.getAllByLabelText("Charge spent (click to restore)")[0])
+        expect(screen.getByRole("button", { name: "Use Turn Undead" })).toBeEnabled()
+      })
+    })
+
     it("shows its duration and what it gives advantage on in the expanded view", () => {
       renderLive()
       fireEvent.click(screen.getByRole("button", { name: "Rage" }))

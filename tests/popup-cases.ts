@@ -85,6 +85,24 @@ export const MODALS: ModalCase[] = [
       await dialog(page).evaluate((el) => el.scrollTo(0, 0))
     },
   },
+  // Spending another feature's uses hides this one's own
+  {
+    name: "feature-edit-uses-source", tab: "Features",
+    character: {
+      ...testCharacter,
+      classFeatures: [
+        ...(testCharacter.classFeatures ?? []),
+        { id: "cd", name: "Channel Divinity", description: "", source: "class-feature", featureType: "Action", actionKind: "other", maxUses: 2 },
+      ],
+    },
+    open: async (page) => {
+      await click(page, "feature-edit-cf3")
+      await click(page, "feature-uses-source-select")
+      await page.getByRole("option", { name: "Channel Divinity" }).click()
+      await expect(dialog(page).locator('[data-test="feature-max-uses-input"]')).toHaveCount(0)
+      await dialog(page).evaluate((el) => el.scrollTo(0, 0))
+    },
+  },
   // The required features (src/lib/required-features.ts). Their types aren't in the Add menu, so
   // their forms open from Edit, titled with the type in place of a Feature Type field.
   { name: "feature-edit-hit-points", tab: "Features", open: (page) => editFeature(page, "Hit Points") },

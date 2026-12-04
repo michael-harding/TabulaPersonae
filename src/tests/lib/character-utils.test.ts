@@ -88,6 +88,8 @@ import {
   activeFeatures,
   activeEffects,
   hasUseLeft,
+  featuresWithLimitedUses,
+  featureUsesSource,
   withFeatureUsed,
   withFeatureEnded,
   withSpells,
@@ -3415,6 +3417,59 @@ describe("features in effect", () => {
       const before = character({ activeFeatureIds: ["rage", "duplicity"] })
       expect(withSpellActivated(before, bless)).toMatchObject({ activeSpellIds: ["bless"], activeFeatureIds: ["rage"] })
       expect(withSpellActivated(before, alarm)).toMatchObject({ activeSpellIds: ["alarm"], activeFeatureIds: ["rage", "duplicity"] })
+    })
+  })
+
+  describe("a feature that spends another's uses", () => {
+    const channelDivinity = makeFeature({ id: "cd", name: "Channel Divinity", featureType: "Action", actionKind: "other", maxUses: 2, spentUses: 1 })
+    const conjureUndead = makeFeature({ id: "undead", name: "Conjure Undead", source: "feat", featureType: "Action", actionKind: "action", duration: "1 hour", usesFromFeatureId: "cd" })
+    const turnUndead = { ...conjureUndead, id: "turn", name: "Turn Undead", duration: undefined }
+    const paladin = (source: Feature[] = [channelDivinity]) => character({ classFeatures: source, feats: [conjureUndead, turnUndead] })
+    const spentOf = (c: Character, id: string) => [...(c.classFeatures ?? []), ...(c.feats ?? [])].find((feature) => feature.id === id)?.spentUses
+
+    it("lists the features with limited uses, whatever they scale by", () => {
+      const scaled = makeFeature({ id: "scaled", maxUsesMode: "proficiency-bonus" })
+      expect(ids(featuresWithLimitedUses(paladin([channelDivinity, scaled, secondWind])))).toEqual(["cd", "scaled"])
+    })
+
+    it("spends the other feature's use, from whichever list it is in, and puts this one in effect", () => {
+      const after = withFeatureUsed(paladin(), conjureUndead)
+      expect(spentOf(after, "cd")).toBe(2)
+      expect(spentOf(after, "undead")).toBeUndefined()
+      expect(after.activeFeatureIds).toEqual(["undead"])
+    })
+
+    it("spends the other feature's use without putting one that doesn't last in effect", () => {
+      const before = paladin()
+      const after = withFeatureUsed(before, turnUndead)
+      expect(spentOf(after, "cd")).toBe(2)
+      expect(after.activeFeatureIds).toEqual(before.activeFeatureIds)
+    })
+
+    it("can't be used once the other feature has no use left", () => {
+      const before = paladin([{ ...channelDivinity, spentUses: 2 }])
+      expect(hasUseLeft(conjureUndead, before)).toBe(false)
+      expect(withFeatureUsed(before, conjureUndead)).toBe(before)
+      expect(withFeatureUsed(before, turnUndead)).toBe(before)
+    })
+
+    it.each([
+      ["was deleted", conjureUndead, []],
+      ["no longer has limited uses", conjureUndead, [{ ...channelDivinity, maxUses: undefined }]],
+      ["is this one", { ...conjureUndead, usesFromFeatureId: "undead" }, [channelDivinity]],
+    ])("goes by its own uses when the other feature %s", (_label, feature, classFeatures) => {
+      const before = character({ classFeatures, feats: [feature] })
+      expect(featureUsesSource(feature, before)).toBeUndefined()
+      const after = withFeatureUsed(before, feature)
+      expect(after.activeFeatureIds).toEqual(["undead"])
+      expect(after.classFeatures).toBe(before.classFeatures)
+    })
+
+    it("spends its own uses when it has any", () => {
+      const feature = { ...conjureUndead, maxUses: 1 }
+      const after = withFeatureUsed(character({ classFeatures: [channelDivinity], feats: [feature] }), feature)
+      expect(spentOf(after, "undead")).toBe(1)
+      expect(spentOf(after, "cd")).toBe(1)
     })
   })
 

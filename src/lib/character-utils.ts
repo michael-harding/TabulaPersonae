@@ -1777,16 +1777,33 @@ export function withSpellEnded<T extends Pick<Character, "activeSpellIds">>(char
   return { ...character, activeSpellIds: (character.activeSpellIds ?? []).filter((id) => id !== spellId) }
 }
 
-export function hasUseLeft(feature: Feature, character: ProficiencyBonusCharacter): boolean {
-  const max = effectiveMaxUses(feature, character)
-  return max <= 0 || remainingUses(feature.spentUses, max) > 0
+type FeatureUsesCharacter = ProficiencyBonusCharacter & Pick<Character, FeatureListField>
+
+export function featuresWithLimitedUses(character: FeatureUsesCharacter): Feature[] {
+  return allFeatures(character).filter((feature) => effectiveMaxUses(feature, character) > 0)
 }
 
+/** The other feature whose uses this one spends, if any (see Feature.usesFromFeatureId). */
+export function featureUsesSource(feature: Feature, character: FeatureUsesCharacter): Feature | undefined {
+  if (!feature.usesFromFeatureId || effectiveMaxUses(feature, character) > 0) return undefined
+  return featuresWithLimitedUses(character).find((other) => other.id === feature.usesFromFeatureId)
+}
+
+export function hasUseLeft(feature: Feature, character: FeatureUsesCharacter): boolean {
+  const counted = featureUsesSource(feature, character) ?? feature
+  const max = effectiveMaxUses(counted, character)
+  return max <= 0 || remainingUses(counted.spentUses, max) > 0
+}
+
+/** A feature that doesn't last is used here only to spend another's uses: its own are spent on its tracker. */
 export function withFeatureUsed(character: Character, feature: Feature): Character {
-  if (!isSustained(feature) || !hasUseLeft(feature, character)) return character
-  const spent = effectiveMaxUses(feature, character) > 0
-    ? withFeatureSaved(character, { ...feature, spentUses: (feature.spentUses ?? 0) + 1 })
+  const source = featureUsesSource(feature, character)
+  if ((!source && !isSustained(feature)) || !hasUseLeft(feature, character)) return character
+  const counted = source ?? feature
+  const spent = effectiveMaxUses(counted, character) > 0
+    ? withFeatureSaved(character, { ...counted, spentUses: (counted.spentUses ?? 0) + 1 })
     : character
+  if (!isSustained(feature)) return spent
   const next = feature.concentration ? withConcentrationEnded(spent) : spent
   return { ...next, activeFeatureIds: [...(next.activeFeatureIds ?? []).filter((id) => id !== feature.id), feature.id] }
 }

@@ -673,6 +673,51 @@ describe("FeaturesModule", () => {
       expect(screen.getByLabelText(/max uses/i)).toHaveValue(5)
     })
 
+    describe("spending another feature's uses", () => {
+      const channelDivinity = makeFeature({ id: "cd", name: "Channel Divinity", featureType: "Action", actionKind: "other", maxUses: 2 })
+      const conjureUndead = makeFeature({ id: "undead", name: "Conjure Undead", featureType: "Action", actionKind: "action", duration: "1 hour" })
+      const openEditor = (name: string, classFeatures: Feature[], feats: Feature[] = []) => {
+        const onUpdate = vi.fn()
+        render(() => <FeaturesModule character={makeCharacter({ classFeatures, feats })} onUpdate={onUpdate} />)
+        fireEvent.click(screen.getByRole("button", { name: `Edit ${name}` }))
+        const modal = screen.getByRole("dialog")
+        return { onUpdate, modal, source: within(modal).getByRole("combobox", { name: "Spends Uses Of" }) }
+      }
+
+      it("offers the other features with limited uses, and hides this one's own when one is chosen", async () => {
+        const luck = makeFeature({ id: "luck", name: "Lucky", source: "feat", maxUsesMode: "proficiency-bonus" })
+        const { onUpdate, modal, source } = openEditor("Conjure Undead", [channelDivinity, { ...conjureUndead, maxUses: 3, spentUses: 1, rechargeOn: "long-rest" }, makeFeature()], [luck])
+        expect(source).toHaveTextContent("This feature")
+        fireEvent.click(source)
+        expect(within(modal).getAllByRole("option").map((option) => option.textContent)).toEqual(["This feature", "Channel Divinity", "Lucky"])
+        fireEvent.click(within(modal).getByRole("option", { name: "Channel Divinity" }))
+        for (const label of [/uses spent/i, /uses scaling/i, /max uses/i, /recharge on/i]) expect(within(modal).queryByLabelText(label)).not.toBeInTheDocument()
+        expect((await axe(modal)).violations).toHaveLength(0)
+        fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+        expect(onUpdate.mock.calls[0][0].classFeatures[1]).toMatchObject({ usesFromFeatureId: "cd", maxUses: undefined, spentUses: undefined, rechargeOn: undefined })
+      })
+
+      it("says what is listed when no other feature has limited uses", () => {
+        const { modal } = openEditor("Channel Divinity", [channelDivinity, conjureUndead])
+        expect(within(modal).getByTestId("feature-uses-source-hint")).toBeInTheDocument()
+      })
+
+      it("shows this feature's own uses again when the chosen one no longer exists", () => {
+        const { onUpdate, modal, source } = openEditor("Conjure Undead", [{ ...conjureUndead, usesFromFeatureId: "deleted" }])
+        expect(source).toHaveTextContent("This feature")
+        const maxUses = within(modal).getByLabelText(/max uses/i)
+        fireEvent.input(maxUses, { target: { value: "3" } })
+        fireEvent.blur(maxUses)
+        fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
+        expect(onUpdate.mock.calls[0][0].classFeatures[0]).toMatchObject({ maxUses: 3, usesFromFeatureId: undefined })
+      })
+
+      it("names the feature whose uses it spends in the list", () => {
+        render(() => <FeaturesModule character={makeCharacter({ classFeatures: [channelDivinity, { ...conjureUndead, usesFromFeatureId: "cd" }] })} onUpdate={vi.fn()} />)
+        expect(screen.getByText("Uses: Channel Divinity")).toBeInTheDocument()
+      })
+    })
+
     describe("repeatable max uses per level", () => {
       it("shows Max Uses (flat) by default and Max Uses per Level after switching Uses Scaling", () => {
         render(() => <FeaturesModule character={makeCharacter()} onUpdate={vi.fn()} />)
@@ -974,9 +1019,10 @@ describe("FeaturesModule", () => {
 
     it("drops action fields when the feature has no action kind", () => {
       const feature = featureFromForm({
-        ...actionForm, featureType: "Custom", actionKind: "", attackRoll: true, attackAbility: "custom", attackBonus: 4, saveAbility: "dexterity",
+        ...actionForm, featureType: "Custom", actionKind: "", usesFromFeatureId: "cd", attackRoll: true, attackAbility: "custom", attackBonus: 4, saveAbility: "dexterity",
         damage: "2d6", damageRecurring: true, gain: "1d10",
       }, { source: "class-feature" })
+      expect(feature.usesFromFeatureId).toBeUndefined()
       expect(feature.attackRoll).toBeUndefined()
       expect(feature.attackBonus).toBeUndefined()
       expect(feature.saveAbility).toBeUndefined()

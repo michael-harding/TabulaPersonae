@@ -9,7 +9,7 @@ import Backpack from "lucide-solid/icons/backpack"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { AttackSaveFields as AttackSaveData, Character, ActionKind, ActionType, ActionSectionKey, ActionSectionLayout, Attack, Equipment, Feature, Spell, SpellSlotLevel } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, getSpellAttackAdvantage, getEntryAttackAdvantage, getWeaponAttackAdvantage, effectiveMaxUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustained, withSpellActivated, withSpellEnded, activeFeatures, hasUseLeft, withFeatureUsed, withFeatureEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
+import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, getSpellAttackAdvantage, getEntryAttackAdvantage, getWeaponAttackAdvantage, effectiveMaxUses, remainingUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, ACTION_KIND_LABELS, RECHARGE_ON_OPTIONS, activeSpells, isSustained, withSpellActivated, withSpellEnded, activeFeatures, featuresWithLimitedUses, featureUsesSource, hasUseLeft, withFeatureUsed, withFeatureEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { Button } from "@/components/ui/button"
@@ -675,6 +675,18 @@ export function ActionsModule(props: ActionsModuleProps) {
     }
   }
 
+  const featureUseOptions = (feature: Feature): CastPaymentOption[] => {
+    const source = featureUsesSource(feature, props.character)
+    if (!source) return []
+    const total = effectiveMaxUses(source, props.character)
+    return [{
+      id: `uses:${source.id}`,
+      level: 0,
+      available: hasUseLeft(feature, props.character),
+      free: { sourceName: source.name, cost: 1, remaining: Math.max(0, remainingUses(source.spentUses, total)), total },
+    }]
+  }
+
   const renderFeature = (feature: Feature, reorder?: ActionCardReorder) => (
     <ActionCard
       data-test={`action-card-feature-${feature.id}`}
@@ -698,10 +710,12 @@ export function ActionsModule(props: ActionsModuleProps) {
       maxUses={effectiveMaxUses(feature, props.character)}
       rechargeOn={feature.rechargeOn}
       onUsesChange={(v) => handleFeatureUsesChange(feature, v)}
-      // Only a feature that lasts is used here, to put it in effect; any other's uses are spent on the tracker
+      // A feature is used here to put it in effect or to spend another's uses; otherwise its uses are spent on
+      // the tracker
       activation="use"
-      onCast={isSustained(feature) ? () => props.onUpdate(withFeatureUsed(props.character, feature)) : undefined}
+      onCast={isSustained(feature) || featureUsesSource(feature, props.character) ? () => props.onUpdate(withFeatureUsed(props.character, feature)) : undefined}
       castable={() => hasUseLeft(feature, props.character)}
+      castOptions={() => featureUseOptions(feature)}
       inEffect={activeFeatureIds().has(feature.id)}
       onEnd={() => props.onUpdate(withFeatureEnded(props.character, feature.id))}
       onEdit={() => setEditingFeature(feature)}
@@ -1005,6 +1019,7 @@ export function ActionsModule(props: ActionsModuleProps) {
         characterLevel={props.character.level ?? 1}
         proficiencyBonus={getEffectiveProficiencyBonus(props.character)}
         spells={props.character.spells ?? []}
+        limitedUseFeatures={featuresWithLimitedUses(props.character)}
         onSave={handleSaveFeature}
         onCancel={() => setEditingFeature(null)}
       />
