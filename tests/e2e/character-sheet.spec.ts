@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test"
 
 import { testCharacter, secondCharacter } from "../visual/fixtures"
 import { byName, FEATURE_TYPES } from "../popup-cases"
-import { openSheet, seedGuest } from "./helpers"
+import { openSheet, openSidebar, reload, seedGuest } from "./helpers"
 import { test, expect } from "./test"
 
 // Moving around the sheet, and the parts of it that only some characters show. Changes and that
@@ -274,5 +274,41 @@ test.describe("Sidebar menu button", () => {
     await trigger(page).click()
     await page.locator('[data-test="sidebar-tab-settings-link"]').click()
     await expect(page).toHaveURL("/settings/tabs")
+  })
+})
+
+test.describe("Sidebar menu links", () => {
+  const recentLink = (id: string) => `[data-test="sidebar-recent-character-${id}"]`
+
+  test("the current page's link, and only it, is marked on every page", async ({ page }) => {
+    await seedGuest(page, [testCharacter, secondCharacter])
+    const pages = [
+      { path: "/", link: "sidebar-all-characters-link" },
+      { path: "/settings/tabs", link: "sidebar-tab-settings-link" },
+      { path: `/character/${testCharacter.id}`, link: `sidebar-recent-character-${testCharacter.id}` },
+    ]
+    for (const { path, link } of pages) {
+      await page.goto(path)
+      const sidebar = await openSidebar(page)
+      // The character list loads after the page it is on
+      await expect(sidebar.locator(recentLink(secondCharacter.id))).toBeVisible()
+      const marked = await sidebar.getByRole("link").evaluateAll((links) =>
+        links.filter((el) => el.getAttribute("aria-current") === "page").map((el) => el.getAttribute("data-test")))
+      expect(marked, path).toEqual([link])
+    }
+  })
+
+  test("@mobile a recent character's link opens its sheet, and the last one changed is listed first", async ({ page }) => {
+    await seedGuest(page, [testCharacter, secondCharacter])
+    await openSheet(page, testCharacter.id)
+    await (await openSidebar(page)).locator(recentLink(secondCharacter.id)).click()
+    await expect(page).toHaveURL(`/character/${secondCharacter.id}`)
+    await expect(page.getByRole("heading", { level: 1, name: secondCharacter.name })).toBeVisible()
+    // The sidebar is gone and the sheet usable
+    await page.locator('[data-test="toggle-heroic-inspiration"]').click()
+
+    await reload(page)
+    const recent = (await openSidebar(page)).getByRole("navigation", { name: "Recent Characters" }).getByRole("link")
+    await expect(recent).toHaveText([secondCharacter.name, testCharacter.name])
   })
 })

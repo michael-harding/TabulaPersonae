@@ -229,6 +229,76 @@ describe("SidebarMenu navigation", () => {
     await user.click(await screen.findByRole("link", { name }))
     await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
   })
+
+  it("marks only the current page's link", async () => {
+    await openMenu()
+    const menu = within(await screen.findByRole("dialog", { name: "Menu" }))
+    expect(menu.getAllByRole("link", { current: "page" })).toEqual([menu.getByRole("link", { name: "All Characters" })])
+  })
+
+  // The router would otherwise navigate to the same page again, which on a sheet asks about unsaved changes
+  it("goes nowhere when the current page's link is followed", async () => {
+    await openMenu()
+    expect(fireEvent.click(await screen.findByRole("link", { name: "All Characters" }))).toBe(false)
+  })
+
+  it.each([
+    ["another page's link is followed", "Tab Settings", {}],
+    ["the current page's link is opened in a new tab", "All Characters", { ctrlKey: true }],
+  ])("leaves the navigation to the router or browser when %s", async (_, name, modifiers) => {
+    await openMenu()
+    expect(fireEvent.click(await screen.findByRole("link", { name }), modifiers)).toBe(true)
+  })
+})
+
+describe("SidebarMenu recent characters", () => {
+  const characters = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"].map((name): Character => ({
+    ...createDefaultCharacter(),
+    id: `id-${name}`,
+    name,
+  }))
+  const recentLinks = async () =>
+    within(await screen.findByRole("navigation", { name: "Recent Characters" })).getAllByRole("link")
+  const recentNames = async () => (await recentLinks()).map((link) => link.textContent)
+
+  it("links to the first five characters, in the order given", async () => {
+    await openMenu({ characters })
+    expect(await recentNames()).toEqual(["One", "Two", "Three", "Four", "Five"])
+    expect((await recentLinks())[0]).toHaveAttribute("href", "/character/id-One")
+  })
+
+  it("puts the open character above the five when it is not one of them", async () => {
+    await openMenu({ characters, currentCharacter: characters[6] })
+    expect(await recentNames()).toEqual(["Seven", "One", "Two", "Three", "Four", "Five"])
+  })
+
+  it("leaves the open character in its place when it is one of the five", async () => {
+    await openMenu({ characters, currentCharacter: characters[2] })
+    expect(await recentNames()).toEqual(["One", "Two", "Three", "Four", "Five"])
+  })
+
+  // The list is loaded with the sheet, so it still holds the name from before
+  it("shows the open character's name as it is now", async () => {
+    await openMenu({ characters, currentCharacter: { ...characters[2], name: "Renamed" } })
+    expect(await recentNames()).toEqual(["One", "Two", "Renamed", "Four", "Five"])
+  })
+
+  it("names a character without a name", async () => {
+    await openMenu({ characters: [{ ...char1, name: "" }] })
+    expect(await recentNames()).toEqual(["Unnamed Character"])
+  })
+
+  it("is left out without characters", async () => {
+    await openMenu({ characters: [] })
+    await screen.findByRole("navigation", { name: "Main" })
+    expect(screen.queryByRole("navigation", { name: "Recent Characters" })).not.toBeInTheDocument()
+  })
+
+  it("closes the sidebar when a character is followed", async () => {
+    const user = await openMenu({ characters })
+    await user.click(await screen.findByRole("link", { name: "Two" }))
+    await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
+  })
 })
 
 describe("SidebarMenu import reconciliation", () => {

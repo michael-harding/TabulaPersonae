@@ -22,7 +22,7 @@ const UNSET_CUSTOM_SWATCH = oklchToHex({ l: 0.75, c: 0, h: 0 })
 const SELECTED_SWATCH_RING = "0 0 0 2px var(--background), 0 0 0 4px var(--foreground)"
 
 const SECTION = "flex flex-col gap-3 border-t px-4 py-4"
-const HEADING = "flex items-center gap-2 text-sm font-semibold"
+export const SIDEBAR_HEADING = "flex items-center gap-2 text-sm font-semibold"
 
 export function SheetSettingsSection(props: SettingsSectionProps) {
   const headingId = createUniqueId()
@@ -30,7 +30,7 @@ export function SheetSettingsSection(props: SettingsSectionProps) {
 
   return (
     <section data-sem="sheet-settings-section" aria-labelledby={headingId} class={SECTION}>
-      <h3 id={headingId} class={HEADING}>
+      <h3 id={headingId} class={SIDEBAR_HEADING}>
         <Settings2 class="h-4 w-4 text-primary" aria-hidden="true" />
         Sheet Settings
       </h3>
@@ -170,7 +170,7 @@ function SharingContent(props: SettingsSectionProps) {
 
   return (
     <section data-sem="sharing-section" aria-labelledby={headingId} class={SECTION}>
-      <h3 id={headingId} class={HEADING}>
+      <h3 id={headingId} class={SIDEBAR_HEADING}>
         <Share2 class="h-4 w-4 text-primary" aria-hidden="true" />
         Sheet Sharing
       </h3>

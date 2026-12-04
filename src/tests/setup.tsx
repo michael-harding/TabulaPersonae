@@ -70,10 +70,11 @@ vi.mock("@solidjs/router", async () => {
     useSearchParams: () => [{}, vi.fn()],
     useLocation: () => ({ pathname: "/", search: "", hash: "", state: null, key: "" }),
     // An <a> with the link's own attributes (class, data-test, target, ...), so tests can check
-    // them; only the router's own props are left off.
+    // them; only the router's own props are left off. Like the router's, it marks the current page,
+    // which is always "/" here (see useLocation above).
     A: (props: Record<string, unknown>) => {
       const [, attributes] = splitProps(props, ["end", "activeClass", "inactiveClass", "noScroll", "replace", "state"])
-      return <a {...(attributes as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)} />
+      return <a {...(attributes as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)} aria-current={props.href === "/" ? "page" : undefined} />
     },
     Router: (props: ParentProps) => <>{props.children}</>,
     Route: () => null,

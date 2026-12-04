@@ -1,4 +1,4 @@
-import { createSignal, Match, Show, Switch } from "solid-js"
+import { createSignal, createUniqueId, For, Match, Show, Switch, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { A } from "@solidjs/router"
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open"
@@ -14,12 +14,14 @@ import LogOut from "lucide-solid/icons/log-out"
 import LogIn from "lucide-solid/icons/log-in"
 import FileText from "lucide-solid/icons/file-text"
 import ClipboardCopy from "lucide-solid/icons/clipboard-copy"
+import History from "lucide-solid/icons/history"
+import Sword from "lucide-solid/icons/sword"
 
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger, DRAWER_TOGGLE } from "@/components/ui/drawer"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { SharingSection, SheetSettingsSection } from "@/components/sheet-settings"
+import { SharingSection, SheetSettingsSection, SIDEBAR_HEADING } from "@/components/sheet-settings"
 import { theme, setTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth-context"
 import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
@@ -36,9 +38,29 @@ import { cn, HOVER_ACCENT } from "@/lib/utils"
 
 const ROW =
   "flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+// The bar tells the current page from a hovered row, which has the same background
+const CURRENT_PAGE =
+  "aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent-foreground aria-[current=page]:shadow-[inset_3px_0_0_var(--primary)]"
 const GROUP = "flex flex-col gap-0.5 border-t p-2"
 
+const RECENT_CHARACTERS_SHOWN = 5
+
+function SidebarLink(props: { href: string; "data-test": string; onFollow: () => void; children: JSX.Element }) {
+  const handleClick = (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => {
+    const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+    // The router would navigate to the same page again, which on a sheet asks about unsaved changes
+    if (event.currentTarget.getAttribute("aria-current") === "page" && !opensElsewhere) event.preventDefault()
+    props.onFollow()
+  }
+  return (
+    <A href={props.href} data-test={props["data-test"]} class={cn(ROW, CURRENT_PAGE)} onClick={handleClick}>
+      {props.children}
+    </A>
+  )
+}
+
 interface SidebarMenuProps {
+  /** The most recently saved first. */
   characters: Character[]
   /**
    * Resolves whether every character was saved, telling the user itself when one was not. Given only on the
@@ -253,6 +275,16 @@ export function SidebarMenu(props: SidebarMenuProps) {
     window.location.reload()
   }
 
+  const recentHeadingId = createUniqueId()
+  const recentCharacters = () => {
+    const recent = props.characters.slice(0, RECENT_CHARACTERS_SHOWN)
+    const current = props.currentCharacter
+    if (current == null) return recent
+    if (!recent.some((c) => c.id === current.id)) return [current, ...recent]
+    // `characters` was loaded with the sheet, so its copy misses a name changed since
+    return recent.map((c) => (c.id === current.id ? current : c))
+  }
+
   const exportLabel = () =>
     props.currentCharacter
       ? `Export ${props.currentCharacter.name || "Character"}`
@@ -284,15 +316,36 @@ export function SidebarMenu(props: SidebarMenuProps) {
           </DrawerHeader>
 
           <nav aria-label="Main" class={GROUP}>
-            <A href="/" data-test="sidebar-all-characters-link" class={ROW} onClick={() => setIsOpen(false)}>
+            <SidebarLink href="/" data-test="sidebar-all-characters-link" onFollow={() => setIsOpen(false)}>
               <Users aria-hidden="true" />
               All Characters
-            </A>
-            <A href="/settings/tabs" data-test="sidebar-tab-settings-link" class={ROW} onClick={() => setIsOpen(false)}>
+            </SidebarLink>
+            <SidebarLink href="/settings/tabs" data-test="sidebar-tab-settings-link" onFollow={() => setIsOpen(false)}>
               <Settings aria-hidden="true" />
               Tab Settings
-            </A>
+            </SidebarLink>
           </nav>
+
+          <Show when={recentCharacters().length > 0}>
+            <nav aria-labelledby={recentHeadingId} class={GROUP}>
+              <h3 id={recentHeadingId} class={cn(SIDEBAR_HEADING, "px-2 py-2")}>
+                <History class="h-4 w-4 text-primary" aria-hidden="true" />
+                Recent Characters
+              </h3>
+              <For each={recentCharacters()}>
+                {(character) => (
+                  <SidebarLink
+                    href={`/character/${character.id}`}
+                    data-test={`sidebar-recent-character-${character.id}`}
+                    onFollow={() => setIsOpen(false)}
+                  >
+                    <Sword aria-hidden="true" />
+                    <span class="truncate">{character.name || "Unnamed Character"}</span>
+                  </SidebarLink>
+                )}
+              </For>
+            </nav>
+          </Show>
 
           <div class={GROUP}>
             <Show when={props.onImport}>

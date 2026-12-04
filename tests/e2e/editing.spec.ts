@@ -1,6 +1,6 @@
 import { type Locator, type Page } from "@playwright/test"
 
-import { testCharacter } from "../visual/fixtures"
+import { secondCharacter, testCharacter } from "../visual/fixtures"
 import { SHEET_COLOR_PRESETS } from "../../src/lib/sheet-color"
 import { confirmClick, openSheet, openSidebar, reload, seedGuest, storedCharacter } from "./helpers"
 import { axeBuilder, finishAnimations, test, expect } from "./test"
@@ -494,6 +494,24 @@ test.describe("Unsaved changes on leaving a tab or the sheet", () => {
     await unsavedDialog(page).getByRole("button", { name: "Discard Changes" }).click()
     await expect(page).toHaveURL(/\/$/)
     expect((await storedCharacter(page, id)).notes).toBe(testCharacter.notes)
+  })
+
+  test("another character's link asks first, but the open character's only closes the sidebar", async ({ page }) => {
+    await seedGuest(page, [testCharacter, secondCharacter])
+    await openSheet(page, id, "Character")
+    await edit(page, "character-notes-module")
+    await page.getByLabel("Additional Notes").fill("Owes the ferryman two silver.")
+
+    await (await openSidebar(page)).locator(`[data-test="sidebar-recent-character-${id}"]`).click()
+    await expect(page.locator('[data-test="sidebar-menu"]')).toHaveCount(0)
+    await expect(unsavedDialog(page)).toHaveCount(0)
+    await expect(page.getByLabel("Additional Notes")).toHaveValue("Owes the ferryman two silver.")
+
+    await (await openSidebar(page)).locator(`[data-test="sidebar-recent-character-${secondCharacter.id}"]`).click()
+    await unsavedDialog(page).getByRole("button", { name: "Save Changes" }).click()
+    await expect(page).toHaveURL(`/character/${secondCharacter.id}`)
+    await expect(page.getByRole("heading", { level: 1, name: secondCharacter.name })).toBeVisible()
+    expect((await storedCharacter(page, id)).notes).toBe("Owes the ferryman two silver.")
   })
 
   test("the browser's Forward asks first, and goes once the changes are saved", async ({ page }) => {
