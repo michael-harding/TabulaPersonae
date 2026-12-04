@@ -748,6 +748,17 @@ describe("pdf-parser", () => {
     })
 
     describe("spellcasting", () => {
+      it("gives each spell the level of the header above it, whatever their field numbers", () => {
+        const result = mapFieldsToCharacter({
+          spellHeader0: "=== CANTRIPS ===", spellName0: "Light", spellName1: "Ray of Frost", spellName2: "Minor Illusion",
+          spellHeader1: "=== 1st LEVEL ===", spellName3: "Shield",
+          spellHeader2: "=== 2nd LEVEL ===", spellName4: "Web", spellName5: "Misty Step",
+        })
+        expect(result.spells?.map((spell) => [spell.name, spell.level])).toEqual([
+          ["Light", 0], ["Ray of Frost", 0], ["Minor Illusion", 0], ["Shield", 1], ["Web", 2], ["Misty Step", 2],
+        ])
+      })
+
       it("imports a spell whose duration leads with Concentration as a concentration spell", () => {
         const result = mapFieldsToCharacter({ spellName0: "Shield of Faith", spellDuration0: "Concentration up to 10 minutes", spellName1: "Mage Armor", spellDuration1: "8 hours" })
         expect(result.spells?.[0]).toMatchObject({ name: "Shield of Faith", concentration: true, duration: "up to 10 minutes" })

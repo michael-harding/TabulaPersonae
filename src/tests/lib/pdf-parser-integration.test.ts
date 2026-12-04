@@ -199,15 +199,15 @@ describe("PDF parser integration — Urush Greenshield (D&D Beyond export)", () 
     it("extracts cantrips", async () => {
       const file = loadTestPdf()
       const result = await parsePdfBuffer(file)
-      const spellNames = result.spells?.map(s => s.name) ?? []
-      expect(spellNames.some(n => /spare the dying/i.test(n))).toBe(true)
+      const cantrips = result.spells?.filter((spell) => spell.level === 0).map((spell) => spell.name)
+      expect(cantrips).toEqual(["Spare the Dying", "Guidance", "Sacred Flame", "Resistance"])
     })
 
     it("extracts 1st level spells", async () => {
       const file = loadTestPdf()
       const result = await parsePdfBuffer(file)
-      const spellNames = result.spells?.map(s => s.name) ?? []
-      expect(spellNames.some(n => /heroism/i.test(n))).toBe(true)
+      const firstLevelSpells = result.spells?.filter((spell) => spell.level === 1).map((spell) => spell.name)
+      expect(firstLevelSpells).toEqual(["Heroism", "Searing Smite", "Divine Favor", "Create or Destroy Water", "Divine Smite", "Divine Smite"])
     })
   })
 

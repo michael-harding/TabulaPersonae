@@ -413,6 +413,7 @@ function parseWeight(raw: string): number {
   return match ? parseFloat(match[1]) : 0
 }
 
+/** The fields must be in the order they have on the sheet. */
 export function mapFieldsToCharacter(fields: Record<string, string | boolean>): ParsedCharacter {
   const result: ParsedCharacter = {}
   const f = (key: string): string => {
@@ -638,23 +639,25 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   }
 
   const spells: Spell[] = []
-  const levelBySpellIndex: Record<number, number> = {}
+  // A header's number is unrelated to those of the spells under it (spellHeader3 can come just before
+  // spellName20), so only the fields' order on the page gives a spell's level
   let currentLevel = 0
-  for (let i = 0; i <= 49; i++) {
-    const header = f(`spellHeader${i}`)
-    if (header) {
-      const levelMatch = header.match(/(\d+)(?:st|nd|rd|th)?\s*LEVEL/i)
+  for (const key of Object.keys(fields)) {
+    const value = f(key)
+    if (!value) continue
+    if (/^spellHeader\d+$/.test(key)) {
+      const levelMatch = value.match(/(\d+)(?:st|nd|rd|th)?\s*LEVEL/i)
       currentLevel = levelMatch ? parseInt(levelMatch[1], 10) : 0
+      continue
     }
-    levelBySpellIndex[i] = currentLevel
-    const spellName = f(`spellName${i}`)
-    if (!spellName) continue
+    const i = /^spellName(\d+)$/.exec(key)?.[1]
+    if (!i) continue
     const preparedRaw = f(`spellPrepared${i}`)
     const prepared = preparedRaw.trim().toUpperCase() === "P"
     spells.push({
       id: crypto.randomUUID(),
-      name: spellName,
-      level: levelBySpellIndex[i],
+      name: value,
+      level: currentLevel,
       school: "",
       castingTime: normalizeCastingTime(f(`spellCastingTime${i}`)),
       range: f(`spellRange${i}`),
