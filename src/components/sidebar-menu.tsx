@@ -95,12 +95,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
     if (!open && signOutDialog() === "failed") window.location.reload()
     else setIsSignOutDialogOpen(open)
   }
-  let triggerRef: HTMLButtonElement | undefined
-  // These dialogs have no trigger to return focus to: they open from the sidebar, which has closed by then
-  const returnFocusToMenuButton = (e: Event) => {
-    e.preventDefault()
-    triggerRef?.focus({ preventScroll: true })
-  }
   let fileInputRef!: HTMLInputElement
   let pdfInputRef!: HTMLInputElement
 
@@ -268,7 +262,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
     <>
       <Drawer open={isOpen()} onOpenChange={handleOpenChange}>
         <DrawerTrigger
-          ref={triggerRef}
           data-sem="sidebar-menu-trigger"
           data-test="sidebar-menu-trigger"
           aria-label="Open menu"
@@ -342,7 +335,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
       </Drawer>
 
       <Modal open={isImportOpen()} onOpenChange={setIsImportOpen}>
-        <ModalContent data-test="import-dialog" onCloseAutoFocus={returnFocusToMenuButton}>
+        <ModalContent data-test="import-dialog">
           <ModalHeader>
             <ModalTitle>Import Characters</ModalTitle>
           </ModalHeader>
@@ -428,7 +421,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
       </Modal>
 
       <Modal open={isSignOutDialogOpen()} onOpenChange={handleSignOutDialogOpenChange}>
-        <ModalContent data-test="sign-out-dialog" onCloseAutoFocus={returnFocusToMenuButton}>
+        <ModalContent data-test="sign-out-dialog">
           <Switch>
             <Match when={signOutDialog() === "unsynced"}>
               <ModalHeader>

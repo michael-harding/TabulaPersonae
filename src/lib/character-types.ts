@@ -185,6 +185,8 @@ export interface Spell extends CharacterEntry, DamageFields, GainFields, Advanta
   level: number;
   school: string;
   castingTime: string;
+  /** Only for a spell cast as a reaction. */
+  trigger?: string;
   range: string;
   components: string;
   duration: string;

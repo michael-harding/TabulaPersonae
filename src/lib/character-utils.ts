@@ -1716,6 +1716,8 @@ export function isSustained(entry: { concentration?: boolean; duration?: string 
   return !!entry.concentration || lastingDurationLabel(entry.duration) != null
 }
 
+export const isReactionSpell = (spell: Pick<Spell, "castingTime">): boolean => spell.castingTime.toLowerCase().includes("reaction")
+
 const concentrationFirst = <T extends { concentration?: boolean }>(entries: T[]): T[] =>
   [...entries.filter((entry) => entry.concentration), ...entries.filter((entry) => !entry.concentration)]
 

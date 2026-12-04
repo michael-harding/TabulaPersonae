@@ -13,7 +13,7 @@ import { Combobox } from "@/components/ui/combobox"
 import { GroupBox } from "@/components/ui/group-box"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { DamageFields, GainFields } from "@/components/effect-fields"
-import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isSustained, type SpellGrantSource } from "@/lib/character-utils"
+import { ABILITY_ABBREVIATIONS, isAlwaysPrepared, isReactionSpell, isSustained, type SpellGrantSource } from "@/lib/character-utils"
 import { InEffectAdvantageFields } from "@/components/advantage-fields"
 import { Tooltip } from "@/components/ui/tooltip"
 import { alwaysPreparedTooltip, SpellGrantChips } from "@/components/spell-grant-chips"
@@ -24,6 +24,7 @@ export interface SpellFormData extends DamageValues, GainValues, AdvantageGrants
   level: number
   school: string
   castingTime: string
+  trigger: string
   range: string
   components: string
   duration: string
@@ -65,6 +66,7 @@ export const defaultSpellForm: SpellFormData = {
   level: 0,
   school: "Evocation",
   castingTime: "1 action",
+  trigger: "",
   range: "Touch",
   components: "V, S",
   duration: "Instantaneous",
@@ -148,6 +150,12 @@ export function SpellForm(props: SpellFormProps) {
             <Label for="duration">Duration</Label>
             <Input id="duration" data-test="spell-duration" value={formData().duration} onInput={(e) => setFormData((p) => ({ ...p, duration: e.currentTarget.value }))} placeholder="Instantaneous" />
           </div>
+          <Show when={isReactionSpell(formData())}>
+            <div class="sm:col-span-2">
+              <Label for="spell-trigger">Trigger</Label>
+              <Input id="spell-trigger" data-test="spell-trigger" value={formData().trigger} onInput={(e) => setFormData((p) => ({ ...p, trigger: e.currentTarget.value }))} placeholder="e.g. When you are hit by an attack roll" />
+            </div>
+          </Show>
         </div>
         <div class="flex flex-wrap gap-x-6 gap-y-2">
           <Checkbox
@@ -270,6 +278,7 @@ export function spellToForm(spell: Spell): SpellFormData {
     level: spell.level,
     school: spell.school,
     castingTime: spell.castingTime,
+    trigger: spell.trigger ?? "",
     range: spell.range,
     components: spell.components,
     duration: spell.duration,
@@ -307,6 +316,7 @@ export function spellFromForm(form: SpellFormData, base?: Spell): Spell {
     level: form.level,
     school: form.school,
     castingTime: form.castingTime,
+    trigger: (isReactionSpell(form) && form.trigger.trim()) || undefined,
     range: form.range,
     components: form.components,
     duration: form.duration,

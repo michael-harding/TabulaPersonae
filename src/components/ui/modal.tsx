@@ -24,7 +24,9 @@ function ModalOverlay(props: ComponentProps<typeof DialogPrimitive.Overlay>) {
 }
 
 export function ModalContent(props: ComponentProps<typeof DialogPrimitive.Content> & { children?: JSX.Element }) {
-  const [local, others] = splitProps(props, ["class", "children"])
+  const [local, others] = splitProps(props, ["class", "children", "onOpenAutoFocus", "onCloseAutoFocus"])
+  // Kobalte returns focus only to a ModalTrigger, which a modal opened by its `open` prop doesn't have
+  let openedFrom: Element | null = null
   return (
     <DialogPrimitive.Portal>
       <ModalOverlay />
@@ -34,6 +36,17 @@ export function ModalContent(props: ComponentProps<typeof DialogPrimitive.Conten
           "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg grid-cols-1 translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[expanded]:slide-in-from-left-1/2 data-[expanded]:slide-in-from-top-1/2 data-[closed]:slide-out-to-left-1/2 data-[closed]:slide-out-to-top-1/2 duration-200 sm:rounded-lg max-h-[100dvh] overflow-y-auto scroll-pb-24 has-[.modal-footer]:pb-0",
           local.class
         )}
+        onOpenAutoFocus={(e: Event) => {
+          openedFrom = document.activeElement
+          local.onOpenAutoFocus?.(e)
+        }}
+        onCloseAutoFocus={(e: Event) => {
+          // Prevented when focus has already moved on to something else on the page
+          if (!e.defaultPrevented && openedFrom instanceof HTMLElement) openedFrom.focus({ preventScroll: true })
+          openedFrom = null
+          // Last, since it can open another modal, which then has this focus to return to
+          local.onCloseAutoFocus?.(e)
+        }}
         {...others}
       >
         {/* scroll-pb-24 keeps a focused field clear of the sticky ModalFooter (WCAG 2.4.11). With a footer,

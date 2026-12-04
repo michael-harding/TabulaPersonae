@@ -132,7 +132,7 @@ Leave these as they are for a character that doesn't cast spells.
 { "1": { "total": 4, "used": 1 }, "2": { "total": 2, "used": 0 } }
 \`\`\`
 
-- spells: one entry per spell. level is 0 for a cantrip. castingTime is written like "1 action", "1 bonus action", "1 reaction" or "1 minute". "prepared" is true for a prepared spell (and for every cantrip); "known" is true for every spell on the sheet. For a spell attack, add "attackRoll": true. For a saving throw, add "attackSave" with the ability, such as "DEX". Add "concentration": true or "ritual": true where they apply, and "damage" and "damageType" (or "gain": "2d8" with "gainType": "Healing") where the spell has them.
+- spells: one entry per spell. level is 0 for a cantrip. castingTime is written like "1 action", "1 bonus action", "1 reaction" or "1 minute". A spell cast as a reaction also gets a "trigger", such as "When you are hit by an attack roll". "prepared" is true for a prepared spell (and for every cantrip); "known" is true for every spell on the sheet. For a spell attack, add "attackRoll": true. For a saving throw, add "attackSave" with the ability, such as "DEX". Add "concentration": true or "ritual": true where they apply, and "damage" and "damageType" (or "gain": "2d8" with "gainType": "Healing") where the spell has them.
 
 \`\`\`json
 [

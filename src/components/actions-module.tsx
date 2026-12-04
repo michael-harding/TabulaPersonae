@@ -9,7 +9,7 @@ import Backpack from "lucide-solid/icons/backpack"
 
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import type { AttackSaveFields as AttackSaveData, Character, ActionKind, ActionSectionKey, ActionSectionLayout, Equipment, Feature, FeatureKind, Spell, SpellSlotLevel } from "@/lib/character-types"
-import { getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, getSpellAttackAdvantage, getEntryAttackAdvantage, getWeaponAttackAdvantage, effectiveMaxUses, remainingUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, activeSpells, isSustained, withSpellActivated, withSpellEnded, activeFeatures, featuresWithLimitedUses, featureUsesSource, hasUseLeft, withFeatureUsed, withFeatureEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
+import { isReactionSpell, getEffectiveSpellSaveDC, getEffectiveSpellAttackBonus, getEffectiveSpellSaveDCTooltip, getEffectiveSpellAttackTooltip, spellSaveLabel, safeFeatures, getEquippedWeaponAttacks, getSpellAttackAdvantage, getEntryAttackAdvantage, getWeaponAttackAdvantage, effectiveMaxUses, remainingUses, effectiveEquipmentMaxUses, effectiveEquipmentUses, hasChargesTracking, FEATURE_KIND_LABELS, activeSpells, isSustained, withSpellActivated, withSpellEnded, activeFeatures, featuresWithLimitedUses, featureUsesSource, hasUseLeft, withFeatureUsed, withFeatureEnded, withSpells, isSpellReady, getSpellSlots, getSpellGrantSources, freeCastSources, canAffordFreeCast, canCastWithSlots, withFreeCastSpent, type SpellGrantSource, withSpentSpellSlots, withFeatureSaved, featureListField, SPELL_SLOT_LEVELS, type SpellSlotState, getEffectiveProficiencyBonus, getEntryAttack, getEntrySave } from "@/lib/character-utils"
 import { EditableModule } from "@/components/editable-module"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { Button } from "@/components/ui/button"
@@ -48,28 +48,38 @@ const SPELL_CASTING_TIMES: Partial<Record<ActionKind, string>> = {
 }
 
 function AddMenu(props: AddMenuProps) {
+  // The form opens once the closing menu has handed focus back to the button, so that the form can return
+  // it there: a menu item would be gone by then. Reopening the menu first drops the choice.
+  let chosen: AddChoice | undefined
+  const openChosen = () => {
+    const choice = chosen
+    const onChoose = props.onChoose
+    chosen = undefined
+    // After the menu's own focus hand-back, which follows its onCloseAutoFocus
+    if (choice) queueMicrotask(() => onChoose(choice))
+  }
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open: boolean) => { if (open) chosen = undefined }}>
       <DropdownMenuTrigger as={Button} data-test={props["data-test"]} variant="outline" size="sm" class="gap-1 h-7 ml-auto">
         <Plus class="h-3 w-3" aria-hidden="true" />
         {props.label}
       </DropdownMenuTrigger>
-      <DropdownMenuContent data-test={`${props["data-test"]}-menu`}>
+      <DropdownMenuContent data-test={`${props["data-test"]}-menu`} onCloseAutoFocus={openChosen}>
         <For each={FEATURE_FIELD_CONFIG}>
           {(section) => (
-            <DropdownMenuItem data-test={`${props["data-test"]}-${section.kind}`} onSelect={() => props.onChoose(section.kind)}>
+            <DropdownMenuItem data-test={`${props["data-test"]}-${section.kind}`} onSelect={() => { chosen = section.kind }}>
               <section.icon aria-hidden="true" />
               {section.singular}
             </DropdownMenuItem>
           )}
         </For>
         <Show when={SPELL_CASTING_TIMES[props.kind]}>
-          <DropdownMenuItem data-test={`${props["data-test"]}-spell`} onSelect={() => props.onChoose('spell')}>
+          <DropdownMenuItem data-test={`${props["data-test"]}-spell`} onSelect={() => { chosen = 'spell' }}>
             <Sparkles aria-hidden="true" />
             Spell
           </DropdownMenuItem>
         </Show>
-        <DropdownMenuItem data-test={`${props["data-test"]}-item`} onSelect={() => props.onChoose('item')}>
+        <DropdownMenuItem data-test={`${props["data-test"]}-item`} onSelect={() => { chosen = 'item' }}>
           <Backpack aria-hidden="true" />
           Item
         </DropdownMenuItem>
@@ -355,13 +365,13 @@ export function ActionsModule(props: ActionsModuleProps) {
     spellReady(spell) &&
     spell.castingTime.toLowerCase().includes("1 action") &&
     !spell.castingTime.toLowerCase().includes("bonus") &&
-    !spell.castingTime.toLowerCase().includes("reaction")
+    !isReactionSpell(spell)
   ))
   const bonusActionSpells = createMemo(() => safeSpells().filter((spell) =>
     spellReady(spell) && spell.castingTime.toLowerCase().includes("bonus")
   ))
   const reactionSpells = createMemo(() => safeSpells().filter((spell) =>
-    spellReady(spell) && spell.castingTime.toLowerCase().includes("reaction")
+    spellReady(spell) && isReactionSpell(spell)
   ))
 
   const spellSlots = createMemo(() => getSpellSlots(props.character))
@@ -422,6 +432,7 @@ export function ActionsModule(props: ActionsModuleProps) {
         duration={spell.duration}
         ritual={spell.ritual}
         castingTime={spell.castingTime}
+        trigger={section === 'reaction' ? spell.trigger : undefined}
         attackBonus={spell.attackRoll ? spellAttackBonus() : undefined}
         attackBonusTooltip={spell.attackRoll ? spellAttackTooltip() : undefined}
         attackAdvantage={spell.attackRoll ? spellAttackAdvantage() : undefined}

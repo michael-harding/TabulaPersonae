@@ -394,6 +394,9 @@ export function SpellsModule(props: SpellsModuleProps) {
                                     <Show when={spell.components}><div><span class="font-medium">Components:</span> {spell.components}</div></Show>
                                     <Show when={spell.duration}><div><span class="font-medium">Duration:</span> {spell.duration}</div></Show>
                                   </div>
+                                  <Show when={spell.trigger}>
+                                    <div class="text-xs text-muted-foreground mb-2" data-test={`spell-trigger-${spell.id}`}><span class="font-medium">Trigger:</span> {spell.trigger}</div>
+                                  </Show>
                                   <div class="flex flex-wrap gap-4 mb-2">
                                     <Show when={spell.damage}><div class="text-sm font-semibold"><span class="font-medium">Damage:</span> {spell.damage}</div></Show>
                                     <Show when={spell.attackSave}><div class="text-sm font-semibold"><span class="font-medium">Attack/Save:</span> {spell.attackSave}</div></Show>
