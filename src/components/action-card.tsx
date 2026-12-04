@@ -244,7 +244,9 @@ export function ActionCard(props: ActionCardProps) {
   // (ACCESSIBILITY.md §3)
   const handleCardClick = (e: MouseEvent) => {
     if (props.reorder) return
-    if ((e.target as Element).closest(INTERACTIVE_SELECTOR)) return
+    // Not target.closest(): a control can remove what was clicked before the click gets here, as a pip does
+    // its icon, while the path stays as it was at the click
+    if (e.composedPath().some((node) => node instanceof Element && node.matches(INTERACTIVE_SELECTOR))) return
     if (window.getSelection()?.toString()) return
     nameButtonRef?.click()
   }
@@ -486,7 +488,9 @@ export function ActionCard(props: ActionCardProps) {
         onClick={handleCardClick}
         onPointerDown={(e) => props.reorder?.onPointerDown(e)}
       >
-        <div class="flex flex-wrap items-start gap-1">
+        {/* Reversed, so a badge that doesn't fit beside the name wraps above it. That also swaps start and
+            end: items-end is the top */}
+        <div class="flex flex-wrap-reverse items-end gap-1">
           <Show
             when={!props.reorder}
             fallback={<span class="flex min-h-11 min-w-24 flex-1 items-center font-medium leading-tight [overflow-wrap:anywhere]" data-test={hook("name", false)}>{props.name}</span>}
@@ -500,7 +504,7 @@ export function ActionCard(props: ActionCardProps) {
             </PopoverTrigger>
           </Show>
           <Show when={badgeText()}>
-            <Chip variant="secondary" class="ml-auto shrink-0 text-xs" data-sem="action-type-badge">{badgeText()}</Chip>
+            <Chip variant="secondary" class="ml-auto shrink-0 text-xs" data-sem="action-type-badge" data-test={hook("type", false)}>{badgeText()}</Chip>
           </Show>
         </div>
 
@@ -519,7 +523,13 @@ export function ActionCard(props: ActionCardProps) {
 
         <Show
           when={props.highlights}
-          fallback={<Show when={props.description}><div class="text-xs line-clamp-2">{props.description}</div></Show>}
+          fallback={
+            <Show when={props.description}>
+              {/* The line clamp doesn't count a table's or code block's lines, so max-h cuts those short. It
+                  leaves room for two lines with a paragraph or heading gap between them */}
+              {(description) => <MarkdownContent text={description()} class="max-h-11 text-xs line-clamp-2" data-test={hook("description", false)} />}
+            </Show>
+          }
         >
           {(highlights) => <MarkdownContent text={highlights()} class="text-xs" />}
         </Show>

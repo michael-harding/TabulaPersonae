@@ -416,7 +416,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
                     role="region"
                     aria-label="Chatbot prompt"
                     tabindex="0"
-                    class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted p-3 text-xs"
+                    class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted p-3 text-xs text-white"
                   >
                     {AI_IMPORT_PROMPT}
                   </pre>

@@ -125,6 +125,25 @@ test.describe("Action card expanded view", () => {
   })
 })
 
+test.describe("Action card type badge", () => {
+  for (const { layout, width } of [{ layout: "beside the name", width: 1280 }, { layout: "above the name on a narrow card", width: 320 }]) {
+    test(`is in the card's top right corner, ${layout}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await seedGuest(page, testCharacter, { expandSections: true })
+      await openSheet(page, testCharacter.id)
+      const card = (await page.locator('[data-test="action-card-attack-atk1"]').boundingBox())!
+      const name = (await page.locator('[data-test="action-card-attack-atk1-name"]').boundingBox())!
+      const badge = (await page.locator('[data-test="action-card-attack-atk1-type"]').boundingBox())!
+
+      // The card's 12px padding and 1px border
+      expect(Math.abs(badge.y - card.y - 13)).toBeLessThanOrEqual(1)
+      expect(Math.abs(card.x + card.width - badge.x - badge.width - 13)).toBeLessThanOrEqual(1)
+      if (width === 320) expect(badge.y + badge.height).toBeLessThanOrEqual(name.y)
+      else expect(name.x + name.width).toBeLessThanOrEqual(badge.x)
+    })
+  }
+})
+
 // The sheet colour is on <body>, so popups portaled outside the sheet's own root show it too
 test.describe("Sheet colour in popups", () => {
   test("the expanded action card's border is the sheet colour", async ({ page }) => {

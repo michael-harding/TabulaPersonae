@@ -126,13 +126,21 @@ describe("ActionCard", () => {
 
     it("falls back to the start of the description without highlights", () => {
       render(() => <ActionCard {...makeProps({ description: "A great action." })} />)
-      expect(screen.getByText("A great action.")).toHaveClass("line-clamp-2")
+      const description = screen.getByTestId("action-card-test-description")
+      expect(description).toHaveTextContent("A great action.")
+      expect(description).toHaveClass("line-clamp-2")
+    })
+
+    it("shows the description as Markdown", () => {
+      render(() => <ActionCard {...makeProps({ description: "A **great** action." })} />)
+      expect(screen.getByText("great").tagName).toBe("STRONG")
+      expect(screen.getByTestId("action-card-test-description")).toHaveTextContent("A great action.")
     })
 
     // Either one is the card's summary text, so they look the same
     it("shows the description in the highlights' text color", () => {
       render(() => <ActionCard {...makeProps({ description: "A great action." })} />)
-      expect(screen.getByText("A great action.")).not.toHaveClass("text-muted-foreground")
+      expect(screen.getByTestId("action-card-test-description")).not.toHaveClass("text-muted-foreground")
     })
   })
 
@@ -402,6 +410,18 @@ describe("ActionCard", () => {
       fireEvent.click(screen.getByRole("button", { name: "Cast Spell" }))
       fireEvent.click(screen.getByRole("group", { name: "Attack +6" }))
       expect(onCast).toHaveBeenCalledOnce()
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    })
+
+    // Spending the use removes the icon that was clicked before the click reaches the card
+    it("does not open from a click on a pip's icon", () => {
+      const [spentUses, setSpentUses] = createSignal(0)
+      const onUsesChange = vi.fn((spent: number) => { setSpentUses(spent) })
+      render(() => <ActionCard {...makeProps({ maxUses: 2, onUsesChange })} spentUses={spentUses()} />)
+      const icon = screen.getByTestId("action-card-test-uses-slot-0").querySelector("svg")!
+      fireEvent.click(icon)
+      expect(onUsesChange).toHaveBeenCalledWith(1)
+      expect(icon).not.toBeInTheDocument()
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     })
 

@@ -31,6 +31,58 @@ describe("MarkdownContent", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2)
   })
 
+  it("renders a markdown table with column headers, keeping its alignment", () => {
+    render(() => <MarkdownContent data-test="markdown-content" text={"| d6 | Effect |\n|:-:|---|\n| 1 | **Fire** |"} />)
+    expect(screen.getByRole("table")).toBeInTheDocument()
+    const headers = screen.getAllByRole("columnheader")
+    expect(headers.map((header) => header.textContent)).toEqual(["d6", "Effect"])
+    for (const header of headers) expect(header).toHaveAttribute("scope", "col")
+    expect(headers[0]).toHaveAttribute("align", "center")
+    expect(screen.getByRole("cell", { name: "1" })).toHaveAttribute("align", "center")
+    expect(screen.getByText("Fire").tagName).toBe("STRONG")
+  })
+
+  describe("a table's keyboard access", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    const renderTable = (contentWidth: number) => {
+      let resize = () => {}
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(callback: ResizeObserverCallback) {
+          const targets: Element[] = []
+          this.observe = (target) => { targets.push(target) }
+          resize = () => callback(targets.map((target) => ({ target }) as ResizeObserverEntry), this as unknown as ResizeObserver)
+        }
+        observe: (target: Element) => void
+        disconnect() {}
+      })
+      const scrollWidth = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(contentWidth)
+      vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(300)
+      render(() => <MarkdownContent data-test="markdown-content" text={"| d6 | Effect |\n|---|---|\n| 1 | Fire |"} />)
+      resize()
+      return (width: number) => {
+        scrollWidth.mockReturnValue(width)
+        resize()
+      }
+    }
+
+    it("makes a table too wide for its container a named tab stop, until it fits", () => {
+      const setContentWidth = renderTable(400)
+      expect(screen.getByRole("group", { name: "Scrollable table" })).toHaveAttribute("tabindex", "0")
+      setContentWidth(300)
+      expect(screen.queryByRole("group")).not.toBeInTheDocument()
+      expect(screen.getByTestId("markdown-content").querySelector("[tabindex]")).toBeNull()
+    })
+
+    it("leaves a table that fits out of the tab order", () => {
+      renderTable(300)
+      expect(screen.getByTestId("markdown-content").querySelector("[tabindex]")).toBeNull()
+    })
+  })
+
   it("applies the given class alongside the default markdown-content class", () => {
     render(() => <MarkdownContent data-test="markdown-content" text="Hello" class="custom-class" />)
     const root = screen.getByTestId("markdown-content")
@@ -74,7 +126,7 @@ describe("MarkdownContent", () => {
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = render(() => <MarkdownContent data-test="markdown-content" text={"# Title\n\nSome **bold** paragraph text."} />)
+    const { container } = render(() => <MarkdownContent data-test="markdown-content" text={"# Title\n\nSome **bold** paragraph text.\n\n| d6 | Effect |\n|---|---|\n| 1 | Fire |"} />)
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)
   })

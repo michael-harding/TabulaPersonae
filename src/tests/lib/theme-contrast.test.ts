@@ -81,6 +81,10 @@ describe.each(palettes)("$name contrast", (palette) => {
     expect(contrastRatio(WHITE, token(palette, "muted"))).toBeGreaterThanOrEqual(NON_TEXT)
   })
 
+  it(`gives white text on --muted, such as Markdown code, ${TEXT}:1`, () => {
+    expect(contrastRatio(WHITE, token(palette, "muted"))).toBeGreaterThanOrEqual(TEXT)
+  })
+
   // A preset sheet colour replaces --primary with its shade for the palette's theme. Text on it is
   // white in the light theme and the page background in the dark (globals.css, [data-sheet-color]).
   describe.each(SHEET_COLOR_PRESETS)("with the $name sheet colour", (preset) => {
