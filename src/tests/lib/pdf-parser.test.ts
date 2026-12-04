@@ -22,7 +22,7 @@ import {
 } from "@/lib/pdf-parser"
 import { migrateCharacter } from "@/lib/character-migrations"
 import type { Feature, Spell } from "@/lib/character-types"
-import { getEffectiveAbilityScore, getEffectiveMovementSpeeds, getEffectiveSenses, getEffectiveSpellcastingAbility, getEquippedWeaponAttacks } from "@/lib/character-utils"
+import { getEffectiveAbilityScore, getEffectiveMovementSpeeds, getEffectiveSenses, getEffectiveSpellcastingAbility, getEntryAttack, getEquippedWeaponAttacks } from "@/lib/character-utils"
 
 vi.mock("pdf-lib", () => ({
   PDFDocument: { load: vi.fn() },
@@ -403,7 +403,7 @@ describe("pdf-parser", () => {
         { name: "Longbow", attack: "+4", damage: "1d8+2 Piercing", notes: "Martial, Ammunition, Range (150/600), Two-Handed", attackBonus: 4, shown: "1d8+2" },
         { name: "Rapier", attack: "+5", damage: "1d8+3 Piercing", notes: "Martial, Finesse", attackBonus: 5, shown: "1d8+3" },
         { name: "Longsword, +1", attack: "+6", damage: "1d8+4 Slashing", notes: "Martial, Versatile", attackBonus: 6, shown: "1d8+4" },
-        { name: "Unarmed Strike", attack: "+5", damage: "4 Bludgeoning", notes: "", attackBonus: 5, shown: "1+3" },
+        { name: "Blowgun", attack: "+4", damage: "3 Piercing", notes: "Martial, Ammunition, Range (25/100), Loading", attackBonus: 4, shown: "1+2" },
         { name: "Pike", attack: "+3", damage: "1d10+3 Piercing", notes: "Martial, Reach", attackBonus: 3, shown: "1d10+3" },
       ])("shows the sheet's own numbers for $name", ({ name, attack, damage, notes, attackBonus, shown }) => {
         expect(shownAttack({ "Wpn Name": name, "Wpn1 AtkBonus": attack, "Wpn1 Damage": damage, "Wpn Notes 1": notes }))
@@ -412,8 +412,8 @@ describe("pdf-parser", () => {
 
       // Regression: an ability the notes don't name was always taken as Strength
       it.each([
-        { case: "a Monk's Unarmed Strike", STR: "10", DEX: "16", name: "Unarmed Strike", attack: "+5", damage: "1d6+3 Bludgeoning", notes: "", attackAbility: "finesse", attackBonus: 5, shown: "1d6+3" },
-        { case: "flat damage", STR: "10", DEX: "16", name: "Unarmed Strike", attack: "+5", damage: "4 Bludgeoning", notes: "", attackAbility: "finesse", attackBonus: 5, shown: "1+3" },
+        { case: "a Monk's weapon", STR: "10", DEX: "16", name: "Club", attack: "+5", damage: "1d6+3 Bludgeoning", notes: "", attackAbility: "finesse", attackBonus: 5, shown: "1d6+3" },
+        { case: "flat damage", STR: "10", DEX: "16", name: "Blowgun", attack: "+5", damage: "4 Piercing", notes: "", attackAbility: "finesse", attackBonus: 5, shown: "1+3" },
         { case: "a bow with no notes and the lower Dexterity", STR: "16", DEX: "12", name: "Shortbow", attack: "+3", damage: "1d6+1 Piercing", notes: "", attackAbility: "dex", attackBonus: 3, shown: "1d6+1" },
         { case: "a magic weapon", STR: "8", DEX: "16", name: "Quarterstaff, +1", attack: "+6", damage: "1d8+4 Bludgeoning", notes: "Simple, Versatile", attackAbility: "finesse", attackBonus: 6, shown: "1d8+4" },
         { case: "a negative modifier", STR: "8", DEX: "6", name: "Club", attack: "+1", damage: "1d4\u22121 Bludgeoning", notes: "Simple, Light", attackAbility: "str", attackBonus: 1, shown: "1d4-1" },
@@ -468,6 +468,21 @@ describe("pdf-parser", () => {
         expect(result.classFeatures).toEqual([expect.objectContaining({
           name: "Breath Weapon", source: "class-feature", actionKind: "action", saveAbility: "dexterity", saveDCAbility: "custom", saveDC: 13, damage: "2d6", damageType: "Fire",
         })])
+      })
+
+      // Regression: it was imported as a weapon item
+      it.each([
+        { case: "Strength", STR: "18", DEX: "14", attack: "+6", damage: "5 Bludgeoning", attackAbility: "strength", bonus: 6, shown: "5" },
+        { case: "a Monk's Dexterity", STR: "10", DEX: "16", attack: "+5", damage: "1d6+3 Bludgeoning", attackAbility: "dexterity", bonus: 5, shown: "1d6+3" },
+        { case: "a bonus neither ability gives", STR: "10", DEX: "16", attack: "+7", damage: "1d6+5 Bludgeoning", attackAbility: "custom", bonus: 7, shown: "1d6+5" },
+        { case: "no bonus", STR: "16", DEX: "10", attack: "", damage: "4 Bludgeoning", attackAbility: "strength", bonus: 5, shown: "4" },
+      ])("makes an Unarmed Strike a species trait with the sheet's numbers: $case", ({ STR, DEX, attack, damage, attackAbility, bonus, shown }) => {
+        const result = mapFieldsToCharacter({ STR, DEX, ProfBonus: "+2", "Wpn Name": "Unarmed Strike", "Wpn1 AtkBonus": attack, "Wpn1 Damage": damage })
+        expect(result.equipment).toBeUndefined()
+        expect(result.speciesTraits).toEqual([expect.objectContaining({
+          name: "Unarmed Strike", source: "species-trait", actionKind: "action", range: "5 ft", attackAbility, damage: shown, damageType: "Bludgeoning",
+        })])
+        expect(getEntryAttack(mergeWithDefault(result), result.speciesTraits![0])?.bonus).toBe(bonus)
       })
 
       it("adds no equipment when all rows are blank", () => {
@@ -637,6 +652,39 @@ describe("pdf-parser", () => {
         const character = migrateCharacter(mergeWithDefault(result))
         expect(getEffectiveAbilityScore(character, "intelligence")).toBe(20)
         expect(getEffectiveAbilityScore(character, "dexterity")).toBe(15)
+      })
+
+      it("takes an increase to each ability score out of all six", () => {
+        const result = mapFieldsToCharacter({
+          STR: "18", DEX: "14", CON: "16", INT: "10", WIS: "13", CHA: "12",
+          FeaturesTraits1: "=== HUMAN SPECIES TRAITS ===\n* Ability Score Increase • BR 31\nYour ability scores each increase by 1.",
+        })
+        expect(summary(result.speciesTraits)).toMatchObject([{
+          featureType: "Ability Scores",
+          effects: { abilityScores: { strength: 1, dexterity: 1, constitution: 1, intelligence: 1, wisdom: 1, charisma: 1 } },
+        }])
+        expect(result.abilityScores).toEqual({ strength: 17, dexterity: 13, constitution: 15, intelligence: 9, wisdom: 12, charisma: 11 })
+        expect(getEffectiveAbilityScore(migrateCharacter(mergeWithDefault(result)), "strength")).toBe(18)
+      })
+
+      it.each([
+        { case: "one class", classLevel: "Fighter 9", hitDice: "9d10", total: 18 },
+        { case: "several classes, whose level field gives only the last one's", classLevel: "Fighter 5 / Wizard 2", hitDice: "5d10+2d6", total: 14 },
+        { case: "no hit dice", classLevel: "Fighter 9", hitDice: "", total: 18 },
+      ])("turns a total increase to the HP maximum into a bonus per level: $case", ({ classLevel, hitDice, total }) => {
+        const { feats } = mapFieldsToCharacter({
+          "CLASS  LEVEL": classLevel, Total: hitDice,
+          FeaturesTraits1: `=== FEATS ===\n* Tough • PHB 170\nYour HP maximum increases by ${total}.`,
+        })
+        expect(summary(feats)).toMatchObject([{ name: "Tough", featureType: "Max HP Bonus", effects: { hpBonusPerLevel: 2 } }])
+      })
+
+      it.each([
+        { case: "an amount that isn't a whole number per level", text: "Your HP maximum increases by 5." },
+        { case: "a sentence that goes on", text: "Your HP maximum increases by 9 while you are raging." },
+      ])("keeps an increase to the HP maximum as text: $case", ({ text }) => {
+        const { feats } = mapFieldsToCharacter({ "CLASS  LEVEL": "Fighter 9", FeaturesTraits1: `=== FEATS ===\n* Homebrew • HB\n${text}` })
+        expect(feats?.[0]).not.toHaveProperty("featureType")
       })
 
       it("works out a weapon's numbers from the sheet's full ability scores", () => {
@@ -1015,7 +1063,8 @@ describe("pdf-parser", () => {
         expect(result.hitPoints?.maximum).toBe(18)
         expect(result.hitDice).toBe("2d10")
         expect(result.proficiencyBonus).toBe(2)
-        expect(result.equipment?.map((item) => [item.name, item.type])).toEqual([["Longsword", "weapon"], ["Unarmed Strike", "weapon"]])
+        expect(result.equipment?.map((item) => [item.name, item.type])).toEqual([["Longsword", "weapon"]])
+        expect(result.speciesTraits?.map((trait) => trait.name)).toContain("Unarmed Strike")
         expect(result.coins?.gp).toBe(42)
         expect(result.spellcastingAbility).toBe("charisma")
         expect(result.spellcastingClass).toBe("Paladin")
