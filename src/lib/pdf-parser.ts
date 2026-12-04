@@ -54,9 +54,9 @@ const TRAILING_MODIFIER = /\s*([+\-\u2212])\s*(\d+)$/
 
 /**
  * The sheet gives a weapon's final attack bonus and damage, while the app adds the ability modifier,
- * proficiency and magic bonus itself, so they are taken back out. The notes rarely name the ability (a Monk's
- * Unarmed Strike has none), so it is the one that gives the sheet's numbers. Numbers that none gives, such as
- * with Shillelagh or a fighting style, are kept in the highlights.
+ * proficiency and magic bonus itself, so they are taken back out. The notes rarely name the ability, so it is
+ * the one that gives the sheet's numbers. Numbers that none gives, such as with Shillelagh or a fighting style,
+ * are kept in the highlights.
  */
 function weaponFieldsFromRow(
   row: WeaponRow,
@@ -70,7 +70,7 @@ function weaponFieldsFromRow(
   const abilityModifiers: Record<AttackAbility, number> = { str: strength, dex: dexterity, finesse: Math.max(strength, dexterity) }
   const magicBonus = Number(/\+([1-3])\b/.exec(row.name)?.[1] ?? 0)
   const proficiencyBonus = character.proficiencyBonus ?? getProficiencyBonus(character.level ?? 1)
-  // An unarmed strike's damage is a number, with no dice
+  // A blowgun's damage is a number, with no dice
   const isFlatDamage = /^\d+$/.test(damage)
   const [, damageSign, damageMagnitude] = TRAILING_MODIFIER.exec(damage) ?? []
   const damageModifier = Number(damageMagnitude ?? 0) * (damageSign === "+" ? 1 : -1)
@@ -101,6 +101,30 @@ function weaponFieldsFromRow(
     ...(highlights ? { highlights } : {}),
     description: row.notes,
     ...(magicBonus > 0 ? { magic: true, requiresAttunement: false, modifiers: { weaponBonus: magicBonus } } : {}),
+  }
+}
+
+/**
+ * The app calculates a feature's attack bonus but uses its damage as entered, so the damage keeps the sheet's
+ * total.
+ */
+function unarmedStrikeTrait(row: WeaponRow, character: Pick<ParsedCharacter, "abilityScores" | "proficiencyBonus" | "level">): Feature {
+  const { bonus, note } = parseWeaponAttackField(row.attack)
+  const proficiencyBonus = character.proficiencyBonus ?? getProficiencyBonus(character.level ?? 1)
+  // A Monk's uses Dexterity
+  const attackAbility = (["strength", "dexterity"] as const).find((ability) =>
+    bonus == null || bonus === getAbilityModifier(character.abilityScores?.[ability] ?? 10) + proficiencyBonus)
+  return {
+    id: crypto.randomUUID(),
+    name: row.name,
+    description: row.notes || "A melee attack with a punch, kick, head-butt or similar blow.",
+    source: "species-trait",
+    actionKind: "action",
+    range: weaponRangeFromNotes(row.notes),
+    attackRoll: true,
+    ...(attackAbility ? { attackAbility } : { attackAbility: "custom", attackBonus: bonus }),
+    ...parseDamageTypeField(row.damage),
+    ...(note ? { highlights: note } : {}),
   }
 }
 
@@ -443,11 +467,23 @@ function withGrant(features: Feature[] | undefined, grant: Feature, name = new R
 
 function abilityScoreIncreases(description: string): Partial<AbilityScores> {
   const increases: Partial<AbilityScores> = {}
+  const toEach = /\bability scores each increase by (\d+)/i.exec(description)?.[1]
   for (const ability of ABILITY_KEYS) {
-    const amount = new RegExp(`\\b${ability} score increases by (\\d+)`, "i").exec(description)?.[1]
+    const amount = toEach ?? new RegExp(`\\b${ability} score increases by (\\d+)`, "i").exec(description)?.[1]
     if (amount) increases[ability] = Number(amount)
   }
   return increases
+}
+
+/**
+ * The sheet gives the total for the character's level ("Your HP maximum increases by 18."), and the app a bonus
+ * per level. A sentence that goes on may add a condition or give another amount, so it is left as text.
+ */
+function withMaxHpBonus(feature: Feature, characterLevel: number): Feature {
+  if (!isTextOnly(feature)) return feature
+  const total = Number(/^your (?:hp|hit points?) maximum increases by (\d+)\.?$/im.exec(feature.description)?.[1] ?? 0)
+  if (!total || total % characterLevel !== 0) return feature
+  return { ...feature, featureType: "Max HP Bonus", levelEffects: [{ level: 1, effects: { hpBonusPerLevel: total / characterLevel } }] }
 }
 
 interface SpellRow {
@@ -837,6 +873,10 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
       }]
       continue
     }
+    if (sameName(name, "Unarmed Strike")) {
+      result.speciesTraits = [...(result.speciesTraits ?? []), unarmedStrikeTrait(row, result)]
+      continue
+    }
     const weapon = weaponFieldsFromRow(row, result)
     const listed = equipment.findIndex((item) => item.type === "other" && sameName(item.name, name))
     if (listed >= 0) equipment[listed] = { ...equipment[listed], ...weapon }
@@ -846,11 +886,14 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
 
   applySpeciesTraitText(result)
 
+  // A multiclass character's level field gives only the last class's level, but there is a hit die for every level
+  const hitDiceCount = [...hitDice.matchAll(/(\d+)d\d+/gi)].reduce((count, [, dice]) => count + Number(dice), 0)
+  const characterLevel = hitDiceCount || result.level || 1
   for (const field of ["classFeatures", "speciesTraits", "feats"] as const) {
     result[field] &&= result[field]
       .map((feature) => {
         const rows = spellRows.filter((row) => sameName(row.source.replace(ALWAYS_PREPARED_SUFFIX, ""), feature.name))
-        return isTextOnly(feature) && rows.length > 0 ? withSpellsGranted(feature, rows) : withLimitedUses(feature)
+        return isTextOnly(feature) && rows.length > 0 ? withSpellsGranted(feature, rows) : withLimitedUses(withMaxHpBonus(feature, characterLevel))
       })
       // D&D Beyond lists some headings of the class's rules as features, such as "Proficiencies"
       .filter((feature) => feature.description || !isTextOnly(feature))

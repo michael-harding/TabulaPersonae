@@ -291,13 +291,15 @@ describe("PDF parser integration — Urush Greenshield (D&D Beyond export)", () 
   })
 
   describe("weapons", () => {
-    it("makes the listed Longsword a weapon with the sheet's attack, and adds the Unarmed Strike", async () => {
+    it("makes the listed Longsword a weapon with the sheet's attack, and the Unarmed Strike a species trait", async () => {
       const character = mergeWithDefault(await parsePdfBuffer(loadTestPdf()))
       expect(character.equipment.filter((item) => item.name === "Longsword")).toHaveLength(1)
       expect(getEquippedWeaponAttacks(character)).toEqual([
         expect.objectContaining({ name: "Longsword", attackBonus: 4, damage: "1d8+2", damageType: "Slashing", description: "Martial, Versatile, Sap" }),
-        expect.objectContaining({ name: "Unarmed Strike", attackBonus: 4, damage: "1+2", damageType: "Bludgeoning" }),
       ])
+      const unarmedStrike = character.speciesTraits?.find((trait) => trait.name === "Unarmed Strike")
+      expect(unarmedStrike).toMatchObject({ actionKind: "action", attackAbility: "strength", damage: "3", damageType: "Bludgeoning" })
+      expect(character.equipment.map((item) => item.name)).not.toContain("Unarmed Strike")
     })
   })
 
