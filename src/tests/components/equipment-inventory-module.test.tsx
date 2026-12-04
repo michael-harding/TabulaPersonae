@@ -209,6 +209,61 @@ describe("EquipmentInventoryModule", () => {
       })
       expect(screen.getByText("No items match your search.")).toBeInTheDocument()
     })
+
+    describe("with magic items", () => {
+      const search = (value: string) => fireEvent.input(screen.getByTestId("equipment-search-input"), { target: { value } })
+      const magicSection = () => within(screen.getByTestId("magic-items-section"))
+
+      beforeEach(() => {
+        render(() => (
+          <EquipmentInventoryModule
+            character={makeCharacter({
+              equipment: [
+                makeItem({ id: "i1", name: "Rope" }),
+                makeMagicItem({ id: "m1", name: "Ring of Protection", attuned: true }),
+                makeMagicItem({ id: "m2", name: "Bag of Holding", description: "Bigger on the inside" }),
+              ],
+            })}
+            onUpdate={vi.fn()}
+          />
+        ))
+      })
+
+      it.each([
+        ["name", "BAG"],
+        ["description", "bigger"],
+      ])("filters magic items by %s", (_field, term) => {
+        search(term)
+        expect(magicSection().getByText("Bag of Holding")).toBeInTheDocument()
+        expect(screen.queryByText("Ring of Protection")).not.toBeInTheDocument()
+      })
+
+      it("does not say nothing matches when only a magic item does", () => {
+        search("bag")
+        expect(screen.queryByText("Rope")).not.toBeInTheDocument()
+        expect(screen.queryByText("No items match your search.")).not.toBeInTheDocument()
+      })
+
+      it("says nothing matches when neither list has a match", () => {
+        search("xyz")
+        expect(screen.queryByText("Bag of Holding")).not.toBeInTheDocument()
+        expect(screen.getByText("No items match your search.")).toBeInTheDocument()
+      })
+
+      it("still counts attuned items the search hides", () => {
+        search("rope")
+        expect(screen.queryByText("Ring of Protection")).not.toBeInTheDocument()
+        expect(magicSection().getByText("1/")).toBeInTheDocument()
+      })
+    })
+  })
+
+  it("puts the search and Currently Equipped above Magic Items", () => {
+    render(() => <EquipmentInventoryModule character={makeCharacter({ equipment: [makeItem({ equipped: true })] })} onUpdate={vi.fn()} />)
+    const magicItems = screen.getByTestId("magic-items-section")
+    for (const element of [screen.getByTestId("equipment-search-input"), screen.getByText("Currently Equipped")]) {
+      expect(element.compareDocumentPosition(magicItems) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
   })
 
   describe("quantity adjustment", () => {
