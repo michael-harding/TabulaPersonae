@@ -4,7 +4,6 @@ import Backpack from "lucide-solid/icons/backpack"
 import Plus from "lucide-solid/icons/plus"
 import Edit from "lucide-solid/icons/edit"
 import Trash2 from "lucide-solid/icons/trash-2"
-import Search from "lucide-solid/icons/search"
 import Scale from "lucide-solid/icons/scale"
 import Gem from "lucide-solid/icons/gem"
 import Coins from "lucide-solid/icons/coins"
@@ -36,7 +35,7 @@ import { CalculatedValue } from "@/components/ui/calculated-value"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import { InlineStepper } from "@/components/ui/inline-stepper"
 import { cascadeDecrement } from "@/lib/currency-utils"
@@ -285,16 +284,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
 
         <Separator />
 
-        <div class="relative">
-          <Search class="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <Input
-            data-test="equipment-search-input"
-            placeholder="Search equipment..."
-            value={searchTerm()}
-            onInput={(e) => setSearchTerm(e.currentTarget.value)}
-            class="pl-10"
-          />
-        </div>
+        <SearchInput data-test="equipment-search-input" subject="equipment" value={searchTerm()} onChange={setSearchTerm} />
 
         <Show when={equippedItems().length > 0}>
           <div>

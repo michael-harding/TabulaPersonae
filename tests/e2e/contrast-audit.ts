@@ -165,6 +165,14 @@ export const SCENES: Scene[] = [
     },
   },
   {
+    name: "search box with its clear button",
+    open: async (page) => {
+      await openGuestSheet(page, "Inventory")
+      await page.locator('[data-test="equipment-search-input"]').fill("ring")
+      await expect(page.locator('[data-test="equipment-search-input-clear"]')).toBeVisible()
+    },
+  },
+  {
     name: "item editor",
     within: DIALOG,
     open: async (page) => {

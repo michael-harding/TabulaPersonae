@@ -153,3 +153,12 @@ test.describe("SpellsModule component", () => {
     await expect(card).toHaveScreenshot("spells-module-edit.png")
   })
 })
+
+test.describe("SearchInput component", () => {
+  test("with text to clear", async ({ page }) => {
+    await openSheet(page, testCharacter, { tab: "Inventory" })
+    await page.locator('[data-test="equipment-search-input"]').fill("ring")
+    await page.locator('[data-test="equipment-search-input"]').blur()
+    await expect(page.locator('[data-test="equipment-search-input-field"]')).toHaveScreenshot("search-input-with-text.png")
+  })
+})

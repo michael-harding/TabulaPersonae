@@ -244,6 +244,12 @@ describe("EquipmentInventoryModule", () => {
         expect(screen.queryByText("No items match your search.")).not.toBeInTheDocument()
       })
 
+      it("shows every item again once the search is cleared", () => {
+        search("bag")
+        fireEvent.click(screen.getByTestId("equipment-search-input-clear"))
+        for (const name of ["Rope", "Ring of Protection", "Bag of Holding"]) expect(screen.getByText(name)).toBeInTheDocument()
+      })
+
       it("says nothing matches when neither list has a match", () => {
         search("xyz")
         expect(screen.queryByText("Bag of Holding")).not.toBeInTheDocument()

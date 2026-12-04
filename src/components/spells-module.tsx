@@ -3,7 +3,6 @@ import Sparkles from "lucide-solid/icons/sparkles"
 import Plus from "lucide-solid/icons/plus"
 import Edit from "lucide-solid/icons/edit"
 import Trash2 from "lucide-solid/icons/trash-2"
-import Search from "lucide-solid/icons/search"
 import Zap from "lucide-solid/icons/zap"
 import Target from "lucide-solid/icons/target"
 import Circle from "lucide-solid/icons/circle"
@@ -20,6 +19,7 @@ import { useCalculatedValue } from "@/hooks/use-calculated-value"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
 import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import { Chip } from "@/components/ui/chip"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip } from "@/components/ui/tooltip"
@@ -289,16 +289,7 @@ export function SpellsModule(props: SpellsModuleProps) {
           </Show>
         </div>
 
-        <div class="relative">
-          <Search class="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <Input
-            data-test="spell-search-input"
-            placeholder="Search spells..."
-            value={searchTerm()}
-            onInput={(e) => setSearchTerm(e.currentTarget.value)}
-            class="pl-10"
-          />
-        </div>
+        <SearchInput data-test="spell-search-input" subject="spells" value={searchTerm()} onChange={setSearchTerm} />
 
         <div class="space-y-2">
           <Show

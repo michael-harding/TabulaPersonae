@@ -163,6 +163,9 @@ describe("SpellsModule", () => {
       })
       expect(screen.getByText("Fire Bolt")).toBeInTheDocument()
       expect(screen.queryByText("Mage Hand")).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId("spell-search-input-clear"))
+      expect(screen.getByText("Mage Hand")).toBeInTheDocument()
     })
   })
 
