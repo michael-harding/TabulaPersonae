@@ -365,6 +365,19 @@ describe("FeaturesModule", () => {
       )
     })
 
+    it("keeps the modal open, with nothing saved, when Enter is pressed in a text field", async () => {
+      const user = userEvent.setup()
+      const onUpdate = vi.fn()
+      render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
+      fireEvent.click(screen.getByRole("button", { name: /add class feature/i }))
+
+      await user.type(screen.getByTestId("feature-name-input"), "Action Surge{Enter}")
+
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(screen.getByRole("dialog")).toBeInTheDocument()
+      expect(screen.getByTestId("feature-name-input")).toHaveValue("Action Surge")
+    })
+
     it("new class feature has actionKind='action' when Action is selected", () => {
       const onUpdate = vi.fn()
       render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)

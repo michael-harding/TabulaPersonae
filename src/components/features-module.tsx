@@ -796,8 +796,7 @@ function FeatureForm(props: FeatureFormProps) {
     return [requiredText('feature-name', 'Name', data.name)]
   })
 
-  const handleSubmit = (e: Event) => {
-    e.preventDefault()
+  const handleSubmit = () => {
     if (!validation.validate()) return
     const data = formData()
     // A nameless-type feature that was imported, or made before withFeatureType named them, can still have
@@ -805,9 +804,9 @@ function FeatureForm(props: FeatureFormProps) {
     props.onSubmit(isNameless() && !data.name.trim() ? { ...data, name: effectType() } : data)
   }
 
-  // noValidate: the browser's own required-field popup would pre-empt the standard error UI.
+  // Not a <form>: Enter in a text field would submit it, saving the feature and closing the modal.
   return (
-    <form onSubmit={handleSubmit} noValidate class="space-y-4">
+    <div class="space-y-4">
       <div class="space-y-4 px-4 pt-4">
         <Show when={nameShown()}><RequiredLegend /></Show>
         <FormErrorSummary validation={validation} />
@@ -1170,10 +1169,10 @@ function FeatureForm(props: FeatureFormProps) {
       </div>
 
       <ModalFooter>
-        <Button type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
-        <Button type="submit">Save</Button>
+        <Button variant="outline" onClick={props.onCancel}>Cancel</Button>
+        <Button onClick={handleSubmit}>Save</Button>
       </ModalFooter>
-    </form>
+    </div>
   )
 }
 
