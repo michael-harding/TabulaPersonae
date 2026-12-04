@@ -132,9 +132,9 @@ const DIALOG = "[role=dialog]"
 
 // The second table is wider than a phone's screen
 const MARKDOWN_NOTES = [
-  "Roll `1d6` on the table:",
+  "Roll `1d6` on [the table](https://example.com/table):",
   "```\ninitiative = d20 + DEX\n```",
-  "| d6 | Effect |\n|:-:|---|\n| 1 | The `wand` fizzles and nothing happens, but its charge is spent |\n| 2 | **Fire** |",
+  "| d6 | [Effect](https://example.com/effect) |\n|:-:|---|\n| 1 | The `wand` fizzles and nothing happens, but its charge is spent |\n| 2 | [Fire](https://example.com/fire) |",
   "| Strength | Dexterity | Constitution | Intelligence | Wisdom | Charisma |\n|---|---|---|---|---|---|\n| 10 | 18 | 14 | 10 | 16 | 8 |",
 ].join("\n\n")
 

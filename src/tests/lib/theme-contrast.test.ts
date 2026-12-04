@@ -60,6 +60,10 @@ const textPairs: [foreground: string, background: string][] = [
   ["destructive-text", "background"],
   ["destructive-text", "card"],
   ["destructive-text", "tint"],
+  ["link", "background"],
+  ["link", "card"],
+  ["link", "popover"],
+  ["link", "accent"],
 ]
 
 // Input borders and the focus ring must stand out from every surface they are drawn on
