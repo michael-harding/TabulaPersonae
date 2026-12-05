@@ -4,6 +4,7 @@ import FileText from "lucide-solid/icons/file-text"
 import type { Character, PortraitShape } from "@/lib/character-types"
 import { portraitShape } from "@/lib/character-images"
 import { pickFields } from "@/lib/changes"
+import { cn, TOUCH_TARGET } from "@/lib/utils"
 import { useModuleEdit } from "@/hooks/use-module-edit"
 import { imageUrl, useFormValidation } from "@/hooks/use-form-validation"
 import { CharacterPortrait } from "@/components/character-portrait"
@@ -191,7 +192,7 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
                 </div>
 
                 <div class="flex items-center gap-3">
-                  <Label for="portrait-shape" class="whitespace-nowrap">Portrait Shape</Label>
+                  <Label for="portrait-shape" class={cn(TOUCH_TARGET, "whitespace-nowrap")}>Portrait Shape</Label>
                   <SwitchButton
                     id="portrait-shape"
                     optionA={PORTRAIT_SHAPE_LABELS.round}

@@ -65,19 +65,18 @@ async function auditTouchTargets(page: Page, within?: string): Promise<Violation
 
     const scope = within == null ? document : document.querySelector(within)
     if (scope == null) throw new Error(`Nothing to audit: ${within} is not on the page`)
-    for (const el of Array.from(scope.querySelectorAll(selector))) {
-      // Visually-hidden native inputs (e.g. inside a styled <label>) delegate to their label.
-      if (el.closest("[aria-hidden=true], [inert]")) continue
-      // Disabled controls aren't targets (and have pointer-events: none), so there's nothing to hit.
-      if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue
+    const isShown = (el: Element) => {
       const style = getComputedStyle(el)
-      if (style.visibility === "hidden" || style.display === "none" || el.classList.contains("sr-only")) continue
-      el.scrollIntoView({ block: "center", inline: "center" })
       const r = el.getBoundingClientRect()
-      // ≤1px boxes are visually-hidden inputs whose visible control is audited instead.
-      if (r.width <= 1 || r.height <= 1) continue
+      return style.visibility !== "hidden" && style.display !== "none" && !el.classList.contains("sr-only") && r.width > 1 && r.height > 1
+    }
+
+    // `target` is what the user taps: the control itself, or a label of a visually hidden one.
+    const auditTarget = (control: Element, target: Element, name: string) => {
+      target.scrollIntoView({ block: "center", inline: "center" })
+      const r = target.getBoundingClientRect()
       // A labelled input's effective target is its wrapping <label>, so centre the 44px square there.
-      const wrappingLabel = el instanceof HTMLInputElement ? el.closest("label") : null
+      const wrappingLabel = target instanceof HTMLInputElement ? target.closest("label") : null
       const t = wrappingLabel?.getBoundingClientRect() ?? r
       const cx = t.left + t.width / 2
       const cy = t.top + t.height / 2
@@ -85,13 +84,13 @@ async function auditTouchTargets(page: Page, within?: string): Promise<Violation
       const probe = (x: number, y: number, kind: Violation["kind"]) => {
         const hit = owner(document.elementFromPoint(x, y))
         if (hit == null) {
-          if (kind === "undersized") report({ kind, element: describe(el) })
+          if (kind === "undersized") report({ kind, element: name })
           return
         }
-        if (!related(hit, el)) report({ kind, element: describe(el), other: describe(hit) })
+        if (!related(hit, control)) report({ kind, element: name, other: describe(hit) })
       }
 
-      // 1. Every point of the element's own box (5×5 grid, inset 1px).
+      // 1. Every point of the target's own box (5×5 grid, inset 1px).
       for (let i = 0; i < 5; i++) {
         for (let j = 0; j < 5; j++) {
           probe(r.left + 1 + ((r.width - 2) * i) / 4, r.top + 1 + ((r.height - 2) * j) / 4, "stolen")
@@ -102,6 +101,22 @@ async function auditTouchTargets(page: Page, within?: string): Promise<Violation
       for (let k = 0; k < 8; k++) {
         const angle = (k * Math.PI) / 4
         probe(cx + radius * Math.cos(angle), cy + radius * Math.sin(angle), "undersized")
+      }
+    }
+
+    for (const el of Array.from(scope.querySelectorAll(selector))) {
+      if (el.closest("[aria-hidden=true], [inert]")) continue
+      // Disabled controls aren't targets (and have pointer-events: none), so there's nothing to hit.
+      if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue
+      if (isShown(el)) {
+        auditTarget(el, el, describe(el))
+        continue
+      }
+      // A visually hidden native input is tapped through its labels, so each one shown is a target.
+      // An input with none shown is audited through its visible control instead (a checkbox root).
+      if (!(el instanceof HTMLInputElement)) continue
+      for (const label of Array.from(el.labels ?? []).filter(isShown)) {
+        auditTarget(el, label, `${describe(el)} label "${(label.textContent ?? "").trim().slice(0, 30)}"`)
       }
     }
     return violations

@@ -265,6 +265,13 @@ describe("CharacterNotesModule", () => {
       expect(screen.getByTestId("field-error-portrait-url")).toHaveTextContent("Portrait URL must be a link starting with https://")
     })
 
+    // ACCESSIBILITY.md §13: tapping the label toggles the switch, so it is a target too
+    it("gives the Portrait Shape label a 44×44 touch target", () => {
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
+      enterEditMode()
+      expect(screen.getByText("Portrait Shape")).toHaveClass("after:h-11", "after:w-11")
+    })
+
     it("clears the errors of a cancelled edit", () => {
       render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
       enterEditMode()

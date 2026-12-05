@@ -48,6 +48,9 @@ export const RARITY_OPTIONS: { value: ItemRarity; label: string }[] = [
   { value: "artifact", label: "Artifact" },
 ]
 
+// The form's labels in the text style of its other fields, 8px after the checkbox's 44px box
+const LABELLED_CHECKBOX = { labelClass: "text-sm font-medium leading-none", containerClass: "flex gap-4" }
+
 const ITEM_ACTION_KIND_OPTIONS: { value: ActionKind | ""; label: string }[] = [{ value: "", label: "None" }, ...ACTION_KIND_OPTIONS]
 
 // Unlike every other ItemModifiers field, these don't need a magic item
@@ -412,15 +415,14 @@ function EquipmentForm(props: EquipmentFormProps) {
               </Select>
             </div>
           </div>
-          <div class="flex items-center gap-2">
-            <Checkbox
-              id="weapon-proficient"
-              data-test="weapon-proficient"
-              checked={formData.weaponStats?.proficient ?? true}
-              onChange={(checked: boolean) => setFormData("weaponStats", "proficient", checked)}
-            />
-            <Label for="weapon-proficient">Proficient with this weapon</Label>
-          </div>
+          <Checkbox
+            id="weapon-proficient"
+            data-test="weapon-proficient"
+            checked={formData.weaponStats?.proficient ?? true}
+            onChange={(checked: boolean) => setFormData("weaponStats", "proficient", checked)}
+            label="Proficient with this weapon"
+            {...LABELLED_CHECKBOX}
+          />
         </div>
       </Show>
 
@@ -477,15 +479,14 @@ function EquipmentForm(props: EquipmentFormProps) {
           onChange={(patch) => setFormData("modifierAdvantage", patch)}
         />
       </ModifierGroup>
-      <div class="flex items-center space-x-2">
-        <Checkbox
-          id="item-magic"
-          data-test="item-magic"
-          checked={formData.magic}
-          onChange={(checked: boolean) => setFormData("magic", checked)}
-        />
-        <Label for="item-magic">This is a Magic Item</Label>
-      </div>
+      <Checkbox
+        id="item-magic"
+        data-test="item-magic"
+        checked={formData.magic}
+        onChange={(checked: boolean) => setFormData("magic", checked)}
+        label="This is a Magic Item"
+        {...LABELLED_CHECKBOX}
+      />
 
       <Show when={formData.magic}>
         <div class="space-y-3 border rounded-md p-3">
@@ -506,25 +507,23 @@ function EquipmentForm(props: EquipmentFormProps) {
               <SelectContent />
             </Select>
           </div>
-          <div class="flex items-center gap-2">
-            <Checkbox
-              id="item-requires-attunement"
-              data-test="item-requires-attunement"
-              checked={formData.requiresAttunement}
-              onChange={(checked: boolean) => setFormData({ requiresAttunement: checked, attuned: checked ? formData.attuned : false })}
-            />
-            <Label for="item-requires-attunement">Requires Attunement</Label>
-          </div>
+          <Checkbox
+            id="item-requires-attunement"
+            data-test="item-requires-attunement"
+            checked={formData.requiresAttunement}
+            onChange={(checked: boolean) => setFormData({ requiresAttunement: checked, attuned: checked ? formData.attuned : false })}
+            label="Requires Attunement"
+            {...LABELLED_CHECKBOX}
+          />
           <Show when={formData.requiresAttunement}>
-            <div class="flex items-center gap-2">
-              <Checkbox
-                id="item-attuned"
-                data-test="item-attuned"
-                checked={formData.attuned}
-                onChange={(checked: boolean) => setFormData("attuned", checked)}
-              />
-              <Label for="item-attuned">Attuned</Label>
-            </div>
+            <Checkbox
+              id="item-attuned"
+              data-test="item-attuned"
+              checked={formData.attuned}
+              onChange={(checked: boolean) => setFormData("attuned", checked)}
+              label="Attuned"
+              {...LABELLED_CHECKBOX}
+            />
           </Show>
 
           <div class="space-y-2 pt-2">
@@ -884,15 +883,14 @@ function EquipmentForm(props: EquipmentFormProps) {
         />
       </div>
 
-      <div class="flex items-center space-x-2">
-        <Checkbox
-          id="equipped"
-          data-test="equipped"
-          checked={formData.equipped}
-          onChange={(checked: boolean) => setFormData("equipped", checked)}
-        />
-        <Label for="equipped">Currently equipped</Label>
-      </div>
+      <Checkbox
+        id="equipped"
+        data-test="equipped"
+        checked={formData.equipped}
+        onChange={(checked: boolean) => setFormData("equipped", checked)}
+        label="Currently equipped"
+        {...LABELLED_CHECKBOX}
+      />
 
       <ModalFooter>
         <Button data-test="equipment-modal-cancel" variant="outline" onClick={props.onCancel}>Cancel</Button>

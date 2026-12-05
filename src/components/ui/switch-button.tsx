@@ -1,3 +1,5 @@
+import { TOUCH_TARGET } from "@/lib/utils"
+
 interface SwitchButtonProps {
   optionA: string
   optionB: string
@@ -6,7 +8,9 @@ interface SwitchButtonProps {
   id?: string
 }
 
-const LABEL = "inline-flex items-center justify-center h-6 px-3 text-xs font-semibold tracking-wide transition-all rounded-full cursor-pointer"
+// The two hit areas can overlap when the options are short, which is harmless: both labels toggle the same
+// checkbox
+const LABEL = `${TOUCH_TARGET} inline-flex items-center justify-center h-6 px-3 text-xs font-semibold tracking-wide transition-all rounded-full cursor-pointer`
 
 export function SwitchButton(props: SwitchButtonProps) {
   const inputId = () => props.id ?? "switch-button"

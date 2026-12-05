@@ -11,6 +11,14 @@ describe("SwitchButton", () => {
     expect(screen.getByText("2024")).toBeInTheDocument()
   })
 
+  // ACCESSIBILITY.md §13: the options are drawn 24px tall, so each gets an invisible 44×44 hit area
+  it("gives each option a 44×44 touch target without changing its drawn size", () => {
+    render(() => <SwitchButton optionA="2014" optionB="2024" value="2024" onChange={vi.fn()} />)
+    for (const option of ["2014", "2024"]) {
+      expect(screen.getByText(option)).toHaveClass("h-6", "after:h-11", "after:w-11")
+    }
+  })
+
   it("checkbox is unchecked when value matches optionA", () => {
     render(() => <SwitchButton optionA="2014" optionB="2024" value="2014" onChange={vi.fn()} id="test-switch" />)
     expect(screen.getByRole("checkbox", { name: /2014 2024/i })).not.toBeChecked()
