@@ -1,5 +1,7 @@
 import { createMemo, createSignal, type Accessor } from "solid-js"
 
+import { isImageUrl } from "@/lib/character-images"
+
 export interface ValidationIssue {
   fieldId: string
   message: string
@@ -14,6 +16,12 @@ export function requiredText(
 ): ValidationIssue | undefined {
   const filled = options.whitespaceIsText ? !!value : !!value?.trim()
   return filled ? undefined : { fieldId, message: `${label} is required` }
+}
+
+/** For an optional link to an image hosted elsewhere: blank is fine. */
+export function imageUrl(fieldId: string, label: string, value: string | undefined): ValidationIssue | undefined {
+  if (!value?.trim() || isImageUrl(value)) return undefined
+  return { fieldId, message: `${label} must be a link starting with https://` }
 }
 
 export interface FormValidation {

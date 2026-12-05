@@ -20,6 +20,7 @@ import { useTabConfig } from "@/lib/tab-config-context"
 import { MODULE_REGISTRY } from "@/lib/module-registry"
 import { createUnsavedChangesGuard, UnsavedChangesProvider } from "@/lib/unsaved-changes-context"
 import { Tooltip } from "@/components/ui/tooltip"
+import { CharacterPortrait } from "@/components/character-portrait"
 import { RestModal } from "@/components/rest-modal"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { StatsBar } from "@/components/stats-bar"
@@ -156,11 +157,17 @@ export default function CharacterSheet() {
                 }
               />
 
-              <header class="border-b bg-card">
+              <header data-test="character-header" class="border-b bg-card">
                 <div class="max-w-7xl mx-auto px-4 py-4">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-4">
-                      <Scroll class="h-8 w-8 text-primary" aria-hidden="true" />
+                      <CharacterPortrait
+                        data-test="header-portrait"
+                        character={getChar()}
+                        alt=""
+                        class="h-12 w-12"
+                        fallback={<Scroll class="h-8 w-8 text-primary" aria-hidden="true" />}
+                      />
                       <div class="flex items-center gap-3">
                         <div>
                           <h1 class="text-2xl font-bold text-foreground">{getChar().name || "Unnamed Character"}</h1>

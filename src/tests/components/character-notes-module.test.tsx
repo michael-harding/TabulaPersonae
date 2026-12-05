@@ -197,6 +197,95 @@ describe("CharacterNotesModule", () => {
     })
   })
 
+  describe("images", () => {
+    const HIGHLIGHT = "https://images.example.com/highlight.jpg"
+    const PORTRAIT = "https://images.example.com/portrait.jpg"
+    const withImages: Character = { ...emptyCharacter, name: "Thalia", highlightImageUrl: HIGHLIGHT, portraitUrl: PORTRAIT }
+    const precedes = (first: Element, second: Element) =>
+      !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+    it("shows no images when none are set", () => {
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
+      expect(screen.queryByTestId("highlight-image")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("background-portrait")).not.toBeInTheDocument()
+    })
+
+    it("shows the highlight image above the title and the Edit button", () => {
+      render(() => <CharacterNotesModule character={withImages} onUpdate={vi.fn()} />)
+      const highlight = screen.getByTestId("highlight-image")
+      expect(highlight).toHaveAttribute("src", HIGHLIGHT)
+      expect(precedes(highlight, screen.getByText("Character Background & Notes"))).toBe(true)
+      expect(precedes(highlight, screen.getByTestId("character-notes-module-edit"))).toBe(true)
+    })
+
+    it("shows the portrait before the appearance, in its stored shape", () => {
+      render(() => <CharacterNotesModule character={{ ...withImages, portraitShape: "square" }} onUpdate={vi.fn()} />)
+      const portrait = screen.getByRole("img", { name: "Portrait of Thalia" })
+      expect(portrait).toHaveAttribute("src", PORTRAIT)
+      expect(portrait).toHaveClass("rounded-none")
+      expect(precedes(portrait, screen.getByText("Appearance"))).toBe(true)
+    })
+
+    it("saves both links and the portrait shape", () => {
+      const onUpdate = vi.fn()
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("highlight-image-url-input"), { target: { value: HIGHLIGHT } })
+      fireEvent.input(screen.getByTestId("portrait-url-input"), { target: { value: PORTRAIT } })
+      fireEvent.click(screen.getByTestId("switch-button-portrait-shape"))
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        highlightImageUrl: HIGHLIGHT,
+        portraitUrl: PORTRAIT,
+        portraitShape: "square",
+      }))
+    })
+
+    it("previews the images while editing", () => {
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("portrait-url-input"), { target: { value: PORTRAIT } })
+      expect(screen.getByTestId("background-portrait")).toHaveClass("rounded-full")
+      fireEvent.click(screen.getByTestId("switch-button-portrait-shape"))
+      expect(screen.getByTestId("background-portrait")).toHaveClass("rounded-none")
+    })
+
+    it.each([
+      { label: "Save", act: () => fireEvent.click(screen.getByRole("button", { name: /save changes/i })) },
+      { label: "Ctrl+S", act: () => fireEvent.keyDown(screen.getByTestId("portrait-url-input"), { key: "s", ctrlKey: true }) },
+    ])("refuses $label with a link that is not https, and says why", ({ act }) => {
+      const onUpdate = vi.fn()
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("portrait-url-input"), { target: { value: "example.com/portrait.jpg" } })
+      act()
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(screen.getByTestId("form-error-summary")).toHaveFocus()
+      expect(screen.getByTestId("portrait-url-input")).toHaveAttribute("aria-invalid", "true")
+      expect(screen.getByTestId("field-error-portrait-url")).toHaveTextContent("Portrait URL must be a link starting with https://")
+    })
+
+    it("clears the errors of a cancelled edit", () => {
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("highlight-image-url-input"), { target: { value: "not a link" } })
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+      fireEvent.click(screen.getByRole("button", { name: /cancel/i }))
+      enterEditMode()
+      expect(screen.queryByTestId("form-error-summary")).not.toBeInTheDocument()
+    })
+
+    it.each([
+      { mode: "view", edit: false },
+      { mode: "edit", edit: true },
+    ])("has no accessibility violations in $mode mode with images", async ({ edit }) => {
+      const { container } = render(() => <CharacterNotesModule character={withImages} onUpdate={vi.fn()} />)
+      if (edit) enterEditMode()
+      const results = await axe(container)
+      expect(results.violations).toHaveLength(0)
+    })
+  })
+
   describe("2024-only fields", () => {
     const char2024 = { ...emptyCharacter, edition: "2024" as const }
 

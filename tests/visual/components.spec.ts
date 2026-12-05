@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test"
 
 import { testCharacter } from "./fixtures"
-import { openSheet, parkPointer } from "./helpers"
+import { openSheet, parkPointer, PHONE } from "./helpers"
+import { HIGHLIGHT_URL, PORTRAIT_URL, stubImages, waitForImages } from "./images"
 
 // Each screenshot is scoped to one element of the character sheet, in a state the full-page
 // baselines in pages.spec.ts don't show: edit mode, an empty module, or a character state other
@@ -51,6 +52,8 @@ test.describe("SkillsProficienciesModule component", () => {
   })
 })
 
+const withImages = { ...testCharacter, id: "images-char", highlightImageUrl: HIGHLIGHT_URL, portraitUrl: PORTRAIT_URL, portraitShape: "round" as const }
+
 test.describe("CharacterNotesModule component", () => {
   test("empty notes", async ({ page }) => {
     const emptyChar = {
@@ -68,10 +71,49 @@ test.describe("CharacterNotesModule component", () => {
   })
 
   test("edit mode", async ({ page }) => {
-    await openSheet(page, testCharacter, { tab: "Character" })
+    await page.setViewportSize({ width: 1280, height: 2400 })
+    await stubImages(page)
+    await openSheet(page, withImages, { tab: "Character" })
     const card = page.locator('[data-test="character-notes-module"]')
     await card.getByRole("button", { name: "Edit", exact: true }).click()
+    await waitForImages(page)
     await expect(card).toHaveScreenshot("character-notes-edit.png")
+  })
+
+  test("highlight image and round portrait", async ({ page }) => {
+    await stubImages(page)
+    await openSheet(page, withImages, { tab: "Character" })
+    await waitForImages(page)
+    await expect(page.locator('[data-test="character-notes-module"]')).toHaveScreenshot("character-notes-images.png")
+  })
+
+  test("square portrait at phone width", async ({ page }) => {
+    await page.setViewportSize({ width: PHONE.width, height: 2000 })
+    await stubImages(page)
+    await openSheet(page, { ...withImages, portraitShape: "square" }, { tab: "Character" })
+    await waitForImages(page)
+    await expect(page.locator('[data-test="character-notes-module"]')).toHaveScreenshot("character-notes-images-phone.png")
+  })
+})
+
+test.describe("Character portrait elsewhere", () => {
+  test("sheet header", async ({ page }) => {
+    await stubImages(page)
+    await openSheet(page, withImages)
+    await waitForImages(page)
+    await expect(page.locator('[data-test="character-header"]')).toHaveScreenshot("sheet-header-portrait.png")
+  })
+
+  test("character card", async ({ page }) => {
+    await stubImages(page)
+    await page.addInitScript((char) => {
+      localStorage.setItem("dnd-characters", JSON.stringify([char]))
+      localStorage.setItem("dnd-skip-auth", "true")
+    }, withImages)
+    await page.goto("/")
+    await page.waitForLoadState("networkidle")
+    await waitForImages(page)
+    await expect(page.locator(`[data-test="character-card-${withImages.id}"]`)).toHaveScreenshot("character-card-portrait.png")
   })
 })
 

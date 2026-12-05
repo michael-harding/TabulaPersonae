@@ -78,6 +78,14 @@ describe("EditableModule", () => {
       expect(screen.queryByText("extra content")).not.toBeInTheDocument()
     })
 
+    it("renders the banner above the title and the Edit button", () => {
+      renderView({ banner: <img data-test="banner" src="https://images.example.com/a.png" alt="" /> })
+      const banner = screen.getByTestId("banner")
+      for (const below of [screen.getByText("Test Section"), screen.getByTestId("test-module-edit")]) {
+        expect(banner.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      }
+    })
+
   })
 
   describe("edit mode (isEditing=true)", () => {

@@ -13,6 +13,7 @@ import { DEFAULT_TAB_CONFIG } from "@/lib/tab-config-types"
 import { MODULE_REGISTRY, PUBLIC_SAFE_MODULE_IDS } from "@/lib/module-registry"
 import { TabsRoot, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Chip } from "@/components/ui/chip"
+import { CharacterPortrait } from "@/components/character-portrait"
 import { StatsBar } from "@/components/stats-bar"
 
 const PUBLIC_TAB_CONFIG = {
@@ -92,7 +93,13 @@ export default function PublicCharacterSheet() {
                 <div class="max-w-7xl mx-auto px-4 py-4">
                   <div class="flex flex-wrap items-center justify-between gap-x-4">
                     <div class="flex items-center gap-4">
-                      <Scroll class="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />
+                      <CharacterPortrait
+                        data-test="header-portrait"
+                        character={getChar()}
+                        alt=""
+                        class="h-12 w-12"
+                        fallback={<Scroll class="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />}
+                      />
                       <div>
                         <div class="flex flex-wrap items-center gap-x-2">
                           <h1 class="text-2xl font-bold text-foreground">{getChar().name || "Unnamed Character"}</h1>

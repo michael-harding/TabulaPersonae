@@ -97,6 +97,9 @@ export const AI_IMPORT_PROMPT = `I'd like your help moving a Dungeons & Dragons 
   "eyes": "",
   "skin": "",
   "hair": "",
+  "highlightImageUrl": "",
+  "portraitUrl": "",
+  "portraitShape": "round",
   "alliesAndOrganizations": "",
   "treasure": "",
   "notes": ""
@@ -119,6 +122,7 @@ export const AI_IMPORT_PROMPT = `I'd like your help moving a Dungeons & Dragons 
 - languages, otherProficiencies (armor, weapons, tools) and the damage and condition lists are lists of names. Damage types are capitalized: "Fire", "Poison".
 - conditions: conditions the character has now, such as "Poisoned". Exhaustion is not a condition here: put its level, 0 to 6, in exhaustionLevel.
 - heroicInspiration: true if the sheet shows inspiration.
+- highlightImageUrl, portraitUrl and portraitShape: leave them as they are. The player adds images on the sheet.
 
 ### Spellcasting
 

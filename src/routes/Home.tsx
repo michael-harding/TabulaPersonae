@@ -15,6 +15,7 @@ import { notifyIfFailed, saveImportedCharacters } from "@/lib/save-feedback"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
+import { CharacterPortrait } from "@/components/character-portrait"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 
@@ -137,6 +138,13 @@ export default function Home() {
                           href={`/character/${character.id}`}
                           class={cn("group/link block flex-1 rounded-[calc(var(--radius)-1px)] transition-colors", HOVER_ACCENT)}
                         >
+                          <CharacterPortrait
+                            data-test={`character-card-portrait-${character.id}`}
+                            character={character}
+                            alt=""
+                            class="mx-auto mt-6 block h-24 w-24"
+                            loading="lazy"
+                          />
                           <CardHeader>
                             <CardTitle class="flex items-center gap-2 pr-8">
                               <Sword class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />

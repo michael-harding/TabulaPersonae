@@ -152,3 +152,21 @@ describe("PublicCharacterSheet", () => {
     })
   })
 })
+
+describe("PublicCharacterSheet header portrait", () => {
+  const PORTRAIT = "https://images.example.com/portrait.jpg"
+
+  it("keeps the scroll icon for a character with no portrait", async () => {
+    mockGetPublic.mockResolvedValue(testCharacter)
+    await renderAndLoad()
+    expect(screen.queryByTestId("header-portrait")).not.toBeInTheDocument()
+  })
+
+  it("shows the portrait in place of the scroll icon", async () => {
+    mockGetPublic.mockResolvedValue({ ...testCharacter, portraitUrl: PORTRAIT })
+    await renderAndLoad()
+    const portrait = screen.getByTestId("header-portrait")
+    expect(portrait).toHaveAttribute("src", PORTRAIT)
+    expect(portrait).toHaveClass("rounded-full")
+  })
+})

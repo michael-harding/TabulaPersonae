@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from "solid-js"
 
-import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
+import { imageUrl, requiredText, useFormValidation } from "@/hooks/use-form-validation"
 
 function setup(initial = { name: "", trigger: "" }) {
   const [data, setData] = createSignal(initial)
@@ -14,6 +14,19 @@ function setup(initial = { name: "", trigger: "" }) {
   })
   return { validation, setData, dispose }
 }
+
+describe("imageUrl", () => {
+  it.each(["", "   ", undefined, "https://example.com/portrait.png"])("accepts %j", (value) => {
+    expect(imageUrl("portrait-url", "Portrait URL", value)).toBeUndefined()
+  })
+
+  it.each(["example.com/portrait.png", "http://example.com/portrait.png"])("reports %s", (value) => {
+    expect(imageUrl("portrait-url", "Portrait URL", value)).toEqual({
+      fieldId: "portrait-url",
+      message: "Portrait URL must be a link starting with https://",
+    })
+  })
+})
 
 describe("requiredText", () => {
   it.each([
