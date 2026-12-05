@@ -148,7 +148,7 @@ One entry per item. type is "weapon", "armor", "tool", "consumable", "treasure" 
 - A weapon gets "weaponStats". Its "damage" is the weapon's dice only, such as "1d8": the app adds the ability modifier and proficiency bonus itself. "attackAbility" is "str" for melee weapons, "dex" for ranged weapons, and "finesse" for finesse weapons. "proficient" is whether the character is proficient with it.
 - Armor and shields get "armorStats". "armorType" is "light", "medium", "heavy" or "shield"; "baseAC" is the armor's own AC (2 for a shield).
 - A magic item gets "magic": true and a "rarity" ("common", "uncommon", "rare", "very-rare", "legendary" or "artifact"), with "requiresAttunement" and "attuned" if it needs attunement. A +1 weapon gets "modifiers": { "weaponBonus": 1 }; +1 armor, a +1 shield or a Ring of Protection gets "modifiers": { "armorClass": 1 }.
-- Put each weapon here only, not in the features too: the app makes its attack from the item. If the sheet lists an unarmed strike, add it as a weapon too, with weight 0 and "damage": "1" (or its dice, if it has any).
+- Put each weapon here only, not in the features too: the app makes its attack from the item. An unarmed strike is not a weapon: see the features below.
 
 \`\`\`json
 [
@@ -168,11 +168,13 @@ One entry for each class feature, species trait, feat and background feature, in
 - A feature with limited uses gets "maxUses", "spentUses" (how many are spent, not how many are left) and "rechargeOn": "short-rest" or "long-rest".
 - A feature used as an action that lasts, such as a Barbarian's Rage, gets "duration", such as "10 minutes", and "concentration": true if it needs it.
 - A feature that makes an attack gets "attackBonus" (the sheet's to-hit number). One that calls for a saving throw gets "attackSave", such as "DEX save DC 13". Add "damage" and "damageType" (or "gain" and "gainType") where it has them.
+- If the sheet lists an unarmed strike, put it in speciesTraits as in the example below. "attackAbility" is "strength", or "dexterity" if that is what gives the sheet's to-hit number, such as for a Monk: the app works out the bonus, so leave out "attackBonus". If neither ability gives that number, leave out "attackRoll" and "attackAbility" and add "attackBonus" instead. "damage" is the sheet's full damage with its modifier, such as "4" or "1d6+3".
 
 \`\`\`json
 [
   { "id": "<random UUID>", "name": "Second Wind", "source": "class-feature", "actionKind": "bonus-action", "maxUses": 2, "spentUses": 0, "rechargeOn": "long-rest", "gain": "1d10+3", "gainType": "Healing", "description": "Regain hit points equal to 1d10 + your Fighter level." },
   { "id": "<random UUID>", "name": "Breath Weapon", "source": "species-trait", "actionKind": "action", "maxUses": 2, "spentUses": 1, "rechargeOn": "long-rest", "attackSave": "DEX save DC 13", "damage": "1d10", "damageType": "Fire", "description": "Exhale fire in a 15-foot cone." },
+  { "id": "<random UUID>", "name": "Unarmed Strike", "source": "species-trait", "actionKind": "action", "range": "5 ft", "attackRoll": true, "attackAbility": "strength", "damage": "4", "damageType": "Bludgeoning", "description": "A melee attack with a punch, kick, head-butt or similar blow." },
   { "id": "<random UUID>", "name": "Darkvision", "source": "species-trait", "description": "You can see in dim light within 60 feet as if it were bright light." }
 ]
 \`\`\`

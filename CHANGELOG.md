@@ -5,6 +5,22 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.17.0] - 2026-12-05
+
+### Added
+- **Imported features that calculate** — PDF import now sets up the features it recognizes on a D&D Beyond sheet, where most used to come in as text only: Spellcasting or Pact Magic, Hit Points, Size, Speed, Creature Type, senses such as Darkvision, Ability Score Increase, and the Max HP bonus of Tough and Dwarven Toughness. A feature the sheet already lists gets the effect itself, so it no longer appears twice. An ability score increase is taken off the imported scores, since the sheet includes it and the app adds it again
+- **Imported spells linked to their features** — a spell whose source on the PDF is a feature, such as Magic Initiate, is granted by that feature, with its free casts and whether it can also be cast with spell slots. A spell the sheet lists once for its free casts and once for its slots is imported as one spell
+- **Limited uses from a PDF** — a feature whose text gives its uses per short or long rest, such as Lay On Hands, is imported with those uses and when they recharge
+
+### Changed
+- An Unarmed Strike on a PDF sheet is imported as a species trait used as an action, rather than as a weapon item. Its attack uses Strength or Dexterity, whichever gives the sheet's bonus, or a custom bonus if neither does. The AI chatbot import prompt asks for the same
+- PDF import leaves out class features that are only a heading with no text, such as Proficiencies
+
+### Fixed
+- Spells on a PDF sheet are imported at the level they're listed under, where some came in at the wrong level
+- A multiclass character's level is the total of its class levels when imported from a PDF, rather than the last class's level, and hit dice of the same size are added together
+- Brackets in text imported from a PDF no longer have a backslash before them
+
 ## [v1.16.0] - 2026-12-04
 
 ### Added
