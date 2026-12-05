@@ -3,10 +3,12 @@ import { reconcileImportedCharacter } from "@/lib/character-import-reconciliatio
 import { migrateCharacter } from "@/lib/character-migrations"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import {
+  allFeatures,
   getEffectiveHitDiceSize,
   getEffectiveSize,
   getEffectiveSpellcastingAbility,
   getEffectiveValue,
+  getEntryAttack,
   getEquippedWeaponAttacks,
   getSpellSlots,
   isCalculated,
@@ -118,6 +120,14 @@ describe("AI_IMPORT_PROMPT", () => {
     it("makes an attack from an equipped weapon, with the bonus calculated", () => {
       const [longsword] = getEquippedWeaponAttacks(filledIn())
       expect(longsword).toMatchObject({ name: "Longsword", attackBonus: 6, damage: "1d8+3" })
+    })
+
+    it("makes an unarmed strike a species trait with its bonus calculated, as the PDF import does", () => {
+      const imported = filledIn()
+      expect(imported.equipment.map((item) => item.name)).not.toContain("Unarmed Strike")
+      const unarmedStrike = allFeatures(imported).find((feature) => feature.name === "Unarmed Strike")
+      expect(unarmedStrike).toMatchObject({ source: "species-trait", actionKind: "action", attackAbility: "strength", damage: "4" })
+      expect(unarmedStrike && getEntryAttack(imported, unarmedStrike)?.bonus).toBe(6)
     })
 
     it("turns a feature's typed save into a save with that DC", () => {

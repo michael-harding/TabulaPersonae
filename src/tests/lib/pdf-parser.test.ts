@@ -22,7 +22,7 @@ import {
 } from "@/lib/pdf-parser"
 import { migrateCharacter } from "@/lib/character-migrations"
 import type { Feature, Spell } from "@/lib/character-types"
-import { getEffectiveAbilityScore, getEffectiveMovementSpeeds, getEffectiveSenses, getEffectiveSpellcastingAbility, getEntryAttack, getEquippedWeaponAttacks } from "@/lib/character-utils"
+import { getEffectiveAbilityScore, getEffectiveHitDiceSize, getEffectiveMovementSpeeds, getEffectiveSenses, getEffectiveSpellcastingAbility, getEntryAttack, getEquippedWeaponAttacks } from "@/lib/character-utils"
 
 vi.mock("pdf-lib", () => ({
   PDFDocument: { load: vi.fn() },
@@ -94,6 +94,10 @@ describe("pdf-parser", () => {
     })
     it("handles level 20", () => {
       expect(parseClassLevel("Wizard 20")).toEqual({ class: "Wizard", level: 20 })
+    })
+    // Regression: the level was the last class's, and the class lost that number
+    it("adds up the levels of several classes", () => {
+      expect(parseClassLevel("Fighter 5 / Wizard 2")).toEqual({ class: "Fighter 5 / Wizard 2", level: 7 })
     })
   })
 
@@ -358,6 +362,14 @@ describe("pdf-parser", () => {
         const result = mapFieldsToCharacter({ Total: "2d10" })
         expect(result.hitDice).toBe("2d10")
       })
+      it("adds up several classes' dice of the same size", () => {
+        const result = mapFieldsToCharacter({ Total: "5d10+2d10" })
+        expect(result.hitDice).toBe("7d10")
+        expect(getEffectiveHitDiceSize(migrateCharacter(mergeWithDefault(result)))).toBe(10)
+      })
+      it("keeps dice of different sizes as written", () => {
+        expect(mapFieldsToCharacter({ Total: "5d10+2d6" }).hitDice).toBe("5d10+2d6")
+      })
     })
 
     // Regression: each was imported as a custom action, beside an untyped item of the same name
@@ -476,6 +488,8 @@ describe("pdf-parser", () => {
         { case: "a Monk's Dexterity", STR: "10", DEX: "16", attack: "+5", damage: "1d6+3 Bludgeoning", attackAbility: "dexterity", bonus: 5, shown: "1d6+3" },
         { case: "a bonus neither ability gives", STR: "10", DEX: "16", attack: "+7", damage: "1d6+5 Bludgeoning", attackAbility: "custom", bonus: 7, shown: "1d6+5" },
         { case: "no bonus", STR: "16", DEX: "10", attack: "", damage: "4 Bludgeoning", attackAbility: "strength", bonus: 5, shown: "4" },
+        { case: "no bonus, and a Monk's damage", STR: "10", DEX: "16", attack: "", damage: "1d8+3 Bludgeoning", attackAbility: "dexterity", bonus: 5, shown: "1d8+3" },
+        { case: "no bonus, and flat damage from Dexterity", STR: "10", DEX: "16", attack: "", damage: "4 Bludgeoning", attackAbility: "dexterity", bonus: 5, shown: "4" },
       ])("makes an Unarmed Strike a species trait with the sheet's numbers: $case", ({ STR, DEX, attack, damage, attackAbility, bonus, shown }) => {
         const result = mapFieldsToCharacter({ STR, DEX, ProfBonus: "+2", "Wpn Name": "Unarmed Strike", "Wpn1 AtkBonus": attack, "Wpn1 Damage": damage })
         expect(result.equipment).toBeUndefined()
@@ -542,8 +556,10 @@ describe("pdf-parser", () => {
         expect(character.useCalculatedSpeed).toBe(true)
         expect(getEffectiveMovementSpeeds(character).walk).toBe(25)
       })
-      it.each(["", "--"])("adds no speed trait when the sheet's Speed is %j", (speed) => {
-        expect(mapFieldsToCharacter({ Speed: speed }).speciesTraits ?? []).toEqual([])
+      it.each(["", "--"])("adds no speed trait when the sheet's Speed is %j, so the default one is kept", (speed) => {
+        const result = mapFieldsToCharacter({ Speed: speed })
+        expect(result).not.toHaveProperty("speciesTraits")
+        expect(getEffectiveMovementSpeeds(migrateCharacter(mergeWithDefault(result))).walk).toBe(30)
       })
       it("adds no size trait when the sheet has no SIZE", () => {
         expect(mapFieldsToCharacter({ AGE: "31" }).speciesTraits ?? []).toEqual([])
@@ -669,7 +685,7 @@ describe("pdf-parser", () => {
 
       it.each([
         { case: "one class", classLevel: "Fighter 9", hitDice: "9d10", total: 18 },
-        { case: "several classes, whose level field gives only the last one's", classLevel: "Fighter 5 / Wizard 2", hitDice: "5d10+2d6", total: 14 },
+        { case: "several classes", classLevel: "Fighter 5 / Wizard 2", hitDice: "5d10+2d6", total: 14 },
         { case: "no hit dice", classLevel: "Fighter 9", hitDice: "", total: 18 },
       ])("turns a total increase to the HP maximum into a bonus per level: $case", ({ classLevel, hitDice, total }) => {
         const { feats } = mapFieldsToCharacter({
@@ -680,10 +696,27 @@ describe("pdf-parser", () => {
       })
 
       it.each([
-        { case: "an amount that isn't a whole number per level", text: "Your HP maximum increases by 5." },
-        { case: "a sentence that goes on", text: "Your HP maximum increases by 9 while you are raging." },
-      ])("keeps an increase to the HP maximum as text: $case", ({ text }) => {
-        const { feats } = mapFieldsToCharacter({ "CLASS  LEVEL": "Fighter 9", FeaturesTraits1: `=== FEATS ===\n* Homebrew • HB\n${text}` })
+        { case: "an amount that isn't a whole number per level", name: "Tough", text: "Your HP maximum increases by 5." },
+        { case: "a sentence that goes on", name: "Tough", text: "Your HP maximum increases by 9 while you are raging." },
+        { case: "a sentence that goes on after a line break", name: "Tough", text: "Your HP maximum increases by 9\nwhile you are raging." },
+        { case: "a feature not known to grow with each level", name: "Homebrew", text: "Your HP maximum increases by 9." },
+      ])("keeps an increase to the HP maximum as text: $case", ({ name, text }) => {
+        const { feats } = mapFieldsToCharacter({ "CLASS  LEVEL": "Fighter 9", FeaturesTraits1: `=== FEATS ===\n* ${name} • HB\n${text}` })
+        expect(feats?.[0]).not.toHaveProperty("featureType")
+      })
+
+      it("turns Dwarven Toughness, with no full stop, into a bonus per level", () => {
+        const { speciesTraits } = mapFieldsToCharacter({
+          "CLASS  LEVEL": "Fighter 9", FeaturesTraits1: "=== DWARF SPECIES TRAITS ===\n* Dwarven Toughness • PHB 188\nYour HP maximum increases by 9",
+        })
+        expect(summary(speciesTraits)).toMatchObject([{ featureType: "Max HP Bonus", effects: { hpBonusPerLevel: 1 } }])
+      })
+
+      it("keeps the limited uses of a feature that also increases the HP maximum", () => {
+        const { feats } = mapFieldsToCharacter({
+          "CLASS  LEVEL": "Fighter 9", FeaturesTraits1: "=== FEATS ===\n* Tough • HB\nYour HP maximum increases by 18.\n   | 1 / Long Rest • Special",
+        })
+        expect(feats).toEqual([expect.objectContaining({ actionKind: "other", maxUses: 1, rechargeOn: "long-rest" })])
         expect(feats?.[0]).not.toHaveProperty("featureType")
       })
 
@@ -695,17 +728,31 @@ describe("pdf-parser", () => {
         expect(getEquippedWeaponAttacks(migrateCharacter(mergeWithDefault(result)))[0]).toMatchObject({ attackBonus: 5, damage: "1d8+3" })
       })
 
-      it("keeps an ability score increase that names no ability as text", () => {
-        const result = mapFieldsToCharacter({
-          STR: "16", FeaturesTraits1: "=== SPECIES TRAITS ===\n* Ability Score Increase • PHB 1\nTwo scores of your choice increase by 1.",
-        })
+      it.each([
+        "Two scores of your choice increase by 1.",
+        "Two different ability scores each increase by 1.",
+      ])("keeps an ability score increase that names no ability as text: %s", (text) => {
+        const scores = { STR: "16", DEX: "14", CON: "14", INT: "10", WIS: "10", CHA: "10" }
+        const result = mapFieldsToCharacter({ ...scores, FeaturesTraits1: `=== SPECIES TRAITS ===\n* Ability Score Increase • PHB 1\n${text}` })
         expect(result.speciesTraits?.[0].featureType).toBeUndefined()
         expect(result.abilityScores?.strength).toBe(16)
       })
 
-      it("reads the creature type from its trait", () => {
-        const result = mapFieldsToCharacter({ FeaturesTraits1: "=== SPECIES TRAITS ===\n* Creature Type • PHB 1\nYou're a Fey." })
-        expect(summary(result.speciesTraits)).toEqual([{ name: "Creature Type", description: "You're a Fey.", featureType: "Creature Type", effects: { creatureType: "Fey" } }])
+      it("takes a named ability's own increase over the one to each score", () => {
+        const result = mapFieldsToCharacter({
+          STR: "18", DEX: "14", CON: "16", INT: "10", WIS: "13", CHA: "12",
+          FeaturesTraits1: "=== SPECIES TRAITS ===\n* Ability Score Increase • HB\nYour ability scores each increase by 1. Your Strength score increases by 2.",
+        })
+        expect(result.abilityScores).toMatchObject({ strength: 16, dexterity: 13 })
+      })
+
+      it.each([
+        { text: "You're a Fey.", creatureType: "Fey" },
+        { text: "Your creature type is undead, rather than humanoid.", creatureType: "Undead" },
+        { text: "You are a Humanoid. You also count as a Dragon.", creatureType: "Humanoid" },
+      ])("reads the creature type its trait names first: $text", ({ text, creatureType }) => {
+        const result = mapFieldsToCharacter({ FeaturesTraits1: `=== SPECIES TRAITS ===\n* Creature Type • PHB 1\n${text}` })
+        expect(summary(result.speciesTraits)).toEqual([{ name: "Creature Type", description: text, featureType: "Creature Type", effects: { creatureType } }])
       })
 
       describe("spells from a feature", () => {
@@ -740,6 +787,24 @@ describe("pdf-parser", () => {
           expect(grantsOf(classFeatures?.[0], spells)).toEqual([{ grantedSpellIds: ["Divine Smite"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 }])
         })
 
+        it("lets a spell with a row for its slot cast be cast with slots, whatever the feature's text", () => {
+          const { feats, spells } = mapFieldsToCharacter({
+            FeaturesTraits1: "=== FEATS ===\n* Fey Touched • TCoE 79\nYou learn the Misty Step spell.",
+            spellHeader2: "=== 2nd LEVEL ===",
+            spellName0: "Misty Step", spellSource0: "Fey Touched", spellNotes0: "1/LR, V", spellPrepared0: "O",
+            spellName1: "Misty Step", spellSource1: "Fey Touched", spellNotes1: "V", spellPrepared1: "O",
+          })
+          expect(grantsOf(feats?.[0], spells)).toEqual([{ grantedSpellIds: ["Misty Step"], grantedSpellsUseSlots: true, grantedSpellsFreeCasts: 1 }])
+        })
+
+        it("gives a spell with only a free cast no casts with slots", () => {
+          const { feats, spells } = mapFieldsToCharacter({
+            FeaturesTraits1: "=== FEATS ===\n* Homebrew • HB\nYou learn the Misty Step spell.",
+            spellHeader2: "=== 2nd LEVEL ===", spellName0: "Misty Step", spellSource0: "Homebrew", spellNotes0: "1/LR, V",
+          })
+          expect(grantsOf(feats?.[0], spells)).toEqual([{ grantedSpellIds: ["Misty Step"], grantedSpellsFreeCasts: 1 }])
+        })
+
         it("leaves a feature used as an action as one", () => {
           const { classFeatures } = mapFieldsToCharacter({
             FeaturesTraits1: "=== FEATURES ===\n* Moon Magic • PHB 1\nDesc.\n   | 1 / Long Rest • 1 Bonus Action",
@@ -765,7 +830,14 @@ describe("pdf-parser", () => {
         expect(feature).not.toHaveProperty("actionKind")
       })
 
-      it("leaves out a feature that is only a name", () => {
+      // Regression: they were left out, like the class rule headings
+      it("keeps a feat or species trait that is only a name", () => {
+        const result = mapFieldsToCharacter({ FeaturesTraits1: "=== ORC SPECIES TRAITS ===\n* Homebrew Trait • HB\n\n=== FEATS ===\n* Homebrew Feat • HB" })
+        expect(result.speciesTraits?.map((trait) => trait.name)).toEqual(["Homebrew Trait"])
+        expect(result.feats?.map((feat) => feat.name)).toEqual(["Homebrew Feat"])
+      })
+
+      it("leaves out a class feature that is only a name", () => {
         const result = mapFieldsToCharacter({ FeaturesTraits1: "=== WIZARD FEATURES ===\n* Proficiencies • PHB 113\n\n* Evocation Savant • PHB 117\nHalf the cost." })
         expect(result.classFeatures?.map((feature) => feature.name)).toEqual(["Evocation Savant"])
       })

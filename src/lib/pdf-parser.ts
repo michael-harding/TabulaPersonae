@@ -52,6 +52,11 @@ function weaponRangeFromNotes(notes: string): string {
 
 const TRAILING_MODIFIER = /\s*([+\-\u2212])\s*(\d+)$/
 
+function trailingModifier(damage: string): number {
+  const [, sign, magnitude] = TRAILING_MODIFIER.exec(damage) ?? []
+  return Number(magnitude ?? 0) * (sign === "+" ? 1 : -1)
+}
+
 /**
  * The sheet gives a weapon's final attack bonus and damage, while the app adds the ability modifier,
  * proficiency and magic bonus itself, so they are taken back out. The notes rarely name the ability, so it is
@@ -72,8 +77,7 @@ function weaponFieldsFromRow(
   const proficiencyBonus = character.proficiencyBonus ?? getProficiencyBonus(character.level ?? 1)
   // A blowgun's damage is a number, with no dice
   const isFlatDamage = /^\d+$/.test(damage)
-  const [, damageSign, damageMagnitude] = TRAILING_MODIFIER.exec(damage) ?? []
-  const damageModifier = Number(damageMagnitude ?? 0) * (damageSign === "+" ? 1 : -1)
+  const damageModifier = trailingModifier(damage)
 
   const givesSheetNumbers = (ability: AttackAbility) => {
     const bonus = abilityModifiers[ability] + magicBonus
@@ -110,10 +114,14 @@ function weaponFieldsFromRow(
  */
 function unarmedStrikeTrait(row: WeaponRow, character: Pick<ParsedCharacter, "abilityScores" | "proficiencyBonus" | "level">): Feature {
   const { bonus, note } = parseWeaponAttackField(row.attack)
+  const damageFields = parseDamageTypeField(row.damage)
   const proficiencyBonus = character.proficiencyBonus ?? getProficiencyBonus(character.level ?? 1)
+  const abilityModifier = (ability: keyof AbilityScores) => getAbilityModifier(character.abilityScores?.[ability] ?? 10)
+  // With no dice, the damage is 1 + the modifier
+  const damageModifier = /^\d+$/.test(damageFields.damage) ? Number(damageFields.damage) - 1 : trailingModifier(damageFields.damage)
   // A Monk's uses Dexterity
-  const attackAbility = (["strength", "dexterity"] as const).find((ability) =>
-    bonus == null || bonus === getAbilityModifier(character.abilityScores?.[ability] ?? 10) + proficiencyBonus)
+  const possibleAbilities = (["strength", "dexterity"] as const).filter((ability) => bonus == null || bonus === abilityModifier(ability) + proficiencyBonus)
+  const attackAbility = possibleAbilities.find((ability) => abilityModifier(ability) === damageModifier) ?? possibleAbilities[0]
   return {
     id: crypto.randomUUID(),
     name: row.name,
@@ -123,7 +131,7 @@ function unarmedStrikeTrait(row: WeaponRow, character: Pick<ParsedCharacter, "ab
     range: weaponRangeFromNotes(row.notes),
     attackRoll: true,
     ...(attackAbility ? { attackAbility } : { attackAbility: "custom", attackBonus: bonus }),
-    ...parseDamageTypeField(row.damage),
+    ...damageFields,
     ...(note ? { highlights: note } : {}),
   }
 }
@@ -138,6 +146,9 @@ export function parseCheckbox(value: string | boolean | undefined): boolean {
 export function parseClassLevel(value: string): { class: string; level: number } {
   const trimmed = value.trim()
   if (!trimmed) return { class: "", level: 1 }
+  // "Fighter 5 / Wizard 2"
+  const classLevels = [...trimmed.matchAll(/\s(\d+)\s*(?:\/|$)/g)].map(([, level]) => Number(level))
+  if (classLevels.length > 1) return { class: trimmed, level: classLevels.reduce((total, level) => total + level, 0) }
   const parts = trimmed.split(/\s+/)
   const last = parts[parts.length - 1]
   const n = parseInt(last, 10)
@@ -467,21 +478,26 @@ function withGrant(features: Feature[] | undefined, grant: Feature, name = new R
 
 function abilityScoreIncreases(description: string): Partial<AbilityScores> {
   const increases: Partial<AbilityScores> = {}
-  const toEach = /\bability scores each increase by (\d+)/i.exec(description)?.[1]
+  const toEach = /\byour ability scores each increase by (\d+)/i.exec(description)?.[1]
   for (const ability of ABILITY_KEYS) {
-    const amount = toEach ?? new RegExp(`\\b${ability} score increases by (\\d+)`, "i").exec(description)?.[1]
+    const amount = new RegExp(`\\b${ability} score increases by (\\d+)`, "i").exec(description)?.[1] ?? toEach
     if (amount) increases[ability] = Number(amount)
   }
   return increases
 }
 
+// The text alone doesn't tell these from a feature whose bonus stays the same at every level
+const HP_PER_LEVEL_FEATURES = /^(?:tough|dwarven toughness)$/i
+
 /**
  * The sheet gives the total for the character's level ("Your HP maximum increases by 18."), and the app a bonus
- * per level. A sentence that goes on may add a condition or give another amount, so it is left as text.
+ * per level. A sentence that goes on, even on the next line, may add a condition or give another amount, so it
+ * is left as text.
  */
 function withMaxHpBonus(feature: Feature, characterLevel: number): Feature {
-  if (!isTextOnly(feature)) return feature
-  const total = Number(/^your (?:hp|hit points?) maximum increases by (\d+)\.?$/im.exec(feature.description)?.[1] ?? 0)
+  if (!isTextOnly(feature) || !HP_PER_LEVEL_FEATURES.test(feature.name)) return feature
+  // With the m flag, $ is the end of a line, and (?![^]) the end of the text
+  const total = Number(/^your (?:hp|hit points?) maximum increases by (\d+)(?:\.$|(?![^]))/im.exec(feature.description)?.[1] ?? 0)
   if (!total || total % characterLevel !== 0) return feature
   return { ...feature, featureType: "Max HP Bonus", levelEffects: [{ level: 1, effects: { hpBonusPerLevel: total / characterLevel } }] }
 }
@@ -503,10 +519,12 @@ function withSpellsGranted(feature: Feature, rows: SpellRow[]): Feature {
   for (const spell of new Set(rows.map((row) => row.spell))) {
     const spellRows = rows.filter((row) => row.spell === spell)
     // "1/LR, 30 ft. Cube, V/S/M"
-    const freeCast = spellRows.map((row) => /(?:^|,\s*)(\d+)\/(LR|SR)\b/.exec(row.notes)).find((match) => match != null)
+    const freeCastByRow = spellRows.map((row) => /(?:^|,\s*)(\d+)\/(LR|SR)\b/.exec(row.notes))
+    const freeCast = freeCastByRow.find((match) => match != null)
+    const hasSlotCastRow = freeCast != null && freeCastByRow.some((match) => match == null)
     const freeCasts = Number(freeCast?.[1] ?? 0)
     if (freeCast) rechargeOn ??= freeCast[2] === "SR" ? "short-rest" : "long-rest"
-    const usesSlots = spell.level > 0 && (describedAsPrepared || spellRows.some((row) => ALWAYS_PREPARED_SUFFIX.test(row.source)))
+    const usesSlots = spell.level > 0 && (describedAsPrepared || hasSlotCastRow || spellRows.some((row) => ALWAYS_PREPARED_SUFFIX.test(row.source)))
     const key = `${usesSlots}:${freeCasts}`
     tiers.set(key, {
       grantedSpellIds: [...(tiers.get(key)?.grantedSpellIds ?? []), spell.id],
@@ -541,10 +559,13 @@ function withLimitedUses(feature: Feature): Feature {
 /** Must come after everything that reads the sheet's ability scores, as it lowers them. */
 function applySpeciesTraitText(character: ParsedCharacter): void {
   const abilityScores = { ...character.abilityScores }
-  character.speciesTraits = character.speciesTraits?.map((trait) => {
+  // Never set to undefined, which would replace the default traits in mergeWithDefault
+  character.speciesTraits &&= character.speciesTraits.map((trait) => {
     if (!isTextOnly(trait)) return trait
     if (/^creature type$/i.test(trait.name)) {
-      const creatureType = CREATURE_TYPES.find((type) => new RegExp(`\\b${type}\\b`, "i").test(trait.description))
+      // The first one named: "Your creature type is Undead, rather than Humanoid."
+      const named = new RegExp(`\\b(?:${CREATURE_TYPES.join("|")})\\b`, "i").exec(trait.description)?.[0].toLowerCase()
+      const creatureType = CREATURE_TYPES.find((type) => type.toLowerCase() === named)
       return creatureType ? { ...trait, featureType: "Creature Type", levelEffects: [{ level: 1, effects: { creatureType } }] } : trait
     }
     if (/^ability score increase$/i.test(trait.name)) {
@@ -678,9 +699,13 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
   if (tempHP && tempHP !== "--") hp.temporary = parseIntField(tempHP)
   if (Object.keys(hp).length > 0) result.hitPoints = hp as Character["hitPoints"]
 
-  // Holds the hit dice, e.g. "2d10"
+  // Holds the hit dice, e.g. "2d10", or "5d10+2d6" for several classes
   const hitDice = f("Total")
-  if (hitDice) result.hitDice = hitDice
+  const hitDiceTerms = [...hitDice.matchAll(/(\d*)d(\d+)/gi)].map(([, count, size]) => ({ count: Number(count || 1), size: Number(size) }))
+  // 0 for dice that differ in size, as a Hit Points feature holds only one
+  const hitDiceSize = new Set(hitDiceTerms.map((term) => term.size)).size === 1 ? hitDiceTerms[0].size : 0
+  if (hitDiceSize) result.hitDice = `${hitDiceTerms.reduce((total, term) => total + term.count, 0)}d${hitDiceSize}`
+  else if (hitDice) result.hitDice = hitDice
 
   const coinEntries: Array<[string, keyof NonNullable<Character["coins"]>]> = [
     ["CP", "cp"], ["SP", "sp"], ["EP", "ep"], ["GP", "gp"], ["PP", "pp"],
@@ -764,8 +789,6 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
     result.speciesTraits = withGrant(result.speciesTraits, grant, new RegExp(`\\b${sense}\\b`, "i"))
   }
 
-  // A multiclass character's dice differ in size, and a Hit Points feature holds only one
-  const hitDiceSize = Number(/^\d*d(\d+)$/i.exec(hitDice)?.[1] ?? 0)
   if (hitDiceSize) {
     result.classFeatures = withGrant(result.classFeatures, makeGrantingFeature("Hit Points", "Hit Points", "class-feature", { hitDiceSize }, "hit die"))
   }
@@ -886,18 +909,16 @@ export function mapFieldsToCharacter(fields: Record<string, string | boolean>): 
 
   applySpeciesTraitText(result)
 
-  // A multiclass character's level field gives only the last class's level, but there is a hit die for every level
-  const hitDiceCount = [...hitDice.matchAll(/(\d+)d\d+/gi)].reduce((count, [, dice]) => count + Number(dice), 0)
-  const characterLevel = hitDiceCount || result.level || 1
   for (const field of ["classFeatures", "speciesTraits", "feats"] as const) {
-    result[field] &&= result[field]
-      .map((feature) => {
-        const rows = spellRows.filter((row) => sameName(row.source.replace(ALWAYS_PREPARED_SUFFIX, ""), feature.name))
-        return isTextOnly(feature) && rows.length > 0 ? withSpellsGranted(feature, rows) : withLimitedUses(withMaxHpBonus(feature, characterLevel))
-      })
-      // D&D Beyond lists some headings of the class's rules as features, such as "Proficiencies"
-      .filter((feature) => feature.description || !isTextOnly(feature))
+    result[field] &&= result[field].map((feature) => {
+      const rows = spellRows.filter((row) => sameName(row.source.replace(ALWAYS_PREPARED_SUFFIX, ""), feature.name))
+      if (isTextOnly(feature) && rows.length > 0) return withSpellsGranted(feature, rows)
+      // Uses come first, as only an action can have them and withMaxHpBonus leaves an action alone
+      return withMaxHpBonus(withLimitedUses(feature), result.level ?? 1)
+    })
   }
+  // D&D Beyond lists some headings of the class's rules as features, such as "Proficiencies"
+  result.classFeatures &&= result.classFeatures.filter((feature) => feature.description || !isTextOnly(feature))
 
   const inspirationRaw = fields["Inspiration"] as string | undefined
   if (inspirationRaw != null) result.heroicInspiration = isCheckboxOn(inspirationRaw)
