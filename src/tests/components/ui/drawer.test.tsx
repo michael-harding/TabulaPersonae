@@ -51,6 +51,11 @@ describe("Drawer", () => {
     expect(drawer).toHaveClass("overflow-y-auto")
   })
 
+  it("keeps the header its full height when the content scrolls, so the content moves down instead", async () => {
+    const { drawer } = await openDrawer()
+    expect(within(drawer).getByText("Menu").parentElement).toHaveClass("shrink-0")
+  })
+
   it("moves focus into the drawer when it opens", async () => {
     const { drawer } = await openDrawer()
     await waitFor(() => expect(drawer).toContainElement(document.activeElement as HTMLElement))

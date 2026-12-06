@@ -118,6 +118,17 @@ Authentication is handled by Firebase Auth. From the frontend's perspective:
 - The app supports a "skip auth" mode (persisted as `dnd-skip-auth` in `localStorage`) for offline or guest usage without a Firebase account.
 - Token refresh and session management are handled entirely by the Firebase SDK; the frontend does not store or manage tokens directly.
 
+### User profiles
+
+What other users may be shown about an account is kept in a Firestore `userProfiles/{uid}` document, separate from the Firebase Auth account:
+
+- **The email stays private.** The email address is the sign-in id and is shown only to its owner. It is never copied into a profile, so a profile can be shown to other players (for example, fellow campaign members) without exposing it. A display name is not unique and is never used to sign in.
+- **Contents.** A profile currently holds only an optional `displayName`: trimmed, 1–40 characters. An absent field means the user has none, and clearing it removes the field. It can be set at sign-up and changed from the sidebar menu, where the owner sees their email until they set one.
+- **Not Firebase Auth's `displayName`.** Other users cannot read an account's Auth profile, and keeping the name only in Firestore leaves a single source of truth.
+- **Rules.** `firestore.rules` limit reads and writes to the owner and allow only the known fields, each validated. Letting others read profiles (for example, campaign members) is a rules change made with the feature that needs it, and a new profile field must be added to the rules' list of allowed fields.
+- **Data flow.** `UserProfileProvider` (`src/lib/user-profile-context.tsx`) listens to the signed-in user's document rather than reading it once. That way the profile sign-up writes, which happens only after the sign-in has been reported, and changes made in other tabs or on other devices appear without a reload. Writes go through `firebase-storage.ts` and merge, so saving one field leaves the others in place.
+- **Saving needs a connection.** The sidebar refuses to save a display name while offline rather than queueing the write, so the user is never left waiting on a save that cannot finish.
+
 ---
 
 ## 7. Testing Strategy

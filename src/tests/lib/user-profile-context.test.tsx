@@ -25,7 +25,7 @@ const mockSave = vi.mocked(saveUserProfileToFirebase)
 const mockSubscribe = vi.mocked(subscribeToUserProfile)
 
 // The latest listener per user, and its unsubscribe, so a test can deliver profiles and check it stopped
-const listeners = new Map<string, { deliver: (profile: UserProfile | null) => void; unsubscribe: ReturnType<typeof vi.fn> }>()
+const listeners = new Map<string, { deliver: (profile: UserProfile) => void; unsubscribe: ReturnType<typeof vi.fn> }>()
 
 function renderProvider() {
   let captured!: ReturnType<typeof useUserProfile>
@@ -113,6 +113,24 @@ describe("UserProfileProvider", () => {
 
     expect(await profile().saveDisplayName("  Bilbo ")).toBe(true)
     expect(mockSave).toHaveBeenCalledExactlyOnceWith({ displayName: "Bilbo" }, "user-1")
+  })
+
+  it("removes the display name when given a blank one", async () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+
+    expect(await profile().saveDisplayName("   ")).toBe(true)
+    expect(mockSave).toHaveBeenCalledExactlyOnceWith({ displayName: null }, "user-1")
+  })
+
+  it("has no display name once one is removed", () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+    listeners.get("user-1")!.deliver({ displayName: "Bilbo" })
+
+    listeners.get("user-1")!.deliver({ displayName: null })
+
+    expect(profile().displayName()).toBeNull()
   })
 
   it("reports a save that failed", async () => {

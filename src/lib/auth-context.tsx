@@ -21,8 +21,9 @@ export interface AuthContextType {
   skipAuth: () => boolean
   signIn: (email: string, password: string) => Promise<void>
   /**
-   * Rejects only if the account could not be created. Once it exists the user is signed in, so a display name
-   * that could not be saved is reported in a toast instead.
+   * A blank display name leaves the account without one. Rejects only if the account could not be created.
+   * Once it exists the user is signed in, so a display name that could not be saved is reported in a toast
+   * instead.
    */
   signUp: (email: string, password: string, displayName: string) => Promise<void>
   /**
@@ -128,7 +129,9 @@ export const AuthProvider: ParentComponent = (props) => {
       console.error('Sign up error:', error)
       throw error
     }
-    const saved = await saveUserProfileToFirebase({ displayName: normalizeDisplayName(displayName) }, userId)
+    const name = normalizeDisplayName(displayName)
+    if (name == null) return
+    const saved = await saveUserProfileToFirebase({ displayName: name }, userId)
     if (!saved) {
       toast({
         title: 'Display name not saved',

@@ -7,7 +7,10 @@ import { normalizeDisplayName, type UserProfile } from '@/lib/user-profile-types
 export interface UserProfileContextType {
   /** Null when signed out, before the profile has loaded, and for an account that has not set one. */
   displayName: () => string | null
-  /** Resolves whether it was saved. Saving needs a connection: offline, the write waits for one. */
+  /**
+   * A blank name removes the display name. Resolves whether it was saved. Saving needs a connection: offline,
+   * the write waits for one.
+   */
   saveDisplayName: (displayName: string) => Promise<boolean>
 }
 
@@ -23,7 +26,7 @@ export const UserProfileProvider: ParentComponent = (props) => {
   const { user } = useAuth()
   // null: signed out
   const userId = createMemo(() => user()?.uid ?? null)
-  // null: not loaded, or there is no profile
+  // null: signed out, or not loaded yet
   const [profile, setProfile] = createSignal<UserProfile | null>(null)
 
   // A listener rather than a read: signing up writes the profile only after the sign-in has been reported

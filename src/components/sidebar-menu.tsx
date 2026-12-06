@@ -303,7 +303,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
           <PanelLeftOpen aria-hidden="true" />
         </DrawerTrigger>
         <DrawerContent data-test="sidebar-menu" onCloseAutoFocus={handleDrawerCloseAutoFocus}>
-          <DrawerHeader>
+          <DrawerHeader data-test="sidebar-menu-header">
             <DrawerTitle class="sr-only">Menu</DrawerTitle>
             <SidebarAccount />
           </DrawerHeader>

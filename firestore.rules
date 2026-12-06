@@ -15,12 +15,14 @@ service cloud.firestore {
     // owner can read theirs until campaigns give other players a reason to.
     match /userProfiles/{userId} {
       allow read, delete: if request.auth != null && request.auth.uid == userId;
+      // The display name is optional: clearing it removes the field
       allow create, update: if request.auth != null && request.auth.uid == userId
                             && request.resource.data.keys().hasOnly(['displayName'])
-                            && request.resource.data.displayName is string
-                            && request.resource.data.displayName.trim().size() > 0
-                            // Must match DISPLAY_NAME_MAX_LENGTH in src/lib/user-profile-types.ts
-                            && request.resource.data.displayName.size() <= 40;
+                            && (!('displayName' in request.resource.data)
+                                || (request.resource.data.displayName is string
+                                    && request.resource.data.displayName.trim().size() > 0
+                                    // Must match DISPLAY_NAME_MAX_LENGTH in src/lib/user-profile-types.ts
+                                    && request.resource.data.displayName.size() <= 40));
     }
 
     // User settings - each user can only access their own settings document

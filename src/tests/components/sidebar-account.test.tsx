@@ -23,7 +23,7 @@ function signedIn(initialName: string | null, save: (name: string) => Promise<bo
   // As the real provider does, a save that succeeds shows up as the profile's new version
   const saveDisplayName = vi.fn(async (name: string) => {
     const saved = await save(name)
-    if (saved) setDisplayName(name.trim())
+    if (saved) setDisplayName(name.trim() || null)
     return saved
   })
   mockUseAuth.mockReturnValue(createMockAuth({ user: () => createTestUser({ email: "user@test.com" }) }))
@@ -99,24 +99,30 @@ describe("SidebarAccount — showing the account", () => {
 })
 
 describe("SidebarAccount — editing the display name", () => {
-  it("turns the name into a labelled, required field holding the current name, focused and selected", async () => {
+  it("turns the name into a field holding the current name, focused and selected", async () => {
     signedIn("Bilbo")
     await startEditing()
 
-    const input = screen.getByLabelText("Display Name")
+    const input = screen.getByLabelText("Display name")
     expect(input).toHaveValue("Bilbo")
-    expect(input).toBeRequired()
+    expect(input).not.toBeRequired()
+    expect(input).toHaveAttribute("placeholder", "Display name")
     expect(input).toHaveAttribute("maxlength", "40")
     expect(input).toHaveAttribute("autocomplete", "nickname")
     expect(input).toHaveFocus()
     expect((input as HTMLInputElement).selectionStart).toBe(0)
     expect((input as HTMLInputElement).selectionEnd).toBe(5)
-    expect(screen.getByTestId("required-legend")).toHaveTextContent("All fields are required")
+  })
+
+  it("adds no label or legend above the field, so the header keeps its layout", async () => {
+    await startEditing()
+    expect(screen.queryByTestId("required-legend")).not.toBeInTheDocument()
+    expect((screen.getByTestId("sidebar-display-name-input") as HTMLInputElement).labels).toHaveLength(0)
   })
 
   it("starts empty for an account with no display name", async () => {
     await startEditing()
-    expect(screen.getByLabelText("Display Name")).toHaveValue("")
+    expect(screen.getByLabelText("Display name")).toHaveValue("")
   })
 
   it("makes Save and Cancel 44px touch targets", async () => {
@@ -129,8 +135,8 @@ describe("SidebarAccount — editing the display name", () => {
     const { saveDisplayName } = signedIn("Bilbo")
     const user = await startEditing()
 
-    await user.clear(screen.getByLabelText("Display Name"))
-    await user.type(screen.getByLabelText("Display Name"), "Frodo")
+    await user.clear(screen.getByLabelText("Display name"))
+    await user.type(screen.getByLabelText("Display name"), "Frodo")
     await user.click(screen.getByRole("button", { name: "Save display name" }))
 
     expect(saveDisplayName).toHaveBeenCalledExactlyOnceWith("Frodo")
@@ -142,7 +148,7 @@ describe("SidebarAccount — editing the display name", () => {
     const { saveDisplayName } = signedIn(null)
     const user = await startEditing()
 
-    await user.type(screen.getByLabelText("Display Name"), "Frodo{Enter}")
+    await user.type(screen.getByLabelText("Display name"), "Frodo{Enter}")
 
     expect(saveDisplayName).toHaveBeenCalledExactlyOnceWith("Frodo")
     expect(await screen.findByTestId("sidebar-menu-account")).toHaveTextContent("Frodo")
@@ -155,7 +161,7 @@ describe("SidebarAccount — editing the display name", () => {
     const { saveDisplayName } = signedIn("Bilbo")
     const user = await startEditing()
 
-    await user.type(screen.getByLabelText("Display Name"), "-typo")
+    await user.type(screen.getByLabelText("Display name"), "-typo")
     await cancel(user)
 
     expect(saveDisplayName).not.toHaveBeenCalled()
@@ -163,23 +169,20 @@ describe("SidebarAccount — editing the display name", () => {
     expect(screen.getByRole("button", { name: "Edit display name" })).toHaveFocus()
 
     await user.click(screen.getByRole("button", { name: "Edit display name" }))
-    expect(screen.getByLabelText("Display Name")).toHaveValue("Bilbo")
+    expect(screen.getByLabelText("Display name")).toHaveValue("Bilbo")
   })
 
-  it("does not save a blank name, and says why beside the field", async () => {
+  it("removes the display name when saved blank, naming the account by its email again", async () => {
     const { saveDisplayName } = signedIn("Bilbo")
     const user = await startEditing()
 
-    await user.clear(screen.getByLabelText("Display Name"))
-    await user.type(screen.getByLabelText("Display Name"), "   ")
+    await user.clear(screen.getByLabelText("Display name"))
     await user.click(screen.getByRole("button", { name: "Save display name" }))
 
-    const input = screen.getByLabelText("Display Name")
-    expect(input).toHaveAttribute("aria-invalid", "true")
-    expect(input).toHaveAccessibleDescription("Display Name is required")
-    expect(screen.getByRole("alert")).toHaveTextContent("Display Name is required")
-    expect(input).toHaveFocus()
-    expect(saveDisplayName).not.toHaveBeenCalled()
+    expect(saveDisplayName).toHaveBeenCalledExactlyOnceWith("")
+    expect(await screen.findByTestId("sidebar-menu-account")).toHaveTextContent("user@test.com")
+    expect(screen.queryByTestId("sidebar-menu-email")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Set display name" })).toHaveFocus()
   })
 
   it("does not try to save offline, and says to reconnect", async () => {
@@ -187,13 +190,13 @@ describe("SidebarAccount — editing the display name", () => {
     const user = await startEditing()
     setOnline(false)
 
-    await user.type(screen.getByLabelText("Display Name"), "!")
+    await user.type(screen.getByLabelText("Display name"), "!")
     await user.click(screen.getByRole("button", { name: "Save display name" }))
 
     expect(saveDisplayName).not.toHaveBeenCalled()
     expect(screen.getByRole("alert")).toHaveTextContent("You're offline. Reconnect to save your display name.")
-    expect(screen.getByLabelText("Display Name")).toHaveAccessibleDescription("You're offline. Reconnect to save your display name.")
-    expect(screen.getByLabelText("Display Name")).toHaveValue("Bilbo!")
+    expect(screen.getByLabelText("Display name")).toHaveAccessibleDescription("You're offline. Reconnect to save your display name.")
+    expect(screen.getByLabelText("Display name")).toHaveValue("Bilbo!")
   })
 
   it("keeps the typed name and says so when the save fails, then saves on a retry", async () => {
@@ -201,13 +204,13 @@ describe("SidebarAccount — editing the display name", () => {
     const { saveDisplayName } = signedIn("Bilbo", async () => succeed)
     const user = await startEditing()
 
-    await user.clear(screen.getByLabelText("Display Name"))
-    await user.type(screen.getByLabelText("Display Name"), "Frodo")
+    await user.clear(screen.getByLabelText("Display name"))
+    await user.type(screen.getByLabelText("Display name"), "Frodo")
     await user.click(screen.getByRole("button", { name: "Save display name" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Your display name could not be saved. Please try again.")
-    expect(screen.getByLabelText("Display Name")).toHaveValue("Frodo")
-    expect(screen.getByLabelText("Display Name")).toHaveAccessibleDescription("Your display name could not be saved. Please try again.")
+    expect(screen.getByLabelText("Display name")).toHaveValue("Frodo")
+    expect(screen.getByLabelText("Display name")).toHaveAccessibleDescription("Your display name could not be saved. Please try again.")
 
     succeed = true
     await user.click(screen.getByRole("button", { name: "Save display name" }))
@@ -234,7 +237,9 @@ describe("SidebarAccount — editing the display name", () => {
     const container = screen.getByTestId("sidebar-display-name-input").closest("form")!
     expect((await axe(container)).violations).toHaveLength(0)
 
+    setOnline(false)
     await user.click(screen.getByRole("button", { name: "Save display name" }))
+    expect(screen.getByRole("alert")).toBeInTheDocument()
     expect((await axe(container)).violations).toHaveLength(0)
   })
 })

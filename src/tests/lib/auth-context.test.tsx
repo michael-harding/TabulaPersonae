@@ -564,6 +564,16 @@ describe("AuthProvider — account actions", () => {
     expect(mockToast).not.toHaveBeenCalled()
   })
 
+  it.each(["", "   "])("leaves the account without a profile for the display name %j", async (displayName) => {
+    const { capturedAuth } = renderProvider()
+
+    await capturedAuth.signUp("new@test.com", "hunter22", displayName)
+
+    expect(mockCreateUser).toHaveBeenCalledOnce()
+    expect(mockSaveUserProfileToFirebase).not.toHaveBeenCalled()
+    expect(mockToast).not.toHaveBeenCalled()
+  })
+
   it("does not save a profile when the account could not be created", async () => {
     mockCreateUser.mockRejectedValueOnce(failure)
     const { capturedAuth } = renderProvider()

@@ -690,10 +690,10 @@ describe("SidebarMenu account", () => {
     const menu = await screen.findByRole("dialog", { name: "Menu" })
 
     await user.click(within(menu).getByRole("button", { name: "Set display name" }))
-    expect(within(menu).getByLabelText("Display Name")).toHaveFocus()
+    expect(within(menu).getByLabelText("Display name")).toHaveFocus()
     await user.keyboard("{Escape}")
 
-    expect(within(menu).queryByLabelText("Display Name")).not.toBeInTheDocument()
+    expect(within(menu).queryByLabelText("Display name")).not.toBeInTheDocument()
     expect(screen.getByTestId("sidebar-menu")).toHaveAttribute("data-expanded")
 
     await user.keyboard("{Escape}")

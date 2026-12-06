@@ -276,7 +276,8 @@ const USER_PROFILES_COLLECTION = 'userProfiles';
 export async function saveUserProfileToFirebase(profile: UserProfile, userId: string): Promise<boolean> {
   try {
     const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
-    await setDoc(profileRef, profile, { merge: true });
+    const data = { displayName: profile.displayName ?? deleteField() };
+    await setDoc(profileRef, data, { merge: true });
     return true;
   } catch (error) {
     console.error('Failed to save user profile to Firebase:', error);
@@ -286,14 +287,15 @@ export async function saveUserProfileToFirebase(profile: UserProfile, userId: st
 
 /**
  * Calls back with each version of the profile, including this device's own writes before the server has
- * confirmed them, and null while there is none. Returns the function that stops listening.
+ * confirmed them. Returns the function that stops listening.
  */
-export function subscribeToUserProfile(userId: string, callback: (profile: UserProfile | null) => void): () => void {
+export function subscribeToUserProfile(userId: string, callback: (profile: UserProfile) => void): () => void {
   try {
     const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
     return onSnapshot(
       profileRef,
-      (snap) => callback(snap.exists() ? parseUserProfile(snap.data()) : null),
+      // An account that has never saved a profile has no document
+      (snap) => callback(parseUserProfile(snap.exists() ? snap.data() : null)),
       (error) => console.error('Failed to read user profile from Firebase:', error),
     );
   } catch (error) {

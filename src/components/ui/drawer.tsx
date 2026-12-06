@@ -65,7 +65,9 @@ export function DrawerContent(props: ComponentProps<typeof DialogPrimitive.Conte
 
 export function DrawerHeader(props: ComponentProps<"div">) {
   const [local, others] = splitProps(props, ["class"])
-  return <div class={cn("flex min-h-14 items-center gap-2 py-3 pl-16 pr-4", local.class)} {...others} />
+  // shrink-0: min-h-14 replaces a flex item's content-sized minimum, so content that overflows the drawer
+  // would squeeze the header down to 56px and push a taller header's contents out of it
+  return <div class={cn("flex min-h-14 shrink-0 items-center gap-2 py-3 pl-16 pr-4", local.class)} {...others} />
 }
 
 export function DrawerTitle(props: ComponentProps<typeof DialogPrimitive.Title>) {

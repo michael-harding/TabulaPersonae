@@ -780,6 +780,13 @@ describe('saveUserProfileToFirebase', () => {
     expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { displayName: 'Bilbo' }, { merge: true })
   })
 
+  it('deletes the display name field when there is none, leaving the rest of the profile', async () => {
+    mockSetDoc.mockResolvedValue(undefined)
+
+    expect(await saveUserProfileToFirebase({ displayName: null }, userId)).toBe(true)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { displayName: '__delete__' }, { merge: true })
+  })
+
   it('reports failure and logs when the write is rejected', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failure = new Error('permission-denied')
@@ -806,7 +813,7 @@ describe('subscribeToUserProfile', () => {
   })
 
   function subscribe() {
-    const received: (UserProfile | null)[] = []
+    const received: UserProfile[] = []
     const stop = subscribeToUserProfile(userId, (profile) => received.push(profile))
     return { received, stop }
   }
@@ -827,21 +834,22 @@ describe('subscribeToUserProfile', () => {
     expect(received).toEqual([{ displayName: 'Bilbo' }, { displayName: 'Frodo' }])
   })
 
-  it('passes null for an account with no profile document', () => {
+  it('passes no display name for an account with no profile document', () => {
     const { received } = subscribe()
 
     deliverSnapshot(makeRawListenerSnap(false, {}))
 
-    expect(received).toEqual([null])
+    expect(received).toEqual([{ displayName: null }])
   })
 
-  it('passes null for a stored display name that is not usable', () => {
+  it('passes no display name for a profile without one, or with one that is not usable', () => {
     const { received } = subscribe()
 
+    deliverSnapshot(makeRawListenerSnap(true, {}))
     deliverSnapshot(makeRawListenerSnap(true, { displayName: '   ' }))
     deliverSnapshot(makeRawListenerSnap(true, { displayName: 42 }))
 
-    expect(received).toEqual([null, null])
+    expect(received).toEqual([{ displayName: null }, { displayName: null }, { displayName: null }])
   })
 
   it('logs a failed listen', () => {

@@ -6,6 +6,7 @@ import Scroll from "lucide-solid/icons/scroll"
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { displayNameIssue, requiredText, useFormValidation } from "@/hooks/use-form-validation"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
@@ -165,11 +166,12 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
       </div>
       {/* noValidate: the browser's own required-field popup would pre-empt the standard error UI. */}
       <form onSubmit={handleSubmit} noValidate class="space-y-4">
-        <RequiredLegend all />
+        {/* Signing up asks for an optional field too, so its required ones are marked */}
+        <RequiredLegend all={!isSignUp()} />
         <FormErrorSummary validation={validation} />
         <Show when={isSignUp()}>
           <div class="space-y-2">
-            <label for="auth-display-name" class="text-sm font-medium">Display Name</label>
+            <Label for="auth-display-name">Display Name</Label>
             <Input
               id="auth-display-name"
               data-test="auth-display-name-input"
@@ -179,17 +181,16 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
               placeholder="What other players will see"
               value={displayName()}
               onInput={(e) => setDisplayName(e.currentTarget.value)}
-              required
               {...validation.controlProps("auth-display-name", "auth-display-name-hint")}
             />
             <p id="auth-display-name-hint" class="text-xs text-muted-foreground">
-              Shown to other players. Your email address is never shown to them.
+              Optional. Shown to other players in campaigns. Your email address is never shown to them.
             </p>
             <FieldError validation={validation} fieldId="auth-display-name" />
           </div>
         </Show>
         <div class="space-y-2">
-          <label for="auth-email" class="text-sm font-medium">Email</label>
+          <Label for="auth-email" required={isSignUp()}>Email</Label>
           <Input
             id="auth-email"
             data-test="auth-email-input"
@@ -203,7 +204,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
           <FieldError validation={validation} fieldId="auth-email" />
         </div>
         <div class="space-y-2">
-          <label for="auth-password" class="text-sm font-medium">Password</label>
+          <Label for="auth-password" required={isSignUp()}>Password</Label>
           <Input
             id="auth-password"
             data-test="auth-password-input"
@@ -218,7 +219,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
         </div>
         <Show when={isSignUp()}>
           <div class="space-y-2">
-            <label for="confirm-password" class="text-sm font-medium">Confirm Password</label>
+            <Label for="confirm-password" required>Confirm Password</Label>
             <Input
               id="confirm-password"
               data-test="auth-confirm-password-input"

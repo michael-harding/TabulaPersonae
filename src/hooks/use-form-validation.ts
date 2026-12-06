@@ -26,11 +26,10 @@ export function imageUrl(fieldId: string, label: string, value: string | undefin
   return { fieldId, message: `${label} must be a link starting with https://` }
 }
 
+/** Optional: blank is fine. */
 export function displayNameIssue(fieldId: string, value: string): ValidationIssue | undefined {
-  if (normalizeDisplayName(value).length > DISPLAY_NAME_MAX_LENGTH) {
-    return { fieldId, message: `Display Name must be ${DISPLAY_NAME_MAX_LENGTH} characters or fewer` }
-  }
-  return requiredText(fieldId, "Display Name", value)
+  if ((normalizeDisplayName(value)?.length ?? 0) <= DISPLAY_NAME_MAX_LENGTH) return undefined
+  return { fieldId, message: `Display Name must be ${DISPLAY_NAME_MAX_LENGTH} characters or fewer` }
 }
 
 export interface FormValidation {

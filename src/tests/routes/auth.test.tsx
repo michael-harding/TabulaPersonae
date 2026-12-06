@@ -330,11 +330,13 @@ describe("Auth page — signing in", () => {
 // ─── Auth page — required fields ─────────────────────────────────────────────
 
 describe("Auth page — required fields", () => {
-  it("says every field is required", () => {
+  it("says every field is required when signing in, without marking each one", () => {
     render(() => <Auth />)
     expect(screen.getByTestId("required-legend")).toHaveTextContent("All fields are required")
     expect(screen.getByTestId("auth-email-input")).toBeRequired()
     expect(screen.getByTestId("auth-password-input")).toBeRequired()
+    expect(screen.queryByTestId("required-mark-auth-email")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("required-mark-auth-password")).not.toBeInTheDocument()
   })
 
   it.each([
@@ -451,39 +453,40 @@ describe("Auth page — sign-up validation", () => {
     await waitFor(() => expect(signUp).toHaveBeenCalledWith("user@test.com", "123456", "Bilbo"))
   })
 
-  it.each([
-    { label: "an empty Display Name", displayName: "", message: "Display Name is required" },
-    { label: "a Display Name of only spaces", displayName: "   ", message: "Display Name is required" },
-  ])("rejects $label beside the field, first in the summary, without creating an account", ({ displayName, message }) => {
-    const signUp = vi.fn()
+  it.each(["", "   "])("creates the account without a display name when it is left as %j", async (displayName) => {
+    const signUp = vi.fn().mockResolvedValue(undefined)
     setupAuth({ signUp })
     render(() => <Auth />)
 
-    fireEvent.click(screen.getByTestId("auth-signup-tab"))
-    fillDisplayName(displayName)
-    fillCredentials("", "password123")
-    fireEvent.input(screen.getByTestId("auth-confirm-password-input"), { target: { value: "password123" } })
-    submitForm()
+    await signUpWith("password123", "password123", displayName)
 
-    const field = screen.getByTestId("auth-display-name-input")
-    expect(field).toHaveAttribute("aria-invalid", "true")
-    expect(field).toHaveAccessibleDescription(`Shown to other players. Your email address is never shown to them. ${message}`)
-    expect(within(screen.getByTestId("form-error-summary")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([message, "Email is required"])
-    expect(dialogIsOpen()).toBe(false)
-    expect(signUp).not.toHaveBeenCalled()
+    expect(screen.queryByTestId("form-error-summary")).not.toBeInTheDocument()
+    await waitFor(() => expect(signUp).toHaveBeenCalledWith("user@test.com", "password123", displayName))
   })
 
-  it("asks for a required Display Name only when signing up, and explains who sees it", () => {
+  it("asks for an optional Display Name only when signing up, and explains who sees it", () => {
     render(() => <Auth />)
     expect(screen.queryByTestId("auth-display-name-input")).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId("auth-signup-tab"))
 
     const field = screen.getByLabelText("Display Name")
-    expect(field).toBeRequired()
+    expect(field).not.toBeRequired()
+    expect(screen.queryByTestId("required-mark-auth-display-name")).not.toBeInTheDocument()
     expect(field).toHaveAttribute("autocomplete", "nickname")
     expect(field).toHaveAttribute("maxlength", "40")
-    expect(field).toHaveAccessibleDescription("Shown to other players. Your email address is never shown to them.")
+    expect(field).toHaveAccessibleDescription("Optional. Shown to other players in campaigns. Your email address is never shown to them.")
+  })
+
+  it("marks the fields signing up requires, since the Display Name is not one of them", () => {
+    render(() => <Auth />)
+    fireEvent.click(screen.getByTestId("auth-signup-tab"))
+
+    expect(screen.getByTestId("required-legend")).toHaveTextContent("Fields marked * are required")
+    for (const id of ["auth-email", "auth-password", "confirm-password"]) {
+      expect(screen.getByTestId(`required-mark-${id}`), id).toBeInTheDocument()
+      expect(document.getElementById(id), id).toBeRequired()
+    }
   })
 
   it("explains why the account could not be created", async () => {

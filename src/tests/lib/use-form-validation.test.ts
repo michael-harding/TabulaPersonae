@@ -29,12 +29,8 @@ describe("imageUrl", () => {
 })
 
 describe("displayNameIssue", () => {
-  it.each(["B", "Bilbo Baggins", "x".repeat(40), `  ${"x".repeat(40)}  `])("accepts %j", (value) => {
+  it.each(["", "   ", "B", "Bilbo Baggins", "x".repeat(40), `  ${"x".repeat(40)}  `])("accepts %j, since a display name is optional", (value) => {
     expect(displayNameIssue("name", value)).toBeUndefined()
-  })
-
-  it.each(["", "   "])("requires a name, rejecting %j", (value) => {
-    expect(displayNameIssue("name", value)).toEqual({ fieldId: "name", message: "Display Name is required" })
   })
 
   it("rejects a name longer than 40 characters once trimmed", () => {

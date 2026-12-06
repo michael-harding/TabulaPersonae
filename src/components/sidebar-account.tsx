@@ -5,9 +5,8 @@ import User from "lucide-solid/icons/user"
 import X from "lucide-solid/icons/x"
 
 import { Button } from "@/components/ui/button"
-import { FieldError, RequiredLegend } from "@/components/ui/form-validation"
+import { FieldError } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { displayNameIssue, useFormValidation } from "@/hooks/use-form-validation"
 import { useAuth } from "@/lib/auth-context"
 import { useUserProfile } from "@/lib/user-profile-context"
@@ -108,18 +107,17 @@ function DisplayNameForm(props: { onDone: () => void }) {
   return (
     // noValidate: the browser's own required-field popup would pre-empt the error UI (see FieldError)
     <form data-sem="display-name-form" onSubmit={submit} noValidate class="min-w-0 flex-1 space-y-1">
-      <div class="flex items-baseline justify-between gap-2">
-        <Label for={INPUT_ID}>Display Name</Label>
-        <RequiredLegend all />
-      </div>
       <div class="flex items-center gap-1">
+        {/* aria-label and a placeholder instead of a visible label (ACCESSIBILITY.md §11): the field takes the
+            place of the name it edits, keeping the header's layout as it was */}
         <Input
           ref={attachInput}
           id={INPUT_ID}
           type="text"
           autocomplete="nickname"
           maxLength={DISPLAY_NAME_MAX_LENGTH}
-          required
+          aria-label="Display name"
+          placeholder="Display name"
           value={value()}
           onInput={(e) => setValue(e.currentTarget.value)}
           {...validation.controlProps(INPUT_ID, saveError() == null ? undefined : SAVE_ERROR_ID)}
