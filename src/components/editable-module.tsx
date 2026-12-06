@@ -12,6 +12,8 @@ import { useReadOnly } from "@/lib/read-only-context"
 interface EditableModuleProps extends ParentProps {
   icon: JSX.Element
   title: string
+  /** Full width above the title, edge to edge. Round its top corners to fit the card's. */
+  banner?: JSX.Element
   isEditing: boolean
   onEdit: () => void
   onSave: () => void
@@ -45,6 +47,7 @@ export function EditableModule(props: EditableModuleProps) {
 
   return (
     <Card data-sem={props["data-sem"]} data-test={props["data-test"]} onKeyDown={handleKeyDown}>
+      {props.banner}
       <CardHeader>
         <CardTitle class="flex flex-wrap items-center gap-2">
           <div class="flex flex-1 items-center gap-2">

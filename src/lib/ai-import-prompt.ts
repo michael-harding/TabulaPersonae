@@ -24,7 +24,7 @@ export const AI_IMPORT_PROMPT = `I'd like your help moving a Dungeons & Dragons 
 
 \`\`\`json
 {
-  "id": "<random UUID>",
+  "id": "imported",
   "name": "",
   "edition": "2024",
   "race": "",

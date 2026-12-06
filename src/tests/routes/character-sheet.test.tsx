@@ -908,3 +908,20 @@ describe("CharacterSheet unsaved changes", () => {
     })
   })
 })
+
+describe("CharacterSheet header portrait", () => {
+  const PORTRAIT = "https://images.example.com/portrait.jpg"
+
+  it("keeps the scroll icon for a character with no portrait", async () => {
+    await renderAndLoad()
+    expect(screen.queryByTestId("header-portrait")).not.toBeInTheDocument()
+  })
+
+  it("shows the portrait in place of the scroll icon, in its shape", async () => {
+    mockStorageManager.getCharacters.mockResolvedValue([{ ...testCharacter, portraitUrl: PORTRAIT, portraitShape: "square" }])
+    await renderAndLoad()
+    const portrait = screen.getByTestId("header-portrait")
+    expect(portrait).toHaveAttribute("src", PORTRAIT)
+    expect(portrait).toHaveClass("rounded-none")
+  })
+})

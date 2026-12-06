@@ -1,10 +1,17 @@
 import { Show, For } from "solid-js"
 import FileText from "lucide-solid/icons/file-text"
 
-import type { Character } from "@/lib/character-types"
+import type { Character, PortraitShape } from "@/lib/character-types"
+import { portraitShape } from "@/lib/character-images"
 import { pickFields } from "@/lib/changes"
+import { cn, TOUCH_TARGET } from "@/lib/utils"
 import { useModuleEdit } from "@/hooks/use-module-edit"
+import { imageUrl } from "@/hooks/use-form-validation"
+import { CharacterPortrait } from "@/components/character-portrait"
 import { EditableModule } from "@/components/editable-module"
+import { ExternalImage } from "@/components/ui/external-image"
+import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
+import { SwitchButton } from "@/components/ui/switch-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -18,21 +25,46 @@ interface CharacterNotesModuleProps {
 
 const NOTES_FIELDS = [
   "age", "height", "weight", "eyes", "skin", "hair", "appearance", "personalityTraits", "ideals", "bonds", "flaws",
-  "backstory", "alliesAndOrganizations", "treasure", "notes",
+  "backstory", "alliesAndOrganizations", "treasure", "notes", "highlightImageUrl", "portraitUrl", "portraitShape",
 ] as const satisfies readonly (keyof Character)[]
-type NotesField = (typeof NOTES_FIELDS)[number]
+type NotesTextField = Exclude<(typeof NOTES_FIELDS)[number], "portraitShape">
 
+// The stored shape, missing or not: a default here would count as a change, and Save would write it over a
+// shape chosen elsewhere meanwhile
 const toDraft = (c: Character) => pickFields(c, NOTES_FIELDS)
 
-export function CharacterNotesModule(props: CharacterNotesModuleProps) {
-  const edit = useModuleEdit({ character: () => props.character, toDraft, onUpdate: (c) => props.onUpdate(c) })
+const PORTRAIT_SHAPE_LABELS: Record<PortraitShape, string> = { round: "Round", square: "Square" }
 
-  const updateField = (field: NotesField, value: string) => {
+export function CharacterNotesModule(props: CharacterNotesModuleProps) {
+  const edit = useModuleEdit({
+    character: () => props.character,
+    toDraft,
+    check: (draft) => [
+      imageUrl("highlight-image-url", "Highlight Image URL", draft.highlightImageUrl),
+      imageUrl("portrait-url", "Portrait URL", draft.portraitUrl),
+    ],
+    onUpdate: (c) => props.onUpdate(c),
+  })
+  const validation = edit.validation
+
+  const updateField = (field: NotesTextField, value: string) => {
     edit.setDraft((prev) => ({ ...prev, [field]: value }))
   }
 
   const current = edit.merged
   const edition = () => props.character.edition ?? "2024"
+
+  // Links show once saved, not as they are typed: each partial link would be fetched from wherever it points.
+  // The shape costs no fetch, so it shows at once.
+  const portrait = () => (
+    <CharacterPortrait
+      data-test="background-portrait"
+      character={{ ...props.character, portraitShape: current().portraitShape }}
+      alt={`Portrait of ${current().name || "the character"}`}
+      class="h-32 w-32"
+    />
+  )
+  const PORTRAIT_BESIDE = "flex flex-col items-center gap-4 sm:flex-row sm:items-start"
 
   const PHYSICAL_FIELDS = [
     { field: "age" as const, label: "Age" },
@@ -81,6 +113,14 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
       data-test="character-notes-module"
       icon={<FileText class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
       title="Character Background & Notes"
+      banner={
+        <ExternalImage
+          data-test="highlight-image"
+          src={props.character.highlightImageUrl}
+          alt=""
+          class="block w-full rounded-t-[calc(var(--radius)-1px)]"
+        />
+      }
       isEditing={edit.isEditing()}
       onEdit={edit.start}
       onSave={edit.save}
@@ -90,6 +130,23 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
     >
         {edit.isEditing() ? (
           <>
+            <FormErrorSummary validation={validation} />
+
+            <div>
+              <Label for="highlight-image-url">Highlight Image URL</Label>
+              <Input
+                id="highlight-image-url"
+                data-test="highlight-image-url-input"
+                type="url"
+                value={edit.merged().highlightImageUrl || ""}
+                onInput={(e) => updateField("highlightImageUrl", e.currentTarget.value)}
+                {...validation.controlProps("highlight-image-url")}
+                placeholder="https://example.com/image.jpg"
+                class="mt-1"
+              />
+              <FieldError validation={validation} fieldId="highlight-image-url" />
+            </div>
+
             <div>
               <Label class="text-sm font-semibold">Physical Details</Label>
               <div class="grid grid-cols-3 gap-3 mt-2">
@@ -109,16 +166,50 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
               </div>
             </div>
 
-            <div>
-              <Label for="appearance">Appearance</Label>
-              <Textarea
-                id="appearance"
-                value={edit.merged().appearance || ""}
-                onInput={(e) => updateField("appearance", e.currentTarget.value)}
-                placeholder="Describe your character's appearance..."
-                rows={3}
-                class="mt-1"
-              />
+            <div class={PORTRAIT_BESIDE}>
+              {portrait()}
+              <div class="w-full min-w-0 flex-1 space-y-4">
+                <div>
+                  <Label for="appearance">Appearance</Label>
+                  <Textarea
+                    id="appearance"
+                    value={edit.merged().appearance || ""}
+                    onInput={(e) => updateField("appearance", e.currentTarget.value)}
+                    placeholder="Describe your character's appearance..."
+                    rows={3}
+                    class="mt-1"
+                  />
+                </div>
+
+                <div>
+                  <Label for="portrait-url">Portrait URL</Label>
+                  <Input
+                    id="portrait-url"
+                    data-test="portrait-url-input"
+                    type="url"
+                    value={edit.merged().portraitUrl || ""}
+                    onInput={(e) => updateField("portraitUrl", e.currentTarget.value)}
+                    {...validation.controlProps("portrait-url")}
+                    placeholder="https://example.com/portrait.jpg"
+                    class="mt-1"
+                  />
+                  <FieldError validation={validation} fieldId="portrait-url" />
+                </div>
+
+                <div class="flex items-center gap-3">
+                  <Label for="portrait-shape" class={cn(TOUCH_TARGET, "whitespace-nowrap")}>Portrait Shape</Label>
+                  <SwitchButton
+                    id="portrait-shape"
+                    optionA={PORTRAIT_SHAPE_LABELS.round}
+                    optionB={PORTRAIT_SHAPE_LABELS.square}
+                    value={PORTRAIT_SHAPE_LABELS[portraitShape(edit.merged())]}
+                    onChange={(label) => edit.setDraft((prev) => ({
+                      ...prev,
+                      portraitShape: label === PORTRAIT_SHAPE_LABELS.square ? "square" : "round",
+                    }))}
+                  />
+                </div>
+              </div>
             </div>
 
             <Separator />
@@ -241,7 +332,10 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
               </div>
             </div>
 
-            {renderMarkdownField(APPEARANCE_FIELD)}
+            <div class={PORTRAIT_BESIDE}>
+              {portrait()}
+              <div class="w-full min-w-0 flex-1">{renderMarkdownField(APPEARANCE_FIELD)}</div>
+            </div>
 
             <Separator />
 

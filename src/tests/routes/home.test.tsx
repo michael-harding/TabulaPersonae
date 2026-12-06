@@ -89,6 +89,24 @@ describe("Home character list", () => {
   })
 })
 
+describe("Home character card portrait", () => {
+  const PORTRAIT = "https://images.example.com/portrait.jpg"
+
+  it("shows the portrait above the name, and none on a card without one", async () => {
+    mockStorageManager.getCharacters.mockResolvedValue([
+      { ...createDefaultCharacter(), id: "with", name: "Thalia", portraitUrl: PORTRAIT },
+      { ...createDefaultCharacter(), id: "without", name: "Brom" },
+    ])
+    render(() => <Home />)
+    await waitFor(() => expect(screen.getByText("Brom")).toBeInTheDocument())
+    const portrait = screen.getByTestId("character-card-portrait-with")
+    expect(portrait).toHaveAttribute("src", PORTRAIT)
+    expect(portrait).toHaveClass("mx-auto")
+    expect(portrait.compareDocumentPosition(screen.getByText("Thalia")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByTestId("character-card-portrait-without")).not.toBeInTheDocument()
+  })
+})
+
 // On each card rather than <body>: every card has its own character's colour
 describe("Home character card colour", () => {
   const card = (id: string) => screen.getByTestId(`character-card-${id}`)

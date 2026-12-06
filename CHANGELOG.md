@@ -5,6 +5,17 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.18.0] - 2026-12-06
+
+### Added
+- **Character portraits** — a character can link to a portrait image hosted elsewhere, shown round or square. It sits beside the appearance text in Background & Notes, takes the place of the scroll icon in the sheet's header and on shared sheets, and appears on the character's card on the home page
+- **Highlight image** — a linked image can span the top of the Background & Notes card
+- Image links must be https: any other link stops the save, from the unsaved-changes question too, which then leaves you in the form with the problem shown. An image that fails to load is left out, or the scroll icon is shown in its place, and is tried again when the device comes back online. Images are shown once saved rather than as the link is typed, and the host isn't told which sheet they're on
+
+### Changed
+- The checkboxes in the equipment form and the options of switches can be tapped anywhere on their label, which now gives them a touch target at least 44 pixels tall
+- The AI chatbot import prompt leaves the image links out, since no paper sheet has them
+
 ## [v1.17.0] - 2026-12-05
 
 ### Added

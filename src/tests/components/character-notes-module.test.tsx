@@ -1,11 +1,13 @@
 import { axe } from "vitest-axe"
-import { createStore } from "solid-js/store"
+import { createStore, reconcile } from "solid-js/store"
 
 import { CharacterNotesModule } from "@/components/character-notes-module"
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character } from "@/lib/character-types"
+import { createUnsavedChangesGuard, UnsavedChangesProvider, type UnsavedChangesGuard } from "@/lib/unsaved-changes-context"
 
-import { render, screen, fireEvent } from "../test-utils"
+import { cleanup, cleanupPortals, finishModalClosing, render, screen, fireEvent, waitFor } from "../test-utils"
 
 const emptyCharacter = createDefaultCharacter()
 
@@ -194,6 +196,178 @@ describe("CharacterNotesModule", () => {
       fireEvent.input(screen.getByLabelText(/appearance/i), { target: { value: "Short with a scar" } })
       fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ appearance: "Short with a scar" }))
+    })
+  })
+
+  describe("images", () => {
+    const HIGHLIGHT = "https://images.example.com/highlight.jpg"
+    const PORTRAIT = "https://images.example.com/portrait.jpg"
+    const withImages: Character = { ...emptyCharacter, name: "Thalia", highlightImageUrl: HIGHLIGHT, portraitUrl: PORTRAIT }
+    const precedes = (first: Element, second: Element) =>
+      !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+    it("shows no images when none are set", () => {
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
+      expect(screen.queryByTestId("highlight-image")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("background-portrait")).not.toBeInTheDocument()
+    })
+
+    it("shows the highlight image above the title and the Edit button", () => {
+      render(() => <CharacterNotesModule character={withImages} onUpdate={vi.fn()} />)
+      const highlight = screen.getByTestId("highlight-image")
+      expect(highlight).toHaveAttribute("src", HIGHLIGHT)
+      expect(precedes(highlight, screen.getByText("Character Background & Notes"))).toBe(true)
+      expect(precedes(highlight, screen.getByTestId("character-notes-module-edit"))).toBe(true)
+    })
+
+    it("shows the portrait before the appearance, in its stored shape", () => {
+      render(() => <CharacterNotesModule character={{ ...withImages, portraitShape: "square" }} onUpdate={vi.fn()} />)
+      const portrait = screen.getByRole("img", { name: "Portrait of Thalia" })
+      expect(portrait).toHaveAttribute("src", PORTRAIT)
+      expect(portrait).toHaveClass("rounded-none")
+      expect(precedes(portrait, screen.getByText("Appearance"))).toBe(true)
+    })
+
+    it("saves both links and the portrait shape", () => {
+      const onUpdate = vi.fn()
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("highlight-image-url-input"), { target: { value: HIGHLIGHT } })
+      fireEvent.input(screen.getByTestId("portrait-url-input"), { target: { value: PORTRAIT } })
+      fireEvent.click(screen.getByTestId("switch-button-portrait-shape"))
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        highlightImageUrl: HIGHLIGHT,
+        portraitUrl: PORTRAIT,
+        portraitShape: "square",
+      }))
+    })
+
+    // Each partial link typed would be fetched from wherever it points
+    it("shows a new link once it is saved, not while it is typed", () => {
+      const [character, setCharacter] = createStore<Character>(createDefaultCharacter())
+      render(() => <CharacterNotesModule character={character} onUpdate={(c) => setCharacter(reconcile(c))} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("highlight-image-url-input"), { target: { value: HIGHLIGHT } })
+      fireEvent.input(screen.getByTestId("portrait-url-input"), { target: { value: PORTRAIT } })
+      expect(screen.queryByTestId("highlight-image")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("background-portrait")).not.toBeInTheDocument()
+
+      fireEvent.keyDown(screen.getByTestId("portrait-url-input"), { key: "s", ctrlKey: true })
+      expect(screen.getByTestId("highlight-image")).toHaveAttribute("src", HIGHLIGHT)
+      expect(screen.getByTestId("background-portrait")).toHaveAttribute("src", PORTRAIT)
+    })
+
+    it("shows a new portrait shape at once", () => {
+      render(() => <CharacterNotesModule character={withImages} onUpdate={vi.fn()} />)
+      enterEditMode()
+      expect(screen.getByTestId("background-portrait")).toHaveClass("rounded-full")
+      fireEvent.click(screen.getByTestId("switch-button-portrait-shape"))
+      expect(screen.getByTestId("background-portrait")).toHaveClass("rounded-none")
+    })
+
+    // A character saved before portraits existed has no shape stored
+    it("keeps a portrait shape chosen elsewhere meanwhile when it leaves the shape be", () => {
+      const withoutShape: Character = { ...withImages }
+      delete withoutShape.portraitShape
+      const [character, setCharacter] = createStore<Character>(withoutShape)
+      const onUpdate = vi.fn()
+      render(() => <CharacterNotesModule character={character} onUpdate={onUpdate} />)
+      enterEditMode()
+      setCharacter("portraitShape", "square")
+      fireEvent.input(screen.getByLabelText(/^backstory$/i), { target: { value: "Raised by wolves" } })
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+      expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        backstory: "Raised by wolves",
+        portraitShape: "square",
+      }))
+    })
+
+    it.each([
+      { label: "Save", act: () => fireEvent.click(screen.getByRole("button", { name: /save changes/i })) },
+      { label: "Ctrl+S", act: () => fireEvent.keyDown(screen.getByTestId("portrait-url-input"), { key: "s", ctrlKey: true }) },
+    ])("refuses $label with a link that is not https, and says why", ({ act }) => {
+      const onUpdate = vi.fn()
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("portrait-url-input"), { target: { value: "example.com/portrait.jpg" } })
+      act()
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(screen.getByTestId("form-error-summary")).toHaveFocus()
+      expect(screen.getByTestId("portrait-url-input")).toHaveAttribute("aria-invalid", "true")
+      expect(screen.getByTestId("field-error-portrait-url")).toHaveTextContent("Portrait URL must be a link starting with https://")
+    })
+
+    // ACCESSIBILITY.md §13: tapping the label toggles the switch, so it is a target too
+    it("gives the Portrait Shape label a 44×44 touch target", () => {
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
+      enterEditMode()
+      expect(screen.getByText("Portrait Shape")).toHaveClass("after:h-11", "after:w-11")
+    })
+
+    it("clears the errors of a cancelled edit", () => {
+      render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("highlight-image-url-input"), { target: { value: "not a link" } })
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+      fireEvent.click(screen.getByRole("button", { name: /cancel/i }))
+      enterEditMode()
+      expect(screen.queryByTestId("form-error-summary")).not.toBeInTheDocument()
+    })
+
+    // The sheet swaps characters in place
+    it("does not carry the errors of a failed save over to another character", () => {
+      const [character, setCharacter] = createStore<Character>(createDefaultCharacter())
+      render(() => <CharacterNotesModule character={character} onUpdate={vi.fn()} />)
+      enterEditMode()
+      fireEvent.input(screen.getByTestId("portrait-url-input"), { target: { value: "not a link" } })
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+      setCharacter(reconcile({ ...createDefaultCharacter(), id: "other", portraitUrl: "http://images.example.com/p.jpg" }))
+      expect(screen.queryByTestId("form-error-summary")).not.toBeInTheDocument()
+      expect(screen.getByTestId("portrait-url-input")).not.toHaveAttribute("aria-invalid")
+    })
+
+    describe("on leaving the tab with a link that is not https", () => {
+      afterEach(() => {
+        cleanup()
+        cleanupPortals()
+      })
+
+      it("refuses Save in the unsaved-changes question, stays, and says why", async () => {
+        const onUpdate = vi.fn()
+        let guard!: UnsavedChangesGuard
+        render(() => {
+          guard = createUnsavedChangesGuard()
+          return (
+            <UnsavedChangesProvider value={guard}>
+              <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />
+              <UnsavedChangesDialog />
+            </UnsavedChangesProvider>
+          )
+        })
+        enterEditMode()
+        fireEvent.input(screen.getByTestId("portrait-url-input"), { target: { value: "http://images.example.com/p.jpg" } })
+        const proceed = vi.fn()
+        guard.confirm(proceed)
+
+        const dialog = await screen.findByRole("dialog")
+        fireEvent.click(screen.getByTestId("unsaved-changes-save"))
+        finishModalClosing(dialog)
+        await waitFor(() => expect(screen.getByTestId("form-error-summary")).toHaveFocus())
+        expect(onUpdate).not.toHaveBeenCalled()
+        expect(proceed).not.toHaveBeenCalled()
+        expect(screen.getByTestId("field-error-portrait-url")).toHaveTextContent("Portrait URL must be a link starting with https://")
+      })
+    })
+
+    it.each([
+      { mode: "view", edit: false },
+      { mode: "edit", edit: true },
+    ])("has no accessibility violations in $mode mode with images", async ({ edit }) => {
+      const { container } = render(() => <CharacterNotesModule character={withImages} onUpdate={vi.fn()} />)
+      if (edit) enterEditMode()
+      const results = await axe(container)
+      expect(results.violations).toHaveLength(0)
     })
   })
 

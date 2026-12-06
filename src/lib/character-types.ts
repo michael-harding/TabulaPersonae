@@ -326,6 +326,8 @@ export interface CombatAdvantage {
   appliesTo: keyof Skills | RollTarget | null
 }
 
+export type PortraitShape = "round" | "square"
+
 export interface Character {
   id: string
   name: string
@@ -426,6 +428,11 @@ export interface Character {
   eyes?: string
   skin?: string
   hair?: string
+  /** Image hosting isn't set up, so images are links to other hosts. */
+  highlightImageUrl?: string
+  portraitUrl?: string
+  /** Missing: round. */
+  portraitShape?: PortraitShape
 
   conditions?: string[]
   /** 0–6. Separate from `conditions`, which have no levels. */
@@ -556,6 +563,9 @@ export function createDefaultCharacter(): Character {
     eyes: "",
     skin: "",
     hair: "",
+    highlightImageUrl: "",
+    portraitUrl: "",
+    portraitShape: "round",
 
     conditions: [],
 

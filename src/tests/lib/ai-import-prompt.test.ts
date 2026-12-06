@@ -31,14 +31,28 @@ describe("AI_IMPORT_PROMPT", () => {
     expect(jsonBlocks()).toHaveLength(5)
   })
 
-  it("has a template with every field a new character has, apart from the calculated ones", () => {
+  // Kept short for a player who reads the prompt
+  const NOT_ON_A_PAPER_SHEET = ["highlightImageUrl", "portraitUrl", "portraitShape"]
+
+  it("has a template with every field a new character has, apart from the calculated ones and those no paper sheet has", () => {
     const [template] = jsonBlocks() as [Record<string, unknown>]
     // Left out on purpose: the calculated/custom toggles, which import infers from the sheet's
     // values, slots spent (spellSlots carries them), and the spell DC and attack bonus, which only
     // a spellcaster is asked to add.
-    const leftOut = (key: string) => key.startsWith("useCalculated") || ["spentSpellSlots", "spellSaveDC", "spellAttackBonus"].includes(key)
+    const leftOut = (key: string) =>
+      key.startsWith("useCalculated") || ["spentSpellSlots", "spellSaveDC", "spellAttackBonus", ...NOT_ON_A_PAPER_SHEET].includes(key)
     const missing = Object.keys(createDefaultCharacter()).filter((key) => !leftOut(key) && !(key in template))
     expect(missing).toEqual([])
+  })
+
+  // The JSON import only takes a file with an id, then gives the character a new one (saveImportedCharacters)
+  it("asks the chatbot to make up no id for the character, only for its spells, items and features", () => {
+    const template = AI_IMPORT_PROMPT.match(/```json\n([\s\S]*?)\n```/)![1]
+    expect(JSON.parse(template.replaceAll('"<random UUID>"', '"x"')).id).toBe("imported")
+  })
+
+  it("leaves out the fields no paper sheet has", () => {
+    expect(AI_IMPORT_PROMPT).not.toMatch(new RegExp(NOT_ON_A_PAPER_SHEET.join("|")))
   })
 
   it("imports the template unchanged without error", () => {

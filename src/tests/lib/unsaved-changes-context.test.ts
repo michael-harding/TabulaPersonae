@@ -1,8 +1,14 @@
 import { createRoot } from "solid-js"
 
-import { createUnsavedChangesGuard, useUnsavedChanges, type UnsavedChangesSource } from "@/lib/unsaved-changes-context"
+import {
+  createUnsavedChangesGuard, useUnsavedChanges, type UnsavedChangesSource, type UnsavedPendingInput,
+} from "@/lib/unsaved-changes-context"
 
 function makeSource(overrides: Partial<UnsavedChangesSource> = {}): UnsavedChangesSource {
+  return { hasChanges: () => false, save: vi.fn(() => true), discard: vi.fn(), showWhyNotSaved: vi.fn(), ...overrides }
+}
+
+function makeInput(overrides: Partial<UnsavedPendingInput> = {}): UnsavedPendingInput {
   return { hasChanges: () => false, save: vi.fn(), discard: vi.fn(), ...overrides }
 }
 
@@ -99,6 +105,62 @@ describe("createUnsavedChangesGuard", () => {
     dispose()
   })
 
+  // e.g. a link in the form that isn't https: the player stays to fix it
+  describe("when a form's own checks stop its save", () => {
+    it("does not go ahead, but still saves the forms that can", () => {
+      const refusing = makeSource({ hasChanges: () => true, save: vi.fn(() => false) })
+      const saving = makeSource({ hasChanges: () => true })
+      const { guard, dispose } = setup(refusing, saving)
+      const proceed = vi.fn()
+      guard.confirm(proceed)
+
+      guard.answer("save")
+      expect(guard.isAsking()).toBe(false)
+      expect(saving.save).toHaveBeenCalledOnce()
+      guard.finish()
+      expect(proceed).not.toHaveBeenCalled()
+      dispose()
+    })
+
+    it("has the form show why only once the question has gone, instead of giving focus back", () => {
+      const button = document.createElement("button")
+      document.body.append(button)
+      button.focus()
+      const refusing = makeSource({ hasChanges: () => true, save: () => false })
+      const { guard, dispose } = setup(refusing)
+      guard.confirm(vi.fn())
+
+      button.blur()
+      guard.answer("save")
+      // The dialog asking is still open, and would keep focus from the form's errors
+      expect(refusing.showWhyNotSaved).not.toHaveBeenCalled()
+      guard.finish()
+      expect(refusing.showWhyNotSaved).toHaveBeenCalledOnce()
+      expect(button).not.toHaveFocus()
+      button.remove()
+      dispose()
+    })
+
+    it("asks again next time, and goes ahead once the form saves", () => {
+      let canSave = false
+      const source = makeSource({ hasChanges: () => true, save: () => canSave })
+      const { guard, dispose } = setup(source)
+      guard.confirm(vi.fn())
+      guard.answer("save")
+      guard.finish()
+
+      canSave = true
+      const proceed = vi.fn()
+      guard.confirm(proceed)
+      expect(guard.isAsking()).toBe(true)
+      guard.answer("save")
+      guard.finish()
+      expect(proceed).toHaveBeenCalledOnce()
+      expect(source.showWhyNotSaved).toHaveBeenCalledOnce()
+      dispose()
+    })
+  })
+
   it("stops asking a source once the component that registered it is gone", () => {
     const guard = createRoot(() => createUnsavedChangesGuard())
     const source = makeSource({ hasChanges: () => true })
@@ -186,7 +248,7 @@ describe("createUnsavedChangesGuard askIfChanged", () => {
 
 // ChipListEditor's "+ Add" input: text typed there is not in its form until it is added
 describe("createUnsavedChangesGuard with typed text not yet in its form", () => {
-  function setupWithInput(source: UnsavedChangesSource, input: UnsavedChangesSource) {
+  function setupWithInput(source: UnsavedChangesSource, input: UnsavedPendingInput) {
     let dispose = () => {}
     const guard = createRoot((d) => {
       dispose = d
@@ -199,7 +261,7 @@ describe("createUnsavedChangesGuard with typed text not yet in its form", () => 
   }
 
   it("asks about it, though no form has changes", () => {
-    const { guard, dispose } = setupWithInput(makeSource(), makeSource({ hasChanges: () => true }))
+    const { guard, dispose } = setupWithInput(makeSource(), makeInput({ hasChanges: () => true }))
     const proceed = vi.fn()
     guard.confirm(proceed)
     expect(guard.isAsking()).toBe(true)
@@ -210,8 +272,8 @@ describe("createUnsavedChangesGuard with typed text not yet in its form", () => 
   it("puts it into its form before saving the forms, so the form's save takes it along", () => {
     let added = false
     const calls: string[] = []
-    const input = makeSource({ hasChanges: () => !added, save: () => { added = true; calls.push("input") } })
-    const source = makeSource({ hasChanges: () => added, save: () => calls.push("form") })
+    const input = makeInput({ hasChanges: () => !added, save: () => { added = true; calls.push("input") } })
+    const source = makeSource({ hasChanges: () => added, save: () => { calls.push("form"); return true } })
     const { guard, dispose } = setupWithInput(source, input)
     guard.confirm(vi.fn())
     guard.answer("save")
@@ -220,7 +282,7 @@ describe("createUnsavedChangesGuard with typed text not yet in its form", () => 
   })
 
   it("clears it on Discard", () => {
-    const input = makeSource({ hasChanges: () => true })
+    const input = makeInput({ hasChanges: () => true })
     const { guard, dispose } = setupWithInput(makeSource(), input)
     guard.confirm(vi.fn())
     guard.answer("discard")
@@ -230,7 +292,7 @@ describe("createUnsavedChangesGuard with typed text not yet in its form", () => 
   })
 
   it("has the browser ask before the page is left with it", () => {
-    const { dispose } = setupWithInput(makeSource(), makeSource({ hasChanges: () => true }))
+    const { dispose } = setupWithInput(makeSource(), makeInput({ hasChanges: () => true }))
     const event = new Event("beforeunload", { cancelable: true })
     window.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(true)
