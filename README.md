@@ -13,6 +13,7 @@ A D&D 5e/5.5e character sheet web app built with SolidJS and Firebase.
 - **Calculated stats with manual override** — initiative, proficiency bonus, armor class, movement speed, Max HP, passive perception/insight/investigation, spell save DC, and spell attack bonus are auto-derived from character data, each with a per-field toggle for a manual value
 - **Level up** — raise a character's level with a preview of every calculated value that changes, the features gained, and the values to update by hand, with HP entry that follows the class's hit point mode
 - **Short & long rest** — track HP, hit dice, spell slot recovery, Exhaustion levels, and equipment recharge (e.g. wands, charged items), feature free-cast recharge, ending spells and features the rest outlasts, and clearing advantage and disadvantage added in combat
+- **Portraits and images** — link a round or square character portrait, shown in the sheet header, on home page cards, and beside the appearance notes, and a highlight image across the top of the Background & Notes card
 - **Markdown notes** — character notes, description fields, and action/spell descriptions render as sanitized Markdown
 - **Public character sharing** — generate a read-only `/share/:id` link and QR code that works without an account
 - **Import / Export** — JSON round-trip and PDF character sheet import (D&D Beyond–style PDFs), a copyable AI chatbot prompt that turns photos of a handwritten or printed sheet into an importable JSON file, with reconciliation for conflicting or partial imports
