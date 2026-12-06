@@ -11,15 +11,20 @@ import {
 import { toast } from '@/hooks/use-toast'
 
 import { clearFirestoreCache, getFirebaseAuth } from './firebase'
-import { saveCharacterToFirebase } from './firebase-storage'
+import { saveCharacterToFirebase, saveUserProfileToFirebase } from './firebase-storage'
 import { clearLocalUserData, readLocalCharacters, removeLocalCharacters } from './local-user-data'
+import { normalizeDisplayName } from './user-profile-types'
 
 export interface AuthContextType {
   user: () => User | null
   loading: () => boolean
   skipAuth: () => boolean
   signIn: (email: string, password: string) => Promise<void>
-  signUp: (email: string, password: string) => Promise<void>
+  /**
+   * Rejects only if the account could not be created. Once it exists the user is signed in, so a display name
+   * that could not be saved is reported in a toast instead.
+   */
+  signUp: (email: string, password: string, displayName: string) => Promise<void>
   /**
    * The page must be reloaded afterwards, whether this resolves or rejects: Firestore is shut down to clear
    * its cache. It rejects if that cache could not be removed, leaving the user signed in and the rest of
@@ -115,12 +120,21 @@ export const AuthProvider: ParentComponent = (props) => {
     }
   }
 
-  const signUp = async (email: string, password: string) => {
+  const signUp = async (email: string, password: string, displayName: string) => {
+    let userId: string
     try {
-      await createUserWithEmailAndPassword(getFirebaseAuth(), email, password)
+      userId = (await createUserWithEmailAndPassword(getFirebaseAuth(), email, password)).user.uid
     } catch (error) {
       console.error('Sign up error:', error)
       throw error
+    }
+    const saved = await saveUserProfileToFirebase({ displayName: normalizeDisplayName(displayName) }, userId)
+    if (!saved) {
+      toast({
+        title: 'Display name not saved',
+        description: 'Your account was created, but your display name could not be saved. You can set it from the menu.',
+        variant: 'destructive',
+      })
     }
   }
 

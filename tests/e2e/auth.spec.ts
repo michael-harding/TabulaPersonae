@@ -1,6 +1,6 @@
 import { testCharacter, secondCharacter } from "../visual/fixtures"
 import { DEFAULT_TAB_CONFIG } from "../../src/lib/tab-config-types"
-import { createUser, readCharacter, readDoc, seedCharacter, signIn, uniqueEmail, withUniqueId } from "./emulator"
+import { createUser, readCharacter, readDoc, seedCharacter, signIn, signInWithPassword, uniqueEmail, withUniqueId } from "./emulator"
 import { expectAccount, seedDevice, storedCharacters } from "./helpers"
 import { test, expect } from "./test"
 
@@ -44,6 +44,7 @@ test.describe("Signing up", () => {
   async function fillSignUp(page: import("@playwright/test").Page, email: string) {
     await page.goto("/auth")
     await page.locator('[data-test="auth-signup-tab"]').click()
+    await page.locator('[data-test="auth-display-name-input"]').fill(" Bilbo Baggins ")
     await page.locator('[data-test="auth-email-input"]').fill(email)
     await page.locator('[data-test="auth-password-input"]').fill("correct-horse-battery")
     await page.locator('[data-test="auth-confirm-password-input"]').fill("correct-horse-battery")
@@ -64,8 +65,11 @@ test.describe("Signing up", () => {
     await consent.getByRole("button", { name: "I Agree" }).click()
 
     await expect(page).toHaveURL("/")
-    await expectAccount(page, email)
+    await expectAccount(page, "Bilbo Baggins")
     expect(await page.evaluate(() => localStorage.getItem("dnd-terms-accepted"))).toBe("true")
+    // Only the display name, trimmed: the profile is what other players may see, so never the email
+    const { uid } = await signInWithPassword(email, "correct-horse-battery")
+    expect(await readDoc(`userProfiles/${uid}`)).toEqual({ displayName: "Bilbo Baggins" })
   })
 
   test("with an email that already has an account shows an error", async ({ page }, testInfo) => {

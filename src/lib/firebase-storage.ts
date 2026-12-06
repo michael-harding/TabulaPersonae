@@ -23,6 +23,8 @@ import type { Character } from './character-types';
 import { migrateCharacter } from './character-migrations';
 import { parseTabConfig } from './tab-config-types';
 import type { UserTabConfig } from './tab-config-types';
+import { parseUserProfile } from './user-profile-types';
+import type { UserProfile } from './user-profile-types';
 
 const CHARACTERS_COLLECTION = 'characters';
 
@@ -266,6 +268,37 @@ export async function getTabConfigFromFirebase(userId: string): Promise<UserTabC
       console.error('Failed to get tab config from Firebase:', error)
     }
     return null;
+  }
+}
+
+const USER_PROFILES_COLLECTION = 'userProfiles';
+
+export async function saveUserProfileToFirebase(profile: UserProfile, userId: string): Promise<boolean> {
+  try {
+    const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
+    await setDoc(profileRef, profile, { merge: true });
+    return true;
+  } catch (error) {
+    console.error('Failed to save user profile to Firebase:', error);
+    return false;
+  }
+}
+
+/**
+ * Calls back with each version of the profile, including this device's own writes before the server has
+ * confirmed them, and null while there is none. Returns the function that stops listening.
+ */
+export function subscribeToUserProfile(userId: string, callback: (profile: UserProfile | null) => void): () => void {
+  try {
+    const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
+    return onSnapshot(
+      profileRef,
+      (snap) => callback(snap.exists() ? parseUserProfile(snap.data()) : null),
+      (error) => console.error('Failed to read user profile from Firebase:', error),
+    );
+  } catch (error) {
+    console.error('Failed to read user profile from Firebase:', error);
+    return () => {};
   }
 }
 

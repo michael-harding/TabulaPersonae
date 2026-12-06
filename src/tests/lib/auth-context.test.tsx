@@ -10,6 +10,7 @@ vi.mock("firebase/auth", () => ({
 
 vi.mock("@/lib/firebase-storage", () => ({
   saveCharacterToFirebase: vi.fn(),
+  saveUserProfileToFirebase: vi.fn(),
 }))
 
 vi.mock("@/hooks/use-toast", async () => (await import("../mocks/toast")).toastModuleMock)
@@ -27,7 +28,7 @@ import {
 } from "firebase/auth"
 
 import { clearFirestoreCache, getFirebaseAuth } from "@/lib/firebase"
-import { saveCharacterToFirebase } from "@/lib/firebase-storage"
+import { saveCharacterToFirebase, saveUserProfileToFirebase } from "@/lib/firebase-storage"
 import { AuthProvider, useAuth } from "@/lib/auth-context"
 import { createDefaultCharacter } from "@/lib/character-types"
 
@@ -40,6 +41,7 @@ const mockSignIn = vi.mocked(signInWithEmailAndPassword)
 const mockCreateUser = vi.mocked(createUserWithEmailAndPassword)
 const mockSendPasswordReset = vi.mocked(sendPasswordResetEmail)
 const mockSaveCharacterToFirebase = vi.mocked(saveCharacterToFirebase)
+const mockSaveUserProfileToFirebase = vi.mocked(saveUserProfileToFirebase)
 const mockClearFirestoreCache = vi.mocked(clearFirestoreCache)
 
 const testUser = createTestUser({ uid: "user-123", email: "test@test.com" })
@@ -97,6 +99,9 @@ beforeEach(() => {
   localStorage.clear()
   mockSignOut.mockResolvedValue(undefined)
   mockSaveCharacterToFirebase.mockResolvedValue(true)
+  mockSaveUserProfileToFirebase.mockResolvedValue(true)
+  // null: Firebase's own value for a credential that came from no sign-in provider
+  mockCreateUser.mockResolvedValue({ user: createTestUser({ uid: "new-user" }), providerId: null, operationType: "signIn" })
   mockClearFirestoreCache.mockResolvedValue(undefined)
 })
 
@@ -545,9 +550,40 @@ describe("AuthProvider — account actions", () => {
   it("creates an account with the given email and password", async () => {
     const { capturedAuth } = renderProvider()
 
-    await capturedAuth.signUp("new@test.com", "hunter22")
+    await capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")
 
     expect(mockCreateUser).toHaveBeenCalledWith(expect.anything(), "new@test.com", "hunter22")
+  })
+
+  it("saves the display name, trimmed, to the new account's profile and nothing else", async () => {
+    const { capturedAuth } = renderProvider()
+
+    await capturedAuth.signUp("new@test.com", "hunter22", "  Bilbo Baggins ")
+
+    expect(mockSaveUserProfileToFirebase).toHaveBeenCalledExactlyOnceWith({ displayName: "Bilbo Baggins" }, "new-user")
+    expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  it("does not save a profile when the account could not be created", async () => {
+    mockCreateUser.mockRejectedValueOnce(failure)
+    const { capturedAuth } = renderProvider()
+
+    await expect(capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")).rejects.toBe(failure)
+
+    expect(mockSaveUserProfileToFirebase).not.toHaveBeenCalled()
+  })
+
+  it("still completes the sign-up when the display name cannot be saved, and says where to set it", async () => {
+    mockSaveUserProfileToFirebase.mockResolvedValueOnce(false)
+    const { capturedAuth } = renderProvider()
+
+    await expect(capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")).resolves.toBeUndefined()
+
+    expect(mockToast).toHaveBeenCalledExactlyOnceWith({
+      title: "Display name not saved",
+      description: "Your account was created, but your display name could not be saved. You can set it from the menu.",
+      variant: "destructive",
+    })
   })
 
   it("sends a password reset email to the given address", async () => {
@@ -562,7 +598,7 @@ describe("AuthProvider — account actions", () => {
   // it to a message, and log it in full.
   it.each([
     { action: "signIn", logged: "Sign in error:", sdkCall: mockSignIn, run: (auth: ReturnType<typeof useAuth>) => auth.signIn("test@test.com", "hunter22") },
-    { action: "signUp", logged: "Sign up error:", sdkCall: mockCreateUser, run: (auth: ReturnType<typeof useAuth>) => auth.signUp("test@test.com", "hunter22") },
+    { action: "signUp", logged: "Sign up error:", sdkCall: mockCreateUser, run: (auth: ReturnType<typeof useAuth>) => auth.signUp("test@test.com", "hunter22", "Bilbo") },
     { action: "resetPassword", logged: "Password reset error:", sdkCall: mockSendPasswordReset, run: (auth: ReturnType<typeof useAuth>) => auth.resetPassword("test@test.com") },
     { action: "logout", logged: "Sign out error:", sdkCall: mockSignOut, run: (auth: ReturnType<typeof useAuth>) => auth.logout() },
   ])("$action rethrows a Firebase failure unchanged and logs it", async ({ logged, sdkCall, run }) => {

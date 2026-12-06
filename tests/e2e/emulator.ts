@@ -131,6 +131,34 @@ export async function createUser(testInfo: TestInfo, label?: string): Promise<Te
   return { uid: localId, email, password }
 }
 
+/** Signs in through the Auth emulator, for requests that must go through firestore.rules as that user. */
+export async function signInWithPassword(email: string, password: string): Promise<{ uid: string; idToken: string }> {
+  const response = await fetch(`${AUTH_URL}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+  })
+  if (!response.ok) throw new Error(`Signing in ${email} failed: ${response.status} ${await response.text()}`)
+  const { localId, idToken } = await response.json() as { localId: string; idToken: string }
+  return { uid: localId, idToken }
+}
+
+/** Writes a document as the user the token belongs to, so firestore.rules apply. Resolves with the HTTP status. */
+export async function writeDocAs(idToken: string, path: string, data: Record<string, unknown>): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}/${path}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: toFirestoreFields(data) }),
+  })
+  return response.status
+}
+
+/** Reads a document as the user the token belongs to, so firestore.rules apply. Resolves with the HTTP status. */
+export async function readDocAs(idToken: string, path: string): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}/${path}`, { headers: { Authorization: `Bearer ${idToken}` } })
+  return response.status
+}
+
 /**
  * Gives a character, and everything in it that is looked up by id, ids no other test uses.
  * Characters are stored in one shared collection, so two tests seeding the same fixture would

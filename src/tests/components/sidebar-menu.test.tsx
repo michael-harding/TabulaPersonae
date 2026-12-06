@@ -685,6 +685,21 @@ describe("SidebarMenu account", () => {
     expect(screen.queryByRole("button", { name: "Back to Login" })).not.toBeInTheDocument()
   })
 
+  it("cancels editing the display name on Escape without closing the menu, and closes it on a second", async () => {
+    const user = await openMenu()
+    const menu = await screen.findByRole("dialog", { name: "Menu" })
+
+    await user.click(within(menu).getByRole("button", { name: "Set display name" }))
+    expect(within(menu).getByLabelText("Display Name")).toHaveFocus()
+    await user.keyboard("{Escape}")
+
+    expect(within(menu).queryByLabelText("Display Name")).not.toBeInTheDocument()
+    expect(screen.getByTestId("sidebar-menu")).toHaveAttribute("data-expanded")
+
+    await user.keyboard("{Escape}")
+    expect(screen.getByTestId("sidebar-menu")).toHaveAttribute("data-closed")
+  })
+
   it("says Not Logged In for characters kept only on this device", async () => {
     mockUseAuth.mockReturnValue(createMockAuth({ user: () => null, skipAuth: () => true }))
     await openMenu()
@@ -932,8 +947,11 @@ describe("SidebarMenu drawer", () => {
   it("shows the account in the header, beside the close button", async () => {
     await openMenu()
     const dialog = await screen.findByRole("dialog", { name: "Menu" })
-    const account = within(dialog).getByTestId("sidebar-menu-account")
-    expect(account.parentElement).toHaveClass("pl-16")
+    // The header that holds the dialog's title
+    const header = within(dialog).getByText("Menu").parentElement!
+    expect(header).toHaveClass("pl-16")
+    expect(header).toContainElement(within(dialog).getByTestId("sidebar-menu-account"))
+    expect(header).toContainElement(within(dialog).getByTestId("sidebar-display-name-edit"))
   })
 
   // So the close button, which opens over it, looks the same

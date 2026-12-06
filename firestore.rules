@@ -11,6 +11,18 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == resource.data.userId;
     }
 
+    // User profiles - what other players may be shown about an account (never its email). Only the
+    // owner can read theirs until campaigns give other players a reason to.
+    match /userProfiles/{userId} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+                            && request.resource.data.keys().hasOnly(['displayName'])
+                            && request.resource.data.displayName is string
+                            && request.resource.data.displayName.trim().size() > 0
+                            // Must match DISPLAY_NAME_MAX_LENGTH in src/lib/user-profile-types.ts
+                            && request.resource.data.displayName.size() <= 40;
+    }
+
     // User settings - each user can only access their own settings document
     match /userSettings/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;

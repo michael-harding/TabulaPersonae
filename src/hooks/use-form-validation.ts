@@ -1,6 +1,7 @@
 import { createMemo, createSignal, type Accessor } from "solid-js"
 
 import { isImageUrl } from "@/lib/character-images"
+import { DISPLAY_NAME_MAX_LENGTH, normalizeDisplayName } from "@/lib/user-profile-types"
 
 export interface ValidationIssue {
   fieldId: string
@@ -23,6 +24,13 @@ export function requiredText(
 export function imageUrl(fieldId: string, label: string, value: string | undefined): ValidationIssue | undefined {
   if (!value?.trim() || isImageUrl(value)) return undefined
   return { fieldId, message: `${label} must be a link starting with https://` }
+}
+
+export function displayNameIssue(fieldId: string, value: string): ValidationIssue | undefined {
+  if (normalizeDisplayName(value).length > DISPLAY_NAME_MAX_LENGTH) {
+    return { fieldId, message: `Display Name must be ${DISPLAY_NAME_MAX_LENGTH} characters or fewer` }
+  }
+  return requiredText(fieldId, "Display Name", value)
 }
 
 export interface FormValidation {

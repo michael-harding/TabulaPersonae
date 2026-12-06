@@ -86,6 +86,7 @@ describe("Auth page — sign-up legal notice", () => {
 describe("Auth page — ConsentModal shown during sign-up", () => {
   function fillAndSubmitSignUp() {
     fireEvent.click(screen.getByRole("button", { name: /sign up/i }))
+    fireEvent.input(screen.getByLabelText(/^display name$/i), { target: { value: "Bilbo" } })
     fireEvent.input(screen.getByLabelText(/^email$/i), { target: { value: "user@test.com" } })
     fireEvent.input(screen.getByLabelText(/^password$/i), { target: { value: "password123" } })
     fireEvent.input(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } })
@@ -120,7 +121,7 @@ describe("Auth page — ConsentModal shown during sign-up", () => {
     fireEvent.click(screen.getByRole("button", { name: /i agree/i }))
 
     await waitFor(() => expect(dialogIsOpen()).toBe(false))
-    expect(signUp).toHaveBeenCalledWith("user@test.com", "password123")
+    expect(signUp).toHaveBeenCalledWith("user@test.com", "password123", "Bilbo")
   })
 
   it("saves terms acceptance to localStorage when user agrees", async () => {
@@ -165,7 +166,7 @@ describe("Auth page — touch targets", () => {
   it("makes the tabs, fields, buttons and links 44px tall", () => {
     render(() => <Auth />)
     fireEvent.click(screen.getByTestId("auth-signup-tab"))
-    for (const id of ["auth-signin-tab", "auth-signup-tab", "auth-email-input", "auth-password-input", "auth-confirm-password-input", "auth-submit-button"]) {
+    for (const id of ["auth-signin-tab", "auth-signup-tab", "auth-display-name-input", "auth-email-input", "auth-password-input", "auth-confirm-password-input", "auth-submit-button"]) {
       expect(screen.getByTestId(id), id).toHaveClass("h-11")
     }
     for (const link of screen.getAllByRole("link")) expect(link, link.textContent ?? "").toHaveClass("inline-flex", "min-h-11")
@@ -242,6 +243,10 @@ function makeAuthError(code: string) {
 function fillCredentials(email: string, password: string) {
   fireEvent.input(screen.getByTestId("auth-email-input"), { target: { value: email } })
   fireEvent.input(screen.getByTestId("auth-password-input"), { target: { value: password } })
+}
+
+function fillDisplayName(displayName: string) {
+  fireEvent.input(screen.getByTestId("auth-display-name-input"), { target: { value: displayName } })
 }
 
 function submitForm() {
@@ -402,8 +407,9 @@ describe("Auth page — required fields", () => {
 // ─── Auth page — sign-up validation ──────────────────────────────────────────
 
 describe("Auth page — sign-up validation", () => {
-  async function signUpWith(password: string, confirmPassword: string) {
+  async function signUpWith(password: string, confirmPassword: string, displayName = "Bilbo") {
     fireEvent.click(screen.getByTestId("auth-signup-tab"))
+    fillDisplayName(displayName)
     fillCredentials("user@test.com", password)
     fireEvent.input(screen.getByTestId("auth-confirm-password-input"), { target: { value: confirmPassword } })
     submitForm()
@@ -423,6 +429,7 @@ describe("Auth page — sign-up validation", () => {
     render(() => <Auth />)
 
     fireEvent.click(screen.getByTestId("auth-signup-tab"))
+    fillDisplayName("Bilbo")
     fillCredentials("user@test.com", password)
     fireEvent.input(screen.getByTestId("auth-confirm-password-input"), { target: { value: confirm } })
     submitForm()
@@ -441,7 +448,42 @@ describe("Auth page — sign-up validation", () => {
 
     await signUpWith("123456", "123456")
 
-    await waitFor(() => expect(signUp).toHaveBeenCalledWith("user@test.com", "123456"))
+    await waitFor(() => expect(signUp).toHaveBeenCalledWith("user@test.com", "123456", "Bilbo"))
+  })
+
+  it.each([
+    { label: "an empty Display Name", displayName: "", message: "Display Name is required" },
+    { label: "a Display Name of only spaces", displayName: "   ", message: "Display Name is required" },
+  ])("rejects $label beside the field, first in the summary, without creating an account", ({ displayName, message }) => {
+    const signUp = vi.fn()
+    setupAuth({ signUp })
+    render(() => <Auth />)
+
+    fireEvent.click(screen.getByTestId("auth-signup-tab"))
+    fillDisplayName(displayName)
+    fillCredentials("", "password123")
+    fireEvent.input(screen.getByTestId("auth-confirm-password-input"), { target: { value: "password123" } })
+    submitForm()
+
+    const field = screen.getByTestId("auth-display-name-input")
+    expect(field).toHaveAttribute("aria-invalid", "true")
+    expect(field).toHaveAccessibleDescription(`Shown to other players. Your email address is never shown to them. ${message}`)
+    expect(within(screen.getByTestId("form-error-summary")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([message, "Email is required"])
+    expect(dialogIsOpen()).toBe(false)
+    expect(signUp).not.toHaveBeenCalled()
+  })
+
+  it("asks for a required Display Name only when signing up, and explains who sees it", () => {
+    render(() => <Auth />)
+    expect(screen.queryByTestId("auth-display-name-input")).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId("auth-signup-tab"))
+
+    const field = screen.getByLabelText("Display Name")
+    expect(field).toBeRequired()
+    expect(field).toHaveAttribute("autocomplete", "nickname")
+    expect(field).toHaveAttribute("maxlength", "40")
+    expect(field).toHaveAccessibleDescription("Shown to other players. Your email address is never shown to them.")
   })
 
   it("explains why the account could not be created", async () => {
@@ -571,6 +613,14 @@ describe("Auth page — accessibility", () => {
   it("has no accessibility violations", async () => {
     setupAuth()
     const { container } = render(() => <Auth />)
+    const results = await axe(container)
+    expect(results.violations).toHaveLength(0)
+  })
+
+  it("has no accessibility violations on the sign-up tab", async () => {
+    setupAuth()
+    const { container } = render(() => <Auth />)
+    fireEvent.click(screen.getByTestId("auth-signup-tab"))
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)
   })

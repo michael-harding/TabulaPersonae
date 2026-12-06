@@ -40,6 +40,15 @@ vi.mock("@/lib/auth-context", () => ({
   AuthContext: {},
 }))
 
+// useUserProfile is a vi.fn() so a test can supply a display name with .mockReturnValue()
+vi.mock("@/lib/user-profile-context", async () => {
+  const { createMockUserProfile } = await import("./mocks/user-profile")
+  return {
+    useUserProfile: vi.fn(() => createMockUserProfile()),
+    UserProfileProvider: (props: ParentProps) => <>{props.children}</>,
+  }
+})
+
 // Stable storage-manager mock shared across tests (see mocks/storage-manager.ts)
 vi.mock("@/lib/storage-manager", async () => {
   const { mockStorageManager } = await import("./mocks/storage-manager")

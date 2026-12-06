@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from "solid-js"
 
-import { imageUrl, requiredText, useFormValidation } from "@/hooks/use-form-validation"
+import { displayNameIssue, imageUrl, requiredText, useFormValidation } from "@/hooks/use-form-validation"
 
 function setup(initial = { name: "", trigger: "" }) {
   const [data, setData] = createSignal(initial)
@@ -25,6 +25,20 @@ describe("imageUrl", () => {
       fieldId: "portrait-url",
       message: "Portrait URL must be a link starting with https://",
     })
+  })
+})
+
+describe("displayNameIssue", () => {
+  it.each(["B", "Bilbo Baggins", "x".repeat(40), `  ${"x".repeat(40)}  `])("accepts %j", (value) => {
+    expect(displayNameIssue("name", value)).toBeUndefined()
+  })
+
+  it.each(["", "   "])("requires a name, rejecting %j", (value) => {
+    expect(displayNameIssue("name", value)).toEqual({ fieldId: "name", message: "Display Name is required" })
+  })
+
+  it("rejects a name longer than 40 characters once trimmed", () => {
+    expect(displayNameIssue("name", "x".repeat(41))).toEqual({ fieldId: "name", message: "Display Name must be 40 characters or fewer" })
   })
 })
 
