@@ -47,7 +47,7 @@ function ConsentModal(props: { open: boolean; onAgree: () => void; onDecline: ()
             </p>
             <p>
               By clicking <strong>I Agree</strong>, you confirm that you have read and accept these
-              documents. This agreement is saved to this browser and will not be shown again.
+              documents.
             </p>
           </DialogPrimitive.Description>
           <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
