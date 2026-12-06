@@ -49,7 +49,7 @@ export const RARITY_OPTIONS: { value: ItemRarity; label: string }[] = [
 ]
 
 // The form's labels in the text style of its other fields, 8px after the checkbox's 44px box
-const LABELLED_CHECKBOX = { labelClass: "text-sm font-medium leading-none", containerClass: "flex gap-4" }
+const LABELLED_CHECKBOX = { labelClass: "text-sm font-medium leading-none cursor-pointer select-none", containerClass: "flex gap-4" }
 
 const ITEM_ACTION_KIND_OPTIONS: { value: ActionKind | ""; label: string }[] = [{ value: "", label: "None" }, ...ACTION_KIND_OPTIONS]
 

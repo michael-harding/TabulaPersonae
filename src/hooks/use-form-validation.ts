@@ -19,6 +19,7 @@ export function requiredText(
 }
 
 /** For an optional link to an image hosted elsewhere: blank is fine. */
+// undefined: the link is missing on a character saved before images existed
 export function imageUrl(fieldId: string, label: string, value: string | undefined): ValidationIssue | undefined {
   if (!value?.trim() || isImageUrl(value)) return undefined
   return { fieldId, message: `${label} must be a link starting with https://` }
@@ -32,6 +33,8 @@ export interface FormValidation {
   /** Spread onto the control. Pass the control's own aria-describedby, if any, so that it is kept. */
   controlProps: (fieldId: string, describedBy?: string) => { "aria-invalid"?: "true"; "aria-describedby"?: string }
   attempts: Accessor<number>
+  /** Whether the fields pass, whether or not their errors are showing yet. */
+  valid: Accessor<boolean>
   /** Call on submit, and save only when it returns true. */
   validate: () => boolean
   /** For a form that is reloaded with new data. */
@@ -58,6 +61,7 @@ export function useFormValidation(check: () => (ValidationIssue | undefined | fa
       return { "aria-invalid": "true", "aria-describedby": [describedBy, errorId(fieldId)].filter(Boolean).join(" ") }
     },
     attempts,
+    valid: () => all().length === 0,
     validate: () => {
       setAttempts((n) => n + 1)
       return all().length === 0

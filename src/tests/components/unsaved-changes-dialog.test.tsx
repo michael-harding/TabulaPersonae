@@ -6,7 +6,7 @@ import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { cleanup, cleanupPortals, fireEvent, render, screen, waitFor, within, finishModalClosing } from "../test-utils"
 
 function makeSource(overrides: Partial<UnsavedChangesSource> = {}): UnsavedChangesSource {
-  return { hasChanges: () => true, save: vi.fn(), discard: vi.fn(), ...overrides }
+  return { hasChanges: () => true, save: vi.fn(() => true), discard: vi.fn(), showWhyNotSaved: vi.fn(), ...overrides }
 }
 
 function setup(source: UnsavedChangesSource = makeSource()) {

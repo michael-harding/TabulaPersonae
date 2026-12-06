@@ -6,7 +6,7 @@ import { portraitShape } from "@/lib/character-images"
 import { pickFields } from "@/lib/changes"
 import { cn, TOUCH_TARGET } from "@/lib/utils"
 import { useModuleEdit } from "@/hooks/use-module-edit"
-import { imageUrl, useFormValidation } from "@/hooks/use-form-validation"
+import { imageUrl } from "@/hooks/use-form-validation"
 import { CharacterPortrait } from "@/components/character-portrait"
 import { EditableModule } from "@/components/editable-module"
 import { ExternalImage } from "@/components/ui/external-image"
@@ -29,32 +29,37 @@ const NOTES_FIELDS = [
 ] as const satisfies readonly (keyof Character)[]
 type NotesTextField = Exclude<(typeof NOTES_FIELDS)[number], "portraitShape">
 
-const toDraft = (c: Character) => ({ ...pickFields(c, NOTES_FIELDS), portraitShape: portraitShape(c) })
+// The stored shape, missing or not: a default here would count as a change, and Save would write it over a
+// shape chosen elsewhere meanwhile
+const toDraft = (c: Character) => pickFields(c, NOTES_FIELDS)
 
 const PORTRAIT_SHAPE_LABELS: Record<PortraitShape, string> = { round: "Round", square: "Square" }
 
 export function CharacterNotesModule(props: CharacterNotesModuleProps) {
-  const edit = useModuleEdit({ character: () => props.character, toDraft, onUpdate: (c) => props.onUpdate(c) })
+  const edit = useModuleEdit({
+    character: () => props.character,
+    toDraft,
+    check: (draft) => [
+      imageUrl("highlight-image-url", "Highlight Image URL", draft.highlightImageUrl),
+      imageUrl("portrait-url", "Portrait URL", draft.portraitUrl),
+    ],
+    onUpdate: (c) => props.onUpdate(c),
+  })
+  const validation = edit.validation
 
   const updateField = (field: NotesTextField, value: string) => {
     edit.setDraft((prev) => ({ ...prev, [field]: value }))
   }
 
-  const validation = useFormValidation(() => [
-    imageUrl("highlight-image-url", "Highlight Image URL", edit.draft().highlightImageUrl),
-    imageUrl("portrait-url", "Portrait URL", edit.draft().portraitUrl),
-  ])
-  const start = () => { validation.reset(); edit.start() }
-  const save = () => { if (validation.validate()) edit.save() }
-  const saveKeepEditing = () => { if (validation.validate()) edit.commit() }
-
   const current = edit.merged
   const edition = () => props.character.edition ?? "2024"
 
+  // Links show once saved, not as they are typed: each partial link would be fetched from wherever it points.
+  // The shape costs no fetch, so it shows at once.
   const portrait = () => (
     <CharacterPortrait
       data-test="background-portrait"
-      character={current()}
+      character={{ ...props.character, portraitShape: current().portraitShape }}
       alt={`Portrait of ${current().name || "the character"}`}
       class="h-32 w-32"
     />
@@ -111,15 +116,15 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
       banner={
         <ExternalImage
           data-test="highlight-image"
-          src={current().highlightImageUrl}
+          src={props.character.highlightImageUrl}
           alt=""
           class="block w-full rounded-t-[calc(var(--radius)-1px)]"
         />
       }
       isEditing={edit.isEditing()}
-      onEdit={start}
-      onSave={save}
-      onSaveKeepEditing={saveKeepEditing}
+      onEdit={edit.start}
+      onSave={edit.save}
+      onSaveKeepEditing={edit.commit}
       onCancel={edit.cancel}
       contentClass="space-y-6"
     >

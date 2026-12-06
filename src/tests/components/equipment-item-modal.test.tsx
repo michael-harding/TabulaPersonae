@@ -68,12 +68,13 @@ describe("EquipmentItemModal", () => {
       expect(screen.getByTestId("equipment-modal-submit")).toHaveTextContent("Update Item")
     })
 
-    // ACCESSIBILITY.md §13: tapping a checkbox's label toggles it, so each label is a 44px-tall target
+    // ACCESSIBILITY.md §13: tapping a checkbox's label toggles it, so each label is a 44px-tall target, and
+    // looks clickable like the app's other checkbox labels
     it("gives every checkbox label a 44px-tall touch target", () => {
       const weapon = makeItem({ type: "weapon", weaponStats: { damage: "1d8", damageType: "Slashing", weaponRange: "5 ft", attackAbility: "str", proficient: true }, magic: true, requiresAttunement: true })
       render(() => <EquipmentItemModal spells={[]} open={true} editingItem={weapon} onSave={vi.fn()} onCancel={vi.fn()} />)
       for (const text of ["Proficient with this weapon", "This is a Magic Item", "Requires Attunement", "Attuned", "Currently equipped"]) {
-        expect(screen.getByText(text).closest("label"), text).toHaveClass("min-h-11")
+        expect(screen.getByText(text).closest("label"), text).toHaveClass("min-h-11", "cursor-pointer", "select-none")
       }
     })
   })

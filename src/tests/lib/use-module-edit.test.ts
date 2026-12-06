@@ -109,6 +109,87 @@ describe("useModuleEdit", () => {
   })
 })
 
+describe("useModuleEdit with checks", () => {
+  const nameRequired = (draft: Partial<Character>) => [!draft.name && { fieldId: "name", message: "Name is required" }]
+
+  function setupChecked() {
+    const [character, setCharacter] = createStore<Character>({ ...createDefaultCharacter(), name: "Aria", level: 3 })
+    const onUpdate = vi.fn((next: Character) => setCharacter(reconcile(next)))
+    let dispose = () => {}
+    const edit = createRoot((d) => {
+      dispose = d
+      return useModuleEdit({ character: () => character, toDraft: nameAndLevel, check: nameRequired, onUpdate })
+    })
+    return { character, setCharacter, onUpdate, edit, dispose }
+  }
+
+  it.each([
+    { label: "Save", act: (edit: ReturnType<typeof setupChecked>["edit"]) => edit.save() },
+    { label: "saving without leaving the form", act: (edit: ReturnType<typeof setupChecked>["edit"]) => edit.commit() },
+  ])("refuses $label while the draft has a problem, and shows it", ({ act }) => {
+    const { edit, onUpdate, dispose } = setupChecked()
+    edit.start()
+    edit.setDraft((prev) => ({ ...prev, name: "" }))
+    expect(edit.validation.issues()).toEqual([])
+    act(edit)
+    expect(onUpdate).not.toHaveBeenCalled()
+    expect(edit.isEditing()).toBe(true)
+    expect(edit.validation.issues()).toEqual([{ fieldId: "name", message: "Name is required" }])
+    dispose()
+  })
+
+  it("clears the errors when editing starts again", () => {
+    const { edit, dispose } = setupChecked()
+    edit.start()
+    edit.setDraft((prev) => ({ ...prev, name: "" }))
+    edit.save()
+    edit.cancel()
+    edit.start()
+    expect(edit.validation.issues()).toEqual([])
+    dispose()
+  })
+
+  // The sheet swaps characters in place: a failed save on one says nothing about the next
+  it("clears the errors when the character is swapped for another", () => {
+    const { edit, setCharacter, dispose } = setupChecked()
+    edit.start()
+    edit.setDraft((prev) => ({ ...prev, name: "" }))
+    edit.save()
+    setCharacter(reconcile({ ...createDefaultCharacter(), id: "other", name: "", level: 5 }))
+    expect(edit.validation.issues()).toEqual([])
+    dispose()
+  })
+
+  it("has the sheet's guard keep the player in the form, and shows the errors once the question has gone", () => {
+    const [character, setCharacter] = createStore<Character>({ ...createDefaultCharacter(), name: "Aria", level: 3 })
+    const onUpdate = vi.fn((next: Character) => setCharacter(reconcile(next)))
+    createRoot((dispose) => {
+      const guard = createUnsavedChangesGuard()
+      let edit!: ReturnType<typeof useModuleEdit<ReturnType<typeof nameAndLevel>>>
+      UnsavedChangesProvider({
+        value: guard,
+        get children() {
+          edit = useModuleEdit({ character: () => character, toDraft: nameAndLevel, check: nameRequired, onUpdate })
+          return null
+        },
+      })
+      edit.start()
+      edit.setDraft((prev) => ({ ...prev, name: "" }))
+      const proceed = vi.fn()
+      guard.confirm(proceed)
+
+      guard.answer("save")
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(edit.validation.issues()).toEqual([])
+      guard.finish()
+      expect(proceed).not.toHaveBeenCalled()
+      expect(edit.isEditing()).toBe(true)
+      expect(edit.validation.issues()).toEqual([{ fieldId: "name", message: "Name is required" }])
+      dispose()
+    })
+  })
+})
+
 describe("useModuleEdit unsaved changes", () => {
   it("has none until a value in the form is changed, and none again once it is changed back", () => {
     const { edit, dispose } = setup(nameAndLevel)

@@ -38,6 +38,15 @@ describe("ExternalImage", () => {
     expect(screen.getByTestId("image")).toHaveAttribute("src", URL_B)
   })
 
+  it("tries a failed image again once the connection is back", () => {
+    render(() => <ExternalImage data-test="image" src={URL_A} alt="" fallback={<span data-test="fallback" />} />)
+    fireEvent.error(screen.getByTestId("image"))
+    expect(screen.queryByTestId("image")).not.toBeInTheDocument()
+
+    window.dispatchEvent(new Event("online"))
+    expect(screen.getByTestId("image")).toHaveAttribute("src", URL_A)
+  })
+
   it("has no accessibility violations", async () => {
     const { container } = render(() => <ExternalImage src={URL_A} alt="Map of the realm" />)
     const results = await axe(container)

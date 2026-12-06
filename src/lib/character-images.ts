@@ -1,6 +1,7 @@
 import type { Character, PortraitShape } from "@/lib/character-types"
 
 /** Https only, so that a sheet served over https never loads an image insecurely. */
+// undefined: a character saved before images existed has no link
 export function isImageUrl(value: string | undefined): value is string {
   if (!value?.trim()) return false
   try {

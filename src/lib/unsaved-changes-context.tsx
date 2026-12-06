@@ -2,6 +2,16 @@ import { createContext, createSignal, onCleanup, useContext, type Accessor, type
 
 export interface UnsavedChangesSource {
   hasChanges: () => boolean
+  /** False when the form's own checks stop the save: the player then stays, to fix what they found. */
+  save: () => boolean
+  discard: () => void
+  /** Called after a refused save, once the question has closed and focus is free to move to the problems. */
+  showWhyNotSaved: () => void
+}
+
+/** Text typed but not in its form yet, which saving puts into its form. */
+export interface UnsavedPendingInput {
+  hasChanges: () => boolean
   save: () => void
   discard: () => void
 }
@@ -15,7 +25,7 @@ export interface UnsavedChangesGuard {
    * For text typed but not in its form yet (ChipListEditor's "+ Add" input). Saving puts it into its form
    * first, so that the form's save takes it along.
    */
-  registerPendingInput: (input: UnsavedChangesSource) => void
+  registerPendingInput: (input: UnsavedPendingInput) => void
   /** Runs `proceed` at once if nothing has changes, otherwise once the player has saved or discarded them. */
   confirm: (proceed: () => void) => void
   /**
@@ -38,11 +48,12 @@ export interface UnsavedChangesGuard {
  */
 export function createUnsavedChangesGuard(): UnsavedChangesGuard {
   const sources = new Set<UnsavedChangesSource>()
-  const pendingInputs = new Set<UnsavedChangesSource>()
+  const pendingInputs = new Set<UnsavedPendingInput>()
   const [isAsking, setIsAsking] = createSignal(false)
   // Null: nothing is waiting on the player's answer
   let waiting: { proceed: () => void; returnFocusTo: Element | null } | null = null
   let answered: UnsavedChangesChoice = "cancel"
+  let refusedToSave: UnsavedChangesSource[] = []
 
   const changedSources = () => [...sources].filter((source) => source.hasChanges())
   const changedInputs = () => [...pendingInputs].filter((input) => input.hasChanges())
@@ -62,6 +73,7 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
     if (!hasChanges()) return false
     waiting = { proceed, returnFocusTo: focused }
     answered = "cancel"
+    refusedToSave = []
     setIsAsking(true)
     return true
   }
@@ -92,7 +104,8 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
       // Typed text goes into its form first, so that the form's save takes it along
       if (choice === "save") {
         changedInputs().forEach((input) => input.save())
-        changedSources().forEach((source) => source.save())
+        refusedToSave = changedSources().filter((source) => !source.save())
+        if (refusedToSave.length > 0) answered = "cancel"
       }
       if (choice === "discard") {
         changedInputs().forEach((input) => input.discard())
@@ -104,6 +117,12 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
       if (waiting == null) return
       const { proceed, returnFocusTo } = waiting
       waiting = null
+      const refused = refusedToSave
+      refusedToSave = []
+      if (refused.length > 0) {
+        refused.forEach((source) => source.showWhyNotSaved())
+        return
+      }
       if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) returnFocusTo.focus()
       if (answered !== "cancel") proceed()
     },

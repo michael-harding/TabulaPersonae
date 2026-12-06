@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, on, untrack, type Accessor } fr
 import type { Character } from "@/lib/character-types"
 import { applyChanges, isSameFormValue, pickFields } from "@/lib/changes"
 import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
+import { useFormValidation, type ValidationIssue } from "@/hooks/use-form-validation"
 
 export interface UseModuleEditArgs<D extends Partial<Character>> {
   character: Accessor<Character>
@@ -10,6 +11,11 @@ export interface UseModuleEditArgs<D extends Partial<Character>> {
   toDraft: (character: Character) => D
   /** What Save writes for the draft. Defaults to the draft itself. */
   resolve?: (draft: D) => Partial<Character>
+  /**
+   * The draft's problems, in the order of their fields (see useFormValidation). Every save checks them first,
+   * the one the unsaved-changes question makes too.
+   */
+  check?: (draft: D) => (ValidationIssue | undefined | false | null)[]
   onUpdate: (character: Character) => void
 }
 
@@ -34,6 +40,8 @@ export function useModuleEdit<D extends Partial<Character>>(args: UseModuleEditA
   // live objects.
   let unchangedDraft: D = snapshot(untrack(draft))
 
+  const validation = useFormValidation(() => args.check?.(draft()) ?? [])
+
   const merged = createMemo((): Character => (isEditing() ? { ...args.character(), ...draft() } : args.character()))
 
   const reset = () => untrack(() => {
@@ -42,6 +50,7 @@ export function useModuleEdit<D extends Partial<Character>>(args: UseModuleEditA
     setDraft(() => next)
     unchangedDraft = snapshot(next)
     saved = snapshot(pickFields(character, Object.keys(next) as (keyof Character)[]))
+    validation.reset()
   })
 
   // The sheet swaps characters in place, so in-progress edits must not carry over to the next one
@@ -49,14 +58,17 @@ export function useModuleEdit<D extends Partial<Character>>(args: UseModuleEditA
 
   const start = () => { reset(); setIsEditing(true) }
 
-  const commit = () => untrack(() => {
+  /** Returns whether it saved. */
+  const commit = (): boolean => untrack(() => {
+    if (!validation.validate()) return false
     const next = resolve(draft())
     args.onUpdate(applyChanges(args.character(), saved, next))
     saved = snapshot(next)
     unchangedDraft = snapshot(draft())
+    return true
   })
 
-  const save = () => { commit(); setIsEditing(false) }
+  const save = () => { if (commit()) setIsEditing(false) }
 
   const cancel = () => { setIsEditing(false); reset() }
 
@@ -72,7 +84,17 @@ export function useModuleEdit<D extends Partial<Character>>(args: UseModuleEditA
     saved = { ...saved, ...snapshot(pickFields(args.character(), Object.keys(fields) as (keyof Character)[])) }
   })
 
-  useUnsavedChanges().register({ hasChanges, save, discard: cancel })
+  useUnsavedChanges().register({
+    hasChanges,
+    // Checked without showing the errors: the question is still open, and would keep focus from them
+    save: () => {
+      if (!untrack(validation.valid)) return false
+      save()
+      return true
+    },
+    discard: cancel,
+    showWhyNotSaved: () => { validation.validate() },
+  })
 
-  return { isEditing, draft, setDraft, merged, start, commit, save, cancel, hasChanges, showSaved }
+  return { isEditing, draft, setDraft, merged, validation, start, commit, save, cancel, hasChanges, showSaved }
 }
