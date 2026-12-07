@@ -18,7 +18,7 @@ test.describe("Creating characters", () => {
     const id = page.url().split("/").at(-1)!
 
     await page.locator('[data-test="sidebar-menu-trigger"]').click()
-    await page.locator('[data-test="sidebar-menu"]').getByRole("link", { name: "All Characters" }).click()
+    await page.locator('[data-test="sidebar-menu"]').getByRole("link", { name: "Characters/Campaigns" }).click()
     await expect(page).toHaveURL("/")
     await expect(card(page, "Unnamed Character")).toHaveAttribute("href", `/character/${id}`)
 

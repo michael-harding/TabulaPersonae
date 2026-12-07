@@ -2,6 +2,8 @@ import {
   CAMPAIGN_MODULE_IDS,
   DEFAULT_CAMPAIGN_TAB_CONFIG,
   createDefaultCampaign,
+  createPlayer,
+  campaignIdFromInvite,
   nextOrder,
   parseCampaign,
   parseCampaignSession,
@@ -53,6 +55,40 @@ describe("DEFAULT_CAMPAIGN_TAB_CONFIG", () => {
       label: "Campaign",
       modules: ["campaign-setting", "links", "locations", "npcs"],
     })
+  })
+})
+
+describe("campaignIdFromInvite", () => {
+  it.each([
+    ["an id", "0b6e2c1d-9f1a-4c5e-8f43-2a1d6c7e9b10", "0b6e2c1d-9f1a-4c5e-8f43-2a1d6c7e9b10"],
+    ["an id with spaces around it", "  abc-123 ", "abc-123"],
+    ["a link", "https://tabulapersonae.app/campaign/abc-123", "abc-123"],
+    ["a link to a tab", "https://tabulapersonae.app/campaign/abc-123?tab=players#npcs-1", "abc-123"],
+    ["a link to its settings", "http://localhost:5173/campaign/abc-123/settings", "abc-123"],
+  ])("reads %s", (_, raw, id) => {
+    expect(campaignIdFromInvite(raw)).toBe(id)
+  })
+
+  it.each([
+    ["blank", "  "],
+    ["a link to something else", "https://tabulapersonae.app/character/abc-123"],
+    ["a path", "/campaign/abc-123"],
+    ["text with a slash", "abc/123"],
+  ])("refuses %s", (_, raw) => {
+    expect(campaignIdFromInvite(raw)).toBeNull()
+  })
+})
+
+describe("createPlayer", () => {
+  it("is a blank card at the given place, with a new id", () => {
+    const player = createPlayer(3)
+
+    expect(player).toMatchObject({ order: 3, userId: null, characterId: null, playerName: "", level: null, characterIsPublic: false })
+    expect(player.id).not.toBe(createPlayer(3).id)
+  })
+
+  it("takes the fields given", () => {
+    expect(createPlayer(0, { userId: "u1", playerName: "Ann" })).toMatchObject({ userId: "u1", playerName: "Ann" })
   })
 })
 

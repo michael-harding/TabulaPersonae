@@ -1,0 +1,127 @@
+vi.mock("@/network/campaign-storage", () => ({
+  subscribeToCampaign: vi.fn(() => () => {}),
+  updateCampaign: vi.fn(() => Promise.resolve(true)),
+}))
+
+const online = vi.hoisted(() => ({ value: null as null | (() => boolean) }))
+vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value?.() ?? true }))
+
+import { createSignal } from "solid-js"
+
+import { CampaignProvider, useCampaign, type CampaignContextValue } from "@/lib/campaign-context"
+import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
+import { subscribeToCampaign, updateCampaign, type CampaignSnapshot } from "@/network/campaign-storage"
+
+import { render } from "../test-utils"
+
+function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
+  return { ...createDefaultCampaign("test-user", "Ann"), id: "camp-1", ...overrides }
+}
+
+function renderProvider() {
+  let send: (snapshot: CampaignSnapshot) => void = () => {}
+  const unsubscribe = vi.fn()
+  vi.mocked(subscribeToCampaign).mockImplementation((_id, callback) => {
+    send = callback
+    return unsubscribe
+  })
+  let ctx!: CampaignContextValue
+  function Probe() {
+    ctx = useCampaign()
+    return null
+  }
+  render(() => <CampaignProvider campaignId="camp-1"><Probe /></CampaignProvider>)
+  return { ctx: () => ctx, send: (snapshot: CampaignSnapshot) => send(snapshot), unsubscribe }
+}
+
+describe("CampaignProvider", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    online.value = null
+  })
+
+  it("is loading until the first snapshot", () => {
+    const { ctx } = renderProvider()
+
+    expect(ctx().status()).toBe("loading")
+    expect(ctx().campaign()).toBeNull()
+  })
+
+  it("shows a campaign the user is a member of", () => {
+    const { ctx, send } = renderProvider()
+
+    send({ status: "loaded", campaign: campaignWith(), fromCache: false })
+
+    expect(ctx().status()).toBe("loaded")
+    expect(ctx().campaign()?.id).toBe("camp-1")
+    expect(ctx().isOwner()).toBe(true)
+    expect(ctx().canEdit()).toBe(true)
+  })
+
+  it("is not the owner of another member's campaign", () => {
+    const { ctx, send } = renderProvider()
+
+    send({ status: "loaded", campaign: campaignWith({ ownerId: "someone-else", memberIds: ["someone-else", "test-user"] }), fromCache: false })
+
+    expect(ctx().isOwner()).toBe(false)
+  })
+
+  // A member removed elsewhere still has the campaign in this device's cache
+  it("hides a cached campaign the user is no longer a member of", () => {
+    const { ctx, send } = renderProvider()
+
+    send({ status: "loaded", campaign: campaignWith({ memberIds: ["someone-else"] }), fromCache: true })
+
+    expect(ctx().status()).toBe("denied")
+    expect(ctx().campaign()).toBeNull()
+  })
+
+  it("clears the campaign when the server refuses it", () => {
+    const { ctx, send } = renderProvider()
+    send({ status: "loaded", campaign: campaignWith(), fromCache: false })
+
+    send({ status: "denied" })
+
+    expect(ctx().status()).toBe("denied")
+    expect(ctx().campaign()).toBeNull()
+    expect(ctx().canEdit()).toBe(false)
+  })
+
+  it("says it is offline, not refused, when nothing is cached", () => {
+    const { ctx, send } = renderProvider()
+
+    send({ status: "missing", fromCache: true })
+
+    expect(ctx().status()).toBe("offline")
+  })
+
+  it("can't be edited offline", () => {
+    const [isOnline, setOnline] = createSignal(true)
+    online.value = isOnline
+    const { ctx, send } = renderProvider()
+    send({ status: "loaded", campaign: campaignWith(), fromCache: false })
+
+    setOnline(false)
+
+    expect(ctx().canEdit()).toBe(false)
+  })
+
+  it("listens again when asked", () => {
+    const { ctx, unsubscribe } = renderProvider()
+
+    ctx().resubscribe()
+
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(subscribeToCampaign).toHaveBeenCalledTimes(2)
+    expect(ctx().status()).toBe("loading")
+  })
+
+  it("saves changes to its campaign", async () => {
+    const { ctx } = renderProvider()
+    const changes = [{ path: ["name"], value: "Dragons" }]
+
+    await ctx().update(changes)
+
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", changes)
+  })
+})

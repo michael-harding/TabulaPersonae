@@ -1,0 +1,107 @@
+import { createContext, createEffect, createMemo, createSignal, onCleanup, useContext, type Accessor, type ParentProps } from "solid-js"
+
+import { useOnline } from "@/hooks/use-online"
+import { useAuth } from "@/lib/auth-context"
+import { notifyIfFailed } from "@/lib/save-feedback"
+import type { Campaign } from "@/lib/campaign-types"
+import { subscribeToCampaign, updateCampaign, type CampaignChange } from "@/network/campaign-storage"
+
+/**
+ * - `offline`: nothing cached, and no connection to ask the server.
+ * - `denied`: not a member, or no such campaign. The rules make the two look the same.
+ */
+export type CampaignStatus = "loading" | "loaded" | "offline" | "denied" | "error"
+
+export interface CampaignContextValue {
+  campaignId: Accessor<string>
+  /** Null until loaded, and whenever the user can't read it. */
+  campaign: Accessor<Campaign | null>
+  status: Accessor<CampaignStatus>
+  isOwner: Accessor<boolean>
+  /** A member with a connection. Offline, edits would wait unseen by the others, so the campaign is locked. */
+  canEdit: Accessor<boolean>
+  /**
+   * Applies the changes together, telling the user if they could not be saved. Shown at once, without waiting
+   * for the server.
+   */
+  update: (changes: CampaignChange[]) => Promise<boolean>
+  /** Listens again: Firestore stops a listener for good once it is refused, as before joining. */
+  resubscribe: () => void
+}
+
+const CampaignContext = createContext<CampaignContextValue>()
+
+export function useCampaign() {
+  const ctx = useContext(CampaignContext)
+  if (!ctx) throw new Error("useCampaign must be used within a CampaignProvider")
+  return ctx
+}
+
+export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
+  const { user } = useAuth()
+  const online = useOnline()
+  // null: not loaded, or not readable
+  const [campaign, setCampaign] = createSignal<Campaign | null>(null)
+  const [status, setStatus] = createSignal<CampaignStatus>("loading")
+  const [subscription, setSubscription] = createSignal(0)
+  // null: signed out
+  const userId = createMemo(() => user()?.uid ?? null)
+
+  createEffect(() => {
+    subscription()
+    const id = props.campaignId
+    const uid = userId()
+    setCampaign(null)
+    setStatus("loading")
+    if (uid == null) return
+    onCleanup(subscribeToCampaign(id, (snapshot) => {
+      switch (snapshot.status) {
+        case "loaded":
+          // A cached copy can outlive the membership, once the member has been removed elsewhere
+          if (snapshot.campaign.memberIds.includes(uid)) {
+            setCampaign(snapshot.campaign)
+            setStatus("loaded")
+          } else {
+            setCampaign(null)
+            setStatus("denied")
+          }
+          return
+        case "missing":
+          setCampaign(null)
+          setStatus(snapshot.fromCache ? "offline" : "denied")
+          return
+        case "denied":
+          setCampaign(null)
+          setStatus("denied")
+          return
+        case "error":
+          // The listener has stopped, so what is shown would no longer change
+          setCampaign(null)
+          setStatus("error")
+      }
+    }))
+  })
+
+  const isOwner = () => {
+    const uid = userId()
+    return uid != null && campaign()?.ownerId === uid
+  }
+
+  const update = (changes: CampaignChange[]) =>
+    notifyIfFailed(updateCampaign(props.campaignId, changes), {
+      title: "Campaign not saved",
+      description: "Your latest change to the campaign could not be saved.",
+    })
+
+  const value: CampaignContextValue = {
+    campaignId: () => props.campaignId,
+    campaign,
+    status,
+    isOwner,
+    canEdit: () => online() && campaign() != null,
+    update,
+    resubscribe: () => setSubscription((n) => n + 1),
+  }
+
+  return <CampaignContext.Provider value={value}>{props.children}</CampaignContext.Provider>
+}

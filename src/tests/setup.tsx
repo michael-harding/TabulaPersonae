@@ -25,6 +25,21 @@ vi.mock("@/network/firebase", () => ({
   clearFirestoreCache: vi.fn(() => Promise.resolve()),
 }))
 
+// Campaigns are read and written only through this module. A test that checks those calls mocks it itself.
+vi.mock("@/network/campaign-storage", () => ({
+  createCampaign: vi.fn(() => Promise.resolve(true)),
+  subscribeToCampaign: vi.fn(() => () => {}),
+  subscribeToMyCampaigns: vi.fn(() => () => {}),
+  updateCampaign: vi.fn(() => Promise.resolve(true)),
+  joinCampaign: vi.fn(() => Promise.resolve("joined")),
+  removeMember: vi.fn(() => Promise.resolve(true)),
+  renameMember: vi.fn(() => Promise.resolve(true)),
+  deleteCampaign: vi.fn(() => Promise.resolve(true)),
+  subscribeToSessions: vi.fn(() => () => {}),
+  saveSession: vi.fn(() => Promise.resolve(true)),
+  deleteSession: vi.fn(() => Promise.resolve(true)),
+}))
+
 // Mock auth-context with signal-compatible values
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({

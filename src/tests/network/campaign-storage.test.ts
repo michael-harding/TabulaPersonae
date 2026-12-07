@@ -1,3 +1,6 @@
+// Tests the real module, which setup.tsx mocks for everything else
+vi.unmock("@/network/campaign-storage")
+
 vi.mock("firebase/firestore", () => ({
   arrayRemove: (...values: string[]) => ({ arrayRemove: values }),
   arrayUnion: (...values: string[]) => ({ arrayUnion: values }),

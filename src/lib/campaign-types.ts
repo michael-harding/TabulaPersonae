@@ -143,6 +143,42 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
   }
 }
 
+/** A blank card, with the fields given. */
+export function createPlayer(order: number, fields: Partial<Omit<CampaignPlayer, 'id' | 'order'>> = {}): CampaignPlayer {
+  return {
+    id: crypto.randomUUID(),
+    order,
+    userId: null,
+    characterId: null,
+    playerName: '',
+    characterName: '',
+    className: '',
+    subclass: '',
+    level: null,
+    background: '',
+    backstoryUrl: '',
+    characterSheetUrl: '',
+    portraitUrl: '',
+    discordName: '',
+    characterIsPublic: false,
+    ...fields,
+  }
+}
+
+const CAMPAIGN_ID_PATTERN = /^[\w-]{1,128}$/
+const CAMPAIGN_PATH_PATTERN = /^\/campaign\/([\w-]{1,128})(?:\/|$)/
+
+/** The campaign id in what a player was given to join: the id, or a link to the campaign. Null for anything else. */
+export function campaignIdFromInvite(raw: string): string | null {
+  const text = raw.trim()
+  if (CAMPAIGN_ID_PATTERN.test(text)) return text
+  try {
+    return CAMPAIGN_PATH_PATTERN.exec(new URL(text).pathname)?.[1] ?? null
+  } catch {
+    return null
+  }
+}
+
 /** By `order`, then by id so that two items given the same order by different players stay put. */
 export function sortedEntries<T extends Ordered>(map: Record<string, T>): T[] {
   return Object.values(map).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))

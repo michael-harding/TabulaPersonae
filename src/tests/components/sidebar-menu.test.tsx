@@ -54,7 +54,7 @@ const defaultProps = {
   onImport: vi.fn<(characters: Character[]) => Promise<boolean>>(),
 }
 
-async function openMenu(extraProps: Partial<typeof defaultProps & { currentCharacter?: Character; onUpdateCharacter?: (c: Character) => void; hideThemeToggle?: boolean }> = {}) {
+async function openMenu(extraProps: Partial<typeof defaultProps & { currentCharacter?: Character; onUpdateCharacter?: (c: Character) => void; hideThemeToggle?: boolean; campaignId?: string }> = {}) {
   const user = userEvent.setup()
   render(() => <SidebarMenu {...defaultProps} {...extraProps} />)
   await user.click(screen.getByRole("button", { name: "Open menu" }))
@@ -217,14 +217,26 @@ describe("SidebarMenu export download", () => {
 })
 
 describe("SidebarMenu navigation", () => {
-  it("links to All Characters and Tab Settings", async () => {
+  it("links to Characters/Campaigns and Tab Settings", async () => {
     await openMenu()
     const nav = within(await screen.findByRole("navigation", { name: "Main" }))
-    expect(nav.getByRole("link", { name: "All Characters" })).toHaveAttribute("href", "/")
+    expect(nav.getByRole("link", { name: "Characters/Campaigns" })).toHaveAttribute("href", "/")
     expect(nav.getByRole("link", { name: "Tab Settings" })).toHaveAttribute("href", "/settings/tabs")
   })
 
-  it.each(["All Characters", "Tab Settings"])("closes the sidebar when %s is followed", async (name) => {
+  it("links to a campaign's settings on its pages", async () => {
+    await openMenu({ campaignId: "camp-1" })
+    const nav = within(await screen.findByRole("navigation", { name: "Main" }))
+    expect(nav.getByRole("link", { name: "Campaign Settings" })).toHaveAttribute("href", "/campaign/camp-1/settings")
+  })
+
+  it("has no Campaign Settings link elsewhere", async () => {
+    await openMenu()
+    const nav = within(await screen.findByRole("navigation", { name: "Main" }))
+    expect(nav.queryByRole("link", { name: "Campaign Settings" })).not.toBeInTheDocument()
+  })
+
+  it.each(["Characters/Campaigns", "Tab Settings"])("closes the sidebar when %s is followed", async (name) => {
     const user = await openMenu()
     await user.click(await screen.findByRole("link", { name }))
     await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
@@ -233,18 +245,18 @@ describe("SidebarMenu navigation", () => {
   it("marks only the current page's link", async () => {
     await openMenu()
     const menu = within(await screen.findByRole("dialog", { name: "Menu" }))
-    expect(menu.getAllByRole("link", { current: "page" })).toEqual([menu.getByRole("link", { name: "All Characters" })])
+    expect(menu.getAllByRole("link", { current: "page" })).toEqual([menu.getByRole("link", { name: "Characters/Campaigns" })])
   })
 
   // The router would otherwise navigate to the same page again, which on a sheet asks about unsaved changes
   it("goes nowhere when the current page's link is followed", async () => {
     await openMenu()
-    expect(fireEvent.click(await screen.findByRole("link", { name: "All Characters" }))).toBe(false)
+    expect(fireEvent.click(await screen.findByRole("link", { name: "Characters/Campaigns" }))).toBe(false)
   })
 
   it.each([
     ["another page's link is followed", "Tab Settings", {}],
-    ["the current page's link is opened in a new tab", "All Characters", { ctrlKey: true }],
+    ["the current page's link is opened in a new tab", "Characters/Campaigns", { ctrlKey: true }],
   ])("leaves the navigation to the router or browser when %s", async (_, name, modifiers) => {
     await openMenu()
     expect(fireEvent.click(await screen.findByRole("link", { name }), modifiers)).toBe(true)

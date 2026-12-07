@@ -74,6 +74,8 @@ interface SidebarMenuProps {
    * effect.
    */
   hideThemeToggle?: boolean
+  /** On a campaign's pages, for the link to its settings. */
+  campaignId?: string
   class?: string
 }
 
@@ -311,12 +313,20 @@ export function SidebarMenu(props: SidebarMenuProps) {
           <nav aria-label="Main" class={GROUP}>
             <SidebarLink href="/" data-test="sidebar-all-characters-link" onFollow={() => setIsOpen(false)}>
               <Users aria-hidden="true" />
-              All Characters
+              Characters/Campaigns
             </SidebarLink>
             <SidebarLink href="/settings/tabs" data-test="sidebar-tab-settings-link" onFollow={() => setIsOpen(false)}>
               <Settings aria-hidden="true" />
               Tab Settings
             </SidebarLink>
+            <Show when={props.campaignId}>
+              {(campaignId) => (
+                <SidebarLink href={`/campaign/${campaignId()}/settings`} data-test="sidebar-campaign-settings-link" onFollow={() => setIsOpen(false)}>
+                  <Settings aria-hidden="true" />
+                  Campaign Settings
+                </SidebarLink>
+              )}
+            </Show>
           </nav>
 
           <Show when={recentCharacters().length > 0}>
