@@ -48,6 +48,7 @@ export function createMockAuth(overrides: Partial<AuthContextType> = {}): AuthCo
     signUp: vi.fn(),
     logout: vi.fn(),
     resetPassword: vi.fn(),
+    leaveGuestMode: vi.fn(),
     ...overrides,
   }
 }

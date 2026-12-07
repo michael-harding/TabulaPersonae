@@ -35,6 +35,7 @@ vi.mock("@/lib/auth-context", () => ({
     signUp: () => Promise.resolve(),
     logout: () => Promise.resolve(),
     resetPassword: () => Promise.resolve(),
+    leaveGuestMode: () => {},
   }),
   AuthProvider: (props: ParentProps) => <>{props.children}</>,
   AuthContext: {},
@@ -76,7 +77,7 @@ vi.mock("@solidjs/router", async () => {
     useNavigate: () => mockNavigate,
     useBeforeLeave: mockUseBeforeLeave,
     useParams: vi.fn(() => ({ id: "test-id" })),
-    useSearchParams: () => [{}, vi.fn()],
+    useSearchParams: vi.fn(() => [{}, vi.fn()]),
     useLocation: () => ({ pathname: "/", search: "", hash: "", state: null, key: "" }),
     // An <a> with the link's own attributes (class, data-test, target, ...), so tests can check
     // them; only the router's own props are left off. Like the router's, it marks the current page,

@@ -620,6 +620,20 @@ describe("AuthProvider — account actions", () => {
   })
 })
 
+describe("AuthProvider — leaving guest mode", () => {
+  it("drops guest mode and goes to sign in, asking to come back afterwards", () => {
+    const assign = vi.fn()
+    Object.defineProperty(window, "location", { value: { ...window.location, reload, assign }, configurable: true, writable: true })
+    localStorage.setItem("dnd-skip-auth", "true")
+    const { capturedAuth } = renderProvider()
+
+    capturedAuth.leaveGuestMode("/campaign/c1?tab=players")
+
+    expect(localStorage.getItem("dnd-skip-auth")).toBeNull()
+    expect(assign).toHaveBeenCalledWith("/auth?redirect=%2Fcampaign%2Fc1%3Ftab%3Dplayers")
+  })
+})
+
 describe("useAuth", () => {
   it("throws when used outside an AuthProvider", () => {
     expect(() => createRoot(() => useAuth())).toThrow("useAuth must be used within an AuthProvider")

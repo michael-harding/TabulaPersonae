@@ -288,19 +288,29 @@ export async function saveUserProfileToFirebase(profile: UserProfile, userId: st
 
 /**
  * Calls back with each version of the profile, including this device's own writes before the server has
- * confirmed them. Returns the function that stops listening.
+ * confirmed them. `settled` is false only while the answer may still change: a cached "no profile" can be
+ * followed by the server's profile. `onError` is called if the profile can't be read at all. Returns the
+ * function that stops listening.
  */
-export function subscribeToUserProfile(userId: string, callback: (profile: UserProfile) => void): () => void {
+export function subscribeToUserProfile(
+  userId: string,
+  callback: (profile: UserProfile, settled: boolean) => void,
+  onError: () => void = () => {},
+): () => void {
   try {
     const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
     return onSnapshot(
       profileRef,
       // An account that has never saved a profile has no document
-      (snap) => callback(parseUserProfile(snap.exists() ? snap.data() : null)),
-      (error) => console.error('Failed to read user profile from Firebase:', error),
+      (snap) => callback(parseUserProfile(snap.exists() ? snap.data() : null), snap.exists() || !snap.metadata.fromCache),
+      (error) => {
+        console.error('Failed to read user profile from Firebase:', error);
+        onError();
+      },
     );
   } catch (error) {
     console.error('Failed to read user profile from Firebase:', error);
+    onError();
     return () => {};
   }
 }

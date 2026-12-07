@@ -834,6 +834,29 @@ describe('subscribeToUserProfile', () => {
     expect(received).toEqual([{ displayName: 'Bilbo' }, { displayName: 'Frodo' }])
   })
 
+  it('reports a profile from the server, or one that exists, as settled', () => {
+    const settled: boolean[] = []
+    subscribeToUserProfile(userId, (_profile, isSettled) => settled.push(isSettled))
+
+    deliverSnapshot(makeRawListenerSnap(false, {}, false, true))
+    deliverSnapshot(makeRawListenerSnap(true, { displayName: 'Bilbo' }, false, true))
+    deliverSnapshot(makeRawListenerSnap(false, {}, false, false))
+
+    // A cached "no profile" can still be followed by the server's profile
+    expect(settled).toEqual([false, true, true])
+  })
+
+  it('calls onError when the profile cannot be read', () => {
+    const onError = vi.fn()
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    subscribeToUserProfile(userId, vi.fn(), onError)
+
+    deliverError({ code: 'permission-denied' } as FirestoreError)
+
+    expect(onError).toHaveBeenCalledOnce()
+    errorSpy.mockRestore()
+  })
+
   it('passes no display name for an account with no profile document', () => {
     const { received } = subscribe()
 

@@ -47,12 +47,12 @@ export function makeListenerSnap(userId: string, hasPendingWrites: boolean, upda
 }
 
 /** A listener snapshot whose existence and raw data the test chooses, e.g. a missing document. */
-export function makeRawListenerSnap(exists: boolean, data: object, hasPendingWrites = false): DocumentSnapshot {
+export function makeRawListenerSnap(exists: boolean, data: object, hasPendingWrites = false, fromCache = false): DocumentSnapshot {
   const fake = {
     exists: () => exists,
     id: "char-1",
     data: () => data,
-    metadata: { hasPendingWrites },
+    metadata: { hasPendingWrites, fromCache },
   }
   return asFirestoreObject<DocumentSnapshot>(fake)
 }

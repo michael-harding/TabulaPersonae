@@ -1,5 +1,5 @@
 import { createSignal, createEffect, on, Show } from "solid-js"
-import { useNavigate, A } from "@solidjs/router"
+import { useNavigate, useSearchParams, A } from "@solidjs/router"
 import { Dialog as DialogPrimitive } from "@kobalte/core/dialog"
 import Scroll from "lucide-solid/icons/scroll"
 
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { displayNameIssue, requiredText, useFormValidation } from "@/hooks/use-form-validation"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
+import { redirectAfterSignIn } from "@/lib/url-utils"
 import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/user-profile-types"
 
 const TERMS_KEY = "dnd-terms-accepted"
@@ -271,13 +272,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export default function Auth() {
   const { user, skipAuth, loading } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
   const [consentOpen, setConsentOpen] = createSignal(false)
   const [pendingAction, setPendingAction] = createSignal<(() => void) | null>(null)
 
   createEffect(() => {
     if (!loading() && (user() || skipAuth())) {
-      navigate("/")
+      navigate(redirectAfterSignIn(searchParams.redirect))
     }
   })
 

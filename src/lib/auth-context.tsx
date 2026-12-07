@@ -33,6 +33,8 @@ export interface AuthContextType {
    */
   logout: () => Promise<void>
   resetPassword: (email: string) => Promise<void>
+  /** Leaves guest mode for the sign-in page, which then returns to `redirect`. Loads the page afresh. */
+  leaveGuestMode: (redirect: string) => void
 }
 
 const AuthContext = createContext<AuthContextType>()
@@ -80,7 +82,7 @@ export const AuthProvider: ParentComponent = (props) => {
   const isSkipAuth = localStorage.getItem('dnd-skip-auth') === 'true'
   const [loading, setLoading] = createSignal(!isSkipAuth)
   // Fixed for the life of the page: the flag is only ever changed together with a reload (see
-  // Auth.tsx and sidebar-menu.tsx).
+  // Auth.tsx, sidebar-menu.tsx and leaveGuestMode).
   const skipAuth = () => isSkipAuth
 
   if (!isSkipAuth) {
@@ -166,8 +168,14 @@ export const AuthProvider: ParentComponent = (props) => {
     }
   }
 
+  // A reload, as guest mode is fixed for the life of the page (see skipAuth)
+  const leaveGuestMode = (redirect: string) => {
+    localStorage.removeItem('dnd-skip-auth')
+    window.location.assign(`/auth?redirect=${encodeURIComponent(redirect)}`)
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, skipAuth, signIn, signUp, logout, resetPassword }}>
+    <AuthContext.Provider value={{ user, loading, skipAuth, signIn, signUp, logout, resetPassword, leaveGuestMode }}>
       {props.children}
     </AuthContext.Provider>
   )

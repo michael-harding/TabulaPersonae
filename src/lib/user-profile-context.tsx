@@ -8,6 +8,11 @@ export interface UserProfileContextType {
   /** Null when signed out, before the profile has loaded, and for an account that has not set one. */
   displayName: () => string | null
   /**
+   * Whether displayName can be trusted to be the account's own, rather than not loaded yet. Also true when the
+   * profile couldn't be read, so that nothing waits on it forever.
+   */
+  profileLoaded: () => boolean
+  /**
    * A blank name removes the display name. Resolves whether it was saved. Saving needs a connection: offline,
    * the write waits for one.
    */
@@ -28,13 +33,22 @@ export const UserProfileProvider: ParentComponent = (props) => {
   const userId = createMemo(() => user()?.uid ?? null)
   // null: signed out, or not loaded yet
   const [profile, setProfile] = createSignal<UserProfile | null>(null)
+  const [profileLoaded, setProfileLoaded] = createSignal(false)
 
   // A listener rather than a read: signing up writes the profile only after the sign-in has been reported
   createEffect(() => {
     const uid = userId()
     setProfile(null)
+    setProfileLoaded(false)
     if (uid == null) return
-    onCleanup(subscribeToUserProfile(uid, (next) => setProfile(next)))
+    onCleanup(subscribeToUserProfile(
+      uid,
+      (next, settled) => {
+        setProfile(next)
+        if (settled) setProfileLoaded(true)
+      },
+      () => setProfileLoaded(true),
+    ))
   })
 
   const saveDisplayName = async (displayName: string) => {
@@ -44,7 +58,7 @@ export const UserProfileProvider: ParentComponent = (props) => {
   }
 
   return (
-    <UserProfileContext.Provider value={{ displayName: () => profile()?.displayName ?? null, saveDisplayName }}>
+    <UserProfileContext.Provider value={{ displayName: () => profile()?.displayName ?? null, profileLoaded, saveDisplayName }}>
       {props.children}
     </UserProfileContext.Provider>
   )

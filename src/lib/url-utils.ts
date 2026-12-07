@@ -22,3 +22,14 @@ export function isAppPath(value: string): boolean {
     return false
   }
 }
+
+/**
+ * Where to go after signing in: the page that sent the user to sign in, if it is one of this app's, otherwise
+ * the home page. Never another site, so that a link can't use sign-in to send someone elsewhere.
+ */
+// unknown: a query parameter can be missing, repeated or anything at all
+export function redirectAfterSignIn(raw: unknown): string {
+  if (typeof raw !== "string" || !isAppPath(raw)) return "/"
+  const url = new URL(raw, window.location.origin)
+  return `${url.pathname}${url.search}${url.hash}`
+}

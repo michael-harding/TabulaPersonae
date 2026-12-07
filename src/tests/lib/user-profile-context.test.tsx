@@ -25,7 +25,11 @@ const mockSave = vi.mocked(saveUserProfileToFirebase)
 const mockSubscribe = vi.mocked(subscribeToUserProfile)
 
 // The latest listener per user, and its unsubscribe, so a test can deliver profiles and check it stopped
-const listeners = new Map<string, { deliver: (profile: UserProfile) => void; unsubscribe: ReturnType<typeof vi.fn> }>()
+const listeners = new Map<string, {
+  deliver: (profile: UserProfile, settled?: boolean) => void
+  fail: () => void
+  unsubscribe: ReturnType<typeof vi.fn>
+}>()
 
 function renderProvider() {
   let captured!: ReturnType<typeof useUserProfile>
@@ -46,9 +50,9 @@ beforeEach(() => {
   listeners.clear()
   setMockUser(null)
   mockSave.mockResolvedValue(true)
-  mockSubscribe.mockImplementation((uid, callback) => {
+  mockSubscribe.mockImplementation((uid, callback, onError) => {
     const unsubscribe = vi.fn()
-    listeners.set(uid, { deliver: callback, unsubscribe })
+    listeners.set(uid, { deliver: (profile, settled = true) => callback(profile, settled), fail: () => onError?.(), unsubscribe })
     return unsubscribe
   })
 })
@@ -65,7 +69,7 @@ describe("UserProfileProvider", () => {
     setMockUser({ uid: "user-1" })
     const { profile } = renderProvider()
 
-    expect(mockSubscribe).toHaveBeenCalledWith("user-1", expect.any(Function))
+    expect(mockSubscribe).toHaveBeenCalledWith("user-1", expect.any(Function), expect.any(Function))
     expect(profile().displayName()).toBeNull()
 
     listeners.get("user-1")!.deliver({ displayName: "Bilbo" })
@@ -95,7 +99,7 @@ describe("UserProfileProvider", () => {
 
     expect(profile().displayName()).toBeNull()
     expect(listeners.get("user-1")!.unsubscribe).toHaveBeenCalledOnce()
-    expect(mockSubscribe).toHaveBeenLastCalledWith("user-2", expect.any(Function))
+    expect(mockSubscribe).toHaveBeenLastCalledWith("user-2", expect.any(Function), expect.any(Function))
   })
 
   it("stops listening when unmounted", () => {
@@ -139,6 +143,44 @@ describe("UserProfileProvider", () => {
     const { profile } = renderProvider()
 
     expect(await profile().saveDisplayName("Bilbo")).toBe(false)
+  })
+
+  it("is not loaded while signed out", () => {
+    const { profile } = renderProvider()
+
+    expect(profile().profileLoaded()).toBe(false)
+  })
+
+  it("is loaded once the server has answered, and not from a cached 'no profile' before that", () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+    expect(profile().profileLoaded()).toBe(false)
+
+    listeners.get("user-1")!.deliver({ displayName: null }, false)
+    expect(profile().profileLoaded()).toBe(false)
+
+    listeners.get("user-1")!.deliver({ displayName: "Bilbo" }, true)
+    expect(profile().profileLoaded()).toBe(true)
+  })
+
+  it("counts as loaded when the profile can't be read, so nothing waits on it forever", () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+
+    listeners.get("user-1")!.fail()
+
+    expect(profile().profileLoaded()).toBe(true)
+    expect(profile().displayName()).toBeNull()
+  })
+
+  it("is not loaded again until the next account's profile arrives", () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+    listeners.get("user-1")!.deliver({ displayName: "Bilbo" })
+
+    setMockUser({ uid: "user-2" })
+
+    expect(profile().profileLoaded()).toBe(false)
   })
 
   it("saves nothing while signed out", async () => {

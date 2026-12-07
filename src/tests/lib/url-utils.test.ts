@@ -1,4 +1,4 @@
-import { isAppPath, isHttpsUrl } from "@/lib/url-utils"
+import { isAppPath, isHttpsUrl, redirectAfterSignIn } from "@/lib/url-utils"
 
 describe("isHttpsUrl", () => {
   it.each([
@@ -35,5 +35,22 @@ describe("isAppPath", () => {
     ["a script", "javascript:alert(1)"],
   ])("refuses %s", (_label, value) => {
     expect(isAppPath(value)).toBe(false)
+  })
+})
+
+describe("redirectAfterSignIn", () => {
+  it("returns to a page of this app, keeping its query and hash", () => {
+    expect(redirectAfterSignIn("/campaign/c1?tab=players#npcs-n1")).toBe("/campaign/c1?tab=players#npcs-n1")
+  })
+
+  it.each([
+    ["missing", undefined],
+    ["repeated", ["/campaign/c1", "/campaign/c2"]],
+    ["another site", "https://evil.example/phish"],
+    ["another site, protocol-relative", "//evil.example"],
+    ["another site, with a backslash", "/\\evil.example"],
+    ["a script", "javascript:alert(1)"],
+  ])("goes home when the redirect is %s", (_label, raw) => {
+    expect(redirectAfterSignIn(raw)).toBe("/")
   })
 })

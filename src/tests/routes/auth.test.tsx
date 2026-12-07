@@ -6,6 +6,7 @@ vi.mock("@/lib/auth-context", () => ({
 
 import { axe } from "vitest-axe"
 import type { ParentProps } from "solid-js"
+import { useSearchParams } from "@solidjs/router"
 
 import { useAuth } from "@/lib/auth-context"
 import Auth from "@/routes/Auth"
@@ -33,6 +34,7 @@ function setupAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
     signUp: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     resetPassword: vi.fn().mockResolvedValue(undefined),
+    leaveGuestMode: vi.fn(),
     ...overrides,
   })
 }
@@ -576,6 +578,22 @@ describe("Auth page — redirect", () => {
     { label: "chose to continue without an account", auth: { skipAuth: () => true } },
   ])("sends a visitor who $label to the home page", ({ auth }) => {
     setupAuth(auth)
+    render(() => <Auth />)
+
+    expect(mockNavigate).toHaveBeenCalledWith("/")
+  })
+
+  it("returns a signed-in visitor to the page that sent them to sign in", () => {
+    vi.mocked(useSearchParams).mockReturnValueOnce([{ redirect: "/campaign/c1?tab=players" }, vi.fn()])
+    setupAuth({ user: () => createTestUser() })
+    render(() => <Auth />)
+
+    expect(mockNavigate).toHaveBeenCalledWith("/campaign/c1?tab=players")
+  })
+
+  it("never redirects to another site", () => {
+    vi.mocked(useSearchParams).mockReturnValueOnce([{ redirect: "//evil.example" }, vi.fn()])
+    setupAuth({ user: () => createTestUser() })
     render(() => <Auth />)
 
     expect(mockNavigate).toHaveBeenCalledWith("/")

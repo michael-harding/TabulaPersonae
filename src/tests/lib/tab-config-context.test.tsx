@@ -23,6 +23,7 @@ vi.mock("@/lib/auth-context", () => ({
     signUp: vi.fn(),
     logout: vi.fn(),
     resetPassword: vi.fn(),
+    leaveGuestMode: vi.fn(),
   }),
   AuthProvider: (props: ParentProps) => <>{props.children}</>,
   AuthContext: {},
