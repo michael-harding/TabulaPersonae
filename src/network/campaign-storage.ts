@@ -110,6 +110,9 @@ export function subscribeToCampaign(id: string, callback: (snapshot: CampaignSna
   try {
     return onSnapshot(
       campaignRef(id),
+      // Otherwise a cached "missing" that the server confirms brings no second snapshot, and would read as
+      // offline for good
+      { includeMetadataChanges: true },
       (snap) => {
         const fromCache = snap.metadata.fromCache
         const campaign = snap.exists() ? parseCampaign(snap.id, snap.data()) : null

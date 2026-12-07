@@ -76,8 +76,8 @@ const mockGetDocFromCache = vi.mocked(getDocFromCache)
 // (document reference + options + listener), so the mock is typed to it.
 type DocumentListen = (ref: DocumentReference, options: SnapshotListenOptions, onNext: (snap: DocumentSnapshot) => void) => Unsubscribe
 const mockOnSnapshot = vi.mocked<DocumentListen>(onSnapshot)
-// The overload subscribeToUserProfile calls: document reference + listener + error handler
-type DocumentListenWithErrors = (ref: DocumentReference, onNext: (snap: DocumentSnapshot) => void, onError: (error: FirestoreError) => void) => Unsubscribe
+// The overload subscribeToUserProfile calls: document reference + options + listener + error handler
+type DocumentListenWithErrors = (ref: DocumentReference, options: SnapshotListenOptions, onNext: (snap: DocumentSnapshot) => void, onError: (error: FirestoreError) => void) => Unsubscribe
 const mockOnSnapshotWithErrors = vi.mocked<DocumentListenWithErrors>(onSnapshot)
 const mockSetDoc = vi.mocked(setDoc)
 const mockAddDoc = vi.mocked(addDoc)
@@ -805,7 +805,7 @@ describe('subscribeToUserProfile', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockOnSnapshotWithErrors.mockImplementation((_ref, onNext, onError) => {
+    mockOnSnapshotWithErrors.mockImplementation((_ref, _options, onNext, onError) => {
       deliverSnapshot = onNext
       deliverError = onError
       return unsubscribe
@@ -823,6 +823,14 @@ describe('subscribeToUserProfile', () => {
 
     expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userProfiles', userId)
     expect(stop).toBe(unsubscribe)
+  })
+
+  // Without them, Firestore says nothing when the server agrees with a cached "no profile", which would then
+  // never count as settled
+  it('hears from the server even when it only confirms the cache', () => {
+    subscribe()
+
+    expect(mockOnSnapshotWithErrors).toHaveBeenCalledWith(expect.anything(), { includeMetadataChanges: true }, expect.any(Function), expect.any(Function))
   })
 
   it('passes each version of the profile on as it arrives', () => {

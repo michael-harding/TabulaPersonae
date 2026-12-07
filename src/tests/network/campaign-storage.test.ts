@@ -31,6 +31,7 @@ import {
   where,
   writeBatch,
   type FirestoreError,
+  type SnapshotListenOptions,
   type WriteBatch,
 } from "firebase/firestore"
 
@@ -59,6 +60,9 @@ const mockSetDoc = vi.mocked(setDoc)
 // handler; the fakes stand in for the snapshot classes, whose constructors are SDK-internal.
 type Listen = (ref: object, onNext: (snap: object) => void, onError: (error: Partial<FirestoreError>) => void) => () => void
 const mockOnSnapshot = vi.mocked(onSnapshot as unknown as Listen) // unknown: see above
+// A single campaign is listened to with options too
+type DocumentListen = (ref: object, options: SnapshotListenOptions, onNext: (snap: object) => void, onError: (error: Partial<FirestoreError>) => void) => () => void
+const mockDocumentListen = vi.mocked(onSnapshot as unknown as DocumentListen) // unknown: see above
 
 const fieldUpdates = () => mockUpdateDoc.mock.calls[0].slice(1)
 const segmentsOf = (path: unknown) => (path as { segments: string[] }).segments // unknown: a mocked FieldPath
@@ -157,9 +161,17 @@ describe("subscribeToCampaign", () => {
   const listen = () => {
     const callback = vi.fn<(snapshot: CampaignSnapshot) => void>()
     const unsubscribe = subscribeToCampaign("c1", callback)
-    const [, onNext, onError] = mockOnSnapshot.mock.calls[0]
-    return { callback, unsubscribe, onNext, onError }
+    const [, options, onNext, onError] = mockDocumentListen.mock.calls[0]
+    return { callback, unsubscribe, options, onNext, onError }
   }
+
+  // Without them, Firestore says nothing when the server agrees with a cached "missing", which would then be
+  // taken for offline for good
+  it("hears from the server even when it only confirms the cache", () => {
+    const { options } = listen()
+
+    expect(options).toEqual({ includeMetadataChanges: true })
+  })
 
   it("reports the campaign and whether it came from the cache", () => {
     const { callback, onNext } = listen()

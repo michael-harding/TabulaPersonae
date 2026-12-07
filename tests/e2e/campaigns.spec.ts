@@ -67,6 +67,20 @@ test.describe("Campaigns", () => {
     await context.close()
   })
 
+  // A page load reads the account's missing profile from the cache first, and the server only confirms it
+  test("a signed-in player with no display name can join from a link opened later", async ({ page }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const player = await createUser(testInfo, "player")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }])
+    await signIn(page, player)
+
+    await page.goto(`/campaign/${id}`)
+    await page.locator('[data-test="member-display-name-input"]').fill("Bo")
+    await page.locator('[data-test="join-campaign-button"]').click()
+
+    await expect(page.getByRole("heading", { level: 1, name: "Lost Mine" })).toBeVisible()
+  })
+
   test("two players adding NPCs at once both keep theirs", async ({ page, browser }, testInfo) => {
     const owner = await createUser(testInfo, "owner")
     const player = await createUser(testInfo, "player")

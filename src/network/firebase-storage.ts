@@ -301,6 +301,8 @@ export function subscribeToUserProfile(
     const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
     return onSnapshot(
       profileRef,
+      // Otherwise a cached "no profile" that the server confirms brings no second snapshot, so it never settles
+      { includeMetadataChanges: true },
       // An account that has never saved a profile has no document
       (snap) => callback(parseUserProfile(snap.exists() ? snap.data() : null), snap.exists() || !snap.metadata.fromCache),
       (error) => {
