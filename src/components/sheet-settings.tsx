@@ -1,5 +1,4 @@
-import { For, Show, createResource, createSignal, createUniqueId } from "solid-js"
-import QRCode from "qrcode"
+import { For, Show, createUniqueId } from "solid-js"
 import Settings2 from "lucide-solid/icons/settings-2"
 import Pipette from "lucide-solid/icons/pipette"
 import Share2 from "lucide-solid/icons/share-2"
@@ -7,10 +6,11 @@ import Share2 from "lucide-solid/icons/share-2"
 import type { Character } from "@/lib/character-types"
 import { Label } from "@/components/ui/label"
 import { SwitchButton } from "@/components/ui/switch-button"
+import { ShareLink } from "@/components/share-link"
 import { useAuth } from "@/lib/auth-context"
 import { SHEET_BACKGROUND_PRESETS } from "@/lib/sheet-background"
 import { normalizeHex, oklchToHex, readableOn, SHEET_COLOR_PRESETS } from "@/lib/sheet-color"
-import { cn, HOVER_ACCENT, TOUCH_TARGET, TOUCH_TARGET_BOX } from "@/lib/utils"
+import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 
 interface SettingsSectionProps {
   character: Character
@@ -163,10 +163,6 @@ export function SharingSection(props: SettingsSectionProps) {
 function SharingContent(props: SettingsSectionProps) {
   const headingId = createUniqueId()
   const shareUrl = () => (props.character.isPublic ? `${window.location.origin}/share/${props.character.id}` : null)
-  const [qrDataUrl] = createResource(shareUrl, (url) =>
-    QRCode.toDataURL(url, { width: 160, margin: 1 })
-  )
-  const [copied, setCopied] = createSignal(false)
 
   return (
     <section data-sem="sharing-section" aria-labelledby={headingId} class={SECTION}>
@@ -186,44 +182,13 @@ function SharingContent(props: SettingsSectionProps) {
       </div>
       <Show when={shareUrl()}>
         {(getUrl) => (
-          <div class="space-y-3">
-            <div class="flex items-center gap-2">
-              <input
-                type="text"
-                data-test="share-url-input"
-                readOnly
-                value={getUrl()}
-                aria-label="Share URL"
-                class="min-w-0 flex-1 h-9 rounded-md border border-input bg-background px-3 text-xs text-muted-foreground select-all"
-                onClick={(e) => e.currentTarget.select()}
-              />
-              <button
-                type="button"
-                data-test="share-url-copy-button"
-                aria-label="Copy share link"
-                class={cn(TOUCH_TARGET, HOVER_ACCENT, "h-9 px-3 rounded-md border text-xs transition-colors whitespace-nowrap")}
-                onClick={() => {
-                  navigator.clipboard.writeText(getUrl())
-                    .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
-                    .catch(() => {})
-                }}
-              >
-                {copied() ? "Copied!" : "Copy link"}
-              </button>
-            </div>
-            <Show when={qrDataUrl.error}>
-              <p role="alert" class="text-xs text-destructive-text">Failed to generate QR code.</p>
-            </Show>
-            <Show when={qrDataUrl()}>
-              <img
-                src={qrDataUrl()!}
-                alt="QR code for share link"
-                width={160}
-                height={160}
-                class="rounded-md border"
-              />
-            </Show>
-          </div>
+          <ShareLink
+            data-test="share-url"
+            url={getUrl()}
+            label="Share URL"
+            copyLabel="Copy share link"
+            qrAlt="QR code for share link"
+          />
         )}
       </Show>
     </section>
