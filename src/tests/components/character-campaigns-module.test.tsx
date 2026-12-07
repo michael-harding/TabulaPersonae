@@ -36,7 +36,7 @@ describe("CharacterCampaignsModule", () => {
   it("lists only the campaigns the character plays in, by name", () => {
     renderModule([campaign("b", "Storm King", "char-1"), campaign("c", "Other", "char-2"), campaign("a", "Lost Mine", "char-1")])
 
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Lost Mine", "Storm King"])
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Lost Mine", "Storm King"])
   })
 
   it("links to each of a campaign's tabs, opening in a new tab", () => {

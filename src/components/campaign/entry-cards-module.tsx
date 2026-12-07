@@ -84,7 +84,7 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
             {(entry) => (
               <article id={entryAnchor(props.kind, entry.id)} data-test={`${props.kind}-card-${entry.id}`} class="scroll-mt-4 space-y-1 rounded-lg border p-3">
                 <div class="flex items-start justify-between gap-2">
-                  <h3 class="font-medium">{entry.title}</h3>
+                  <h2 class="font-medium">{entry.title}</h2>
                   <Show when={!isReadOnly()}>
                     <div class="flex shrink-0 items-center">
                       <Tooltip content={`Edit ${config().singular}`}>

@@ -40,14 +40,14 @@ describe("PlayersModule", () => {
     it("shows the player's name as a smaller heading under the character's", () => {
       renderPlayers([card("p1", { playerName: "Ann", characterName: "Tordek" })])
 
-      expect(screen.getByTestId("player-character-name-p1").tagName).toBe("H3")
-      expect(screen.getByTestId("player-name-p1").tagName).toBe("H4")
+      expect(screen.getByTestId("player-character-name-p1").tagName).toBe("H2")
+      expect(screen.getByTestId("player-name-p1").tagName).toBe("H3")
     })
 
     it("makes the player's name the heading when there is no character", () => {
       renderPlayers([card("p1", { playerName: "Ann" })])
 
-      expect(screen.getByTestId("player-name-p1").tagName).toBe("H3")
+      expect(screen.getByTestId("player-name-p1").tagName).toBe("H2")
     })
 
     it("shows the class, subclass, level, background and Discord name", () => {

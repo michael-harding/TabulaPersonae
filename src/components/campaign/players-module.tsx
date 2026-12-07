@@ -53,12 +53,12 @@ function PlayerCard(props: { player: CampaignPlayer; onEdit: () => void; onDelet
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <Show when={props.player.characterName}>
-              <h3 data-test={`player-character-name-${props.player.id}`} class="font-semibold">{props.player.characterName}</h3>
+              <h2 data-test={`player-character-name-${props.player.id}`} class="font-semibold">{props.player.characterName}</h2>
             </Show>
             <Show when={props.player.playerName}>
               {/* A smaller heading than the character's, under it */}
               <Dynamic
-                component={props.player.characterName ? "h4" : "h3"}
+                component={props.player.characterName ? "h3" : "h2"}
                 data-test={`player-name-${props.player.id}`}
                 class={props.player.characterName ? "text-sm text-muted-foreground" : "font-semibold"}
               >

@@ -26,7 +26,7 @@ describe("EntryCardsModule", () => {
   it("lists the entries in their order", () => {
     renderNpcs([entry("b", 1, { title: "Sildar" }), entry("a", 0, { title: "Gundren" })])
 
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Gundren", "Sildar"])
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Gundren", "Sildar"])
   })
 
   it("gives each card an anchor for links to it", () => {
