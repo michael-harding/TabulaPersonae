@@ -682,7 +682,7 @@ export function ActionsModule(props: ActionsModuleProps) {
               <Chip variant="secondary">{actionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
-            <Show when={!isReadOnly && edit.isEditing()}>
+            <Show when={!isReadOnly() && edit.isEditing()}>
               <AddMenu data-test="add-action-button" kind="action" label="Add Action" onChoose={(choice) => setAdding({ choice, kind: 'action' })} />
             </Show>
           </div>
@@ -699,7 +699,7 @@ export function ActionsModule(props: ActionsModuleProps) {
               <Chip variant="secondary">{bonusActionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
-            <Show when={!isReadOnly && edit.isEditing()}>
+            <Show when={!isReadOnly() && edit.isEditing()}>
               <AddMenu data-test="add-bonus-action-button" kind="bonus-action" label="Add Bonus Action" onChoose={(choice) => setAdding({ choice, kind: 'bonus-action' })} />
             </Show>
           </div>
@@ -716,7 +716,7 @@ export function ActionsModule(props: ActionsModuleProps) {
               <Chip variant="secondary">{reactionEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
-            <Show when={!isReadOnly && edit.isEditing()}>
+            <Show when={!isReadOnly() && edit.isEditing()}>
               <AddMenu data-test="add-reaction-button" kind="reaction" label="Add Reaction" onChoose={(choice) => setAdding({ choice, kind: 'reaction' })} />
             </Show>
           </div>
@@ -733,7 +733,7 @@ export function ActionsModule(props: ActionsModuleProps) {
               <Chip variant="secondary">{otherEntries().length}</Chip>
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
-            <Show when={!isReadOnly && edit.isEditing()}>
+            <Show when={!isReadOnly() && edit.isEditing()}>
               <AddMenu data-test="add-other-button" kind="other" label="Add Other" onChoose={(choice) => setAdding({ choice, kind: 'other' })} />
             </Show>
           </div>

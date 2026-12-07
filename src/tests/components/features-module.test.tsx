@@ -3151,7 +3151,7 @@ describe("FeaturesModule", () => {
 
     function renderReadOnly(overrides: Partial<Character> = {}) {
       return render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <FeaturesModule character={makeCharacter(overrides)} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))

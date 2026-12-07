@@ -214,7 +214,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
               <Scale class="h-3 w-3" aria-hidden="true" />
               {totalWeight()} lbs
             </Chip>
-            <Show when={!isReadOnly}>
+            <Show when={!isReadOnly()}>
               <Button data-test="add-equipment-button" size="sm" class="gap-2" onClick={openAdd}>
                 <Plus class="h-4 w-4" aria-hidden="true" />
                 Add Item
@@ -229,7 +229,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
           <CalculatedValue data-test="carrying-capacity"
             label="Carrying Capacity"
             labelClass="sr-only"
-            editable={!isReadOnly}
+            editable={!isReadOnly()}
             class="text-xs"
             {...carryingCapacityField.binding()}
           />
@@ -251,7 +251,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
               <div class="text-center space-y-1">
                 <Label class="text-xs font-medium text-muted-foreground">{denom.toUpperCase()}</Label>
                 <Show
-                  when={!isReadOnly}
+                  when={!isReadOnly()}
                   fallback={
                     <div class="h-11 w-16 flex items-center justify-center border rounded-md text-sm font-medium">
                       {props.character.coins?.[denom] ?? 0}
@@ -312,7 +312,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
             <CalculatedValue data-test="attunement-limit"
               label="Attunement Limit"
               labelClass="sr-only"
-              editable={!isReadOnly}
+              editable={!isReadOnly()}
               class="text-xs"
               {...attunementLimitField.binding()}
             />
@@ -330,7 +330,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                   <div class="flex items-center justify-between border rounded-md px-3 py-2">
                     <div class="flex-1 min-w-0">
                       <div class="flex items-center gap-2 flex-wrap">
-                        <Show when={!isReadOnly} fallback={<span class="font-medium text-sm">{item.name}</span>}>
+                        <Show when={!isReadOnly()} fallback={<span class="font-medium text-sm">{item.name}</span>}>
                           <Tooltip content="Toggle equipped">
                             <Checkbox
                               data-test={`magic-item-toggle-equipped-${item.id}`}
@@ -356,7 +356,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                           <Chip variant="outline" class="text-xs capitalize">{item.rarity?.replace("-", " ")}</Chip>
                         </Show>
                         <Show when={item.requiresAttunement}>
-                          <Show when={!isReadOnly}>
+                          <Show when={!isReadOnly()}>
                             <Tooltip content="Toggle attuned">
                               <Checkbox data-test={`magic-item-toggle-attuned-${item.id}`} checked={item.attuned ?? false} onChange={() => toggleAttuned(item.id)} aria-label={`Toggle attuned: ${item.name}`} />
                             </Tooltip>
@@ -466,7 +466,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                                 min={0}
                                 max={effectiveEquipmentMaxUses(item)}
                                 onChange={(v) => updateItemUses(item.id, spentFromRemaining(v, effectiveEquipmentMaxUses(item)))}
-                                readOnly={isReadOnly}
+                                readOnly={isReadOnly()}
                                 aria-label={`${item.name} uses remaining`}
                               />
                             }
@@ -481,13 +481,13 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                               availableTitle={item.type === "consumable" ? "Available (click to use)" : "Charge available (click to use)"}
                               usedLabel={item.type === "consumable" ? "Used" : "Charge spent"}
                               availableLabel={item.type === "consumable" ? "Available" : "Charge available"}
-                              readOnly={isReadOnly}
+                              readOnly={isReadOnly()}
                             />
                           </Show>
                         </div>
                       </Show>
                     </div>
-                    <Show when={!isReadOnly}>
+                    <Show when={!isReadOnly()}>
                       <div class="flex items-center gap-2 shrink-0 ml-2">
                         <Tooltip content={`Edit ${item.name}`}>
                           <Button data-test={`magic-item-edit-${item.id}`} variant="ghost" size="sm" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
@@ -527,7 +527,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                       <div class="flex-1">
                         <div class="flex items-center gap-2 flex-wrap">
                           <div class="flex items-center gap-2">
-                            <Show when={!isReadOnly} fallback={<h3 data-test={`equipment-item-name-${item.id}`} class="font-medium">{item.name}</h3>}>
+                            <Show when={!isReadOnly()} fallback={<h3 data-test={`equipment-item-name-${item.id}`} class="font-medium">{item.name}</h3>}>
                               <Tooltip content="Toggle equipped">
                                 <Checkbox
                                   data-test={`equipment-toggle-equipped-${item.id}`}
@@ -577,7 +577,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                         </Show>
                         <ItemAdvantageLines item={item} />
                       </div>
-                      <Show when={!isReadOnly}>
+                      <Show when={!isReadOnly()}>
                         <div class="flex items-center gap-2">
                           <Tooltip content={`Edit ${item.name}`}>
                             <Button data-test={`equipment-edit-${item.id}`} variant="ghost" size="sm" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
@@ -598,7 +598,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                         <div class="flex items-center gap-2">
                           <Label class="text-xs">Qty:</Label>
                           <Show
-                            when={!isReadOnly}
+                            when={!isReadOnly()}
                             fallback={<span class="w-8 text-center">{item.quantity}</span>}
                           >
                             <InlineStepper
@@ -628,7 +628,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                               min={0}
                               max={effectiveEquipmentMaxUses(item)}
                               onChange={(v) => updateItemUses(item.id, spentFromRemaining(v, effectiveEquipmentMaxUses(item)))}
-                              readOnly={isReadOnly}
+                              readOnly={isReadOnly()}
                               aria-label={`${item.name} uses remaining`}
                             />
                           }
@@ -643,7 +643,7 @@ export function EquipmentInventoryModule(props: EquipmentInventoryModuleProps) {
                             availableTitle="Available (click to use)"
                             usedLabel="Used"
                             availableLabel="Available"
-                            readOnly={isReadOnly}
+                            readOnly={isReadOnly()}
                           />
                         </Show>
                       </div>

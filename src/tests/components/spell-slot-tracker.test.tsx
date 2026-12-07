@@ -116,7 +116,7 @@ describe("SpellSlotTracker", () => {
   describe("readOnly mode", () => {
     it("renders pips as non-interactive spans (no buttons) when readOnly context is active", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <SpellSlotTracker
             slots={makeSpellSlots({ 1: { total: 3, used: 1 } })}
             onToggle={vi.fn()}
@@ -131,7 +131,7 @@ describe("SpellSlotTracker", () => {
 
     it("still renders the level label when readOnly", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <SpellSlotTracker
             slots={makeSpellSlots({ 2: { total: 2, used: 0 } })}
             onToggle={vi.fn()}

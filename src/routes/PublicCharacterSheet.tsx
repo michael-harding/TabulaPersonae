@@ -85,7 +85,7 @@ export default function PublicCharacterSheet() {
         }
       >
         {(getChar) => (
-          <ReadOnlyProvider value={true}>
+          <ReadOnlyProvider value={() => true}>
             <div data-sem="public-character-sheet-route" class="bg-background">
               <StatsBar character={getChar()} />
 

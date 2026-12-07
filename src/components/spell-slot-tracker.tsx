@@ -29,7 +29,7 @@ export function SpellSlotTracker(props: SpellSlotTrackerProps) {
                   total={slots().total}
                   used={slots().used}
                   onToggle={(newUsed) => props.onToggle(level, newUsed)}
-                  readOnly={isReadOnly}
+                  readOnly={isReadOnly()}
                 />
               </div>
             </Show>

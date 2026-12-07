@@ -139,13 +139,13 @@ export function SpellsModule(props: SpellsModuleProps) {
   const spellSlots = createMemo(() => getSpellSlots(props.character))
 
   const handleSaveSpellSlotsFeature = (saved: Feature) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     props.onUpdate(withFeatureSaved(props.character, saved))
     setSlotsFeatureModal(null)
   }
 
   const handleSaveSpell = (saved: Spell) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     const exists = safeSpells().some((s) => s.id === saved.id)
     props.onUpdate(withSpells(props.character, exists ? safeSpells().map((s) => (s.id === saved.id ? saved : s)) : [...safeSpells(), saved]))
     setIsAddModalOpen(false)
@@ -153,17 +153,17 @@ export function SpellsModule(props: SpellsModuleProps) {
   }
 
   const handleDeleteSpell = (spellId: string) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     props.onUpdate(withSpellDeleted(props.character, spellId))
   }
 
   const togglePrepared = (spellId: string) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     props.onUpdate(withSpells(props.character, safeSpells().map((spell) => (spell.id === spellId ? { ...spell, prepared: !spell.prepared } : spell))))
   }
 
   const toggleKnown = (spellId: string) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     props.onUpdate(withSpells(props.character, safeSpells().map((spell) =>
       spell.id === spellId
         ? { ...spell, known: !spell.known, prepared: spell.known ? false : spell.prepared }
@@ -192,7 +192,7 @@ export function SpellsModule(props: SpellsModuleProps) {
               <div class="flex items-center gap-2">
                 <span class="text-sm font-medium text-muted-foreground">Spellcasting Class:</span>
                 <Show
-                  when={!isReadOnly}
+                  when={!isReadOnly()}
                   fallback={<span class="text-sm">{props.character.spellcastingClass || ""}</span>}
                 >
                   <Input
@@ -256,7 +256,7 @@ export function SpellsModule(props: SpellsModuleProps) {
               <Circle class="h-5 w-5 text-primary" aria-hidden="true" />
               Spell Slots
             </h2>
-            <Show when={!isReadOnly}>
+            <Show when={!isReadOnly()}>
               <Button data-test="edit-spell-slots-button" variant="outline" size="sm" class="gap-1" onClick={() => setSlotsFeatureModal({ feature: findSpellcastingFeature(props.character) ?? null })}>
                 <Settings class="h-3 w-3" aria-hidden="true" />
                 Edit Slots
@@ -269,7 +269,7 @@ export function SpellsModule(props: SpellsModuleProps) {
           <Show when={allSlotsEmpty()}>
             <div class="text-center py-4 text-muted-foreground">
               <p>No spell slots configured.</p>
-              <Show when={!isReadOnly}>
+              <Show when={!isReadOnly()}>
                 <p class="text-sm">Click "Edit Slots" to add spell slots for your character.</p>
               </Show>
             </div>
@@ -281,7 +281,7 @@ export function SpellsModule(props: SpellsModuleProps) {
             <BookOpen class="h-5 w-5 text-primary" aria-hidden="true" />
             Spell List
           </h2>
-          <Show when={!isReadOnly}>
+          <Show when={!isReadOnly()}>
             <Button data-test="add-spell-button" variant="outline" size="sm" class="gap-1" onClick={() => setIsAddModalOpen(true)}>
               <Plus class="h-3 w-3" aria-hidden="true" />
               Add Spell
@@ -329,7 +329,7 @@ export function SpellsModule(props: SpellsModuleProps) {
                               <div class="border rounded-lg p-3 space-y-1">
                                 <div class="flex items-start justify-between gap-4">
                                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                    <Show when={!isReadOnly} fallback={<h3 data-test={`spell-name-${spell.id}`} class="font-medium">{spell.name}</h3>}>
+                                    <Show when={!isReadOnly()} fallback={<h3 data-test={`spell-name-${spell.id}`} class="font-medium">{spell.name}</h3>}>
                                       <Show when={spell.level === 0}>
                                         <Tooltip content={alwaysPrepared(spell) ? alwaysPreparedTooltip(sourcesOf(spell), true) : "Known"}>
                                           <Checkbox
@@ -372,7 +372,7 @@ export function SpellsModule(props: SpellsModuleProps) {
                                     </Show>
                                     <SpellGrantChips data-test={`spell-granted-${spell.id}`} sources={sourcesOf(spell)} />
                                   </div>
-                                  <Show when={!isReadOnly}>
+                                  <Show when={!isReadOnly()}>
                                     <div class="flex shrink-0 items-center gap-2">
                                       <Tooltip content="Edit spell">
                                         <Button data-test={`edit-spell-${spell.id}`} variant="ghost" size="sm" aria-label={`Edit ${spell.name}`} onClick={() => setEditingSpell(spell)}>

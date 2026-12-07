@@ -857,7 +857,7 @@ describe("ActionCard", () => {
     })
 
     it("has no end button on a read-only sheet", () => {
-      render(() => <ReadOnlyProvider value={true}><ActionCard {...spellProps({ inEffect: true })} /></ReadOnlyProvider>)
+      render(() => <ReadOnlyProvider value={() => true}><ActionCard {...spellProps({ inEffect: true })} /></ReadOnlyProvider>)
       expect(screen.queryByRole("button", { name: "End Bless" })).not.toBeInTheDocument()
     })
 
@@ -913,7 +913,7 @@ describe("ActionCard", () => {
     })
 
     it("has only a read-only tracker on a read-only sheet", () => {
-      render(() => <ReadOnlyProvider value={true}><ActionCard {...rageProps()} /></ReadOnlyProvider>)
+      render(() => <ReadOnlyProvider value={() => true}><ActionCard {...rageProps()} /></ReadOnlyProvider>)
       expect(screen.queryByRole("button", { name: "Use Rage" })).not.toBeInTheDocument()
       expect(screen.getAllByRole("img", { name: "Charge available" })).toHaveLength(2)
     })
@@ -1124,7 +1124,7 @@ describe("ActionCard", () => {
   describe("readOnly mode", () => {
     function renderReadOnly(props: Partial<ActionCardProps> = {}) {
       return render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <ActionCard {...makeProps(props)} />
         </ReadOnlyProvider>
       ))
