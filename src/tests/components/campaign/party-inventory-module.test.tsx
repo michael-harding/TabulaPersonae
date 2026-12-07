@@ -33,6 +33,15 @@ describe("PartyInventoryModule", () => {
     expect(screen.queryByTestId("equipment-toggle-equipped-a")).not.toBeInTheDocument()
   })
 
+  it("shows the Magic Items heading only once the party has a magic item", () => {
+    const { receiveItems } = renderInventory([item("a", 0)])
+    expect(screen.queryByTestId("magic-items-section")).not.toBeInTheDocument()
+
+    receiveItems([item("a", 0), item("b", 1, { name: "Wand", magic: true })])
+
+    expect(screen.getByTestId("magic-items-section")).toHaveTextContent("Wand")
+  })
+
   it("adds an item after the others, unequipped", () => {
     renderInventory([item("a", 3)])
 

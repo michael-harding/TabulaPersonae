@@ -117,6 +117,9 @@ export function InventoryPanel(props: InventoryPanelProps) {
     return safeEquipment().filter((item) => item.name.toLowerCase().includes(term) || item.description?.toLowerCase().includes(term))
   }
   const filteredMagicItems = () => matchingItems().filter((item) => item.magic)
+  // A character's attunement sits under the heading, so it always shows. A party with no magic items has
+  // nothing to put there, and the empty heading would read as the label of the items below it.
+  const showMagicItems = () => !partyMode() || props.equipment.some((item) => item.magic)
   const filteredEquipment = () => matchingItems().filter((item) => !item.magic)
   const onlyMagicItemsMatch = () => searchTerm() !== "" && filteredEquipment().length === 0 && filteredMagicItems().length > 0
   const totalWeight = () => roundToOneDecimal(safeEquipment().reduce((total, item) => total + (item.weight || 0) * item.quantity, 0))
@@ -239,199 +242,201 @@ export function InventoryPanel(props: InventoryPanelProps) {
           </div>
         </Show>
 
-        <div data-sem="magic-items-section" data-test="magic-items-section">
-          <h2 class="font-semibold text-sm flex items-center gap-2 mb-2">
-            <Gem class="h-4 w-4 text-primary" aria-hidden="true" />
-            Magic Items
-          </h2>
-          {props.attunementRow}
-          <Show when={filteredMagicItems().length > 0}>
-            <div class="space-y-2">
-              <For each={filteredMagicItems()}>
-                {(item) => (
-                  <div class="flex items-center justify-between border rounded-md px-3 py-2">
-                    <div class="flex-1 min-w-0">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <Show when={!isReadOnly() && !partyMode()} fallback={<span class="font-medium text-sm">{item.name}</span>}>
-                          <Tooltip content="Toggle equipped">
-                            <Checkbox
-                              data-test={`magic-item-toggle-equipped-${item.id}`}
-                              checked={item.equipped ?? false}
-                              onChange={() => toggleEquipped(item.id)}
-                              aria-label={`Toggle equipped: ${item.name}`}
-                              flush
-                              label={item.name}
-                              labelClass="font-medium text-sm cursor-pointer select-none"
-                            />
-                          </Tooltip>
-                        </Show>
-                        <Show when={item.type && item.type !== "other"}>
-                          <Chip variant="outline" class="text-xs capitalize">{item.type}</Chip>
-                        </Show>
-                        <Show when={item.actionKind}>
-                          <Chip variant="outline" class="text-xs flex items-center gap-1">
-                            <Zap class="h-3 w-3" aria-hidden="true" />
-                            {ACTION_KIND_LABELS[item.actionKind!]}
-                          </Chip>
-                        </Show>
-                        <Show when={item.rarity}>
-                          <Chip variant="outline" class="text-xs capitalize">{item.rarity?.replace("-", " ")}</Chip>
-                        </Show>
-                        <Show when={item.requiresAttunement && !partyMode()}>
-                          <Show when={!isReadOnly()}>
-                            <Tooltip content="Toggle attuned">
-                              <Checkbox data-test={`magic-item-toggle-attuned-${item.id}`} checked={item.attuned ?? false} onChange={() => toggleAttuned(item.id)} aria-label={`Toggle attuned: ${item.name}`} />
+        <Show when={showMagicItems()}>
+          <div data-sem="magic-items-section" data-test="magic-items-section">
+            <h2 class="font-semibold text-sm flex items-center gap-2 mb-2">
+              <Gem class="h-4 w-4 text-primary" aria-hidden="true" />
+              Magic Items
+            </h2>
+            {props.attunementRow}
+            <Show when={filteredMagicItems().length > 0}>
+              <div class="space-y-2">
+                <For each={filteredMagicItems()}>
+                  {(item) => (
+                    <div class="flex items-center justify-between border rounded-md px-3 py-2">
+                      <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <Show when={!isReadOnly() && !partyMode()} fallback={<span class="font-medium text-sm">{item.name}</span>}>
+                            <Tooltip content="Toggle equipped">
+                              <Checkbox
+                                data-test={`magic-item-toggle-equipped-${item.id}`}
+                                checked={item.equipped ?? false}
+                                onChange={() => toggleEquipped(item.id)}
+                                aria-label={`Toggle equipped: ${item.name}`}
+                                flush
+                                label={item.name}
+                                labelClass="font-medium text-sm cursor-pointer select-none"
+                              />
                             </Tooltip>
                           </Show>
-                          <Show when={item.attuned}>
-                            <Chip variant="secondary" class="text-xs">Attuned</Chip>
+                          <Show when={item.type && item.type !== "other"}>
+                            <Chip variant="outline" class="text-xs capitalize">{item.type}</Chip>
                           </Show>
-                        </Show>
-                        <Show when={item.equipped}>
-                          <Chip variant="secondary" class="text-xs">Equipped</Chip>
-                        </Show>
-                      </div>
-                      <Show when={item.weaponStats}>
-                        <p class="text-xs text-muted-foreground mt-1">
-                          {item.weaponStats!.damage} {item.weaponStats!.damageType} · {item.weaponStats!.weaponRange}
-                        </p>
-                      </Show>
-                      <Show when={item.armorStats}>
-                        <p class="text-xs text-muted-foreground mt-1">
-                          {item.armorStats!.armorType === "shield" ? "AC +2 · shield" : `AC ${item.armorStats!.baseAC} · ${item.armorStats!.armorType}`}
-                        </p>
-                      </Show>
-                      <Show when={item.description}>
-                        <MarkdownContent text={item.description!} class="text-xs text-muted-foreground line-clamp-1" />
-                      </Show>
-                      <Show when={hasOtherModifierFields(item.modifiers)}>
-                        <div class={`text-xs mt-1 flex flex-wrap gap-x-2 gap-y-0.5 ${partyMode() ? "text-muted-foreground" : isItemModifierActive(item) ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground italic"}`}>
-                          <Show when={item.modifiers?.armorClass}>
-                            <span>AC {formatModifier(item.modifiers!.armorClass!)}</span>
+                          <Show when={item.actionKind}>
+                            <Chip variant="outline" class="text-xs flex items-center gap-1">
+                              <Zap class="h-3 w-3" aria-hidden="true" />
+                              {ACTION_KIND_LABELS[item.actionKind!]}
+                            </Chip>
                           </Show>
-                          <Show when={item.modifiers?.initiative}>
-                            <span>Init {formatModifier(item.modifiers!.initiative!)}</span>
+                          <Show when={item.rarity}>
+                            <Chip variant="outline" class="text-xs capitalize">{item.rarity?.replace("-", " ")}</Chip>
                           </Show>
-                          <Show when={item.modifiers?.weaponBonus}>
-                            <span>Atk &amp; Dmg {formatModifier(item.modifiers!.weaponBonus!)}</span>
+                          <Show when={item.requiresAttunement && !partyMode()}>
+                            <Show when={!isReadOnly()}>
+                              <Tooltip content="Toggle attuned">
+                                <Checkbox data-test={`magic-item-toggle-attuned-${item.id}`} checked={item.attuned ?? false} onChange={() => toggleAttuned(item.id)} aria-label={`Toggle attuned: ${item.name}`} />
+                              </Tooltip>
+                            </Show>
+                            <Show when={item.attuned}>
+                              <Chip variant="secondary" class="text-xs">Attuned</Chip>
+                            </Show>
                           </Show>
-                          <For each={Object.entries(item.modifiers?.savingThrows ?? {})}>
-                            {([ability, bonus]) => <span>{ABILITY_ABBREVIATIONS[ability as keyof AbilityScores]} Save {formatModifier(bonus as number)}</span>}
-                          </For>
-                          <For each={Object.entries(item.modifiers?.abilityScores ?? {})}>
-                            {([ability, bonus]) => <span>{ABILITY_ABBREVIATIONS[ability as keyof AbilityScores]} {formatModifier(bonus as number)}</span>}
-                          </For>
-                          <For each={Object.entries(item.modifiers?.abilityScoreFloors ?? {})}>
-                            {([ability, floor]) => <span>{ABILITY_ABBREVIATIONS[ability as keyof AbilityScores]} floor {floor as number}</span>}
-                          </For>
-                          <For each={Object.entries(item.modifiers?.abilityScoreMaxCaps ?? {})}>
-                            {([ability, cap]) => <span>{ABILITY_ABBREVIATIONS[ability as keyof AbilityScores]} max {cap as number}</span>}
-                          </For>
-                          <Show when={(item.modifiers?.resistances?.length ?? 0) > 0}>
-                            <span>Resist: {item.modifiers!.resistances!.join(", ")}</span>
-                          </Show>
-                          <Show when={(item.modifiers?.immunities?.length ?? 0) > 0}>
-                            <span>Immune: {item.modifiers!.immunities!.join(", ")}</span>
-                          </Show>
-                          <Show when={(item.modifiers?.vulnerabilities?.length ?? 0) > 0}>
-                            <span>Vulnerable: {item.modifiers!.vulnerabilities!.join(", ")}</span>
-                          </Show>
-                          <Show when={(item.modifiers?.conditionImmunities?.length ?? 0) > 0}>
-                            <span>Condition Immune: {item.modifiers!.conditionImmunities!.join(", ")}</span>
-                          </Show>
-                          <For each={Object.entries(item.modifiers?.senses ?? {})}>
-                            {([sense, ft]) => <span>{SENSE_LABELS[sense as SenseType]} +{ft as number} ft</span>}
-                          </For>
-                          <Show when={item.modifiers?.speed}>
-                            <span>Speed {formatModifier(item.modifiers!.speed!)} ft</span>
-                          </Show>
-                          <Show when={item.modifiers?.flySpeed}>
-                            <span>Fly {item.modifiers!.flySpeed!} ft</span>
-                          </Show>
-                          <Show when={item.modifiers?.swimSpeed}>
-                            <span>Swim {item.modifiers!.swimSpeed!} ft</span>
-                          </Show>
-                          <Show when={item.modifiers?.climbSpeed}>
-                            <span>Climb {item.modifiers!.climbSpeed!} ft</span>
-                          </Show>
-                          <Show when={item.modifiers?.burrowSpeed}>
-                            <span>Burrow {item.modifiers!.burrowSpeed!} ft</span>
-                          </Show>
-                          <Show when={item.modifiers?.carryingCapacityBonus}>
-                            <span>Capacity {formatModifier(item.modifiers!.carryingCapacityBonus!)} lbs</span>
-                          </Show>
-                          <Show when={item.modifiers?.carryingCapacityMultiplier}>
-                            <span>Capacity x{item.modifiers!.carryingCapacityMultiplier!}</span>
-                          </Show>
-                          <Show when={(item.modifiers?.languages?.length ?? 0) > 0}>
-                            <span>Languages: {item.modifiers!.languages!.join(", ")}</span>
-                          </Show>
-                          <Show when={(item.modifiers?.proficiencies?.length ?? 0) > 0}>
-                            <span>Proficiencies: {item.modifiers!.proficiencies!.join(", ")}</span>
-                          </Show>
-                          <Show when={(item.modifiers?.grantedSpells?.length ?? 0) > 0}>
-                            <span>Spells: {item.modifiers!.grantedSpells!.map((grant) => spellNameResolver([...props.spells])(grant.spellId)).join(", ")}</span>
-                          </Show>
-                          <Show when={!partyMode() && !isItemModifierActive(item)}>
-                            <span>(inactive)</span>
+                          <Show when={item.equipped}>
+                            <Chip variant="secondary" class="text-xs">Equipped</Chip>
                           </Show>
                         </div>
-                      </Show>
-                      <ItemAdvantageLines item={item} partyMode={partyMode()} />
-                      <Show when={effectiveEquipmentMaxUses(item) > 0}>
-                        <div class="mt-1">
-                          <Show
-                            when={effectiveEquipmentMaxUses(item) <= 5}
-                            fallback={
-                              <StepperInput data-test={`magic-item-uses-stepper-${item.id}`}
-                                value={remainingUses(effectiveEquipmentUses(item), effectiveEquipmentMaxUses(item))}
-                                min={0}
-                                max={effectiveEquipmentMaxUses(item)}
-                                onChange={(v) => updateItemUses(item.id, spentFromRemaining(v, effectiveEquipmentMaxUses(item)))}
+                        <Show when={item.weaponStats}>
+                          <p class="text-xs text-muted-foreground mt-1">
+                            {item.weaponStats!.damage} {item.weaponStats!.damageType} · {item.weaponStats!.weaponRange}
+                          </p>
+                        </Show>
+                        <Show when={item.armorStats}>
+                          <p class="text-xs text-muted-foreground mt-1">
+                            {item.armorStats!.armorType === "shield" ? "AC +2 · shield" : `AC ${item.armorStats!.baseAC} · ${item.armorStats!.armorType}`}
+                          </p>
+                        </Show>
+                        <Show when={item.description}>
+                          <MarkdownContent text={item.description!} class="text-xs text-muted-foreground line-clamp-1" />
+                        </Show>
+                        <Show when={hasOtherModifierFields(item.modifiers)}>
+                          <div class={`text-xs mt-1 flex flex-wrap gap-x-2 gap-y-0.5 ${partyMode() ? "text-muted-foreground" : isItemModifierActive(item) ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground italic"}`}>
+                            <Show when={item.modifiers?.armorClass}>
+                              <span>AC {formatModifier(item.modifiers!.armorClass!)}</span>
+                            </Show>
+                            <Show when={item.modifiers?.initiative}>
+                              <span>Init {formatModifier(item.modifiers!.initiative!)}</span>
+                            </Show>
+                            <Show when={item.modifiers?.weaponBonus}>
+                              <span>Atk &amp; Dmg {formatModifier(item.modifiers!.weaponBonus!)}</span>
+                            </Show>
+                            <For each={Object.entries(item.modifiers?.savingThrows ?? {})}>
+                              {([ability, bonus]) => <span>{ABILITY_ABBREVIATIONS[ability as keyof AbilityScores]} Save {formatModifier(bonus as number)}</span>}
+                            </For>
+                            <For each={Object.entries(item.modifiers?.abilityScores ?? {})}>
+                              {([ability, bonus]) => <span>{ABILITY_ABBREVIATIONS[ability as keyof AbilityScores]} {formatModifier(bonus as number)}</span>}
+                            </For>
+                            <For each={Object.entries(item.modifiers?.abilityScoreFloors ?? {})}>
+                              {([ability, floor]) => <span>{ABILITY_ABBREVIATIONS[ability as keyof AbilityScores]} floor {floor as number}</span>}
+                            </For>
+                            <For each={Object.entries(item.modifiers?.abilityScoreMaxCaps ?? {})}>
+                              {([ability, cap]) => <span>{ABILITY_ABBREVIATIONS[ability as keyof AbilityScores]} max {cap as number}</span>}
+                            </For>
+                            <Show when={(item.modifiers?.resistances?.length ?? 0) > 0}>
+                              <span>Resist: {item.modifiers!.resistances!.join(", ")}</span>
+                            </Show>
+                            <Show when={(item.modifiers?.immunities?.length ?? 0) > 0}>
+                              <span>Immune: {item.modifiers!.immunities!.join(", ")}</span>
+                            </Show>
+                            <Show when={(item.modifiers?.vulnerabilities?.length ?? 0) > 0}>
+                              <span>Vulnerable: {item.modifiers!.vulnerabilities!.join(", ")}</span>
+                            </Show>
+                            <Show when={(item.modifiers?.conditionImmunities?.length ?? 0) > 0}>
+                              <span>Condition Immune: {item.modifiers!.conditionImmunities!.join(", ")}</span>
+                            </Show>
+                            <For each={Object.entries(item.modifiers?.senses ?? {})}>
+                              {([sense, ft]) => <span>{SENSE_LABELS[sense as SenseType]} +{ft as number} ft</span>}
+                            </For>
+                            <Show when={item.modifiers?.speed}>
+                              <span>Speed {formatModifier(item.modifiers!.speed!)} ft</span>
+                            </Show>
+                            <Show when={item.modifiers?.flySpeed}>
+                              <span>Fly {item.modifiers!.flySpeed!} ft</span>
+                            </Show>
+                            <Show when={item.modifiers?.swimSpeed}>
+                              <span>Swim {item.modifiers!.swimSpeed!} ft</span>
+                            </Show>
+                            <Show when={item.modifiers?.climbSpeed}>
+                              <span>Climb {item.modifiers!.climbSpeed!} ft</span>
+                            </Show>
+                            <Show when={item.modifiers?.burrowSpeed}>
+                              <span>Burrow {item.modifiers!.burrowSpeed!} ft</span>
+                            </Show>
+                            <Show when={item.modifiers?.carryingCapacityBonus}>
+                              <span>Capacity {formatModifier(item.modifiers!.carryingCapacityBonus!)} lbs</span>
+                            </Show>
+                            <Show when={item.modifiers?.carryingCapacityMultiplier}>
+                              <span>Capacity x{item.modifiers!.carryingCapacityMultiplier!}</span>
+                            </Show>
+                            <Show when={(item.modifiers?.languages?.length ?? 0) > 0}>
+                              <span>Languages: {item.modifiers!.languages!.join(", ")}</span>
+                            </Show>
+                            <Show when={(item.modifiers?.proficiencies?.length ?? 0) > 0}>
+                              <span>Proficiencies: {item.modifiers!.proficiencies!.join(", ")}</span>
+                            </Show>
+                            <Show when={(item.modifiers?.grantedSpells?.length ?? 0) > 0}>
+                              <span>Spells: {item.modifiers!.grantedSpells!.map((grant) => spellNameResolver([...props.spells])(grant.spellId)).join(", ")}</span>
+                            </Show>
+                            <Show when={!partyMode() && !isItemModifierActive(item)}>
+                              <span>(inactive)</span>
+                            </Show>
+                          </div>
+                        </Show>
+                        <ItemAdvantageLines item={item} partyMode={partyMode()} />
+                        <Show when={effectiveEquipmentMaxUses(item) > 0}>
+                          <div class="mt-1">
+                            <Show
+                              when={effectiveEquipmentMaxUses(item) <= 5}
+                              fallback={
+                                <StepperInput data-test={`magic-item-uses-stepper-${item.id}`}
+                                  value={remainingUses(effectiveEquipmentUses(item), effectiveEquipmentMaxUses(item))}
+                                  min={0}
+                                  max={effectiveEquipmentMaxUses(item)}
+                                  onChange={(v) => updateItemUses(item.id, spentFromRemaining(v, effectiveEquipmentMaxUses(item)))}
+                                  readOnly={isReadOnly()}
+                                  aria-label={`${item.name} uses remaining`}
+                                />
+                              }
+                            >
+                              <PipTracker
+                                data-test={`magic-item-uses-${item.id}`}
+                                icon={Backpack}
+                                total={effectiveEquipmentMaxUses(item)}
+                                used={effectiveEquipmentUses(item)}
+                                onToggle={(v) => updateItemUses(item.id, v)}
+                                usedTitle={item.type === "consumable" ? "Used (click to restore)" : "Charge spent (click to restore)"}
+                                availableTitle={item.type === "consumable" ? "Available (click to use)" : "Charge available (click to use)"}
+                                usedLabel={item.type === "consumable" ? "Used" : "Charge spent"}
+                                availableLabel={item.type === "consumable" ? "Available" : "Charge available"}
                                 readOnly={isReadOnly()}
-                                aria-label={`${item.name} uses remaining`}
                               />
-                            }
-                          >
-                            <PipTracker
-                              data-test={`magic-item-uses-${item.id}`}
-                              icon={Backpack}
-                              total={effectiveEquipmentMaxUses(item)}
-                              used={effectiveEquipmentUses(item)}
-                              onToggle={(v) => updateItemUses(item.id, v)}
-                              usedTitle={item.type === "consumable" ? "Used (click to restore)" : "Charge spent (click to restore)"}
-                              availableTitle={item.type === "consumable" ? "Available (click to use)" : "Charge available (click to use)"}
-                              usedLabel={item.type === "consumable" ? "Used" : "Charge spent"}
-                              availableLabel={item.type === "consumable" ? "Available" : "Charge available"}
-                              readOnly={isReadOnly()}
-                            />
-                          </Show>
+                            </Show>
+                          </div>
+                        </Show>
+                      </div>
+                      <Show when={!isReadOnly()}>
+                        <div class="flex items-center gap-2 shrink-0 ml-2">
+                          <Tooltip content={`Edit ${item.name}`}>
+                            <Button data-test={`magic-item-edit-${item.id}`} variant="ghost" size="sm" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
+                              <Edit class="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          </Tooltip>
+                          <Tooltip content={`Delete ${item.name}`}>
+                            <ConfirmButton data-test={`magic-item-delete-${item.id}`} variant="ghost" size="sm" verb="Delete" subject={item.name} onConfirm={() => handleDeleteItem(item.id)}>
+                              <Trash2 class="h-4 w-4" aria-hidden="true" />
+                            </ConfirmButton>
+                          </Tooltip>
                         </div>
                       </Show>
                     </div>
-                    <Show when={!isReadOnly()}>
-                      <div class="flex items-center gap-2 shrink-0 ml-2">
-                        <Tooltip content={`Edit ${item.name}`}>
-                          <Button data-test={`magic-item-edit-${item.id}`} variant="ghost" size="sm" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
-                            <Edit class="h-4 w-4" aria-hidden="true" />
-                          </Button>
-                        </Tooltip>
-                        <Tooltip content={`Delete ${item.name}`}>
-                          <ConfirmButton data-test={`magic-item-delete-${item.id}`} variant="ghost" size="sm" verb="Delete" subject={item.name} onConfirm={() => handleDeleteItem(item.id)}>
-                            <Trash2 class="h-4 w-4" aria-hidden="true" />
-                          </ConfirmButton>
-                        </Tooltip>
-                      </div>
-                    </Show>
-                  </div>
-                )}
-              </For>
-            </div>
-          </Show>
-        </div>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </div>
+        </Show>
 
         <Show when={!onlyMagicItemsMatch()}>
-          <Separator />
+          <Show when={showMagicItems()}><Separator /></Show>
 
           <div class="space-y-2">
             <Show
