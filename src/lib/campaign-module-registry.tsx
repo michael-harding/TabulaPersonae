@@ -4,6 +4,7 @@ import type { CampaignModuleId } from "@/lib/campaign-types"
 import { CampaignSettingModule } from "@/components/campaign/campaign-setting-module"
 import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
 import { InitiativeModule } from "@/components/campaign/initiative-module"
+import { PartyInventoryModule } from "@/components/campaign/party-inventory-module"
 import { PlayersModule } from "@/components/campaign/players-module"
 import { SessionNotesModule } from "@/components/campaign/session-notes-module"
 
@@ -11,8 +12,7 @@ import { SessionNotesModule } from "@/components/campaign/session-notes-module"
 export interface CampaignModuleDefinition {
   label: string
   description: string
-  // undefined: not built yet
-  render?: () => JSXElement
+  render: () => JSXElement
 }
 
 export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDefinition> = {
@@ -54,6 +54,7 @@ export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDe
   "party-inventory": {
     label: "Party Inventory",
     description: "Items and coins the party shares",
+    render: () => <PartyInventoryModule />,
   },
 }
 

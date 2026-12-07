@@ -100,7 +100,7 @@ function CampaignSheet() {
                   <TabsContent value={tab.id}>
                     <div class="space-y-6">
                       <For each={tab.modules}>
-                        {(moduleId) => CAMPAIGN_MODULE_REGISTRY[moduleId].render?.()}
+                        {(moduleId) => CAMPAIGN_MODULE_REGISTRY[moduleId].render()}
                       </For>
                     </div>
                   </TabsContent>
