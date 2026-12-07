@@ -1,9 +1,12 @@
+import { createDefaultCharacter } from "@/lib/character-types"
 import {
   CAMPAIGN_MODULE_IDS,
   DEFAULT_CAMPAIGN_TAB_CONFIG,
   createDefaultCampaign,
   createPlayer,
   campaignIdFromInvite,
+  characterSnapshot,
+  staleSnapshotFields,
   nextOrder,
   parseCampaign,
   parseCampaignSession,
@@ -76,6 +79,32 @@ describe("campaignIdFromInvite", () => {
     ["text with a slash", "abc/123"],
   ])("refuses %s", (_, raw) => {
     expect(campaignIdFromInvite(raw)).toBeNull()
+  })
+})
+
+describe("characterSnapshot", () => {
+  it("copies what a card shows of the character", () => {
+    const character = { ...createDefaultCharacter(), name: "Tordek", class: "Fighter", subclass: "Champion", level: 5, background: "Soldier", portraitUrl: "https://images.example.com/t.png", isPublic: true }
+
+    expect(characterSnapshot(character)).toEqual({
+      characterName: "Tordek", className: "Fighter", subclass: "Champion", level: 5, background: "Soldier",
+      portraitUrl: "https://images.example.com/t.png", characterIsPublic: true,
+    })
+  })
+
+  it("fills in fields an older character lacks", () => {
+    const older = { ...createDefaultCharacter(), subclass: undefined, portraitUrl: undefined, isPublic: undefined }
+
+    expect(characterSnapshot(older)).toMatchObject({ subclass: "", portraitUrl: "", characterIsPublic: false })
+  })
+})
+
+describe("staleSnapshotFields", () => {
+  it("is only what changed", () => {
+    const character = { ...createDefaultCharacter(), name: "Tordek", level: 6 }
+    const player = createPlayer(0, { ...characterSnapshot({ ...character, level: 5 }), characterId: character.id })
+
+    expect(staleSnapshotFields(player, character)).toEqual({ level: 6 })
   })
 })
 

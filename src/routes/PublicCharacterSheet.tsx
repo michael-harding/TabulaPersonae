@@ -9,21 +9,11 @@ import { useSheetColor } from "@/hooks/use-sheet-color"
 import { type Character } from "@/lib/character-types"
 import { getPublicCharacterFromFirebase } from "@/network/firebase-storage"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
-import { DEFAULT_TAB_CONFIG } from "@/lib/tab-config-types"
-import { MODULE_REGISTRY, PUBLIC_SAFE_MODULE_IDS } from "@/lib/module-registry"
+import { MODULE_REGISTRY, PUBLIC_TAB_CONFIG } from "@/lib/module-registry"
 import { TabsRoot, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Chip } from "@/components/ui/chip"
 import { CharacterPortrait } from "@/components/character-portrait"
 import { StatsBar } from "@/components/stats-bar"
-
-const PUBLIC_TAB_CONFIG = {
-  tabs: DEFAULT_TAB_CONFIG.tabs
-    .map((tab) => ({
-      ...tab,
-      modules: tab.modules.filter((m) => PUBLIC_SAFE_MODULE_IDS.has(m)),
-    }))
-    .filter((tab) => tab.modules.length > 0),
-}
 
 export default function PublicCharacterSheet() {
   const params = useParams()

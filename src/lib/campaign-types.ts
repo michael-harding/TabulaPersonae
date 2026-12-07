@@ -179,6 +179,36 @@ export function campaignIdFromInvite(raw: string): string | null {
   }
 }
 
+/** What a card linked to a character shows of it. */
+export type CharacterSnapshot = Pick<
+  CampaignPlayer,
+  'characterName' | 'className' | 'subclass' | 'level' | 'background' | 'portraitUrl' | 'characterIsPublic'
+>
+
+export const CHARACTER_SNAPSHOT_FIELDS = [
+  'characterName', 'className', 'subclass', 'level', 'background', 'portraitUrl', 'characterIsPublic',
+] as const satisfies readonly (keyof CharacterSnapshot)[]
+
+export function characterSnapshot(character: Character): CharacterSnapshot {
+  return {
+    characterName: character.name,
+    className: character.class,
+    subclass: character.subclass ?? '',
+    level: character.level,
+    background: character.background,
+    portraitUrl: character.portraitUrl ?? '',
+    characterIsPublic: character.isPublic ?? false,
+  }
+}
+
+/** The fields of the card's copy that no longer match the character. */
+export function staleSnapshotFields(player: CampaignPlayer, character: Character): Partial<CharacterSnapshot> {
+  const snapshot = characterSnapshot(character)
+  return Object.fromEntries(CHARACTER_SNAPSHOT_FIELDS
+    .filter((field) => player[field] !== snapshot[field])
+    .map((field) => [field, snapshot[field]]))
+}
+
 /** By `order`, then by id so that two items given the same order by different players stay put. */
 export function sortedEntries<T extends Ordered>(map: Record<string, T>): T[] {
   return Object.values(map).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))

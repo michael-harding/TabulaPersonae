@@ -3,6 +3,7 @@ import type { JSXElement } from "solid-js"
 import type { CampaignModuleId } from "@/lib/campaign-types"
 import { CampaignSettingModule } from "@/components/campaign/campaign-setting-module"
 import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
+import { PlayersModule } from "@/components/campaign/players-module"
 
 /** Campaign modules read and write the campaign through useCampaign, so they take no props. */
 export interface CampaignModuleDefinition {
@@ -36,6 +37,7 @@ export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDe
   players: {
     label: "Players",
     description: "Who is playing, and their characters",
+    render: () => <PlayersModule />,
   },
   initiative: {
     label: "Initiative Tracker",

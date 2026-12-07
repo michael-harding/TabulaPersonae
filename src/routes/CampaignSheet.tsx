@@ -5,6 +5,7 @@ import Settings from "lucide-solid/icons/settings"
 import WifiOff from "lucide-solid/icons/wifi-off"
 
 import { useDocumentTitle } from "@/hooks/use-document-title"
+import { useLinkedCharacterRefresh } from "@/hooks/use-linked-character-refresh"
 import { useMyCharacters } from "@/hooks/use-my-characters"
 import { useNoIndex } from "@/hooks/use-no-index"
 import { useOnline } from "@/hooks/use-online"
@@ -26,6 +27,7 @@ function CampaignSheet() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const characters = useMyCharacters()
+  useLinkedCharacterRefresh(() => (campaign() == null ? [] : [campaign()!]), characters)
 
   const tabs = () => campaign()?.tabConfig.tabs ?? []
   const activeTab = createMemo(() => {

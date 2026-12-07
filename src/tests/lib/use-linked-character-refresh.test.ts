@@ -1,0 +1,62 @@
+import { createRoot, createSignal } from "solid-js"
+
+import { linkedCharacterChanges, useLinkedCharacterRefresh } from "@/hooks/use-linked-character-refresh"
+import { characterSnapshot, createDefaultCampaign, createPlayer, type Campaign } from "@/lib/campaign-types"
+import { createDefaultCharacter, type Character } from "@/lib/character-types"
+import { updateCampaign } from "@/network/campaign-storage"
+
+const tordek: Character = { ...createDefaultCharacter(), id: "char-1", name: "Tordek", level: 6 }
+
+function campaignWithCards(...players: ReturnType<typeof createPlayer>[]): Campaign {
+  return { ...createDefaultCampaign("test-user", "Ann"), id: "camp-1", players: Object.fromEntries(players.map((p) => [p.id, p])) }
+}
+
+const linked = (userId: string, character: Character, overrides = {}) =>
+  ({ ...createPlayer(0, { userId, characterId: character.id, ...characterSnapshot(character), ...overrides }), id: `card-${userId}` })
+
+describe("linkedCharacterChanges", () => {
+  it("brings the user's own linked cards up to date, field by field", () => {
+    const campaign = campaignWithCards(linked("test-user", tordek, { level: 5 }))
+
+    expect(linkedCharacterChanges(campaign, "test-user", [tordek])).toEqual([{ path: ["players", "card-test-user", "level"], value: 6 }])
+  })
+
+  it("leaves other members' cards alone", () => {
+    const campaign = campaignWithCards(linked("u2", tordek, { level: 5 }))
+
+    expect(linkedCharacterChanges(campaign, "test-user", [tordek])).toEqual([])
+  })
+
+  it("leaves a card whose character isn't loaded", () => {
+    const campaign = campaignWithCards(linked("test-user", tordek, { level: 5 }))
+
+    expect(linkedCharacterChanges(campaign, "test-user", [])).toEqual([])
+  })
+
+  it("has nothing to change on an up-to-date card", () => {
+    const campaign = campaignWithCards(linked("test-user", tordek))
+
+    expect(linkedCharacterChanges(campaign, "test-user", [tordek])).toEqual([])
+  })
+})
+
+describe("useLinkedCharacterRefresh", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it("writes the changes once the characters have loaded", () => {
+    const [characters, setCharacters] = createSignal<Character[]>([])
+    const campaign = campaignWithCards(linked("test-user", tordek, { characterName: "Old name" }))
+    const dispose = createRoot((dispose) => {
+      useLinkedCharacterRefresh(() => [campaign], characters)
+      return dispose
+    })
+    expect(updateCampaign).not.toHaveBeenCalled()
+
+    setCharacters([tordek])
+
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["players", "card-test-user", "characterName"], value: "Tordek" }])
+    dispose()
+  })
+})
