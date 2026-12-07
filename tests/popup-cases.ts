@@ -314,7 +314,7 @@ export const OVERLAYS: OverlayCase[] = [
 
 /**
  * A modal or popup of a campaign, opened by a member signed in to the account (see seedFullCampaign in
- * tests/e2e/campaign-fixtures.ts). Each runs against the emulators, so the visual suite has none of them yet.
+ * tests/e2e/campaign-fixtures.ts), against the emulators.
  */
 export interface CampaignPopupCase {
   name: string
@@ -322,6 +322,18 @@ export interface CampaignPopupCase {
   tab?: string
   /** Opens the popup and returns it. */
   open: (page: Page) => Promise<Locator>
+  /** The overlay or campaign popup whose visual baseline also shows this one (see ModalCase). */
+  coveredBy?: string
+}
+
+/**
+ * The member's characters can arrive after the player form opens, adding a field for them above the one it focused.
+ * Focus goes where the form puts it when they arrive first.
+ */
+async function focusCharacterSelect(page: Page) {
+  const select = byTest(page, "player-character-select")
+  await expect(select).toBeVisible()
+  await select.focus()
 }
 
 export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
@@ -347,6 +359,7 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
   {
     name: "campaign-player-add", tab: "players", open: async (page) => {
       await click(page, "players-add")
+      await focusCharacterSelect(page)
       return dialog(page)
     },
   },
@@ -355,11 +368,12 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     name: "campaign-player-edit-linked", tab: "players", open: async (page) => {
       await click(page, "player-edit-linked")
       await expect(byTest(page, "player-linked-summary")).toBeVisible()
+      await focusCharacterSelect(page)
       return dialog(page)
     },
   },
   {
-    name: "campaign-initiative-names", tab: "players", open: async (page) => {
+    name: "campaign-initiative-names", tab: "players", coveredBy: "combobox-list", open: async (page) => {
       await click(page, "initiative-new-name")
       return page.getByRole("listbox")
     },
@@ -371,3 +385,13 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     },
   },
 ]
+
+const campaignBaselines = new Set([
+  ...OVERLAYS.map((overlay) => overlay.name),
+  ...CAMPAIGN_POPUPS.filter((popup) => popup.coveredBy == null).map((popup) => popup.name),
+])
+for (const popup of CAMPAIGN_POPUPS) {
+  if (popup.coveredBy != null && !campaignBaselines.has(popup.coveredBy)) {
+    throw new Error(`"${popup.name}" is covered by "${popup.coveredBy}", which has no visual baseline of its own`)
+  }
+}

@@ -53,13 +53,19 @@ const entry = (id: string, order: number, title: string, url = "") =>
 
 /**
  * Signs in a member of a campaign with something in every module, and one of their characters linked to its
- * `linked` card, as the audits need. Returns the campaign's id.
+ * `linked` card, as the audits and visual baselines need. Images are off unless given: only the visual suite
+ * answers their requests (tests/visual/images.ts). Returns the campaign's id.
  */
-export async function seedFullCampaign(page: Page, testInfo: TestInfo): Promise<string> {
+export async function seedFullCampaign(
+  page: Page,
+  testInfo: TestInfo,
+  images: { highlightImageUrl: string; portraitUrl: string } = { highlightImageUrl: "", portraitUrl: "" },
+): Promise<string> {
   const user = await createUser(testInfo)
-  const character = withUniqueId({ ...testCharacter, isPublic: true })
+  const character = withUniqueId({ ...testCharacter, isPublic: true, portraitUrl: images.portraitUrl })
   await seedCharacter(user.uid, character)
   const id = await seedCampaign([{ user, name: "Ann" }], {
+    highlightImageUrl: images.highlightImageUrl,
     setting: "The Sword Coast, *near Neverwinter*.",
     links: { wiki: entry("wiki", 0, "Campaign Wiki", "https://example.com/wiki") },
     locations: { phandalin: entry("phandalin", 0, "Phandalin", "https://example.com/map") },
@@ -67,8 +73,9 @@ export async function seedFullCampaign(page: Page, testInfo: TestInfo): Promise<
     players: {
       linked: {
         ...blankPlayer, id: "linked", order: 0, userId: user.uid, characterId: character.id, playerName: "Ann",
-        characterName: character.name, className: character.class, subclass: character.subclass, level: character.level,
-        background: character.background, characterIsPublic: true,
+        // The character's own values, so opening the campaign has nothing to bring up to date
+        characterName: character.name, className: character.class, subclass: character.subclass ?? "", level: character.level,
+        background: character.background, portraitUrl: images.portraitUrl, characterIsPublic: true,
       },
       manual: {
         ...blankPlayer, id: "manual", order: 1, playerName: "Bo", characterName: "Tordek", className: "Fighter", level: 3,

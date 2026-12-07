@@ -68,6 +68,7 @@ The `vi.mock()` rule above applies to unit and integration tests. E2E tests run 
 - **Administrator access:** `seedDoc`, `seedCharacter` and `readDoc` use the emulator's `Bearer owner` token, which bypasses `firestore.rules`. It is for test setup and assertions only; the app under test always goes through the rules.
 - **Seed once:** browser storage is seeded with `seedDevice`/`seedGuest` (`tests/e2e/helpers.ts`), which write only on the first page load. A plain `addInitScript` runs again on every reload, which would undo the changes a test is checking were saved, and re-seed after a sign-out.
 - **Waiting:** pages are waited for by their content, never by `networkidle` — signed in, Firestore keeps a connection open, so the network never goes idle.
+- **Visual baselines of campaigns:** only a signed-in member sees a campaign, so `tests/visual/campaign-pages.spec.ts` and `tests/visual/campaigns.spec.ts` run against the same emulators, seeded as above, through a visual-mode server of their own (`pnpm dev:visual-emulators`, port 5176). `pnpm test:visual` starts both, so it needs the JDK too. These specs fail on any request to real Firebase, as the E2E tests do, and wait by content.
 
 ### E2E test tags
 
