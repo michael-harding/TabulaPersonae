@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js"
+import { createEffect, createSignal, For, on, Show } from "solid-js"
 import { A, useNavigate } from "@solidjs/router"
 import LogIn from "lucide-solid/icons/log-in"
 import MapIcon from "lucide-solid/icons/map"
@@ -7,6 +7,7 @@ import Trash2 from "lucide-solid/icons/trash-2"
 import UserPlus from "lucide-solid/icons/user-plus"
 
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
+import { useMyCampaigns } from "@/hooks/use-my-campaigns"
 import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
 import {
@@ -17,7 +18,7 @@ import {
 } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
 import { cn, HOVER_ACCENT } from "@/lib/utils"
-import { createCampaign, deleteCampaign, subscribeToMyCampaigns } from "@/network/campaign-storage"
+import { createCampaign, deleteCampaign } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { ConfirmButton } from "@/components/ui/confirm-button"
@@ -33,19 +34,6 @@ const NAME_FIELD_ID = "new-campaign-name"
 const INVITE_FIELD_ID = "join-campaign-invite"
 
 /** The signed-in user's campaigns, by name. */
-function useMyCampaigns() {
-  const { user } = useAuth()
-  const [campaigns, setCampaigns] = createSignal<Campaign[]>([])
-  createEffect(() => {
-    const uid = user()?.uid
-    setCampaigns([])
-    if (uid == null) return
-    onCleanup(subscribeToMyCampaigns(uid, (list) =>
-      setCampaigns(list.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)))))
-  })
-  return campaigns
-}
-
 function NewCampaignModal(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate()
   const { user } = useAuth()

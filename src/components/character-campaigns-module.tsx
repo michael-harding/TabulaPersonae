@@ -1,11 +1,10 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import MapIcon from "lucide-solid/icons/map"
 
 import { useLinkedCharacterRefresh } from "@/hooks/use-linked-character-refresh"
+import { useMyCampaigns } from "@/hooks/use-my-campaigns"
 import { useAuth } from "@/lib/auth-context"
-import type { Campaign } from "@/lib/campaign-types"
 import type { Character } from "@/lib/character-types"
-import { subscribeToMyCampaigns } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ExternalLink } from "@/components/ui/external-link"
@@ -18,16 +17,9 @@ interface CharacterCampaignsModuleProps {
 /** The campaigns the character plays in, with a link to each of their tabs. */
 export function CharacterCampaignsModule(props: CharacterCampaignsModuleProps) {
   const { user, leaveGuestMode } = useAuth()
-  const [myCampaigns, setMyCampaigns] = createSignal<Campaign[]>([])
-  createEffect(() => {
-    const uid = user()?.uid
-    setMyCampaigns([])
-    if (uid == null) return
-    onCleanup(subscribeToMyCampaigns(uid, setMyCampaigns))
-  })
+  const myCampaigns = useMyCampaigns()
   const campaigns = createMemo(() => myCampaigns()
-    .filter((campaign) => Object.values(campaign.players).some((player) => player.characterId === props.character.id))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)))
+    .filter((campaign) => Object.values(campaign.players).some((player) => player.characterId === props.character.id)))
 
   // The cards show a copy of the character, which only its owner can bring up to date
   useLinkedCharacterRefresh(campaigns, () => [props.character])
@@ -63,7 +55,7 @@ export function CharacterCampaignsModule(props: CharacterCampaignsModuleProps) {
             <For each={campaigns()}>
               {(campaign) => (
                 <section data-test={`character-campaign-${campaign.id}`} class="space-y-1">
-                  <h3 class="font-semibold">{campaign.name || "Unnamed Campaign"}</h3>
+                  <h2 class="font-semibold">{campaign.name || "Unnamed Campaign"}</h2>
                   <ul class="flex flex-wrap gap-x-4 text-sm">
                     <For each={campaign.tabConfig.tabs}>
                       {(tab) => (

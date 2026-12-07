@@ -1,4 +1,5 @@
 import { createContext, createEffect, createMemo, createSignal, onCleanup, untrack, useContext, type Accessor, type ParentProps } from "solid-js"
+import { createStore, reconcile } from "solid-js/store"
 
 import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
@@ -51,8 +52,12 @@ export function useLoadedCampaign(): Accessor<Campaign> {
 export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
   const { user } = useAuth()
   const online = useOnline()
+  // Each snapshot brings new objects. Merged into a store by id, what didn't change stays the same object, so
+  // lists over it keep their elements, and the local state in them (a name being typed, an open draft).
   // null: not loaded, or not readable
-  const [campaign, setCampaign] = createSignal<Campaign | null>(null)
+  const [state, setState] = createStore<{ campaign: Campaign | null }>({ campaign: null })
+  const campaign = () => state.campaign
+  const setCampaign = (next: Campaign | null) => setState("campaign", next == null ? null : reconcile(next, { key: "id" }))
   const [status, setStatus] = createSignal<CampaignStatus>("loading")
   const [subscription, setSubscription] = createSignal(0)
   // null: signed out

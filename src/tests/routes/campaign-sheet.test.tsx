@@ -19,11 +19,14 @@ function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
 function renderSheet(campaign: Campaign = campaignWith(), search: Record<string, string> = {}) {
   const setSearchParams = vi.fn()
   vi.mocked(useSearchParams).mockReturnValue([search, setSearchParams] as unknown as ReturnType<typeof useSearchParams>) // unknown: the router's own types for its search params
+  let send: (next: Campaign) => void = () => {}
   vi.mocked(subscribeToCampaign).mockImplementation((_id, callback) => {
-    callback({ status: "loaded", campaign, fromCache: false })
+    // A copy, as each snapshot is
+    send = (next) => callback({ status: "loaded", campaign: structuredClone(next), fromCache: false })
+    send(campaign)
     return () => {}
   })
-  return { ...render(() => <CampaignSheetRoute />), setSearchParams }
+  return { ...render(() => <CampaignSheetRoute />), setSearchParams, receive: (next: Campaign) => send(next) }
 }
 
 describe("CampaignSheet", () => {
@@ -65,6 +68,17 @@ describe("CampaignSheet", () => {
     fireEvent.click(screen.getByTestId("tab-trigger-players"))
 
     expect(setSearchParams).toHaveBeenCalledWith({ tab: "players" }, { replace: true })
+  })
+
+  it("keeps what a player is typing when another player changes the campaign", () => {
+    const { receive } = renderSheet(campaignWith(), { tab: "players" })
+    const input = screen.getByTestId("initiative-new-name")
+    fireEvent.input(input, { target: { value: "Goblin" } })
+
+    receive(campaignWith({ name: "Renamed" }))
+
+    expect(screen.getByTestId("initiative-new-name")).toBe(input)
+    expect(input).toHaveValue("Goblin")
   })
 
   it("links to its settings", () => {

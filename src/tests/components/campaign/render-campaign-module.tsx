@@ -31,5 +31,6 @@ export function renderCampaignModule(module: () => JSX.Element, campaign: Campai
       </ReadOnlyProvider>
     </CampaignProvider>
   ))
-  return { ...result, receive: (next: Campaign) => send({ status: "loaded", campaign: next, fromCache: false }) }
+  // A copy, as each snapshot is
+  return { ...result, receive: (next: Campaign) => send({ status: "loaded", campaign: structuredClone(next), fromCache: false }) }
 }

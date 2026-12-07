@@ -58,6 +58,21 @@ describe("CampaignProvider", () => {
     expect(ctx().canEdit()).toBe(true)
   })
 
+  it("keeps what a snapshot didn't change as the same objects, and shows what it did", () => {
+    const { ctx, send } = renderProvider()
+    const npc = { id: "n1", order: 0, title: "Gundren", description: "", url: "" }
+    send({ status: "loaded", campaign: campaignWith({ npcs: { n1: npc } }), fromCache: false })
+    const tab = ctx().campaign()!.tabConfig.tabs[0]
+    const card = ctx().campaign()!.npcs.n1
+
+    send({ status: "loaded", campaign: campaignWith({ name: "Renamed", npcs: { n1: { ...npc, title: "Sildar" } } }), fromCache: false })
+
+    expect(ctx().campaign()!.tabConfig.tabs[0]).toBe(tab)
+    expect(ctx().campaign()!.npcs.n1).toBe(card)
+    expect(card.title).toBe("Sildar")
+    expect(ctx().campaign()!.name).toBe("Renamed")
+  })
+
   it("is not the owner of another member's campaign", () => {
     const { ctx, send } = renderProvider()
 
