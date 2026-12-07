@@ -1,4 +1,4 @@
-import { createSignal, For, Show, untrack } from "solid-js"
+import { createEffect, createSignal, For, on, Show, untrack } from "solid-js"
 import Plus from "lucide-solid/icons/plus"
 import RotateCcw from "lucide-solid/icons/rotate-ccw"
 import Swords from "lucide-solid/icons/swords"
@@ -49,6 +49,9 @@ export function resetEntries(campaign: Campaign): Record<string, InitiativeEntry
 function InitiativeInput(props: { entry: InitiativeEntry; onChange: (value: number | null) => void }) {
   const shown = () => (props.entry.initiative == null ? "" : String(props.entry.initiative))
   const [text, setText] = createSignal(untrack(shown))
+  let focused = false
+  // Another player's number shows, unless this player is typing one
+  createEffect(on(shown, (value) => { if (!focused) setText(value) }, { defer: true }))
   const commit = () => {
     const raw = text().trim()
     const value = raw === "" ? null : Number.parseInt(raw, 10)
@@ -66,9 +69,9 @@ function InitiativeInput(props: { entry: InitiativeEntry; onChange: (value: numb
       inputMode="numeric"
       class="w-16 text-center"
       value={text()}
-      onFocus={() => setText(shown())}
+      onFocus={() => { focused = true }}
       onInput={(e) => setText(e.currentTarget.value)}
-      onBlur={commit}
+      onBlur={() => { focused = false; commit() }}
       onKeyDown={(e) => { if (e.key === "Enter") commit() }}
     />
   )
@@ -193,16 +196,21 @@ export function InitiativeModule() {
           >
             <SortableList id="initiative" ids={rows().map((row) => row.id)}>
               <ol data-test="initiative-rows" class="space-y-1">
-                <For each={rows()}>
-                  {(entry, index) => (
-                    <InitiativeRow
-                      entry={entry}
-                      index={index()}
-                      count={rows().length}
-                      onMove={(to) => move(index(), to)}
-                      onInitiative={(value) => setInitiative(entry.id, value)}
-                      onRemove={() => void update([{ path: entryPath(entry.id), remove: true }])}
-                    />
+                {/* Keyed by id: each snapshot brings new objects, and a new row would lose a number being typed */}
+                <For each={rows().map((row) => row.id)}>
+                  {(id, index) => (
+                    <Show when={campaign().initiative.entries[id]}>
+                      {(entry) => (
+                        <InitiativeRow
+                          entry={entry()}
+                          index={index()}
+                          count={rows().length}
+                          onMove={(to) => move(index(), to)}
+                          onInitiative={(value) => setInitiative(id, value)}
+                          onRemove={() => void update([{ path: entryPath(id), remove: true }])}
+                        />
+                      )}
+                    </Show>
                   )}
                 </For>
               </ol>

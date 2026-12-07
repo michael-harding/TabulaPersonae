@@ -69,6 +69,26 @@ describe("InitiativeModule", () => {
     ])
   })
 
+  it("shows another player's number", () => {
+    const { receive } = renderTracker([row("a", 0, 12)])
+
+    receive(testCampaign({ initiative: { entries: { a: row("a", 0, 18) }, savedNames: [] } }))
+
+    expect(screen.getByTestId("initiative-value-a")).toHaveValue("18")
+  })
+
+  it("keeps a number being typed when another player changes the tracker", () => {
+    const { receive } = renderTracker([row("a", 0, 12), row("b", 1)])
+    const input = screen.getByTestId("initiative-value-b")
+    fireEvent.focus(input)
+    fireEvent.input(input, { target: { value: "9" } })
+
+    receive(testCampaign({ initiative: { entries: { a: row("a", 0, 14), b: row("b", 1) }, savedNames: [] } }))
+
+    expect(screen.getByTestId("initiative-value-b")).toBe(input)
+    expect(input).toHaveValue("9")
+  })
+
   it("clears a number left blank", () => {
     renderTracker([row("a", 0, 12)])
 
