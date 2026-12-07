@@ -1,0 +1,168 @@
+vi.mock("@/lib/auth-context", () => ({ useAuth: vi.fn() }))
+
+import { axe } from "vitest-axe"
+
+import { CampaignsSection } from "@/components/campaign/campaigns-section"
+import { useAuth } from "@/lib/auth-context"
+import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
+import { useUserProfile } from "@/lib/user-profile-context"
+import { createCampaign, deleteCampaign, subscribeToMyCampaigns } from "@/network/campaign-storage"
+
+import { render, screen, fireEvent, within, cleanupPortals, confirmClick } from "../../test-utils"
+import { createMockAuth, createTestUser } from "../../mocks/auth"
+import { mockNavigate } from "../../mocks/router"
+import { createMockUserProfile } from "../../mocks/user-profile"
+
+function campaign(id: string, name: string, overrides: Partial<Campaign> = {}): Campaign {
+  return { ...createDefaultCampaign("test-user", "Ann"), id, name, ...overrides }
+}
+
+function renderSection(campaigns: Campaign[] = [], auth: Parameters<typeof createMockAuth>[0] = { user: () => createTestUser() }) {
+  const mockAuth = createMockAuth(auth)
+  vi.mocked(useAuth).mockReturnValue(mockAuth)
+  vi.mocked(subscribeToMyCampaigns).mockImplementation((_uid, callback) => {
+    callback([...campaigns])
+    return () => {}
+  })
+  return { ...render(() => <CampaignsSection />), mockAuth }
+}
+
+describe("CampaignsSection", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    cleanupPortals()
+    vi.mocked(useUserProfile).mockReturnValue(createMockUserProfile({ displayName: () => "Ann" }))
+  })
+
+  it("asks a guest to sign in, and back to the list afterwards", () => {
+    const { mockAuth } = renderSection([], { skipAuth: () => true })
+
+    fireEvent.click(screen.getByTestId("campaigns-sign-in-button"))
+
+    expect(mockAuth.leaveGuestMode).toHaveBeenCalledWith("/")
+    expect(screen.queryByTestId("new-campaign-button")).not.toBeInTheDocument()
+  })
+
+  it("lists the user's campaigns by name", () => {
+    renderSection([campaign("b", "Storm King"), campaign("a", "Lost Mine")])
+
+    const names = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)
+    expect(names).toEqual(["Lost Mine", "Storm King"])
+  })
+
+  it("links each card to its campaign", () => {
+    renderSection([campaign("a", "Lost Mine")])
+
+    expect(within(screen.getByTestId("campaign-card-a")).getByRole("link")).toHaveAttribute("href", "/campaign/a")
+  })
+
+  it("says how many players there are and the user's role", () => {
+    renderSection([
+      campaign("a", "Lost Mine", { memberIds: ["test-user", "u2"] }),
+      campaign("b", "Storm King", { ownerId: "u2" }),
+    ])
+
+    expect(screen.getByTestId("campaign-card-a")).toHaveTextContent("2 players · Owner")
+    expect(screen.getByTestId("campaign-card-b")).toHaveTextContent("1 player · Player")
+  })
+
+  it("shows the highlight image", () => {
+    renderSection([campaign("a", "Lost Mine", { highlightImageUrl: "https://images.example.com/map.png" })])
+
+    expect(screen.getByTestId("campaign-card-image-a")).toHaveAttribute("src", "https://images.example.com/map.png")
+  })
+
+  it("lets only the owner delete a campaign", () => {
+    renderSection([campaign("a", "Lost Mine"), campaign("b", "Storm King", { ownerId: "u2" })])
+
+    confirmClick(screen.getByTestId("delete-campaign-button-a"))
+
+    expect(deleteCampaign).toHaveBeenCalledWith("a")
+    expect(screen.queryByTestId("delete-campaign-button-b")).not.toBeInTheDocument()
+  })
+
+  describe("New Campaign", () => {
+    it("creates the campaign and opens it", () => {
+      renderSection()
+
+      fireEvent.click(screen.getByTestId("new-campaign-button"))
+      fireEvent.input(screen.getByTestId("new-campaign-name-input"), { target: { value: " Lost Mine " } })
+      fireEvent.click(screen.getByTestId("new-campaign-create"))
+
+      const [[created]] = vi.mocked(createCampaign).mock.calls
+      expect(created).toMatchObject({ name: "Lost Mine", ownerId: "test-user", members: { "test-user": { displayName: "Ann" } } })
+      expect(mockNavigate).toHaveBeenCalledWith(`/campaign/${created.id}`)
+    })
+
+    it("needs a name", () => {
+      renderSection()
+
+      fireEvent.click(screen.getByTestId("new-campaign-button"))
+      fireEvent.click(screen.getByTestId("new-campaign-create"))
+
+      expect(screen.getByTestId("new-campaign-name-input")).toHaveAttribute("aria-invalid", "true")
+      expect(createCampaign).not.toHaveBeenCalled()
+    })
+
+    it("asks for a display name when the account has none", () => {
+      vi.mocked(useUserProfile).mockReturnValue(createMockUserProfile())
+      renderSection()
+
+      fireEvent.click(screen.getByTestId("new-campaign-button"))
+      fireEvent.input(screen.getByTestId("member-display-name-input"), { target: { value: "Bo" } })
+      fireEvent.input(screen.getByTestId("new-campaign-name-input"), { target: { value: "Lost Mine" } })
+      fireEvent.click(screen.getByTestId("new-campaign-create"))
+
+      expect(createCampaign).toHaveBeenCalledWith(expect.objectContaining({ members: { "test-user": expect.objectContaining({ displayName: "Bo" }) } }))
+    })
+
+    it("has no accessibility violations", async () => {
+      renderSection()
+      fireEvent.click(screen.getByTestId("new-campaign-button"))
+
+      const results = await axe(screen.getByTestId("new-campaign-dialog"))
+      expect(results.violations).toHaveLength(0)
+    })
+  })
+
+  describe("Join Campaign", () => {
+    it.each([
+      ["link", "https://tabulapersonae.app/campaign/abc-123"],
+      ["ID", "abc-123"],
+    ])("opens the campaign from its %s", (_, invite) => {
+      renderSection()
+
+      fireEvent.click(screen.getByTestId("join-campaign-open-button"))
+      fireEvent.input(screen.getByTestId("join-campaign-invite-input"), { target: { value: invite } })
+      fireEvent.click(screen.getByTestId("join-campaign-continue"))
+
+      expect(mockNavigate).toHaveBeenCalledWith("/campaign/abc-123")
+    })
+
+    it("refuses something that isn't an invite", () => {
+      renderSection()
+
+      fireEvent.click(screen.getByTestId("join-campaign-open-button"))
+      fireEvent.input(screen.getByTestId("join-campaign-invite-input"), { target: { value: "https://example.com/elsewhere" } })
+      fireEvent.click(screen.getByTestId("join-campaign-continue"))
+
+      expect(screen.getByTestId("join-campaign-invite-input")).toHaveAttribute("aria-invalid", "true")
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it("has no accessibility violations", async () => {
+      renderSection()
+      fireEvent.click(screen.getByTestId("join-campaign-open-button"))
+
+      const results = await axe(screen.getByTestId("join-campaign-dialog"))
+      expect(results.violations).toHaveLength(0)
+    })
+  })
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderSection([campaign("a", "Lost Mine"), campaign("b", "Storm King", { ownerId: "u2" })])
+
+    const results = await axe(container)
+    expect(results.violations).toHaveLength(0)
+  })
+})

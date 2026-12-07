@@ -358,3 +358,12 @@ describe("Home menu button", () => {
     expect(await screen.findByTestId("sidebar-menu-trigger")).toHaveClass("fixed", "left-4", "top-3")
   })
 })
+
+describe("Home sections", () => {
+  it("puts the campaigns above the characters", async () => {
+    render(() => <Home />)
+
+    const headings = (await screen.findAllByRole("heading", { level: 2 })).map((heading) => heading.textContent)
+    expect(headings).toEqual(["Campaigns", "Characters"])
+  })
+})
