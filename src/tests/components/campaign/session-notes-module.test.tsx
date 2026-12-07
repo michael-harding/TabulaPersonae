@@ -11,7 +11,7 @@ import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
   ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], ...overrides })
 
-const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: "", url: "" })
+const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "" })
 
 const campaign = testCampaign({
   npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar") },
@@ -139,6 +139,37 @@ describe("SessionNotesModule", () => {
     expect(screen.getByRole("link", { name: "Phandalin" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#locations-phandalin")
   })
 
+  it("shows each tagged NPC and location as a card with its description", () => {
+    renderNotes([session("1", { npcIds: ["gundren"], locationIds: ["phandalin"] })])
+    open("1")
+
+    expect(screen.getByTestId("session-npcs-1-card-gundren")).toHaveTextContent("About Gundren.")
+    expect(screen.getByTestId("session-locations-1-card-phandalin")).toHaveTextContent("About Phandalin.")
+  })
+
+  // Untagging leaves the NPC itself in place, so it needs no second click
+  it("removes a tag at once, keeping the NPC", () => {
+    renderNotes([session("1", { npcIds: ["gundren", "sildar"] })])
+    open("1")
+
+    fireEvent.click(screen.getByTestId("session-npcs-1-remove-gundren"))
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { npcIds: ["sildar"] })
+    expect(updateCampaign).not.toHaveBeenCalled()
+  })
+
+  it("edits a tagged NPC from the session", () => {
+    renderNotes([session("1", { npcIds: ["gundren"] })])
+    open("1")
+
+    fireEvent.click(screen.getByTestId("session-npcs-1-edit-gundren"))
+    fireEvent.input(screen.getByTestId("entry-title-input"), { target: { value: "Gundren Rockseeker" } })
+    fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+    const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
+    expect(change).toEqual({ path: ["npcs", "gundren"], value: expect.objectContaining({ id: "gundren", title: "Gundren Rockseeker" }) })
+  })
+
   it("tags an existing NPC", async () => {
     const user = userEvent.setup()
     renderNotes([session("1", { npcIds: ["gundren"] })])
@@ -181,6 +212,15 @@ describe("SessionNotesModule", () => {
     expect(screen.queryByTestId("session-body-input-1")).not.toBeInTheDocument()
     expect(screen.getByTestId("session-1").querySelector("strong")).toHaveTextContent("Sildar")
     expect(screen.queryByTestId("session-add")).not.toBeInTheDocument()
+  })
+
+  it("shows the tagged NPCs' cards without their buttons when read-only", () => {
+    renderNotes([session("1", { npcIds: ["gundren"] })], { readOnly: true })
+    open("1")
+
+    expect(screen.getByTestId("session-npcs-1-card-gundren")).toHaveTextContent("About Gundren.")
+    expect(screen.queryByTestId("session-npcs-1-edit-gundren")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("session-npcs-1-remove-gundren")).not.toBeInTheDocument()
   })
 
   it("has no accessibility violations", async () => {

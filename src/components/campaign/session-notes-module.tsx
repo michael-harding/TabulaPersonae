@@ -1,15 +1,16 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js"
-import { A } from "@solidjs/router"
 import NotebookPen from "lucide-solid/icons/notebook-pen"
+import Pencil from "lucide-solid/icons/pencil"
 import Plus from "lucide-solid/icons/plus"
 import Trash2 from "lucide-solid/icons/trash-2"
+import X from "lucide-solid/icons/x"
 
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { nextOrder, type Campaign, type CampaignSession } from "@/lib/campaign-types"
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import { useReadOnly } from "@/lib/read-only-context"
-import { cn, HOVER_ACCENT, INLINE_LINK_TARGET } from "@/lib/utils"
+import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { deleteSession, saveSession, subscribeToSessions } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -21,8 +22,9 @@ import { Label } from "@/components/ui/label"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { SearchInput } from "@/components/ui/search-input"
 import { Textarea } from "@/components/ui/textarea"
+import { Tooltip } from "@/components/ui/tooltip"
 
-import { entryAnchor } from "./entry-cards-module"
+import { EntryCard, entryAnchor, useEntryEditor } from "./entry-cards-module"
 
 type TagKind = "npcs" | "locations"
 type SessionText = Pick<CampaignSession, "title" | "date" | "body">
@@ -69,36 +71,14 @@ function entryHref(campaign: Campaign, kind: TagKind, id: string): string | null
   return tab == null ? null : `/campaign/${campaign.id}?tab=${encodeURIComponent(tab.id)}#${entryAnchor(kind, id)}`
 }
 
-function TagLinks(props: { session: CampaignSession; kind: TagKind }) {
-  const campaign = useLoadedCampaign()
-  const tags = () => props.session[TAG_FIELD[props.kind]]
-    .map((id) => ({ id, entry: campaign()[props.kind][id] }))
-    .filter((tag) => tag.entry != null)
-  return (
-    <Show when={tags().length > 0}>
-      <p data-test={`session-${props.kind}-links-${props.session.id}`} class="text-sm">
-        <span class="text-muted-foreground">{TAG_LABEL[props.kind].plural}: </span>
-        <For each={tags()}>
-          {(tag, index) => {
-            const href = () => entryHref(campaign(), props.kind, tag.id)
-            return (
-              <>
-                {index() > 0 && ", "}
-                <Show when={href()} fallback={tag.entry.title}>
-                  {(link) => <A href={link()} class={cn(INLINE_LINK_TARGET, "text-primary underline underline-offset-4 hover:no-underline")}>{tag.entry.title}</A>}
-                </Show>
-              </>
-            )
-          }}
-        </For>
-      </p>
-    </Show>
-  )
-}
-
-function TagEditor(props: { session: CampaignSession; kind: TagKind }) {
+/** A session's NPCs or locations, as their cards. */
+function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
   const { campaignId, update } = useCampaign()
   const campaign = useLoadedCampaign()
+  const isReadOnly = useReadOnly()
+  const editor = useEntryEditor(() => props.kind)
+  const hook = () => `session-${props.kind}-${props.session.id}`
+  const label = () => TAG_LABEL[props.kind]
   const ids = () => props.session[TAG_FIELD[props.kind]].filter((id) => campaign()[props.kind][id] != null)
   const options = () => Object.values(campaign()[props.kind]).sort((a, b) => a.title.localeCompare(b.title)).map((e) => e.id)
   const save = (next: string[]) => void saveSession(campaignId(), props.session.id, { [TAG_FIELD[props.kind]]: next })
@@ -114,18 +94,77 @@ function TagEditor(props: { session: CampaignSession; kind: TagKind }) {
     return true
   }
 
+  const card = (id: string, remove?: () => void) => (
+    <Show when={campaign()[props.kind][id]}>
+      {(entry) => (
+        <EntryCard
+          kind={props.kind}
+          entry={entry()}
+          hook={hook()}
+          titleHref={entryHref(campaign(), props.kind, id)}
+          actions={remove == null ? undefined : (
+            <>
+              <Tooltip content={`Edit ${label().singular}`}>
+                <button
+                  type="button"
+                  data-test={`${hook()}-edit-${id}`}
+                  aria-label={`Edit ${entry().title}`}
+                  onClick={() => editor.openEdit(entry())}
+                  class={cn(TOUCH_TARGET_BOX, "text-muted-foreground hover:text-foreground")}
+                >
+                  <Pencil class="h-4 w-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              {/* Only untags it: the entry itself stays, so one click is enough */}
+              <Tooltip content="Remove from session">
+                <button
+                  type="button"
+                  data-test={`${hook()}-remove-${id}`}
+                  aria-label={`Remove ${entry().title} from this session`}
+                  onClick={remove}
+                  class={cn(TOUCH_TARGET_BOX, "text-muted-foreground hover:text-foreground")}
+                >
+                  <X class="h-4 w-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </>
+          )}
+        />
+      )}
+    </Show>
+  )
+
   return (
-    <ChipListEditor
-      data-test={`session-${props.kind}-${props.session.id}`}
-      label={TAG_LABEL[props.kind].plural}
-      itemLabel={TAG_LABEL[props.kind].singular}
-      values={ids()}
-      options={options()}
-      allowCustom
-      onAdd={addNew}
-      optionLabel={(id) => campaign()[props.kind][id]?.title ?? ""}
-      onChange={save}
-    />
+    <>
+      <Show
+        when={!isReadOnly()}
+        fallback={
+          <Show when={ids().length > 0}>
+            <div data-test={hook()} class="space-y-1">
+              <p class="text-xs font-medium">{label().plural}</p>
+              <div class="flex flex-col gap-2">
+                <For each={ids()}>{(id) => card(id)}</For>
+              </div>
+            </div>
+          </Show>
+        }
+      >
+        <ChipListEditor
+          data-test={hook()}
+          label={label().plural}
+          itemLabel={label().singular}
+          values={ids()}
+          options={options()}
+          allowCustom
+          onAdd={addNew}
+          optionLabel={(id) => campaign()[props.kind][id]?.title ?? ""}
+          onChange={save}
+          stacked
+          renderChip={(id, remove) => card(id, remove)}
+        />
+      </Show>
+      {editor.modal}
+    </>
   )
 }
 
@@ -226,11 +265,9 @@ function SessionItem(props: { session: CampaignSession; open: boolean; onOpenCha
                 <span data-test={`session-conflict-${props.session.id}`}>Updated by another player: the last save wins.</span>
               </Show>
             </div>
-            <TagLinks session={props.session} kind="npcs" />
-            <TagLinks session={props.session} kind="locations" />
+            <SessionTags session={props.session} kind="npcs" />
+            <SessionTags session={props.session} kind="locations" />
             <Show when={!isReadOnly()}>
-              <TagEditor session={props.session} kind="npcs" />
-              <TagEditor session={props.session} kind="locations" />
               <div class="flex justify-end">
                 <ConfirmButton
                   data-test={`session-delete-${props.session.id}`}
