@@ -57,7 +57,7 @@ const toDraft = (c: Character): SpellsDraft => ({
 export function SpellsModule(props: SpellsModuleProps) {
   const isReadOnly = useReadOnly()
   const edit = useModuleEdit({
-    character: () => props.character,
+    source: () => props.character,
     toDraft,
     resolve: (draft): Partial<Character> => ({
       ...draft,

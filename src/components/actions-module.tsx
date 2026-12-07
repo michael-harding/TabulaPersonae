@@ -278,7 +278,7 @@ function ActionSectionBody(props: ActionSectionBodyProps) {
 export function ActionsModule(props: ActionsModuleProps) {
   const isReadOnly = useReadOnly()
   const edit = useModuleEdit({
-    character: () => props.character,
+    source: () => props.character,
     toDraft,
     onUpdate: (c) => props.onUpdate(c),
   })

@@ -34,7 +34,7 @@ export function AbilityScoresModule(props: AbilityScoresModuleProps) {
   const safeScores = () => props.character.abilityScores || DEFAULT_SCORES
   const safeSaves = () => props.character.savingThrows || DEFAULT_SAVES
 
-  const edit = useModuleEdit({ character: () => props.character, toDraft, onUpdate: (c) => props.onUpdate(c) })
+  const edit = useModuleEdit({ source: () => props.character, toDraft, onUpdate: (c) => props.onUpdate(c) })
   const isEditing = edit.isEditing
   const updateDraft = <K extends keyof Draft>(field: K, ability: keyof AbilityScores, value: Draft[K][keyof AbilityScores]) =>
     edit.setDraft((prev) => ({ ...prev, [field]: { ...prev[field], [ability]: value } }))

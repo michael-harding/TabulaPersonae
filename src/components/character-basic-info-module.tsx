@@ -55,7 +55,7 @@ const toDraft = (c: Character) => ({
 type Draft = ReturnType<typeof toDraft>
 
 export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
-  const edit = useModuleEdit({ character: () => props.character, toDraft, onUpdate: (c) => props.onUpdate(applyLevelChange(props.character, c)) })
+  const edit = useModuleEdit({ source: () => props.character, toDraft, onUpdate: (c) => props.onUpdate(applyLevelChange(props.character, c)) })
 
   const edition = () => props.character.edition ?? "2024"
   const raceLabel = () => edition() === "2014" ? "Race" : "Species"

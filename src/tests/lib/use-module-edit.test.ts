@@ -12,7 +12,7 @@ function setup(toDraft: (c: Character) => Partial<Character>, resolve?: (draft: 
   let dispose = () => {}
   const edit = createRoot((d) => {
     dispose = d
-    return useModuleEdit({ character: () => character, toDraft, resolve, onUpdate })
+    return useModuleEdit({ source: () => character, toDraft, resolve, onUpdate })
   })
   return { character, setCharacter, onUpdate, edit, dispose }
 }
@@ -118,7 +118,7 @@ describe("useModuleEdit with checks", () => {
     let dispose = () => {}
     const edit = createRoot((d) => {
       dispose = d
-      return useModuleEdit({ character: () => character, toDraft: nameAndLevel, check: nameRequired, onUpdate })
+      return useModuleEdit({ source: () => character, toDraft: nameAndLevel, check: nameRequired, onUpdate })
     })
     return { character, setCharacter, onUpdate, edit, dispose }
   }
@@ -169,7 +169,7 @@ describe("useModuleEdit with checks", () => {
       UnsavedChangesProvider({
         value: guard,
         get children() {
-          edit = useModuleEdit({ character: () => character, toDraft: nameAndLevel, check: nameRequired, onUpdate })
+          edit = useModuleEdit({ source: () => character, toDraft: nameAndLevel, check: nameRequired, onUpdate })
           return null
         },
       })
@@ -308,7 +308,7 @@ describe("useModuleEdit unsaved changes", () => {
       UnsavedChangesProvider({
         value: guard,
         get children() {
-          edit = useModuleEdit({ character: () => character, toDraft: nameAndLevel, onUpdate })
+          edit = useModuleEdit({ source: () => character, toDraft: nameAndLevel, onUpdate })
           return null
         },
       })
@@ -325,5 +325,26 @@ describe("useModuleEdit unsaved changes", () => {
       expect(edit.isEditing()).toBe(false)
       dispose()
     })
+  })
+})
+
+// A campaign's modules edit the campaign the same way
+describe("useModuleEdit with something other than a character", () => {
+  it("saves only the fields that changed, onto the latest version", () => {
+    const [campaign, setCampaign] = createStore({ id: "c1", name: "Lost Mine", setting: "Phandalin" })
+    const onUpdate = vi.fn()
+    let dispose = () => {}
+    const edit = createRoot((d) => {
+      dispose = d
+      return useModuleEdit({ source: () => campaign, toDraft: (c) => ({ name: c.name, setting: c.setting }), onUpdate })
+    })
+
+    edit.start()
+    setCampaign("name", "Renamed by another player")
+    edit.setDraft((prev) => ({ ...prev, setting: "Neverwinter" }))
+    edit.save()
+
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ id: "c1", name: "Renamed by another player", setting: "Neverwinter" })
+    dispose()
   })
 })

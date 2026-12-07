@@ -37,7 +37,7 @@ const PORTRAIT_SHAPE_LABELS: Record<PortraitShape, string> = { round: "Round", s
 
 export function CharacterNotesModule(props: CharacterNotesModuleProps) {
   const edit = useModuleEdit({
-    character: () => props.character,
+    source: () => props.character,
     toDraft,
     check: (draft) => [
       imageUrl("highlight-image-url", "Highlight Image URL", draft.highlightImageUrl),

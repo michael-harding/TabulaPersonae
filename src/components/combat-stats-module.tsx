@@ -121,7 +121,7 @@ const toDraft = (c: Character) => ({
 export function CombatStatsModule(props: CombatStatsModuleProps) {
   const isReadOnly = useReadOnly()
   const edit = useModuleEdit({
-    character: () => props.character,
+    source: () => props.character,
     toDraft,
     resolve: (draft): Partial<Character> => ({
       ...draft,
