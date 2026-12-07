@@ -1,0 +1,245 @@
+import { randomUUID } from "node:crypto"
+
+import { type Browser, type Page, type TestInfo } from "@playwright/test"
+
+import { testCharacter } from "../visual/fixtures"
+import { createUser, readDoc, seedCharacter, seedDoc, signIn, Timestamp, withUniqueId, type TestUser } from "./emulator"
+import { confirmClick, openSheet, reload } from "./helpers"
+import { axeBuilder, finishAnimations, guardAgainstFirebase, test, expect } from "./test"
+
+// Campaigns shared between players, against the Firebase emulators, so firestore.rules decide every read
+// and write here as they do in production. Each player has a browser of their own.
+
+const TABS = [
+  { id: "campaign", label: "Campaign", modules: ["campaign-setting", "links", "locations", "npcs"] },
+  { id: "players", label: "Players", modules: ["players", "initiative"] },
+  { id: "session-notes", label: "Session Notes", modules: ["session-notes"] },
+  { id: "inventory", label: "Inventory", modules: ["party-inventory"] },
+]
+
+const blankPlayer = {
+  userId: null, characterId: null, playerName: "", characterName: "", className: "", subclass: "", level: null,
+  background: "", backstoryUrl: "", characterSheetUrl: "", portraitUrl: "", discordName: "", characterIsPublic: false,
+}
+
+/** Stores a campaign owned by the first member, as the app would have. Returns its id. */
+async function seedCampaign(members: { user: TestUser; name: string }[], fields: Record<string, unknown> = {}): Promise<string> {
+  const id = `campaign-${randomUUID().slice(0, 8)}`
+  const now = new Timestamp(new Date())
+  await seedDoc(`campaigns/${id}`, {
+    ownerId: members[0].user.uid,
+    memberIds: members.map((m) => m.user.uid),
+    members: Object.fromEntries(members.map((m) => [m.user.uid, { displayName: m.name, joinedAt: now }])),
+    name: "Lost Mine",
+    highlightImageUrl: "",
+    setting: "",
+    tabConfig: { tabs: TABS },
+    players: {},
+    links: {},
+    npcs: {},
+    locations: {},
+    inventory: { equipment: {}, coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } },
+    initiative: { entries: {}, savedNames: [] },
+    createdAt: now,
+    updatedAt: now,
+    ...fields,
+  })
+  return id
+}
+
+/** Another player, signed in in a browser of their own. */
+async function secondPlayer(browser: Browser, testInfo: TestInfo, user: TestUser) {
+  const context = await browser.newContext({ ...testInfo.project.use, baseURL: testInfo.project.use.baseURL })
+  const reached = await guardAgainstFirebase(context)
+  const page = await context.newPage()
+  await signIn(page, user)
+  return { page, context, reached, close: () => context.close() }
+}
+
+async function openCampaign(page: Page, id: string, tab?: string) {
+  await page.goto(tab == null ? `/campaign/${id}` : `/campaign/${id}?tab=${tab}`)
+  await expect(page.locator('[data-test="campaign-header"]')).toBeVisible()
+}
+
+async function expectNoViolations(page: Page) {
+  await finishAnimations(page)
+  expect((await axeBuilder(page).analyze()).violations).toEqual([])
+}
+
+test.describe("Campaigns", () => {
+  test("@mobile a player creates a campaign, and another joins it with the invite link", async ({ page, browser }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const player = await createUser(testInfo, "player")
+    await signIn(page, owner)
+
+    await page.locator('[data-test="new-campaign-button"]').click()
+    // The account has no display name, so the other players would have none to see
+    await page.locator('[data-test="member-display-name-input"]').fill("Ann")
+    await page.locator('[data-test="new-campaign-name-input"]').fill("Lost Mine")
+    await page.locator('[data-test="new-campaign-create"]').click()
+    await expect(page.getByRole("heading", { level: 1, name: "Lost Mine" })).toBeVisible()
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow")
+    const campaignId = new URL(page.url()).pathname.split("/").pop()!
+    await expect.poll(async () => (await readDoc(`userProfiles/${owner.uid}`))?.displayName).toBe("Ann")
+
+    await page.locator('[data-test="campaign-settings-button"]').click()
+    const inviteUrl = await page.locator('[data-test="campaign-invite-url-input"]').inputValue()
+    expect(inviteUrl).toBe(`${new URL(page.url()).origin}/campaign/${campaignId}`)
+
+    // Signed out, the link goes by the sign-in page and back
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: testInfo.project.use.baseURL })
+    const reached = await guardAgainstFirebase(context)
+    const playerPage = await context.newPage()
+    await playerPage.goto(inviteUrl)
+    await expect(playerPage).toHaveURL(/\/auth\?redirect=/)
+    await playerPage.locator('[data-test="auth-email-input"]').fill(player.email)
+    await playerPage.locator('[data-test="auth-password-input"]').fill(player.password)
+    await playerPage.locator('[data-test="auth-submit-button"]').click()
+    await expect(playerPage).toHaveURL(`/campaign/${campaignId}`)
+
+    await playerPage.locator('[data-test="member-display-name-input"]').fill("Bo")
+    await expectNoViolations(playerPage)
+    await playerPage.locator('[data-test="join-campaign-button"]').click()
+    await expect(playerPage.getByRole("heading", { level: 1, name: "Lost Mine" })).toBeVisible()
+    await playerPage.getByRole("tab", { name: "Players" }).click()
+    await expect(playerPage.locator('[data-test="players-module"]')).toContainText("Bo")
+    await expectNoViolations(playerPage)
+
+    await expect(page.locator('[data-test="campaign-members-section"]')).toContainText("Bo")
+    expect(reached).toEqual([])
+    await context.close()
+  })
+
+  test("two players adding NPCs at once both keep theirs", async ({ page, browser }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const player = await createUser(testInfo, "player")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }, { user: player, name: "Bo" }])
+    await signIn(page, owner)
+    const other = await secondPlayer(browser, testInfo, player)
+    await openCampaign(page, id)
+    await openCampaign(other.page, id)
+
+    const addNpc = async (p: Page, title: string) => {
+      await p.locator('[data-test="npcs-add"]').click()
+      await p.locator('[data-test="entry-title-input"]').fill(title)
+      await p.locator('[data-test="entry-form-submit"]').click()
+    }
+    await Promise.all([addNpc(page, "Gundren"), addNpc(other.page, "Sildar")])
+
+    for (const p of [page, other.page]) {
+      await expect(p.locator('[data-test="npcs-module"]')).toContainText("Gundren")
+      await expect(p.locator('[data-test="npcs-module"]')).toContainText("Sildar")
+    }
+    expect(other.reached).toEqual([])
+    await other.close()
+  })
+
+  test("@mobile resetting initiative adds each player's character", async ({ page }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }], {
+      players: { p1: { ...blankPlayer, id: "p1", order: 0, playerName: "Ann", characterName: "Tordek" } },
+      initiative: { entries: { old: { id: "old", order: 0, name: "Goblin", initiative: 12, playerId: null } }, savedNames: ["Goblin"] },
+    })
+    await signIn(page, owner)
+    await openCampaign(page, id, "players")
+
+    await confirmClick(page.locator('[data-test="initiative-reset"]'))
+
+    await expect(page.locator('[data-test="initiative-rows"]')).toHaveText(/Tordek/)
+    await expect(page.locator('[data-test="initiative-rows"]')).not.toHaveText(/Goblin/)
+    // Saved names stay, to add again
+    await page.locator('[data-test="initiative-new-name"]').fill("Gob")
+    await page.getByRole("option", { name: "Goblin" }).click()
+    await expect(page.locator('[data-test="initiative-new-name"]')).toHaveValue("Goblin")
+    await page.locator('[data-test="initiative-add"]').click()
+    await expect(page.locator('[data-test="initiative-rows"]')).toHaveText(/Goblin/)
+  })
+
+  test("@mobile session notes save as they are typed, and are there after a reload", async ({ page }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }])
+    await signIn(page, owner)
+    await openCampaign(page, id, "session-notes")
+
+    await page.locator('[data-test="session-add"]').click()
+    const body = page.locator('[data-test^="session-body-input-"]')
+    await body.fill("The party met Sildar on the road.")
+    await expect(page.locator('[data-test^="session-save-status-"]')).toHaveText("Saved")
+
+    await reload(page)
+    await expect(page.locator('[data-test^="session-body-input-"]')).toHaveValue("The party met Sildar on the road.")
+  })
+
+  test("offline, the campaign can't be edited until the connection is back", async ({ page, context }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }])
+    await signIn(page, owner)
+    await openCampaign(page, id)
+    await expect(page.locator('[data-test="npcs-add"]')).toBeVisible()
+
+    await context.setOffline(true)
+    await expect(page.locator('[data-test="campaign-offline-banner"]')).toBeVisible()
+    await expect(page.locator('[data-test="npcs-add"]')).toHaveCount(0)
+    await expect(page.locator('[data-test="campaign-setting-module-edit"]')).toHaveCount(0)
+
+    await context.setOffline(false)
+    await expect(page.locator('[data-test="campaign-offline-banner"]')).toHaveCount(0)
+    await expect(page.locator('[data-test="npcs-add"]')).toBeVisible()
+  })
+
+  test("a player leaves, and the owner removes another", async ({ page, browser }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const leaver = await createUser(testInfo, "leaver")
+    const removed = await createUser(testInfo, "removed")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }, { user: leaver, name: "Bo" }, { user: removed, name: "Cy" }], {
+      players: { bo: { ...blankPlayer, id: "bo", order: 0, userId: leaver.uid, playerName: "Bo" } },
+    })
+    const leaving = await secondPlayer(browser, testInfo, leaver)
+    const removing = await secondPlayer(browser, testInfo, removed)
+    await openCampaign(removing.page, id)
+
+    await leaving.page.goto(`/campaign/${id}/settings`)
+    await confirmClick(leaving.page.locator('[data-test="leave-campaign-button"]'))
+    await expect(leaving.page).toHaveURL("/")
+    await expect.poll(async () => (await readDoc(`campaigns/${id}`))?.memberIds).toEqual([owner.uid, removed.uid])
+    // Their card goes with them
+    expect((await readDoc(`campaigns/${id}`))?.players).toEqual({})
+
+    await signIn(page, owner)
+    await page.goto(`/campaign/${id}/settings`)
+    await confirmClick(page.locator(`[data-test="campaign-member-remove-${removed.uid}"]`))
+    await expect.poll(async () => (await readDoc(`campaigns/${id}`))?.memberIds).toEqual([owner.uid])
+
+    // Removed, the campaign can only be joined again
+    await expect(removing.page.locator('[data-test="join-campaign-button"]')).toBeVisible()
+    await expectNoViolations(removing.page)
+    await leaving.close()
+    await removing.close()
+  })
+
+  test("a character's Campaigns module links to its campaigns' tabs, in a new tab", async ({ page }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const character = withUniqueId({ ...testCharacter, isPublic: true })
+    await seedCharacter(owner.uid, character)
+    const id = await seedCampaign([{ user: owner, name: "Ann" }], {
+      players: { p1: { ...blankPlayer, id: "p1", order: 0, userId: owner.uid, characterId: character.id, characterName: "Old name" } },
+    })
+    await signIn(page, owner)
+    await openSheet(page, character.id, "Character")
+
+    const link = page.locator(`[data-test="character-campaign-tab-${id}-players"]`)
+    await expect(link).toHaveAttribute("href", `/campaign/${id}?tab=players`)
+    await expect(link).toHaveAttribute("target", "_blank")
+    // Opening the sheet brought the card's copy of the character up to date
+    await expect.poll(async () => ((await readDoc(`campaigns/${id}`))?.players as Record<string, { characterName: string }>).p1.characterName)
+      .toBe(character.name)
+
+    const [campaignPage] = await Promise.all([page.context().waitForEvent("page"), link.click()])
+    await expect(campaignPage.getByRole("tab", { name: "Players" })).toHaveAttribute("aria-selected", "true")
+    await expect(campaignPage.locator('[data-test="player-sheet-link-p1"]')).toHaveAttribute("href", `/share/${character.id}`)
+    await campaignPage.close()
+
+    await page.goto(`/share/${character.id}`)
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow")
+  })
+})
