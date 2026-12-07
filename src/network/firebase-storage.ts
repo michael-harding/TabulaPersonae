@@ -18,13 +18,14 @@ import {
   waitForPendingWrites
 } from 'firebase/firestore';
 
+import type { Character } from '@/lib/character-types';
+import { migrateCharacter } from '@/lib/character-migrations';
+import { parseTabConfig } from '@/lib/tab-config-types';
+import type { UserTabConfig } from '@/lib/tab-config-types';
+import { parseUserProfile } from '@/lib/user-profile-types';
+import type { UserProfile } from '@/lib/user-profile-types';
+
 import { getDb } from './firebase';
-import type { Character } from './character-types';
-import { migrateCharacter } from './character-migrations';
-import { parseTabConfig } from './tab-config-types';
-import type { UserTabConfig } from './tab-config-types';
-import { parseUserProfile } from './user-profile-types';
-import type { UserProfile } from './user-profile-types';
 
 const CHARACTERS_COLLECTION = 'characters';
 

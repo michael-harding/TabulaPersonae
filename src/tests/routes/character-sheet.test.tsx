@@ -1,4 +1,4 @@
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   subscribeToCharacter: vi.fn(() => vi.fn()),
 }))
 
@@ -26,7 +26,7 @@ import userEvent from "@testing-library/user-event"
 
 import { useAuth } from "@/lib/auth-context"
 import { createDefaultCharacter, type Character, type Equipment, type Feature, type Spell } from "@/lib/character-types"
-import { subscribeToCharacter, type CharacterSyncSnapshot } from "@/lib/firebase-storage"
+import { subscribeToCharacter, type CharacterSyncSnapshot } from "@/network/firebase-storage"
 import { useSyncState } from "@/lib/sync-context"
 import { useTabConfig } from "@/lib/tab-config-context"
 import { DEFAULT_TAB_CONFIG } from "@/lib/tab-config-types"

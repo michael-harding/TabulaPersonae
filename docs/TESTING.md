@@ -1,5 +1,5 @@
 > **Document Authority**: This document is the authoritative testing standard for this repository. It supplements `CONSTITUTION.md` §7; where the two conflict, `CONSTITUTION.md` rules.
-> **Last updated:** 2026-12-02
+> **Last updated:** 2026-12-07
 
 ---
 
@@ -47,7 +47,7 @@ Unit and integration tests are fast and cover the majority of cases. Visual regr
 
 - All tests must use mock data by default. Real network calls to Firebase or any third-party host are not permitted in any test.
 - Firebase and external dependencies must be mocked using `vi.mock()`. Shared mocks must be defined in `src/tests/setup.tsx` and reused across tests where applicable.
-- Mock data must use the types exported from `src/lib/` and must closely reflect real data shapes, including timestamps, IDs, and nested structures, so that parsing and rendering logic is exercised accurately.
+- Mock data must use the types exported from `src/lib/` or `src/network/` and must closely reflect real data shapes, including timestamps, IDs, and nested structures, so that parsing and rendering logic is exercised accurately.
 - Seeded test data may be used only when the environment variable `USE_SEED_DATA=true` is set. When enabled, tests may allow controlled connections to the seeded backend; any test that depends on seed data must document why in a comment.
 
 ### Factory pattern
@@ -62,7 +62,7 @@ The `vi.mock()` rule above applies to unit and integration tests. E2E tests run 
 
 - **Prerequisite:** a Java runtime, JDK 21 (`java -version`). The first run downloads the emulator binaries, so it needs an internet connection once.
 - **Running:** `pnpm test:e2e` starts both servers itself: the emulators (`pnpm emulators`) and the e2e dev server (`pnpm dev:e2e`, port 5174, Vite mode `e2e`). Either can be started by hand for debugging; a running one is reused locally. The emulator UI is at `http://127.0.0.1:4000`.
-- **Demo project only:** the emulators run under the `demo-tabulapersonae` project id. `src/lib/firebase.ts` connects to them only on the dev server with `VITE_FIREBASE_EMULATORS=true`, and refuses a project id without the `demo-` prefix, so real configuration can never be used by a test run. A production build cannot connect to an emulator.
+- **Demo project only:** the emulators run under the `demo-tabulapersonae` project id. `src/network/firebase.ts` connects to them only on the dev server with `VITE_FIREBASE_EMULATORS=true`, and refuses a project id without the `demo-` prefix, so real configuration can never be used by a test run. A production build cannot connect to an emulator.
 - **Network guard:** every E2E test fails if its browser makes any request to a `googleapis.com`, `firebaseio.com` or `firebaseapp.com` host (`tests/e2e/test.ts`). A test that opens a second browser context guards it with `guardAgainstFirebase`.
 - **Isolation:** all tests share one emulator and run in parallel, so nothing is cleared during a run (`tests/e2e/global-setup.ts` clears it once at the start). Each test works under its own users (`createUser`) and gives seeded characters ids no other test uses (`withUniqueId`), both in `tests/e2e/emulator.ts`.
 - **Administrator access:** `seedDoc`, `seedCharacter` and `readDoc` use the emulator's `Bearer owner` token, which bypasses `firestore.rules`. It is for test setup and assertions only; the app under test always goes through the rules.

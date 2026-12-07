@@ -74,7 +74,7 @@ export async function finishAnimations(page: Page): Promise<void> {
 // once the test itself has passed. A spec whose tests already are axe scans turns the automatic
 // one off with `test.use({ axeAfterEach: false })`.
 // TESTING.md §5: no test may reach real Firebase. The app is pointed at the local emulators (see
-// src/lib/firebase.ts); this catches it if that ever stops being true. Matched on the host: the Auth
+// src/network/firebase.ts); this catches it if that ever stops being true. Matched on the host: the Auth
 // emulator's own URLs contain "identitytoolkit.googleapis.com" in their path, on host 127.0.0.1.
 const FIREBASE_HOSTS = /(^|\.)(googleapis\.com|firebaseio\.com|firebaseapp\.com)$/
 

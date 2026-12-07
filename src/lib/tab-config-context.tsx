@@ -3,7 +3,7 @@ import { createContext, useContext, createSignal, createEffect, onCleanup, Paren
 import { useAuth } from '@/lib/auth-context'
 import { DEFAULT_TAB_CONFIG, parseTabConfig } from '@/lib/tab-config-types'
 import type { UserTabConfig } from '@/lib/tab-config-types'
-import { saveTabConfigToFirebase, getTabConfigFromFirebase } from '@/lib/firebase-storage'
+import { saveTabConfigToFirebase, getTabConfigFromFirebase } from '@/network/firebase-storage'
 import { LOCAL_TAB_CONFIG_KEY } from '@/lib/local-user-data'
 import { toast } from '@/hooks/use-toast'
 

@@ -1,4 +1,4 @@
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   getPublicCharacterFromFirebase: vi.fn(),
 }))
 
@@ -12,7 +12,7 @@ vi.mock("@/lib/theme", () => ({
 import { axe } from "vitest-axe"
 
 import { createDefaultCharacter } from "@/lib/character-types"
-import { getPublicCharacterFromFirebase } from "@/lib/firebase-storage"
+import { getPublicCharacterFromFirebase } from "@/network/firebase-storage"
 import { sheetBackground } from "@/lib/sheet-background"
 import { sheetColorShades } from "@/lib/sheet-color"
 import { setSheetTone } from "@/lib/theme"

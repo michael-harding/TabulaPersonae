@@ -12,9 +12,11 @@ This document records the architectural decisions and rationale that underpin th
 │   ├── CONSTITUTION.md          # Rules and requirements
 │   └── ARCHITECTURE.md          # This document — decisions and rationale
 ├── src/
-│   ├── lib/                     # src/lib — Firebase, auth, storage, types, and shared utilities
+│   ├── network/                 # src/network — all network I/O, one module per service or data area
 │   │   ├── firebase.ts          # Firebase app initialization
-│   │   ├── firebase-storage.ts  # Firebase Firestore operations
+│   │   ├── firebase-auth.ts     # Firebase Auth operations
+│   │   └── firebase-storage.ts  # Firebase Firestore operations
+│   ├── lib/                     # src/lib — auth, storage, contexts, types, and shared utilities
 │   │   ├── auth-context.tsx     # Firebase Auth context and provider
 │   │   ├── storage-manager.ts   # Local/cloud storage abstraction
 │   │   ├── character-types.ts   # Shared TypeScript types (character data contract)
@@ -27,6 +29,7 @@ This document records the architectural decisions and rationale that underpin th
 │   │   ├── components/          # Component integration tests
 │   │   │   └── ui/              # UI primitive tests
 │   │   ├── lib/                 # Library/utility unit tests
+│   │   ├── network/             # Network module unit tests
 │   │   ├── routes/              # Route integration tests
 │   │   ├── setup.tsx            # Vitest global setup; shared mocks
 │   │   └── test-utils.tsx       # Shared test utilities
@@ -35,7 +38,7 @@ This document records the architectural decisions and rationale that underpin th
 └── public/                      # Static assets
 ```
 
-The `src/lib/` directory centralizes all network and storage abstractions alongside shared types and utilities. Centralizing network calls in one directory gives a single location to audit transport concerns (credentials, error handling) and makes it straightforward to mock all external dependencies in tests.
+The `src/network/` directory holds every module that performs network I/O, and nothing else does. Centralizing network calls in one directory gives a single location to audit transport concerns (credentials, error handling) and makes it straightforward to mock all external dependencies in tests. The `src/lib/` directory holds the storage abstractions, contexts, shared types and utilities built on top of it.
 
 `src/components/ui/` houses Kobalte-based primitive components that are wrapped and styled before use in the app. This separation keeps the UI primitive layer independent from application logic and provides a consistent internal API over Kobalte's base components.
 
@@ -75,7 +78,7 @@ Context definitions and their providers live in `src/lib/` alongside the abstrac
 ## 4. Data Flow
 
 ```
-Network abstractions (src/lib/)
+Network abstractions (src/network/)
       │
       │  network boundary
       │
@@ -101,9 +104,11 @@ Mutations call the relevant network abstraction and invalidate or refetch the re
 
 ## 5. Network Layer
 
-All network activity is confined to `src/lib/`. No component, hook, or utility outside this directory may make network requests — whether through bare `fetch`, the Firebase SDK, or any other mechanism. Centralizing network calls in one directory gives a single location to audit transport concerns (credentials, error handling, retry logic) and makes it straightforward to mock all outbound requests in tests. HTML and CSS loading from CDNs is exempt because those requests are managed by the browser or the build tool, not by application code.
+All network activity is confined to `src/network/`. No component, hook, or utility outside this directory may make network requests — whether through bare `fetch`, the Firebase SDK, or any other mechanism. Centralizing network calls in one directory gives a single location to audit transport concerns (credentials, error handling, retry logic) and makes it straightforward to mock all outbound requests in tests. HTML and CSS loading from CDNs is exempt because those requests are managed by the browser or the build tool, not by application code.
 
-Each service or API integration must be encapsulated in its own dedicated module within `src/lib/`. The interface each module exposes to the rest of the application must be fully typed, and all network activity must originate exclusively from within this directory.
+Each service or API integration must be encapsulated in its own dedicated module within `src/network/`. A large service may be split by data area (for example Firebase Auth, character storage, campaign storage) so that each module stays focused. The interface each module exposes to the rest of the application must be fully typed, and all network activity must originate exclusively from within this directory.
+
+The directory is a separate one, rather than part of `src/lib/`, so that network I/O stays discoverable: it can be found by listing a single directory, and ESLint forbids importing the Firebase SDK (other than its types) or calling `fetch` anywhere else.
 
 The types each network module exports are the canonical representation of that service's data contract within the frontend. Redefining or duplicating those types elsewhere would create multiple sources of truth and allow them to drift.
 
@@ -126,7 +131,7 @@ What other users may be shown about an account is kept in a Firestore `userProfi
 - **Contents.** A profile currently holds only an optional `displayName`: trimmed, 1–40 characters. An absent field means the user has none, and clearing it removes the field. It can be set at sign-up and changed from the sidebar menu, where the owner sees their email until they set one.
 - **Not Firebase Auth's `displayName`.** Other users cannot read an account's Auth profile, and keeping the name only in Firestore leaves a single source of truth.
 - **Rules.** `firestore.rules` limit reads and writes to the owner and allow only the known fields, each validated. Letting others read profiles (for example, campaign members) is a rules change made with the feature that needs it, and a new profile field must be added to the rules' list of allowed fields.
-- **Data flow.** `UserProfileProvider` (`src/lib/user-profile-context.tsx`) listens to the signed-in user's document rather than reading it once. That way the profile sign-up writes, which happens only after the sign-in has been reported, and changes made in other tabs or on other devices appear without a reload. Writes go through `firebase-storage.ts` and merge, so saving one field leaves the others in place.
+- **Data flow.** `UserProfileProvider` (`src/lib/user-profile-context.tsx`) listens to the signed-in user's document rather than reading it once. That way the profile sign-up writes, which happens only after the sign-in has been reported, and changes made in other tabs or on other devices appear without a reload. Writes go through `src/network/firebase-storage.ts` and merge, so saving one field leaves the others in place.
 - **Saving needs a connection.** The sidebar refuses to save a display name while offline rather than queueing the write, so the user is never left waiting on a save that cannot finish.
 
 ---
@@ -143,7 +148,7 @@ The split ensures that most tests are fast (unit and integration), while the slo
 
 All tests use mock data by default. Real network calls to Firebase introduce non-determinism (the service may be unavailable, data may change, timing may vary). Tests mock Firebase and other external dependencies via `vi.mock()`. The global setup in `src/tests/setup.tsx` provides shared, stable mocks that are reused across all integration tests.
 
-Mock data uses the types exported from `src/lib/` to ensure that mocks stay aligned with the real service contracts as those contracts evolve.
+Mock data uses the types exported from `src/lib/` and `src/network/` to ensure that mocks stay aligned with the real service contracts as those contracts evolve.
 
 ### Test selectors
 

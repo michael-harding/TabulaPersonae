@@ -1,17 +1,17 @@
 import { createContext, useContext, createSignal, onCleanup, ParentComponent } from 'solid-js'
-import {
-  User,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-} from 'firebase/auth'
 
 import { toast } from '@/hooks/use-toast'
+import { clearFirestoreCache } from '@/network/firebase'
+import {
+  createAccount,
+  sendPasswordReset,
+  signInWithPassword,
+  signOutOfAccount,
+  subscribeToAuthState,
+  type User,
+} from '@/network/firebase-auth'
+import { saveCharacterToFirebase, saveUserProfileToFirebase } from '@/network/firebase-storage'
 
-import { clearFirestoreCache, getFirebaseAuth } from './firebase'
-import { saveCharacterToFirebase, saveUserProfileToFirebase } from './firebase-storage'
 import { clearLocalUserData, readLocalCharacters, removeLocalCharacters } from './local-user-data'
 import { normalizeDisplayName } from './user-profile-types'
 
@@ -87,7 +87,7 @@ export const AuthProvider: ParentComponent = (props) => {
     try {
       let wasSignedIn = false
       // Nothing here may wait, or a sign-in still waiting would overwrite the sign-out that followed it
-      const unsubscribe = onAuthStateChanged(getFirebaseAuth(), (firebaseUser) => {
+      const unsubscribe = subscribeToAuthState((firebaseUser) => {
         if (firebaseUser) {
           // Not awaited: signing in must complete even if the upload never does (Firestore can
           // be unreachable while the browser reports a connection).
@@ -114,7 +114,7 @@ export const AuthProvider: ParentComponent = (props) => {
 
   const signIn = async (email: string, password: string) => {
     try {
-      await signInWithEmailAndPassword(getFirebaseAuth(), email, password)
+      await signInWithPassword(email, password)
     } catch (error) {
       console.error('Sign in error:', error)
       throw error
@@ -124,7 +124,7 @@ export const AuthProvider: ParentComponent = (props) => {
   const signUp = async (email: string, password: string, displayName: string) => {
     let userId: string
     try {
-      userId = (await createUserWithEmailAndPassword(getFirebaseAuth(), email, password)).user.uid
+      userId = await createAccount(email, password)
     } catch (error) {
       console.error('Sign up error:', error)
       throw error
@@ -150,7 +150,7 @@ export const AuthProvider: ParentComponent = (props) => {
         await clearFirestoreCache()
         clearLocalUserData()
       }
-      await signOut(getFirebaseAuth())
+      await signOutOfAccount()
     } catch (error) {
       console.error('Sign out error:', error)
       throw error
@@ -159,7 +159,7 @@ export const AuthProvider: ParentComponent = (props) => {
 
   const resetPassword = async (email: string) => {
     try {
-      await sendPasswordResetEmail(getFirebaseAuth(), email)
+      await sendPasswordReset(email)
     } catch (error) {
       console.error('Password reset error:', error)
       throw error

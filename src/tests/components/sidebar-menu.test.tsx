@@ -5,7 +5,7 @@ import { SidebarMenu } from "@/components/sidebar-menu"
 import { DRAWER_TOGGLE } from "@/components/ui/drawer"
 import { AI_IMPORT_PROMPT } from "@/lib/ai-import-prompt"
 import { useAuth } from "@/lib/auth-context"
-import { hasUnsyncedChanges } from "@/lib/firebase-storage"
+import { hasUnsyncedChanges } from "@/network/firebase-storage"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character } from "@/lib/character-types"
 import { setTheme } from "@/lib/theme"
@@ -37,7 +37,7 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: vi.fn(),
 }))
 
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   hasUnsyncedChanges: vi.fn(),
 }))
 

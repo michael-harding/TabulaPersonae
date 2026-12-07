@@ -1,12 +1,13 @@
 import { createMemo } from 'solid-js'
 
-import { useAuth } from './auth-context'
 import {
   saveCharacterToFirebase,
   getCharactersFromFirebase,
   getCharacterFromFirebase,
   deleteCharacterFromFirebase,
-} from './firebase-storage'
+} from '@/network/firebase-storage'
+
+import { useAuth } from './auth-context'
 import type { Character } from './character-types'
 import { readLocalCharacters, writeLocalCharacters } from './local-user-data'
 

@@ -1,6 +1,6 @@
 > **Document Authority**: This is the authoritative standard for all work in this repository. See §1 for scope and applicability.
 > **Template Version:** 1.0.3
-> **Last updated:** 2026-11-04
+> **Last updated:** 2026-12-07
 
 ---
 
@@ -22,7 +22,8 @@ This document covers the frontend codebase in this repository.
 
 **In scope:**
 - All source code, tests, assets, configuration, and tooling in this repository
-- `src/lib/` — the directory containing all network abstractions, storage, shared types, and utilities
+- `src/network/` — the directory containing all network I/O (Firebase Auth, Firestore, and any other service)
+- `src/lib/` — the directory containing storage abstractions, contexts, shared types, and utilities
 - All SolidJS components, utilities, styles, and state management
 - Frontend-specific testing, accessibility, and security standards
 
@@ -39,7 +40,7 @@ This document covers the frontend codebase in this repository.
 
 1. **Use SolidJS primitives first.** Signals, stores, `createResource`, and `createContext` are the sanctioned tools for state and data flow. External state libraries must not be introduced without a constitution amendment.
 
-2. **One abstraction per concern.** All network calls must go through abstraction modules in `src/lib/`. Each service or API integration must have its own dedicated module within that directory. Network calls must not appear in components, hooks, utilities, or any code outside `src/lib/`. HTML and CSS loading from CDNs are not subject to this requirement.
+2. **One abstraction per concern.** All network calls must go through abstraction modules in `src/network/`. Each service or API integration must have its own dedicated module within that directory. Network calls must not appear in components, hooks, utilities, or any code outside `src/network/`. HTML and CSS loading from CDNs are not subject to this requirement.
 
 3. **No orphaned code.** When a feature or behavior is changed or removed, all related code, types, imports, tests, and assets must be removed in the same changeset.
 
@@ -68,7 +69,7 @@ This document covers the frontend codebase in this repository.
 | **Playwright** | Visual regression testing | All visual regression tests must use Playwright |
 | **axe-core** | Component-level accessibility testing | Must run as part of the Vitest integration test suite against all rendered UI components |
 | **axe-playwright** | Page-level accessibility testing | Must run as part of every Playwright E2E scenario |
-| **Firebase** | Authentication and cloud data persistence | Firebase Auth must be accessed through `src/lib/auth-context.tsx`; Firestore operations must go through `src/lib/firebase-storage.ts`; no direct Firebase SDK calls outside `src/lib/` |
+| **Firebase** | Authentication and cloud data persistence | Firebase Auth state must be read through `src/lib/auth-context.tsx`; Firebase SDK calls (Auth and Firestore) must go through modules in `src/network/`, one per service or data area (e.g. `firebase-auth.ts`, `firebase-storage.ts`); the SDK must not be imported outside `src/network/` except for type-only imports, enforced by ESLint |
 | **Kobalte** | Accessible UI component primitives | Must be used for interactive widgets (dialogs, dropdowns, tabs, etc.); base Kobalte components must be wrapped in `src/components/ui/` before use in the app |
 | **@solidjs/router** | Client-side routing | Route components live in `src/routes/`; navigation must use `useNavigate()` and `<A>` from `@solidjs/router` |
 
@@ -88,9 +89,11 @@ Backend and infrastructure technologies are out of scope for this document. See 
 │   ├── TESTING.md               # Testing standard
 │   └── ACCESSIBILITY.md         # Accessibility standard
 ├── src/
-│   ├── lib/                     # src/lib — Firebase, auth, storage, types, and shared utilities
+│   ├── network/                 # src/network — all network I/O, one module per service or data area
 │   │   ├── firebase.ts          # Firebase app initialization
-│   │   ├── firebase-storage.ts  # Firebase Firestore operations
+│   │   ├── firebase-auth.ts     # Firebase Auth operations
+│   │   └── firebase-storage.ts  # Firebase Firestore operations
+│   ├── lib/                     # src/lib — auth, storage, contexts, types, and shared utilities
 │   │   ├── auth-context.tsx     # Firebase Auth context and provider
 │   │   ├── storage-manager.ts   # Local/cloud storage abstraction
 │   │   ├── character-types.ts   # Shared TypeScript types (character data contract)
@@ -103,6 +106,7 @@ Backend and infrastructure technologies are out of scope for this document. See 
 │   │   ├── components/          # Component integration tests
 │   │   │   └── ui/              # UI primitive tests
 │   │   ├── lib/                 # Library/utility unit tests
+│   │   ├── network/             # Network module unit tests
 │   │   ├── routes/              # Route integration tests
 │   │   ├── setup.tsx            # Vitest global setup; shared mocks
 │   │   └── test-utils.tsx       # Shared test utilities and helpers
@@ -135,7 +139,7 @@ External state management libraries must not be used.
 ### Data Flow
 
 ```
-Network abstractions (src/lib/)
+Network abstractions (src/network/)
       │
       │  network boundary
       │
@@ -170,8 +174,8 @@ Shared UI Components
 7. Both `null` and `undefined` are undesirable and must be avoided where possible. When a nullable value cannot be avoided, `null` is preferred over `undefined`: `null` is an explicit object value that cannot arise unintentionally, which signals that the absence was deliberate. The intent behind any use of `null` or `undefined` must be justified with an inline comment. Nullish checks must use `== null`, `!= null`, or `??`, never strict equality against only one of `null` or `undefined`. External data (imported files, parsed documents, third-party APIs, browser APIs) may represent an absent value as either `null` or `undefined` regardless of how this codebase represents it, so every check must treat both as absent. Where code must deliberately distinguish the two, use `typeof x === "undefined"` with an inline comment justifying the distinction. Enforced by ESLint (`no-restricted-syntax`).
 8. Interactive and testable DOM nodes must include a `data-test` attribute whose value is descriptive and unique within the page; `data-test` is used by automated tests as a stable selector and must be stripped from production builds.
 9. All new UI components must include a `data-sem` attribute on the top-level DOM node. The value must be kebab-case and human-readable; it need not be unique across the document. `data-sem` must be stripped from production builds.
-10. Types representing external data contracts must be defined in and exported from `src/lib/`. They must not be redefined or duplicated elsewhere; import and use them directly.
-11. Bare `fetch` must never be called outside `src/lib/`. All network calls — including those made through third-party SDKs — must go through abstraction modules in `src/lib/`. Each service or API integration must have its own dedicated module; network calls must not appear in components, hooks, utilities, or any code outside `src/lib/`.
+10. Types representing external data contracts must be defined in and exported from `src/lib/` or `src/network/`. They must not be redefined or duplicated elsewhere; import and use them directly.
+11. Bare `fetch` must never be called outside `src/network/`. All network calls — including those made through third-party SDKs — must go through abstraction modules in `src/network/`. Each service or API integration must have its own dedicated module; network calls must not appear in components, hooks, utilities, or any code outside `src/network/`. Enforced by ESLint (`@typescript-eslint/no-restricted-imports`, `no-restricted-globals`).
 12. Code must be written with reuse in mind. Prefer composable components, shared utilities, and abstractions that eliminate duplication. Do not over-engineer for hypothetical future requirements.
 13. When a feature or behavior is removed or changed, all orphaned code, types, imports, tests, and assets must be removed in the same PR.
 14. `console.log` and debug output must not be committed to source.
@@ -202,7 +206,7 @@ Shared UI Components
 
 - All tests must use mock data by default. Real network calls to Firebase or any third-party host are not permitted in any test.
 - Tests must mock Firebase and external dependencies using `vi.mock()`. Shared mocks must be defined in `src/tests/setup.tsx` and reused across tests where applicable.
-- Mock data must use the types exported from `src/lib/` and must closely reflect real data shapes.
+- Mock data must use the types exported from `src/lib/` or `src/network/` and must closely reflect real data shapes.
 - Seeded test data may be used only when the environment variable `USE_SEED_DATA=true` is set. When enabled, tests may allow controlled connections to the seeded backend; any test that depends on seed data must document why in a comment.
 
 ### Test Selectors

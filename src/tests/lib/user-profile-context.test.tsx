@@ -1,7 +1,7 @@
 import { render } from "@solidjs/testing-library"
 import { createSignal, type ParentProps } from "solid-js"
 
-import { saveUserProfileToFirebase, subscribeToUserProfile } from "@/lib/firebase-storage"
+import { saveUserProfileToFirebase, subscribeToUserProfile } from "@/network/firebase-storage"
 import { UserProfileProvider, useUserProfile } from "@/lib/user-profile-context"
 import type { UserProfile } from "@/lib/user-profile-types"
 
@@ -16,7 +16,7 @@ vi.mock("@/lib/auth-context", () => ({
   AuthContext: {},
 }))
 
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   saveUserProfileToFirebase: vi.fn(),
   subscribeToUserProfile: vi.fn(),
 }))

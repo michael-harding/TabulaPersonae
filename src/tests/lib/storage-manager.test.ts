@@ -5,7 +5,7 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: vi.fn(),
 }))
 
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   saveCharacterToFirebase: vi.fn(),
   getCharactersFromFirebase: vi.fn(),
   getCharacterFromFirebase: vi.fn(),
@@ -21,7 +21,7 @@ import {
   getCharactersFromFirebase,
   getCharacterFromFirebase,
   deleteCharacterFromFirebase,
-} from "@/lib/firebase-storage"
+} from "@/network/firebase-storage"
 import { createDefaultCharacter } from "@/lib/character-types"
 
 import { createMockAuth, createTestUser } from "../mocks/auth"

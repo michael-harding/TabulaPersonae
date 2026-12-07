@@ -19,7 +19,7 @@ afterAll(trackTimers(globalThis))
 
 // Mock Firebase to prevent initialization errors. vi.fn so a test can make an accessor throw, the
 // way the real ones do when Firebase failed to initialize.
-vi.mock("@/lib/firebase", () => ({
+vi.mock("@/network/firebase", () => ({
   getFirebaseAuth: vi.fn(() => ({})),
   getDb: vi.fn(() => ({})),
   clearFirestoreCache: vi.fn(() => Promise.resolve()),

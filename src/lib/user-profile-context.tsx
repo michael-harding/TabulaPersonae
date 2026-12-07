@@ -1,7 +1,7 @@
 import { createContext, createEffect, createMemo, createSignal, onCleanup, useContext, type ParentComponent } from 'solid-js'
 
 import { useAuth } from '@/lib/auth-context'
-import { saveUserProfileToFirebase, subscribeToUserProfile } from '@/lib/firebase-storage'
+import { saveUserProfileToFirebase, subscribeToUserProfile } from '@/network/firebase-storage'
 import { normalizeDisplayName, type UserProfile } from '@/lib/user-profile-types'
 
 export interface UserProfileContextType {

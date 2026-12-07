@@ -8,7 +8,7 @@ vi.mock("firebase/auth", () => ({
   sendPasswordResetEmail: vi.fn(),
 }))
 
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   saveCharacterToFirebase: vi.fn(),
   saveUserProfileToFirebase: vi.fn(),
 }))
@@ -27,8 +27,8 @@ import {
   type User,
 } from "firebase/auth"
 
-import { clearFirestoreCache, getFirebaseAuth } from "@/lib/firebase"
-import { saveCharacterToFirebase, saveUserProfileToFirebase } from "@/lib/firebase-storage"
+import { clearFirestoreCache, getFirebaseAuth } from "@/network/firebase"
+import { saveCharacterToFirebase, saveUserProfileToFirebase } from "@/network/firebase-storage"
 import { AuthProvider, useAuth } from "@/lib/auth-context"
 import { createDefaultCharacter } from "@/lib/character-types"
 

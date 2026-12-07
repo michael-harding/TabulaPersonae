@@ -86,6 +86,25 @@ export default tseslint.config(
     },
   },
   {
+    // CONSTITUTION.md §3.2 and §6.11: all network I/O lives in `src/network/`, so the Firebase SDK and
+    // bare `fetch` are off limits everywhere else. Type-only imports carry no I/O. Tests may mock the SDK.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/network/**', 'src/tests/**'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        patterns: [{
+          regex: '^firebase(/|$)',
+          allowTypeImports: true,
+          message: 'Network I/O belongs in src/network/; call one of its modules instead.',
+        }],
+      }],
+      'no-restricted-globals': ['error', {
+        name: 'fetch',
+        message: 'Network I/O belongs in src/network/; call one of its modules instead.',
+      }],
+    },
+  },
+  {
     // CONSTITUTION.md §7: tests select by `data-test`, which is unique within the page. `data-sem`
     // isn't, so selecting by it can find the wrong element. Only a selector with a value is
     // matched: a test may still strip every `[data-sem]` to reproduce the production DOM.

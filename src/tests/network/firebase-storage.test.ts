@@ -62,7 +62,7 @@ import {
   subscribeToUserProfile,
   hasUnsyncedChanges,
   type CharacterSyncSnapshot,
-} from '@/lib/firebase-storage'
+} from '@/network/firebase-storage'
 import type { UserProfile } from '@/lib/user-profile-types'
 import { createDefaultCharacter } from '@/lib/character-types'
 
