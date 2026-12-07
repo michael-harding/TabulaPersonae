@@ -45,6 +45,7 @@ import {
   saveSession,
   subscribeToCampaign,
   subscribeToMyCampaigns,
+  getMyCampaigns,
   subscribeToSessions,
   updateCampaign,
   type CampaignSnapshot,
@@ -214,6 +215,25 @@ describe("subscribeToCampaign", () => {
 
     expect(callback).toHaveBeenCalledWith({ status: "error" })
     expect(unsubscribe).not.toThrow()
+  })
+})
+
+describe("getMyCampaigns", () => {
+  it("reads the campaigns the user is a member of once", async () => {
+    vi.mocked(getDocs).mockResolvedValue(querySnap([
+      { id: "c1", data: { ownerId: "u1", memberIds: ["u1"], name: "A" } },
+      { id: "c2", data: { name: "not a campaign" } },
+    ]) as unknown as Awaited<ReturnType<typeof getDocs>>) // unknown: only what the module reads of a query snapshot
+
+    expect(await getMyCampaigns("u1")).toEqual([expect.objectContaining({ id: "c1", name: "A" })])
+    expect(where).toHaveBeenCalledWith("memberIds", "array-contains", "u1")
+  })
+
+  it("is empty when they can't be read", async () => {
+    vi.mocked(getDocs).mockRejectedValue(new Error("offline"))
+
+    expect(await getMyCampaigns("u1")).toEqual([])
+    expect(console.error).toHaveBeenCalled()
   })
 })
 

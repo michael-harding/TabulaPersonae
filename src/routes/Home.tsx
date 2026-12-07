@@ -11,6 +11,7 @@ import { sheetColorAttributes } from "@/lib/sheet-color"
 import { useStorageManager } from "@/lib/storage-manager"
 import { cn, HOVER_ACCENT } from "@/lib/utils"
 import { useAuth } from "@/lib/auth-context"
+import { unlinkCharacterFromCampaigns } from "@/lib/campaign-links"
 import { notifyIfFailed, saveImportedCharacters } from "@/lib/save-feedback"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -70,6 +71,8 @@ export default function Home() {
     })
     // It still exists, so show it again
     if (!succeeded) loadCharacters()
+    const uid = user()?.uid
+    if (succeeded && uid != null) void unlinkCharacterFromCampaigns(uid, characterId)
   }
 
   return (

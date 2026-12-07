@@ -21,6 +21,7 @@ import { useAuth } from "@/lib/auth-context"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import { sheetColorShades } from "@/lib/sheet-color"
 import Home from "@/routes/Home"
+import { getMyCampaigns } from "@/network/campaign-storage"
 
 import { cleanup, cleanupPortals, render, screen, waitFor, fireEvent, confirmClick, finishDrawerClosing } from "../test-utils"
 import { createMockAuth, createTestUser } from "../mocks/auth"
@@ -348,6 +349,24 @@ describe("Home deleting a character — failure", () => {
     await waitFor(() => expect(screen.queryByText("Testy")).not.toBeInTheDocument())
     expect(mockToast).not.toHaveBeenCalled()
     expect(mockStorageManager.getCharacters).toHaveBeenCalledOnce()
+  })
+
+  it("unlinks a deleted character from the user's campaigns", async () => {
+    await renderAndLoad([{ ...createDefaultCharacter(), id: "char-1", name: "Testy" }])
+
+    confirmClick(screen.getByTestId("delete-character-button-char-1"))
+
+    await waitFor(() => expect(getMyCampaigns).toHaveBeenCalledWith("test-user"))
+  })
+
+  it("leaves the campaigns alone when the character couldn't be deleted", async () => {
+    mockStorageManager.deleteCharacter.mockResolvedValue(false)
+    await renderAndLoad([{ ...createDefaultCharacter(), id: "char-1", name: "Testy" }])
+
+    confirmClick(screen.getByTestId("delete-character-button-char-1"))
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalled())
+    expect(getMyCampaigns).not.toHaveBeenCalled()
   })
 })
 

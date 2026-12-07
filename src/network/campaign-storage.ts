@@ -154,6 +154,22 @@ export function subscribeToMyCampaigns(userId: string, callback: (campaigns: Cam
   }
 }
 
+/** The campaigns the user is a member of, read once. Empty if they couldn't be read. */
+export async function getMyCampaigns(userId: string): Promise<Campaign[]> {
+  try {
+    const snap = await getDocs(query(collection(getDb(), CAMPAIGNS_COLLECTION), where('memberIds', 'array-contains', userId)))
+    const campaigns: Campaign[] = []
+    snap.forEach((item) => {
+      const campaign = parseCampaign(item.id, item.data())
+      if (campaign != null) campaigns.push(campaign)
+    })
+    return campaigns
+  } catch (error) {
+    console.error('Failed to list campaigns:', error)
+    return []
+  }
+}
+
 /** Applies every change at once, so that none is saved without the others. */
 export async function updateCampaign(id: string, changes: CampaignChange[]): Promise<boolean> {
   try {
