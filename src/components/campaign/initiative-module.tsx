@@ -67,7 +67,8 @@ function InitiativeInput(props: { entry: InitiativeEntry; onChange: (value: numb
       data-test={`initiative-value-${props.entry.id}`}
       aria-label={`Initiative for ${props.entry.name}`}
       inputMode="numeric"
-      class="w-16 text-center"
+      // The row's hover colour is too close to the usual border to tell where the field is
+      class="w-16 text-center group-hover/row:border-muted-foreground"
       value={text()}
       onFocus={() => { focused = true }}
       onInput={(e) => setText(e.currentTarget.value)}
@@ -92,7 +93,7 @@ function InitiativeRow(props: {
       ref={item.ref}
       style={item.style()}
       data-test={`initiative-row-${props.entry.id}`}
-      class={cn("flex items-center gap-2 rounded border px-1", item.isDragging() ? "opacity-25" : HOVER_ACCENT)}
+      class={cn("group/row flex items-center gap-2 rounded border px-1", item.isDragging() ? "opacity-25" : HOVER_ACCENT)}
     >
       <Show when={!isReadOnly()}>
         <RowMoveControls item={item} name={props.entry.name} index={props.index} count={props.count} onMove={props.onMove} hookPrefix="initiative-" hookSuffix={props.entry.id} />
