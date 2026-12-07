@@ -1,8 +1,9 @@
 import { type Page, type TestInfo } from "@playwright/test"
 
-import { addReaction, leaveTabWithUnsavedChanges } from "../popup-cases"
+import { addReaction, CAMPAIGN_POPUPS, leaveTabWithUnsavedChanges } from "../popup-cases"
 import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
+import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
 import { blockFirestore, createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
 import { openSheet, openSidebar, seedGuest } from "./helpers"
 import { expect } from "./test"
@@ -353,4 +354,51 @@ export const SCENES: Scene[] = [
       await expect(page.locator('[data-test="share-url-input"]')).toBeVisible()
     },
   },
+  {
+    name: "character list with a campaign",
+    open: async (page, testInfo) => {
+      const id = await seedFullCampaign(page, testInfo)
+      await expect(page.locator(`[data-test="campaign-card-${id}"]`)).toBeVisible()
+    },
+  },
+  ...CAMPAIGN_TABS.map((tab): Scene => ({
+    name: `campaign ${tab} tab`,
+    open: async (page, testInfo) => openCampaign(page, await seedFullCampaign(page, testInfo), tab),
+  })),
+  {
+    // The row's hover colour is close to the initiative field's border
+    name: "campaign initiative row hovered",
+    open: async (page, testInfo) => {
+      await openCampaign(page, await seedFullCampaign(page, testInfo), "players")
+      await page.locator('[data-test="initiative-rows"] li').first().hover()
+    },
+  },
+  {
+    name: "campaign setting in edit mode",
+    open: async (page, testInfo) => {
+      await openCampaign(page, await seedFullCampaign(page, testInfo), "campaign")
+      await openEveryEditor(page)
+    },
+  },
+  {
+    name: "campaign settings page",
+    open: async (page, testInfo) => {
+      const id = await seedFullCampaign(page, testInfo)
+      await page.goto(`/campaign/${id}/settings`)
+      await expect(page.locator('[data-test="campaign-invite-url-input"]')).toBeVisible()
+    },
+  },
+  ...CAMPAIGN_POPUPS.map((popup): Scene => ({
+    name: popup.name,
+    within: popup.name === "campaign-initiative-names" ? "[role=listbox]" : DIALOG,
+    open: async (page, testInfo) => {
+      const id = await seedFullCampaign(page, testInfo)
+      if (popup.tab != null) await openCampaign(page, id, popup.tab)
+      await expect(await popup.open(page)).toBeVisible()
+      // A dialog takes focus just after it shows. Before then, a Tab would go on from what opened it.
+      if (await page.locator(DIALOG).count() > 0) {
+        await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[role=dialog]") != null)).toBe(true)
+      }
+    },
+  })),
 ]

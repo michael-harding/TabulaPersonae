@@ -1,51 +1,13 @@
-import { randomUUID } from "node:crypto"
-
 import { type Browser, type Page, type TestInfo } from "@playwright/test"
 
 import { testCharacter } from "../visual/fixtures"
-import { createUser, readDoc, seedCharacter, seedDoc, signIn, Timestamp, withUniqueId, type TestUser } from "./emulator"
+import { blankPlayer, openCampaign, seedCampaign } from "./campaign-fixtures"
+import { createUser, readDoc, seedCharacter, signIn, withUniqueId, type TestUser } from "./emulator"
 import { confirmClick, openSheet, reload } from "./helpers"
 import { axeBuilder, finishAnimations, guardAgainstFirebase, test, expect } from "./test"
 
 // Campaigns shared between players, against the Firebase emulators, so firestore.rules decide every read
 // and write here as they do in production. Each player has a browser of their own.
-
-const TABS = [
-  { id: "campaign", label: "Campaign", modules: ["campaign-setting", "links", "locations", "npcs"] },
-  { id: "players", label: "Players", modules: ["players", "initiative"] },
-  { id: "session-notes", label: "Session Notes", modules: ["session-notes"] },
-  { id: "inventory", label: "Inventory", modules: ["party-inventory"] },
-]
-
-const blankPlayer = {
-  userId: null, characterId: null, playerName: "", characterName: "", className: "", subclass: "", level: null,
-  background: "", backstoryUrl: "", characterSheetUrl: "", portraitUrl: "", discordName: "", characterIsPublic: false,
-}
-
-/** Stores a campaign owned by the first member, as the app would have. Returns its id. */
-async function seedCampaign(members: { user: TestUser; name: string }[], fields: Record<string, unknown> = {}): Promise<string> {
-  const id = `campaign-${randomUUID().slice(0, 8)}`
-  const now = new Timestamp(new Date())
-  await seedDoc(`campaigns/${id}`, {
-    ownerId: members[0].user.uid,
-    memberIds: members.map((m) => m.user.uid),
-    members: Object.fromEntries(members.map((m) => [m.user.uid, { displayName: m.name, joinedAt: now }])),
-    name: "Lost Mine",
-    highlightImageUrl: "",
-    setting: "",
-    tabConfig: { tabs: TABS },
-    players: {},
-    links: {},
-    npcs: {},
-    locations: {},
-    inventory: { equipment: {}, coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } },
-    initiative: { entries: {}, savedNames: [] },
-    createdAt: now,
-    updatedAt: now,
-    ...fields,
-  })
-  return id
-}
 
 /** Another player, signed in in a browser of their own. */
 async function secondPlayer(browser: Browser, testInfo: TestInfo, user: TestUser) {
@@ -54,11 +16,6 @@ async function secondPlayer(browser: Browser, testInfo: TestInfo, user: TestUser
   const page = await context.newPage()
   await signIn(page, user)
   return { page, context, reached, close: () => context.close() }
-}
-
-async function openCampaign(page: Page, id: string, tab?: string) {
-  await page.goto(tab == null ? `/campaign/${id}` : `/campaign/${id}?tab=${tab}`)
-  await expect(page.locator('[data-test="campaign-header"]')).toBeVisible()
 }
 
 async function expectNoViolations(page: Page) {

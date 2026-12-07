@@ -311,3 +311,63 @@ export const OVERLAYS: OverlayCase[] = [
     },
   },
 ]
+
+/**
+ * A modal or popup of a campaign, opened by a member signed in to the account (see seedFullCampaign in
+ * tests/e2e/campaign-fixtures.ts). Each runs against the emulators, so the visual suite has none of them yet.
+ */
+export interface CampaignPopupCase {
+  name: string
+  /** A tab of the campaign, or Home when there is none. */
+  tab?: string
+  /** Opens the popup and returns it. */
+  open: (page: Page) => Promise<Locator>
+}
+
+export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
+  {
+    name: "campaign-new", open: async (page) => {
+      await click(page, "new-campaign-button")
+      return byTest(page, "new-campaign-dialog")
+    },
+  },
+  {
+    name: "campaign-join", open: async (page) => {
+      await click(page, "join-campaign-open-button")
+      return byTest(page, "join-campaign-dialog")
+    },
+  },
+  {
+    // Links and Locations have the same form, named for them
+    name: "campaign-entry-add", tab: "campaign", open: async (page) => {
+      await click(page, "npcs-add")
+      return dialog(page)
+    },
+  },
+  {
+    name: "campaign-player-add", tab: "players", open: async (page) => {
+      await click(page, "players-add")
+      return dialog(page)
+    },
+  },
+  {
+    // A card linked to one of the member's characters shows the character's details, not fields for them
+    name: "campaign-player-edit-linked", tab: "players", open: async (page) => {
+      await click(page, "player-edit-linked")
+      await expect(byTest(page, "player-linked-summary")).toBeVisible()
+      return dialog(page)
+    },
+  },
+  {
+    name: "campaign-initiative-names", tab: "players", open: async (page) => {
+      await click(page, "initiative-new-name")
+      return page.getByRole("listbox")
+    },
+  },
+  {
+    name: "campaign-party-item-add", tab: "inventory", open: async (page) => {
+      await click(page, "add-equipment-button")
+      return dialog(page)
+    },
+  },
+]
