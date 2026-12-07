@@ -4,6 +4,7 @@ import Scroll from "lucide-solid/icons/scroll"
 import Lock from "lucide-solid/icons/lock"
 
 import { useDocumentTitle } from "@/hooks/use-document-title"
+import { useNoIndex } from "@/hooks/use-no-index"
 import { useSheetBackground } from "@/hooks/use-sheet-background"
 import { useSheetColor } from "@/hooks/use-sheet-color"
 import { type Character } from "@/lib/character-types"
@@ -31,6 +32,7 @@ export default function PublicCharacterSheet() {
   useSheetColor(() => character()?.sheetColor)
   useSheetBackground(() => character()?.sheetBackground)
   useDocumentTitle(() => character()?.name)
+  useNoIndex()
 
   const handleTabChange = (tabId: string) => {
     setActiveTab(tabId)

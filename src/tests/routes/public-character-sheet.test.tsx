@@ -170,3 +170,12 @@ describe("PublicCharacterSheet header portrait", () => {
     expect(portrait).toHaveClass("rounded-full")
   })
 })
+
+describe("PublicCharacterSheet — search engines", () => {
+  it("asks them not to index or follow the shared sheet", () => {
+    mockGetPublic.mockImplementation(() => new Promise(() => {}))
+    render(() => <PublicCharacterSheet />)
+
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow")
+  })
+})
