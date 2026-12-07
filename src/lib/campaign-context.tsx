@@ -1,4 +1,4 @@
-import { createContext, createEffect, createMemo, createSignal, onCleanup, useContext, type Accessor, type ParentProps } from "solid-js"
+import { createContext, createEffect, createMemo, createSignal, onCleanup, untrack, useContext, type Accessor, type ParentProps } from "solid-js"
 
 import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
@@ -35,6 +35,17 @@ export function useCampaign() {
   const ctx = useContext(CampaignContext)
   if (!ctx) throw new Error("useCampaign must be used within a CampaignProvider")
   return ctx
+}
+
+/**
+ * For a campaign module, which CampaignGate shows only once the campaign has loaded. Keeps the last version while
+ * the gate is taking the module away, so that it never sees none.
+ */
+export function useLoadedCampaign(): Accessor<Campaign> {
+  const { campaign } = useCampaign()
+  const loaded = untrack(campaign)
+  if (loaded == null) throw new Error("useLoadedCampaign must be used inside CampaignGate")
+  return createMemo((last) => campaign() ?? last, loaded)
 }
 
 export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {

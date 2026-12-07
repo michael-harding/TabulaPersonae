@@ -1,6 +1,8 @@
 import type { JSXElement } from "solid-js"
 
 import type { CampaignModuleId } from "@/lib/campaign-types"
+import { CampaignSettingModule } from "@/components/campaign/campaign-setting-module"
+import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
 
 /** Campaign modules read and write the campaign through useCampaign, so they take no props. */
 export interface CampaignModuleDefinition {
@@ -14,18 +16,22 @@ export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDe
   "campaign-setting": {
     label: "Campaign Setting",
     description: "The campaign's name, highlight image and setting",
+    render: () => <CampaignSettingModule />,
   },
   links: {
     label: "Links",
     description: "Links to rules, maps, music and anything else the party uses",
+    render: () => <EntryCardsModule kind="links" />,
   },
   locations: {
     label: "Locations",
     description: "Places and their maps",
+    render: () => <EntryCardsModule kind="locations" />,
   },
   npcs: {
     label: "NPCs",
     description: "The characters the party meets",
+    render: () => <EntryCardsModule kind="npcs" />,
   },
   players: {
     label: "Players",

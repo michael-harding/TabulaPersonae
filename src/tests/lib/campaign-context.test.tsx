@@ -6,9 +6,9 @@ vi.mock("@/network/campaign-storage", () => ({
 const online = vi.hoisted(() => ({ value: null as null | (() => boolean) }))
 vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value?.() ?? true }))
 
-import { createSignal } from "solid-js"
+import { createEffect, createSignal, Show } from "solid-js"
 
-import { CampaignProvider, useCampaign, type CampaignContextValue } from "@/lib/campaign-context"
+import { CampaignProvider, useCampaign, useLoadedCampaign, type CampaignContextValue } from "@/lib/campaign-context"
 import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
 import { subscribeToCampaign, updateCampaign, type CampaignSnapshot } from "@/network/campaign-storage"
 
@@ -123,5 +123,44 @@ describe("CampaignProvider", () => {
     await ctx().update(changes)
 
     expect(updateCampaign).toHaveBeenCalledWith("camp-1", changes)
+  })
+})
+
+describe("useLoadedCampaign", () => {
+  it("keeps the last loaded version once the campaign is gone", () => {
+    let send: (snapshot: CampaignSnapshot) => void = () => {}
+    vi.mocked(subscribeToCampaign).mockImplementation((_id, callback) => {
+      send = callback
+      return () => {}
+    })
+    let loaded!: () => Campaign
+    function Module() {
+      loaded = useLoadedCampaign()
+      return null
+    }
+    function Gate() {
+      const { campaign } = useCampaign()
+      // Shown once loaded, as CampaignGate does, and kept so that the test can read it afterwards
+      const [shown, setShown] = createSignal(false)
+      createEffect(() => { if (campaign() != null) setShown(true) })
+      return <Show when={shown()}><Module /></Show>
+    }
+    render(() => <CampaignProvider campaignId="camp-1"><Gate /></CampaignProvider>)
+    send({ status: "loaded", campaign: campaignWith({ name: "Lost Mine" }), fromCache: false })
+
+    send({ status: "denied" })
+
+    expect(loaded().name).toBe("Lost Mine")
+  })
+
+  it("can't be used before the campaign has loaded", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+    function Module() {
+      useLoadedCampaign()
+      return null
+    }
+
+    expect(() => render(() => <CampaignProvider campaignId="camp-1"><Module /></CampaignProvider>)).toThrow(/inside CampaignGate/)
+    consoleError.mockRestore()
   })
 })
