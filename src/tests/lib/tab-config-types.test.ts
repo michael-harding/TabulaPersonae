@@ -99,3 +99,12 @@ describe("parseTabConfig", () => {
     expect(DEFAULT_TAB_CONFIG.tabs.flatMap((t) => t.modules)).not.toContain("sheet-settings")
   })
 })
+
+describe("the campaigns module", () => {
+  it("is a valid module, on the tab with the notes by default", () => {
+    const tab = DEFAULT_TAB_CONFIG.tabs.find((t) => t.modules.includes("notes"))
+
+    expect(tab?.modules).toContain("campaigns")
+    expect(isValidTabConfig({ tabs: [{ id: "t", label: "T", modules: ["campaigns"] }] })).toBe(true)
+  })
+})

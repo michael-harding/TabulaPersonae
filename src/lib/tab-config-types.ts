@@ -8,6 +8,7 @@ export type ModuleId =
   | 'inventory'
   | 'character-info'
   | 'notes'
+  | 'campaigns'
 
 export interface TabConfig<M extends string = ModuleId> {
   id: string
@@ -22,7 +23,7 @@ export interface UserTabConfig<M extends string = ModuleId> {
 export const VALID_MODULE_IDS: ReadonlySet<string> = new Set<string>([
   'actions', 'ability-scores', 'combat-stats', 'skills',
   'spells', 'features', 'inventory', 'character-info',
-  'notes',
+  'notes', 'campaigns',
 ] satisfies ModuleId[])
 
 export function isValidTabConfig<M extends string = ModuleId>(
@@ -81,7 +82,7 @@ export const DEFAULT_TAB_CONFIG: UserTabConfig = {
     {
       id: 'default-character',
       label: 'Character',
-      modules: ['character-info', 'notes'],
+      modules: ['character-info', 'notes', 'campaigns'],
     },
   ],
 }

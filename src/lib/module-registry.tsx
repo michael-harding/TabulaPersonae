@@ -11,6 +11,7 @@ import { FeaturesModule } from '@/components/features-module'
 import { EquipmentInventoryModule } from '@/components/equipment-inventory-module'
 import { CharacterBasicInfoModule } from '@/components/character-basic-info-module'
 import { CharacterNotesModule } from '@/components/character-notes-module'
+import { CharacterCampaignsModule } from '@/components/character-campaigns-module'
 
 export interface ModuleProps {
   character: Character
@@ -78,6 +79,13 @@ export const MODULE_REGISTRY: Record<ModuleId, ModuleDefinition> = {
     description: 'Personality traits, ideals, bonds, flaws, backstory, and notes',
     publicSafe: true,
     render: (props) => <CharacterNotesModule {...props} />,
+  },
+  'campaigns': {
+    label: 'Campaigns',
+    description: 'Links to the campaigns this character plays in',
+    // Only members can open a campaign
+    publicSafe: false,
+    render: (props) => <CharacterCampaignsModule {...props} />,
   },
 }
 
