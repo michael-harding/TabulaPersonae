@@ -15,7 +15,8 @@ This document records the architectural decisions and rationale that underpin th
 │   ├── network/                 # src/network — all network I/O, one module per service or data area
 │   │   ├── firebase.ts          # Firebase app initialization
 │   │   ├── firebase-auth.ts     # Firebase Auth operations
-│   │   └── firebase-storage.ts  # Firebase Firestore operations
+│   │   ├── firebase-storage.ts  # Firestore operations for characters and profiles
+│   │   └── campaign-storage.ts  # Firestore operations for campaigns
 │   ├── lib/                     # src/lib — auth, storage, contexts, types, and shared utilities
 │   │   ├── auth-context.tsx     # Firebase Auth context and provider
 │   │   ├── storage-manager.ts   # Local/cloud storage abstraction
@@ -130,7 +131,8 @@ What other users may be shown about an account is kept in a Firestore `userProfi
 - **The email stays private.** The email address is the sign-in id and is shown only to its owner. It is never copied into a profile, so a profile can be shown to other players (for example, fellow campaign members) without exposing it. A display name is not unique and is never used to sign in.
 - **Contents.** A profile currently holds only an optional `displayName`: trimmed, 1–40 characters. An absent field means the user has none, and clearing it removes the field. It can be set at sign-up and changed from the sidebar menu, where the owner sees their email until they set one.
 - **Not Firebase Auth's `displayName`.** Other users cannot read an account's Auth profile, and keeping the name only in Firestore leaves a single source of truth.
-- **Rules.** `firestore.rules` limit reads and writes to the owner and allow only the known fields, each validated. Letting others read profiles (for example, campaign members) is a rules change made with the feature that needs it, and a new profile field must be added to the rules' list of allowed fields.
+- **Rules.** `firestore.rules` limit reads and writes to the owner and allow only the known fields, each validated. A new profile field must be added to the rules' list of allowed fields.
+- **Campaign members see a copy.** Members cannot read each other's profiles. Joining or creating a campaign copies the member's display name into the campaign's `members` map, and each member changes their own copy from the campaign's settings (see §10).
 - **Data flow.** `UserProfileProvider` (`src/lib/user-profile-context.tsx`) listens to the signed-in user's document rather than reading it once. That way the profile sign-up writes, which happens only after the sign-in has been reported, and changes made in other tabs or on other devices appear without a reload. Writes go through `src/network/firebase-storage.ts` and merge, so saving one field leaves the others in place.
 - **Saving needs a connection.** The sidebar refuses to save a display name while offline rather than queueing the write, so the user is never left waiting on a save that cannot finish.
 
@@ -175,3 +177,40 @@ Authentication state management is handled by the Firebase SDK. The frontend rea
 UI input validation is additive to server-side validation. The server is the authority on what data is valid; UI validation provides user feedback and reduces unnecessary round-trips, but it is not a security boundary.
 
 Frontend dependencies are audited with `pnpm audit` before each release. Third-party packages are a supply chain attack surface; auditing identifies known vulnerabilities in the dependency tree before they reach production.
+
+---
+
+## 10. Campaigns
+
+A campaign is shared by up to 20 signed-in members, where a character has a single owner. Campaigns are private: only members can read one, and knowing its id is the invitation to join.
+
+### Data model
+
+- **One document per campaign**, `campaigns/{id}`, typed and parsed in `src/lib/campaign-types.ts`. Its session notes are a subcollection, `campaigns/{id}/sessions/{sessionId}`, so that the campaign document stays small while the notes grow.
+- **Collections are maps keyed by id**, each entry with an `order` number: players, links, NPCs, locations, party items and initiative rows. Arrays are not used, because Firestore can only replace an array whole.
+- **Writes are field paths.** `updateCampaign` (`src/network/campaign-storage.ts`) takes a list of changes, each writing one path such as `npcs.<id>` or `inventory.coins.gp`. Two members editing different entries, or different fields of one, never overwrite each other. When two edit the same field, the last write wins. Lists of plain values (saved initiative names) are changed with `arrayUnion`/`arrayRemove`.
+- **Limits** (20 members, 40 player cards, a 100-character name) are constants in `campaign-types.ts`, repeated in `firestore.rules`, which enforce them.
+
+### Membership
+
+- **The rules allow one kind of change per write**: a member editing content (never `ownerId`, `memberIds` or `members`), a user joining, a member leaving, the owner removing another member, or a member renaming themselves. Only the owner deletes the campaign, and the owner cannot leave or remove themselves.
+- **Joining is blind.** A non-member cannot read the campaign, so the client cannot check it first: `joinCampaign` adds the user to `memberIds` and `members` with `arrayUnion` and lets the rules decide. A missing campaign and a full one look the same to the user ("not found, or already has 20 players"). A Firestore listener that was refused permission stops for good, so `CampaignProvider` subscribes again after a join.
+- **Membership changes need a connection.** Joining, leaving, removing a member and deleting a campaign are refused offline and awaited, because a queued write would leave the user believing it had happened. Leaving or removing a member first removes their player cards. Deleting removes the sessions and the campaign in one batch.
+
+### Offline
+
+Firestore's cache shows a campaign that has been opened before. Offline, the whole campaign is read-only (`ReadOnlyProvider` from `canEdit()`), because edits queued on one device would stay unseen by the other members, who could make conflicting ones meanwhile. An autosave pending when the connection drops is flushed first, so no typed text is lost. A campaign that is in neither the cache nor reachable says it can't be loaded offline, rather than offering to join it.
+
+A member removed elsewhere still has the campaign in this device's cache until they sign out, which clears it. `CampaignProvider` treats a cached campaign that no longer lists the user as one they cannot read.
+
+### Reactivity
+
+Each snapshot brings new objects. `CampaignProvider` and `useMyCampaigns` merge snapshots into stores with `reconcile` by id, so an entry that did not change stays the same object. Lists over campaign data then keep their elements, and the local state in them (a name being typed, a note being written), when another member changes something else.
+
+### Linked characters
+
+Members cannot read each other's private characters, so a player card linked to a character holds a copy of what it shows: name, class, subclass, level, background, portrait, and whether the character is shared. Only the character's owner can bring the copy up to date, which their client does, writing only the fields that differ, whenever they have the campaign or the character's Campaigns module open. Links to the character's sheet and backstory are shown only while the character is shared. Deleting a character unlinks it from the owner's campaigns.
+
+### Search engines
+
+Campaign pages and shared character pages carry `<meta name="robots" content="noindex, nofollow">` while open (`useNoIndex`), and the server sends the same as an `X-Robots-Tag` header for `/campaign/*` and `/share/*`.
