@@ -1,6 +1,7 @@
 import { createMemo, createSignal, type Accessor } from "solid-js"
 
 import { isImageUrl } from "@/lib/character-images"
+import { isHttpsUrl } from "@/lib/url-utils"
 import { DISPLAY_NAME_MAX_LENGTH, normalizeDisplayName } from "@/lib/user-profile-types"
 
 export interface ValidationIssue {
@@ -19,11 +20,17 @@ export function requiredText(
   return filled ? undefined : { fieldId, message: `${label} is required` }
 }
 
+/** For an optional link: blank is fine. */
+// undefined: the link is missing on data saved before the field existed
+export function httpsUrl(fieldId: string, label: string, value: string | undefined): ValidationIssue | undefined {
+  if (!value?.trim() || isHttpsUrl(value)) return undefined
+  return { fieldId, message: `${label} must be a link starting with https://` }
+}
+
 /** For an optional link to an image hosted elsewhere: blank is fine. */
 // undefined: the link is missing on a character saved before images existed
 export function imageUrl(fieldId: string, label: string, value: string | undefined): ValidationIssue | undefined {
-  if (!value?.trim() || isImageUrl(value)) return undefined
-  return { fieldId, message: `${label} must be a link starting with https://` }
+  return isImageUrl(value) ? undefined : httpsUrl(fieldId, label, value)
 }
 
 /** Optional: blank is fine. */

@@ -2,3 +2,14 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Users' own data: a shared character, or a campaign. The pages also say so themselves (use-no-index.ts).
+[[headers]]
+  for = "/share/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/campaign/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
