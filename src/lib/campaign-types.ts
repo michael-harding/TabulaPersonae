@@ -1,0 +1,280 @@
+import type { Character, Equipment } from '@/lib/character-types'
+import { parseTabConfig, type UserTabConfig } from '@/lib/tab-config-types'
+
+// These limits must match firestore.rules
+/** Accounts that can open the campaign, the owner included. */
+export const CAMPAIGN_MAX_MEMBERS = 20
+/**
+ * Player cards. Higher than the member limit because a member may add several characters, and cards can be
+ * added for players who don't use the app. Bounds the document's size as much as anything.
+ */
+export const CAMPAIGN_MAX_PLAYER_ENTRIES = 40
+export const CAMPAIGN_NAME_MAX_LENGTH = 100
+
+export type CampaignModuleId =
+  | 'campaign-setting'
+  | 'links'
+  | 'locations'
+  | 'npcs'
+  | 'players'
+  | 'initiative'
+  | 'session-notes'
+  | 'party-inventory'
+
+export const CAMPAIGN_MODULE_IDS: ReadonlySet<string> = new Set<string>([
+  'campaign-setting', 'links', 'locations', 'npcs', 'players', 'initiative', 'session-notes', 'party-inventory',
+] satisfies CampaignModuleId[])
+
+export type CampaignTabConfig = UserTabConfig<CampaignModuleId>
+
+export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
+  tabs: [
+    { id: 'campaign', label: 'Campaign', modules: ['campaign-setting', 'links', 'locations', 'npcs'] },
+    { id: 'players', label: 'Players', modules: ['players', 'initiative'] },
+    { id: 'session-notes', label: 'Session Notes', modules: ['session-notes'] },
+    { id: 'inventory', label: 'Inventory', modules: ['party-inventory'] },
+  ],
+}
+
+export interface CampaignMember {
+  displayName: string
+  // null: the join has not reached the server yet, so it has no server time
+  joinedAt: number | null
+}
+
+/** Something that keeps its place in a list stored as a map keyed by id. */
+export interface Ordered {
+  id: string
+  order: number
+}
+
+/** A link, NPC or location card. */
+export interface CampaignEntry extends Ordered {
+  title: string
+  /** Markdown. */
+  description: string
+  url: string
+}
+
+export type CampaignEntryKind = 'links' | 'npcs' | 'locations'
+
+/**
+ * A player card. One linked to a character shows a copy of that character's details, refreshed by the character's
+ * owner: other members can't read a private character.
+ */
+export interface CampaignPlayer extends Ordered {
+  // null: a card for someone who doesn't use the app, or isn't a member
+  userId: string | null
+  // null: the card isn't linked to a character
+  characterId: string | null
+  playerName: string
+  characterName: string
+  className: string
+  subclass: string
+  // null: no level given
+  level: number | null
+  background: string
+  backstoryUrl: string
+  characterSheetUrl: string
+  portraitUrl: string
+  discordName: string
+  /** Only for a linked character: links to its sheet and backstory are shown only when it is shared. */
+  characterIsPublic: boolean
+}
+
+export type PartyItem = Equipment & { order: number }
+
+export type Coins = NonNullable<Character['coins']>
+
+export interface InitiativeEntry extends Ordered {
+  name: string
+  // null: not rolled yet
+  initiative: number | null
+  // null: an enemy or NPC rather than a player's character
+  playerId: string | null
+}
+
+export interface Campaign {
+  id: string
+  ownerId: string
+  memberIds: string[]
+  members: Record<string, CampaignMember>
+  name: string
+  highlightImageUrl: string
+  /** Markdown. */
+  setting: string
+  tabConfig: CampaignTabConfig
+  players: Record<string, CampaignPlayer>
+  links: Record<string, CampaignEntry>
+  npcs: Record<string, CampaignEntry>
+  locations: Record<string, CampaignEntry>
+  inventory: { equipment: Record<string, PartyItem>; coins: Coins }
+  initiative: { entries: Record<string, InitiativeEntry>; savedNames: string[] }
+}
+
+/** A session's notes. Kept in their own document, so the campaign document doesn't grow with every session. */
+export interface CampaignSession {
+  id: string
+  title: string
+  /** yyyy-mm-dd. */
+  date: string
+  /** Markdown. */
+  body: string
+  npcIds: string[]
+  locationIds: string[]
+}
+
+export function createDefaultCampaign(ownerId: string, displayName: string): Campaign {
+  return {
+    id: crypto.randomUUID(),
+    ownerId,
+    memberIds: [ownerId],
+    members: { [ownerId]: { displayName, joinedAt: null } },
+    name: 'New Campaign',
+    highlightImageUrl: '',
+    setting: '',
+    tabConfig: DEFAULT_CAMPAIGN_TAB_CONFIG,
+    players: {},
+    links: {},
+    npcs: {},
+    locations: {},
+    inventory: { equipment: {}, coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } },
+    initiative: { entries: {}, savedNames: [] },
+  }
+}
+
+/** By `order`, then by id so that two items given the same order by different players stay put. */
+export function sortedEntries<T extends Ordered>(map: Record<string, T>): T[] {
+  return Object.values(map).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
+}
+
+/** An order that puts a new item after every existing one. */
+export function nextOrder(map: Record<string, Ordered>): number {
+  return Object.values(map).reduce((max, item) => Math.max(max, item.order + 1), 0)
+}
+
+// unknown: stored documents can hold anything, including data written by an older or newer app version.
+// Every parser below takes `unknown` for that reason.
+type Raw = Record<string, unknown> // unknown: see above
+
+function asRecord(value: unknown): Raw | null {
+  return value != null && typeof value === 'object' && !Array.isArray(value) ? value as Raw : null
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+/** A Firestore Timestamp, without importing the SDK here. */
+function millis(value: unknown): number | null {
+  const toMillis = asRecord(value)?.toMillis
+  return typeof toMillis === 'function' ? (toMillis as () => number).call(value) : null
+}
+
+/** Parses each value of a map keyed by id, taking the id from the key and dropping values that aren't objects. */
+function parseMap<T>(value: unknown, parse: (id: string, raw: Raw) => T): Record<string, T> {
+  const result: Record<string, T> = {}
+  for (const [id, item] of Object.entries(asRecord(value) ?? {})) {
+    const raw = asRecord(item)
+    if (raw != null) result[id] = parse(id, raw)
+  }
+  return result
+}
+
+function parseEntry(id: string, raw: Raw): CampaignEntry {
+  return { id, order: numberOrNull(raw.order) ?? 0, title: text(raw.title), description: text(raw.description), url: text(raw.url) }
+}
+
+function parsePlayer(id: string, raw: Raw): CampaignPlayer {
+  return {
+    id,
+    order: numberOrNull(raw.order) ?? 0,
+    userId: typeof raw.userId === 'string' ? raw.userId : null,
+    characterId: typeof raw.characterId === 'string' ? raw.characterId : null,
+    playerName: text(raw.playerName),
+    characterName: text(raw.characterName),
+    className: text(raw.className),
+    subclass: text(raw.subclass),
+    level: numberOrNull(raw.level),
+    background: text(raw.background),
+    backstoryUrl: text(raw.backstoryUrl),
+    characterSheetUrl: text(raw.characterSheetUrl),
+    portraitUrl: text(raw.portraitUrl),
+    discordName: text(raw.discordName),
+    characterIsPublic: raw.characterIsPublic === true,
+  }
+}
+
+function parseInitiativeEntry(id: string, raw: Raw): InitiativeEntry {
+  return {
+    id,
+    order: numberOrNull(raw.order) ?? 0,
+    name: text(raw.name),
+    initiative: numberOrNull(raw.initiative),
+    playerId: typeof raw.playerId === 'string' ? raw.playerId : null,
+  }
+}
+
+function parsePartyItem(id: string, raw: Raw): PartyItem {
+  // The item modal and inventory list validate an item's own fields, as they do for a character's equipment
+  return {
+    ...(raw as unknown as Equipment), // unknown: see above
+    id,
+    order: numberOrNull(raw.order) ?? 0,
+    name: text(raw.name),
+    description: text(raw.description),
+    quantity: numberOrNull(raw.quantity) ?? 1,
+    weight: numberOrNull(raw.weight) ?? 0,
+    equipped: false,
+  }
+}
+
+function parseCoins(value: unknown): Coins {
+  const raw = asRecord(value) ?? {}
+  const coin = (denomination: keyof Coins) => numberOrNull(raw[denomination]) ?? 0
+  return { cp: coin('cp'), sp: coin('sp'), ep: coin('ep'), gp: coin('gp'), pp: coin('pp') }
+}
+
+/** Null if the data is not a campaign. Missing collections are filled in empty. */
+export function parseCampaign(id: string, data: unknown): Campaign | null {
+  const raw = asRecord(data)
+  if (raw == null || typeof raw.ownerId !== 'string' || !Array.isArray(raw.memberIds)) return null
+  const inventory = asRecord(raw.inventory) ?? {}
+  const initiative = asRecord(raw.initiative) ?? {}
+  return {
+    id,
+    ownerId: raw.ownerId,
+    memberIds: stringList(raw.memberIds),
+    members: parseMap(raw.members, (_id, member) => ({ displayName: text(member.displayName), joinedAt: millis(member.joinedAt) })),
+    name: text(raw.name),
+    highlightImageUrl: text(raw.highlightImageUrl),
+    setting: text(raw.setting),
+    tabConfig: parseTabConfig<CampaignModuleId>(raw.tabConfig, CAMPAIGN_MODULE_IDS) ?? DEFAULT_CAMPAIGN_TAB_CONFIG,
+    players: parseMap(raw.players, parsePlayer),
+    links: parseMap(raw.links, parseEntry),
+    npcs: parseMap(raw.npcs, parseEntry),
+    locations: parseMap(raw.locations, parseEntry),
+    inventory: { equipment: parseMap(inventory.equipment, parsePartyItem), coins: parseCoins(inventory.coins) },
+    initiative: { entries: parseMap(initiative.entries, parseInitiativeEntry), savedNames: stringList(initiative.savedNames) },
+  }
+}
+
+export function parseCampaignSession(id: string, data: unknown): CampaignSession {
+  const raw = asRecord(data) ?? {}
+  return {
+    id,
+    title: text(raw.title),
+    date: text(raw.date),
+    body: text(raw.body),
+    npcIds: stringList(raw.npcIds),
+    locationIds: stringList(raw.locationIds),
+  }
+}

@@ -1,0 +1,270 @@
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  FieldPath,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type FirestoreError,
+} from 'firebase/firestore'
+
+import {
+  parseCampaign,
+  parseCampaignSession,
+  type Campaign,
+  type CampaignSession,
+} from '@/lib/campaign-types'
+
+import { getDb } from './firebase'
+
+const CAMPAIGNS_COLLECTION = 'campaigns'
+const SESSIONS_COLLECTION = 'sessions'
+
+/** A value stored in a campaign document. Never `undefined`, which Firestore refuses. */
+export type CampaignValue = string | number | boolean | null | object
+
+/**
+ * One change to a campaign, at a path of map keys such as `['npcs', id]`. Collections are maps keyed by id, so
+ * that two players changing different items each write only their own item.
+ */
+export type CampaignChange =
+  | { path: string[]; value: CampaignValue }
+  | { path: string[]; remove: true }
+  | { path: string[]; addToList: string[] }
+  | { path: string[]; removeFromList: string[] }
+
+export type CampaignSnapshot =
+  | { status: 'loaded'; campaign: Campaign; fromCache: boolean }
+  /** Only from the cache: offline, with nothing cached for it. The server refuses a missing campaign instead. */
+  | { status: 'missing'; fromCache: boolean }
+  /** Not a member, or no such campaign: the rules make the two look the same. */
+  | { status: 'denied' }
+  | { status: 'error' }
+
+/** What the server said to a request to join. */
+export type JoinResult = 'joined' | 'refused' | 'failed'
+
+const campaignRef = (id: string) => doc(getDb(), CAMPAIGNS_COLLECTION, id)
+const sessionsRef = (campaignId: string) => collection(getDb(), CAMPAIGNS_COLLECTION, campaignId, SESSIONS_COLLECTION)
+
+/**
+ * Firestore refuses `undefined` anywhere in a value, and forms can leave optional fields undefined (the item
+ * modal does). A JSON round trip drops them, as saving a character does.
+ */
+function storable(value: CampaignValue): CampaignValue {
+  return value != null && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) as CampaignValue : value
+}
+
+// unknown: the second element of each pair is whatever Firestore stores at that path, sentinels included
+function toFieldUpdate(change: CampaignChange): [FieldPath, unknown] {
+  const path = new FieldPath(...change.path)
+  if ('remove' in change) return [path, deleteField()]
+  if ('addToList' in change) return [path, arrayUnion(...change.addToList)]
+  if ('removeFromList' in change) return [path, arrayRemove(...change.removeFromList)]
+  return [path, storable(change.value)]
+}
+
+function isRefusal(error: unknown): boolean { // unknown: a rejected promise can carry any value
+  const code = (error as { code?: unknown } | null)?.code // unknown: see above
+  return code === 'permission-denied' || code === 'not-found'
+}
+
+/** The id is the document's own, not a field. */
+function documentData(campaign: Campaign) {
+  const fields = Object.entries(storable(campaign) as object).filter(([key]) => key !== 'id' && key !== 'members')
+  const members = Object.entries(campaign.members)
+    .map(([uid, member]) => [uid, { displayName: member.displayName, joinedAt: serverTimestamp() }])
+  return {
+    ...Object.fromEntries(fields),
+    members: Object.fromEntries(members),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }
+}
+
+export async function createCampaign(campaign: Campaign): Promise<boolean> {
+  try {
+    await setDoc(campaignRef(campaign.id), documentData(campaign))
+    return true
+  } catch (error) {
+    console.error('Failed to create campaign:', campaign.id, error)
+    return false
+  }
+}
+
+/**
+ * Calls back with each version of the campaign, including this device's own writes before the server has
+ * confirmed them. Once refused, Firestore stops listening for good, so a member who has just joined must
+ * subscribe again. Returns the function that stops listening.
+ */
+export function subscribeToCampaign(id: string, callback: (snapshot: CampaignSnapshot) => void): () => void {
+  try {
+    return onSnapshot(
+      campaignRef(id),
+      (snap) => {
+        const fromCache = snap.metadata.fromCache
+        const campaign = snap.exists() ? parseCampaign(snap.id, snap.data()) : null
+        callback(campaign != null ? { status: 'loaded', campaign, fromCache } : { status: 'missing', fromCache })
+      },
+      (error: FirestoreError) => {
+        if (error.code === 'permission-denied') {
+          callback({ status: 'denied' })
+          return
+        }
+        console.error('Failed to read campaign:', id, error)
+        callback({ status: 'error' })
+      },
+    )
+  } catch (error) {
+    console.error('Failed to read campaign:', id, error)
+    callback({ status: 'error' })
+    return () => {}
+  }
+}
+
+/** The campaigns the user is a member of, in no particular order. */
+export function subscribeToMyCampaigns(userId: string, callback: (campaigns: Campaign[]) => void): () => void {
+  try {
+    // No orderBy: with array-contains it would need a composite index, so callers sort instead
+    const myCampaigns = query(collection(getDb(), CAMPAIGNS_COLLECTION), where('memberIds', 'array-contains', userId))
+    return onSnapshot(
+      myCampaigns,
+      (snap) => {
+        const campaigns: Campaign[] = []
+        snap.forEach((item) => {
+          const campaign = parseCampaign(item.id, item.data())
+          if (campaign != null) campaigns.push(campaign)
+        })
+        callback(campaigns)
+      },
+      (error) => console.error('Failed to list campaigns:', error),
+    )
+  } catch (error) {
+    console.error('Failed to list campaigns:', error)
+    return () => {}
+  }
+}
+
+/** Applies every change at once, so that none is saved without the others. */
+export async function updateCampaign(id: string, changes: CampaignChange[]): Promise<boolean> {
+  try {
+    const fields = changes.flatMap(toFieldUpdate)
+    await updateDoc(campaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...fields)
+    return true
+  } catch (error) {
+    console.error('Failed to update campaign:', id, changes, error)
+    return false
+  }
+}
+
+/**
+ * Written without reading the campaign first, since only members can read it. Refused when there is no such
+ * campaign, when it is full, or when the user is already a member. Resolves only once the server has answered,
+ * so it needs a connection.
+ */
+export async function joinCampaign(id: string, userId: string, displayName: string): Promise<JoinResult> {
+  try {
+    await updateDoc(
+      campaignRef(id),
+      new FieldPath('memberIds'), arrayUnion(userId),
+      new FieldPath('members', userId), { displayName, joinedAt: serverTimestamp() },
+      new FieldPath('updatedAt'), serverTimestamp(),
+    )
+    return 'joined'
+  } catch (error) {
+    if (isRefusal(error)) return 'refused'
+    console.error('Failed to join campaign:', id, error)
+    return 'failed'
+  }
+}
+
+/** A member leaving, or the owner removing them. Resolves only once the server has answered. */
+export async function removeMember(id: string, userId: string): Promise<boolean> {
+  try {
+    await updateDoc(
+      campaignRef(id),
+      new FieldPath('memberIds'), arrayRemove(userId),
+      new FieldPath('members', userId), deleteField(),
+      new FieldPath('updatedAt'), serverTimestamp(),
+    )
+    return true
+  } catch (error) {
+    console.error('Failed to remove campaign member:', id, userId, error)
+    return false
+  }
+}
+
+/** Only a member's own name: the rules refuse a change to anyone else's. */
+export async function renameMember(id: string, userId: string, displayName: string): Promise<boolean> {
+  return updateCampaign(id, [{ path: ['members', userId, 'displayName'], value: displayName }])
+}
+
+/** Deletes the sessions with the campaign in one batch, so that a failure leaves everything in place. */
+export async function deleteCampaign(id: string): Promise<boolean> {
+  try {
+    const sessions = await getDocs(sessionsRef(id))
+    const batch = writeBatch(getDb())
+    sessions.forEach((session) => batch.delete(session.ref))
+    batch.delete(campaignRef(id))
+    await batch.commit()
+    return true
+  } catch (error) {
+    console.error('Failed to delete campaign:', id, error)
+    return false
+  }
+}
+
+/** Newest first. */
+export function subscribeToSessions(campaignId: string, callback: (sessions: CampaignSession[]) => void): () => void {
+  try {
+    return onSnapshot(
+      sessionsRef(campaignId),
+      (snap) => {
+        const sessions: CampaignSession[] = []
+        snap.forEach((item) => {
+          sessions.push(parseCampaignSession(item.id, item.data()))
+        })
+        callback(sessions.sort((a, b) => b.date.localeCompare(a.date) || b.title.localeCompare(a.title)))
+      },
+      (error) => console.error('Failed to read session notes:', campaignId, error),
+    )
+  } catch (error) {
+    console.error('Failed to read session notes:', campaignId, error)
+    return () => {}
+  }
+}
+
+/** Merges: fields left out keep their saved values. */
+export async function saveSession(
+  campaignId: string,
+  sessionId: string,
+  fields: Partial<Omit<CampaignSession, 'id'>>,
+): Promise<boolean> {
+  try {
+    const sessionRef = doc(sessionsRef(campaignId), sessionId)
+    await setDoc(sessionRef, { ...storable(fields) as object, updatedAt: serverTimestamp() }, { merge: true })
+    return true
+  } catch (error) {
+    console.error('Failed to save session notes:', campaignId, sessionId, error)
+    return false
+  }
+}
+
+export async function deleteSession(campaignId: string, sessionId: string): Promise<boolean> {
+  try {
+    await deleteDoc(doc(sessionsRef(campaignId), sessionId))
+    return true
+  } catch (error) {
+    console.error('Failed to delete session notes:', campaignId, sessionId, error)
+    return false
+  }
+}

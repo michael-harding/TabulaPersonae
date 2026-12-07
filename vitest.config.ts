@@ -29,6 +29,7 @@ export default defineConfig({
         statements: 80,
         'src/lib/auth-context.tsx': { lines: 90, functions: 90, branches: 90, statements: 90 },
         'src/network/firebase-storage.ts': { lines: 90, functions: 90, branches: 90, statements: 90 },
+        'src/network/campaign-storage.ts': { lines: 90, functions: 90, branches: 90, statements: 90 },
         'src/lib/storage-manager.ts': { lines: 90, functions: 90, branches: 90, statements: 90 },
         'src/lib/character-utils.ts': { lines: 90, functions: 90, branches: 90, statements: 90 },
         'src/lib/character-migrations.ts': { lines: 90, functions: 90, branches: 90, statements: 90 },

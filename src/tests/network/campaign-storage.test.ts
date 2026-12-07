@@ -1,0 +1,382 @@
+vi.mock("firebase/firestore", () => ({
+  arrayRemove: (...values: string[]) => ({ arrayRemove: values }),
+  arrayUnion: (...values: string[]) => ({ arrayUnion: values }),
+  collection: vi.fn((...segments: unknown[]) => ({ path: segments.slice(1).join("/") })),
+  deleteDoc: vi.fn(),
+  deleteField: () => "__delete__",
+  doc: vi.fn((parent: { path?: string }, ...segments: string[]) => ({ path: [parent.path, ...segments].filter(Boolean).join("/") })),
+  FieldPath: class MockFieldPath {
+    segments: string[]
+    constructor(...segments: string[]) { this.segments = segments }
+  },
+  getDocs: vi.fn(),
+  onSnapshot: vi.fn(),
+  query: vi.fn((ref: object) => ref),
+  serverTimestamp: () => "__now__",
+  setDoc: vi.fn(),
+  updateDoc: vi.fn(),
+  where: vi.fn(),
+  writeBatch: vi.fn(),
+}))
+
+import {
+  deleteDoc,
+  getDocs,
+  onSnapshot,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type FirestoreError,
+  type WriteBatch,
+} from "firebase/firestore"
+
+import { createDefaultCampaign } from "@/lib/campaign-types"
+import {
+  createCampaign,
+  deleteCampaign,
+  deleteSession,
+  joinCampaign,
+  removeMember,
+  renameMember,
+  saveSession,
+  subscribeToCampaign,
+  subscribeToMyCampaigns,
+  subscribeToSessions,
+  updateCampaign,
+  type CampaignSnapshot,
+} from "@/network/campaign-storage"
+import { getDb } from "@/network/firebase"
+
+const mockUpdateDoc = vi.mocked(updateDoc)
+const mockSetDoc = vi.mocked(setDoc)
+
+// onSnapshot is heavily overloaded and the module only passes it a reference, a listener and an error
+// handler; the fakes stand in for the snapshot classes, whose constructors are SDK-internal.
+type Listen = (ref: object, onNext: (snap: object) => void, onError: (error: Partial<FirestoreError>) => void) => () => void
+const mockOnSnapshot = vi.mocked(onSnapshot as unknown as Listen) // unknown: see above
+
+const fieldUpdates = () => mockUpdateDoc.mock.calls[0].slice(1)
+const segmentsOf = (path: unknown) => (path as { segments: string[] }).segments // unknown: a mocked FieldPath
+
+const docSnap = (id: string, data: object | null, fromCache = false) => ({
+  id,
+  exists: () => data != null,
+  data: () => data,
+  metadata: { fromCache },
+})
+const querySnap = (docs: { id: string; data: object }[]) => ({
+  forEach: (callback: (item: { id: string; data: () => object; ref: object }) => void) =>
+    docs.forEach((item) => callback({ id: item.id, data: () => item.data, ref: { path: item.id } })),
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  mockUpdateDoc.mockResolvedValue(undefined)
+  mockSetDoc.mockResolvedValue(undefined)
+})
+
+describe("createCampaign", () => {
+  it("writes the campaign under its own id, without the id as a field", async () => {
+    const campaign = createDefaultCampaign("owner", "Ann")
+
+    await expect(createCampaign(campaign)).resolves.toBe(true)
+
+    const [ref, data] = mockSetDoc.mock.calls[0]
+    expect(ref).toEqual({ path: `campaigns/${campaign.id}` })
+    expect(data).not.toHaveProperty("id")
+    expect(data).toMatchObject({ ownerId: "owner", memberIds: ["owner"], players: {}, createdAt: "__now__", updatedAt: "__now__" })
+  })
+
+  it("stamps each member's join time on the server", async () => {
+    await createCampaign(createDefaultCampaign("owner", "Ann"))
+
+    expect(mockSetDoc.mock.calls[0][1]).toMatchObject({ members: { owner: { displayName: "Ann", joinedAt: "__now__" } } })
+  })
+
+  it("reports a failure", async () => {
+    mockSetDoc.mockRejectedValue(new Error("offline"))
+
+    await expect(createCampaign(createDefaultCampaign("owner", "Ann"))).resolves.toBe(false)
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("updateCampaign", () => {
+  it("writes each change at its own field path, with the update time", async () => {
+    await expect(updateCampaign("c1", [
+      { path: ["npcs", "n1"], value: { id: "n1", order: 0, title: "Sildar", description: "", url: "" } },
+      { path: ["name"], value: "Phandelver" },
+    ])).resolves.toBe(true)
+
+    const [path0, value0, path1, value1, path2, value2] = fieldUpdates()
+    expect(segmentsOf(path0)).toEqual(["updatedAt"])
+    expect(value0).toBe("__now__")
+    expect(segmentsOf(path1)).toEqual(["npcs", "n1"])
+    expect(value1).toMatchObject({ title: "Sildar" })
+    expect(segmentsOf(path2)).toEqual(["name"])
+    expect(value2).toBe("Phandelver")
+  })
+
+  it("drops undefined fields, which Firestore refuses", async () => {
+    await updateCampaign("c1", [{ path: ["inventory", "equipment", "i1"], value: { name: "Rope", attuned: undefined } }])
+
+    expect(fieldUpdates()[3]).toEqual({ name: "Rope" })
+  })
+
+  it("removes a field", async () => {
+    await updateCampaign("c1", [{ path: ["links", "l1"], remove: true }])
+
+    expect(fieldUpdates()[3]).toBe("__delete__")
+  })
+
+  it("adds to and removes from a list without rewriting it", async () => {
+    await updateCampaign("c1", [
+      { path: ["initiative", "savedNames"], addToList: ["Goblin"] },
+      { path: ["initiative", "savedNames"], removeFromList: ["Orc"] },
+    ])
+
+    expect(fieldUpdates()[3]).toEqual({ arrayUnion: ["Goblin"] })
+    expect(fieldUpdates()[5]).toEqual({ arrayRemove: ["Orc"] })
+  })
+
+  it("reports a failure", async () => {
+    mockUpdateDoc.mockRejectedValue(new Error("denied"))
+
+    await expect(updateCampaign("c1", [{ path: ["name"], value: "X" }])).resolves.toBe(false)
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("subscribeToCampaign", () => {
+  const listen = () => {
+    const callback = vi.fn<(snapshot: CampaignSnapshot) => void>()
+    const unsubscribe = subscribeToCampaign("c1", callback)
+    const [, onNext, onError] = mockOnSnapshot.mock.calls[0]
+    return { callback, unsubscribe, onNext, onError }
+  }
+
+  it("reports the campaign and whether it came from the cache", () => {
+    const { callback, onNext } = listen()
+
+    onNext(docSnap("c1", { ownerId: "owner", memberIds: ["owner"], name: "Phandelver" }, true))
+
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({
+      status: "loaded",
+      fromCache: true,
+      campaign: expect.objectContaining({ id: "c1", name: "Phandelver" }),
+    }))
+  })
+
+  it("reports a missing campaign", () => {
+    const { callback, onNext } = listen()
+
+    onNext(docSnap("c1", null, true))
+
+    expect(callback).toHaveBeenCalledWith({ status: "missing", fromCache: true })
+  })
+
+  it("reports data that isn't a campaign as missing", () => {
+    const { callback, onNext } = listen()
+
+    onNext(docSnap("c1", { name: "no owner" }))
+
+    expect(callback).toHaveBeenCalledWith({ status: "missing", fromCache: false })
+  })
+
+  it("reports a refusal without logging it, since it is how a non-member sees a campaign", () => {
+    const { callback, onError } = listen()
+
+    onError({ code: "permission-denied" })
+
+    expect(callback).toHaveBeenCalledWith({ status: "denied" })
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it("reports and logs any other error", () => {
+    const { callback, onError } = listen()
+
+    onError({ code: "unavailable" })
+
+    expect(callback).toHaveBeenCalledWith({ status: "error" })
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it("reports an error when Firebase is unavailable", () => {
+    vi.mocked(getDb).mockImplementationOnce(() => { throw new Error("no firebase") })
+    const callback = vi.fn()
+
+    const unsubscribe = subscribeToCampaign("c1", callback)
+
+    expect(callback).toHaveBeenCalledWith({ status: "error" })
+    expect(unsubscribe).not.toThrow()
+  })
+})
+
+describe("subscribeToMyCampaigns", () => {
+  it("lists the campaigns the user is a member of", () => {
+    const callback = vi.fn()
+    subscribeToMyCampaigns("u1", callback)
+    const [, onNext] = mockOnSnapshot.mock.calls[0]
+
+    onNext(querySnap([
+      { id: "c1", data: { ownerId: "u1", memberIds: ["u1"], name: "A" } },
+      { id: "c2", data: { name: "not a campaign" } },
+    ]))
+
+    expect(where).toHaveBeenCalledWith("memberIds", "array-contains", "u1")
+    expect(callback).toHaveBeenCalledWith([expect.objectContaining({ id: "c1", name: "A" })])
+  })
+
+  it("logs a failure to list them", () => {
+    subscribeToMyCampaigns("u1", vi.fn())
+    const [, , onError] = mockOnSnapshot.mock.calls[0]
+
+    onError({ code: "unavailable" })
+
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it("does nothing when Firebase is unavailable", () => {
+    vi.mocked(getDb).mockImplementationOnce(() => { throw new Error("no firebase") })
+
+    expect(subscribeToMyCampaigns("u1", vi.fn())).not.toThrow()
+  })
+})
+
+describe("joinCampaign", () => {
+  it("adds the user to the members with their display name", async () => {
+    await expect(joinCampaign("c1", "u2", "Bo")).resolves.toBe("joined")
+
+    const updates = fieldUpdates()
+    expect(segmentsOf(updates[0])).toEqual(["memberIds"])
+    expect(updates[1]).toEqual({ arrayUnion: ["u2"] })
+    expect(segmentsOf(updates[2])).toEqual(["members", "u2"])
+    expect(updates[3]).toEqual({ displayName: "Bo", joinedAt: "__now__" })
+  })
+
+  it.each(["permission-denied", "not-found"])("reports %s as refused, without logging it", async (code) => {
+    mockUpdateDoc.mockRejectedValue({ code })
+
+    await expect(joinCampaign("c1", "u2", "Bo")).resolves.toBe("refused")
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it("reports any other error as failed", async () => {
+    mockUpdateDoc.mockRejectedValue({ code: "unavailable" })
+
+    await expect(joinCampaign("c1", "u2", "Bo")).resolves.toBe("failed")
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("removeMember", () => {
+  it("removes the user from the members", async () => {
+    await expect(removeMember("c1", "u2")).resolves.toBe(true)
+
+    const updates = fieldUpdates()
+    expect(updates[1]).toEqual({ arrayRemove: ["u2"] })
+    expect(segmentsOf(updates[2])).toEqual(["members", "u2"])
+    expect(updates[3]).toBe("__delete__")
+  })
+
+  it("reports a failure", async () => {
+    mockUpdateDoc.mockRejectedValue(new Error("denied"))
+
+    await expect(removeMember("c1", "u2")).resolves.toBe(false)
+  })
+})
+
+describe("renameMember", () => {
+  it("changes only the member's display name", async () => {
+    await renameMember("c1", "u2", "Bobby")
+
+    expect(segmentsOf(fieldUpdates()[2])).toEqual(["members", "u2", "displayName"])
+    expect(fieldUpdates()[3]).toBe("Bobby")
+  })
+})
+
+describe("deleteCampaign", () => {
+  const batch = { delete: vi.fn(), commit: vi.fn() }
+
+  beforeEach(() => {
+    batch.delete.mockReset()
+    batch.commit.mockReset().mockResolvedValue(undefined)
+    vi.mocked(writeBatch).mockReturnValue(batch as unknown as WriteBatch) // unknown: a stand-in for the SDK class
+  })
+
+  it("deletes the sessions and the campaign together", async () => {
+    vi.mocked(getDocs).mockResolvedValue(querySnap([{ id: "s1", data: {} }, { id: "s2", data: {} }]) as unknown as Awaited<ReturnType<typeof getDocs>>) // unknown: see above
+
+    await expect(deleteCampaign("c1")).resolves.toBe(true)
+
+    expect(batch.delete.mock.calls.map(([ref]) => ref)).toEqual([{ path: "s1" }, { path: "s2" }, { path: "campaigns/c1" }])
+    expect(batch.commit).toHaveBeenCalledTimes(1)
+  })
+
+  it("reports a failure", async () => {
+    vi.mocked(getDocs).mockRejectedValue(new Error("denied"))
+
+    await expect(deleteCampaign("c1")).resolves.toBe(false)
+    expect(batch.commit).not.toHaveBeenCalled()
+  })
+})
+
+describe("sessions", () => {
+  it("lists sessions newest first", () => {
+    const callback = vi.fn()
+    subscribeToSessions("c1", callback)
+    const [, onNext] = mockOnSnapshot.mock.calls[0]
+
+    onNext(querySnap([
+      { id: "s1", data: { title: "Session 1", date: "2026-11-01" } },
+      { id: "s3", data: { title: "Session 3", date: "2026-11-15" } },
+      { id: "s2", data: { title: "Session 2", date: "2026-11-01" } },
+    ]))
+
+    expect(callback.mock.calls[0][0].map((session: { id: string }) => session.id)).toEqual(["s3", "s2", "s1"])
+  })
+
+  it("logs a failure to read them", () => {
+    subscribeToSessions("c1", vi.fn())
+    const [, , onError] = mockOnSnapshot.mock.calls[0]
+
+    onError({ code: "permission-denied" })
+
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it("does nothing when Firebase is unavailable", () => {
+    vi.mocked(getDb).mockImplementationOnce(() => { throw new Error("no firebase") })
+
+    expect(subscribeToSessions("c1", vi.fn())).not.toThrow()
+  })
+
+  it("saves a session by merging its fields", async () => {
+    await expect(saveSession("c1", "s1", { body: "Notes", title: undefined })).resolves.toBe(true)
+
+    const [ref, data, options] = mockSetDoc.mock.calls[0]
+    expect(ref).toEqual({ path: "campaigns/c1/sessions/s1" })
+    expect(data).toEqual({ body: "Notes", updatedAt: "__now__" })
+    expect(options).toEqual({ merge: true })
+  })
+
+  it("reports a failure to save", async () => {
+    mockSetDoc.mockRejectedValue(new Error("denied"))
+
+    await expect(saveSession("c1", "s1", { body: "Notes" })).resolves.toBe(false)
+  })
+
+  it("deletes a session", async () => {
+    await expect(deleteSession("c1", "s1")).resolves.toBe(true)
+
+    expect(deleteDoc).toHaveBeenCalledWith({ path: "campaigns/c1/sessions/s1" })
+  })
+
+  it("reports a failure to delete", async () => {
+    vi.mocked(deleteDoc).mockRejectedValue(new Error("denied"))
+
+    await expect(deleteSession("c1", "s1")).resolves.toBe(false)
+  })
+})

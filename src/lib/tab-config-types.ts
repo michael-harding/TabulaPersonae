@@ -9,26 +9,26 @@ export type ModuleId =
   | 'character-info'
   | 'notes'
 
-export interface TabConfig {
+export interface TabConfig<M extends string = ModuleId> {
   id: string
   label: string
-  modules: ModuleId[]
+  modules: M[]
 }
 
-export interface UserTabConfig {
-  tabs: TabConfig[]
+export interface UserTabConfig<M extends string = ModuleId> {
+  tabs: TabConfig<M>[]
 }
 
-const VALID_MODULE_IDS = new Set<string>([
+export const VALID_MODULE_IDS: ReadonlySet<string> = new Set<string>([
   'actions', 'ability-scores', 'combat-stats', 'skills',
   'spells', 'features', 'inventory', 'character-info',
   'notes',
 ] satisfies ModuleId[])
 
-/** Configs saved before these were removed may still name them. */
-const RETIRED_MODULE_IDS = new Set<string>(['sheet-settings'])
-
-export function isValidTabConfig(data: unknown): data is UserTabConfig {
+export function isValidTabConfig<M extends string = ModuleId>(
+  data: unknown, // unknown: stored data can hold anything
+  validIds: ReadonlySet<string> = VALID_MODULE_IDS,
+): data is UserTabConfig<M> {
   if (!data || typeof data !== 'object') return false
   const d = data as Record<string, unknown>
   if (!Array.isArray(d.tabs)) return false
@@ -41,27 +41,31 @@ export function isValidTabConfig(data: unknown): data is UserTabConfig {
         typeof t.id === 'string' &&
         typeof t.label === 'string' &&
         Array.isArray(t.modules) &&
-        (t.modules as unknown[]).every((m) => typeof m === 'string' && VALID_MODULE_IDS.has(m))
+        (t.modules as unknown[]).every((m) => typeof m === 'string' && validIds.has(m))
       )
     },
   )
 }
 
 /**
- * A retired module is dropped from its tab, since failing the whole config would discard the user's tabs.
- * Null if the data is not a tab config.
+ * A module this version doesn't know is dropped from its tab rather than failing the whole config, which would
+ * discard the user's tabs: it may be retired, or added by a newer version of the app that saved the config
+ * (an installed app can run an older version until it updates). Null if the data is not a tab config.
  */
-export function parseTabConfig(data: unknown): UserTabConfig | null {
+export function parseTabConfig<M extends string = ModuleId>(
+  data: unknown, // unknown: stored data can hold anything
+  validIds: ReadonlySet<string> = VALID_MODULE_IDS,
+): UserTabConfig<M> | null {
   const d = data as { tabs?: unknown } | null
   if (d && typeof d === 'object' && Array.isArray(d.tabs)) {
     const tabs = d.tabs.map((tab) => {
       const t = tab as { modules?: unknown } | null
       if (!t || typeof t !== 'object' || !Array.isArray(t.modules)) return tab
-      return { ...t, modules: t.modules.filter((m) => !RETIRED_MODULE_IDS.has(m as string)) }
+      return { ...t, modules: t.modules.filter((m) => typeof m !== 'string' || validIds.has(m)) }
     })
     data = { ...d, tabs }
   }
-  return isValidTabConfig(data) ? data : null
+  return isValidTabConfig<M>(data, validIds) ? data : null
 }
 
 export const DEFAULT_TAB_CONFIG: UserTabConfig = {

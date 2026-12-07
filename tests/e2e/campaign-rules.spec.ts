@@ -1,0 +1,253 @@
+import { randomUUID } from "node:crypto"
+
+import type { TestInfo } from "@playwright/test"
+
+import {
+  createDocAs,
+  createUser,
+  deleteDocAs,
+  deleteDocsAs,
+  queryArrayContainsAs,
+  readDoc,
+  readDocAs,
+  seedDoc,
+  signInWithPassword,
+  Timestamp,
+  updateDocAs,
+  writeDocAs,
+  type FieldChange,
+} from "./emulator"
+import { test, expect } from "./test"
+
+// firestore.rules for campaigns, checked by requests made straight to the emulator as each user. The app's own
+// requests are covered in campaigns.spec.ts; these try the changes the app never makes.
+
+interface Member {
+  uid: string
+  idToken: string
+}
+
+async function member(testInfo: TestInfo, label: string): Promise<Member> {
+  const user = await createUser(testInfo, label)
+  const { idToken } = await signInWithPassword(user.email, user.password)
+  return { uid: user.uid, idToken }
+}
+
+/** Stores a campaign as an administrator, with these members, the first being the owner. */
+async function seedCampaign(members: Member[], extra: Record<string, unknown> = {}): Promise<string> {
+  const id = randomUUID()
+  const joinedAt = new Timestamp(new Date())
+  await seedDoc(`campaigns/${id}`, {
+    ownerId: members[0].uid,
+    memberIds: members.map((m) => m.uid),
+    members: Object.fromEntries(members.map((m, index) => [m.uid, { displayName: `Player ${index}`, joinedAt }])),
+    name: "Lost Mine",
+    players: {},
+    npcs: {},
+    ...extra,
+  })
+  return id
+}
+
+const join = (user: Member, displayName = "Newcomer"): FieldChange[] => [
+  { path: ["memberIds"], append: [user.uid] },
+  { path: ["members", user.uid, "displayName"], value: displayName },
+  { path: ["members", user.uid, "joinedAt"], serverTime: true },
+  { path: ["updatedAt"], serverTime: true },
+]
+
+const leave = (user: Member): FieldChange[] => [
+  { path: ["memberIds"], removeItems: [user.uid] },
+  { path: ["members", user.uid], remove: true },
+  { path: ["updatedAt"], serverTime: true },
+]
+
+test.describe("Campaign storage rules", () => {
+  // Requests made straight to the emulator: no page is opened, so there is nothing to scan
+  test.use({ axeAfterEach: false })
+
+  test("let anyone signed in create a campaign that they own and are the only member of", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const other = await member(testInfo, "other")
+    const create = (changes: FieldChange[] = [], members: Member[] = [owner]) => createDocAs(owner.idToken, `campaigns/${randomUUID()}`, [
+      { path: ["ownerId"], value: owner.uid },
+      { path: ["memberIds"], value: members.map((m) => m.uid) },
+      ...members.flatMap((m): FieldChange[] => [
+        { path: ["members", m.uid, "displayName"], value: "Ann" },
+        { path: ["members", m.uid, "joinedAt"], serverTime: true },
+      ]),
+      { path: ["name"], value: "Lost Mine" },
+      { path: ["players"], value: {} },
+      { path: ["createdAt"], serverTime: true },
+      ...changes,
+    ])
+
+    expect(await create()).toBe(200)
+    expect(await create([{ path: ["ownerId"], value: other.uid }])).toBe(403)
+    expect(await create([], [owner, other])).toBe(403)
+    expect(await create([{ path: ["name"], value: "x".repeat(101) }])).toBe(403)
+  })
+
+  test("let members read and list a campaign, and nobody else", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const stranger = await member(testInfo, "stranger")
+    const id = await seedCampaign([owner, player])
+
+    expect(await readDocAs(owner.idToken, `campaigns/${id}`)).toBe(200)
+    expect(await readDocAs(player.idToken, `campaigns/${id}`)).toBe(200)
+    expect(await readDocAs(stranger.idToken, `campaigns/${id}`)).toBe(403)
+    expect(await queryArrayContainsAs(player.idToken, "campaigns", "memberIds", player.uid)).toBe(200)
+    // Listing by anyone else's membership would reveal their campaigns
+    expect(await queryArrayContainsAs(stranger.idToken, "campaigns", "memberIds", player.uid)).toBe(403)
+  })
+
+  test("let any member edit the content, but not the membership or ownership", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const stranger = await member(testInfo, "stranger")
+    const id = await seedCampaign([owner, player])
+    const path = `campaigns/${id}`
+
+    expect(await updateDocAs(player.idToken, path, [{ path: ["npcs", "n1"], value: { title: "Sildar", order: 0 } }])).toBe(200)
+    expect(await updateDocAs(stranger.idToken, path, [{ path: ["npcs", "n2"], value: { title: "Glasstaff" } }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["ownerId"], value: player.uid }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["name"], value: "x".repeat(101) }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["members", owner.uid, "displayName"], value: "Renamed" }])).toBe(403)
+    // Adding someone else: inviting means sharing the campaign's id, never writing them in
+    expect(await updateDocAs(player.idToken, path, join(stranger))).toBe(403)
+
+    expect(await readDoc(path)).toMatchObject({ name: "Lost Mine", ownerId: owner.uid, npcs: { n1: { title: "Sildar" } } })
+  })
+
+  test("let anyone signed in join a campaign they know the id of, adding only themselves", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const newcomer = await member(testInfo, "newcomer")
+    const other = await member(testInfo, "other")
+    const id = await seedCampaign([owner])
+    const path = `campaigns/${id}`
+
+    // Writing anything else while joining
+    expect(await updateDocAs(newcomer.idToken, path, [...join(newcomer), { path: ["players", "p1"], value: { playerName: "Bo" } }])).toBe(403)
+    // A join time that isn't the server's
+    expect(await updateDocAs(newcomer.idToken, path, [
+      { path: ["memberIds"], append: [newcomer.uid] },
+      { path: ["members", newcomer.uid], value: { displayName: "Bo", joinedAt: new Timestamp(new Date(0)) } },
+    ])).toBe(403)
+    // Joining with no name
+    expect(await updateDocAs(newcomer.idToken, path, join(newcomer, "  "))).toBe(403)
+    // Joining as someone else
+    expect(await updateDocAs(newcomer.idToken, path, join(other))).toBe(403)
+
+    expect(await updateDocAs(newcomer.idToken, path, join(newcomer, "Bo"))).toBe(200)
+    expect(await readDocAs(newcomer.idToken, path)).toBe(200)
+    expect(await readDoc(path)).toMatchObject({
+      memberIds: [owner.uid, newcomer.uid],
+      members: { [newcomer.uid]: { displayName: "Bo" } },
+    })
+    // Already a member
+    expect(await updateDocAs(newcomer.idToken, path, join(newcomer, "Bo"))).toBe(403)
+  })
+
+  test("refuse a join to a campaign that doesn't exist", async ({}, testInfo) => {
+    const newcomer = await member(testInfo, "newcomer")
+
+    // The client maps both to the same "not found, or full" message
+    expect([403, 404]).toContain(await updateDocAs(newcomer.idToken, `campaigns/${randomUUID()}`, join(newcomer)))
+  })
+
+  test("refuse a 21st member", async ({}, testInfo) => {
+    const members = await Promise.all(Array.from({ length: 20 }, (_, index) => member(testInfo, `member${index}`)))
+    const latecomer = await member(testInfo, "latecomer")
+    const id = await seedCampaign(members)
+
+    expect(await updateDocAs(latecomer.idToken, `campaigns/${id}`, join(latecomer))).toBe(403)
+    expect(((await readDoc(`campaigns/${id}`))?.memberIds as string[]).length).toBe(20)
+  })
+
+  test("let a member leave, but never the owner", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const other = await member(testInfo, "other")
+    const id = await seedCampaign([owner, player, other])
+    const path = `campaigns/${id}`
+
+    expect(await updateDocAs(owner.idToken, path, leave(owner))).toBe(403)
+    // A member removing someone else
+    expect(await updateDocAs(player.idToken, path, leave(other))).toBe(403)
+    expect(await updateDocAs(player.idToken, path, leave(player))).toBe(200)
+    expect(await readDocAs(player.idToken, path)).toBe(403)
+    expect((await readDoc(path))?.memberIds).toEqual([owner.uid, other.uid])
+  })
+
+  test("let the owner remove other members, but not themselves", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const id = await seedCampaign([owner, player])
+    const path = `campaigns/${id}`
+
+    expect(await updateDocAs(owner.idToken, path, leave(owner))).toBe(403)
+    expect(await updateDocAs(owner.idToken, path, leave(player))).toBe(200)
+    expect(await readDoc(path)).toMatchObject({ memberIds: [owner.uid], members: { [owner.uid]: { displayName: "Player 0" } } })
+  })
+
+  test("let a member change only their own display name", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const id = await seedCampaign([owner, player])
+    const path = `campaigns/${id}`
+
+    expect(await updateDocAs(player.idToken, path, [{ path: ["members", player.uid, "displayName"], value: "x".repeat(41) }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["members", player.uid, "joinedAt"], serverTime: true }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["members", player.uid, "displayName"], value: "Bobby" }])).toBe(200)
+    expect(await readDoc(path)).toMatchObject({ members: { [player.uid]: { displayName: "Bobby" } } })
+  })
+
+  test("limit a campaign to 40 player cards", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const players = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { playerName: `P${index}` }]))
+    const id = await seedCampaign([owner], { players })
+
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["players", "p40"], value: { playerName: "One too many" } }])).toBe(403)
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["players", "p0", "playerName"], value: "Renamed" }])).toBe(200)
+  })
+
+  test("let only the owner delete a campaign", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const id = await seedCampaign([owner, player])
+
+    expect(await deleteDocAs(player.idToken, `campaigns/${id}`)).toBe(403)
+    expect(await deleteDocAs(owner.idToken, `campaigns/${id}`)).toBe(200)
+    expect(await readDoc(`campaigns/${id}`)).toBeNull()
+  })
+
+  // Each session's rule reads the campaign, and a batch may read only so many documents
+  test("let the owner delete a campaign with many sessions in one batch", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const id = await seedCampaign([owner])
+    const sessions = Array.from({ length: 30 }, (_, index) => `campaigns/${id}/sessions/s${index}`)
+    await Promise.all(sessions.map((path) => seedDoc(path, { title: "Session" })))
+
+    expect(await deleteDocsAs(owner.idToken, [...sessions, `campaigns/${id}`])).toBe(200)
+    expect(await readDoc(`campaigns/${id}`)).toBeNull()
+    expect(await readDoc(sessions[29])).toBeNull()
+  })
+
+  test("let members, and nobody else, read and write session notes", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const stranger = await member(testInfo, "stranger")
+    const id = await seedCampaign([owner, player])
+    const session = `campaigns/${id}/sessions/s1`
+
+    expect(await writeDocAs(player.idToken, session, { title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], locationIds: [] })).toBe(200)
+    expect(await readDocAs(owner.idToken, session)).toBe(200)
+    expect(await readDocAs(stranger.idToken, session)).toBe(403)
+    expect(await writeDocAs(stranger.idToken, `campaigns/${id}/sessions/s2`, { title: "Intruder" })).toBe(403)
+    expect(await writeDocAs(player.idToken, session, { title: "Session 1", secret: true })).toBe(403)
+    expect(await writeDocAs(player.idToken, session, { title: "x".repeat(201) })).toBe(403)
+    expect(await deleteDocAs(stranger.idToken, session)).toBe(403)
+    expect(await deleteDocAs(player.idToken, session)).toBe(200)
+  })
+})

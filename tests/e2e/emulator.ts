@@ -160,6 +160,113 @@ export async function readDocAs(idToken: string, path: string): Promise<number> 
 }
 
 /**
+ * One change in an `updateDocAs` request, at a path of field names or map keys. `value` sets the field,
+ * `remove` deletes it, `serverTime` sets it to the request time, and `append`/`removeItems` change a list the
+ * way arrayUnion/arrayRemove do.
+ */
+export type FieldChange =
+  | { path: string[]; value: unknown } // unknown: any JSON-like value a test wants to store
+  | { path: string[]; remove: true }
+  | { path: string[]; serverTime: true }
+  | { path: string[]; append: unknown[] } // unknown: see above
+  | { path: string[]; removeItems: unknown[] } // unknown: see above
+
+// A segment that isn't a plain identifier (a uid can start with a digit, an id can hold a hyphen) is quoted
+const fieldPath = (path: string[]) =>
+  path.map((segment) => /^[A-Za-z_][A-Za-z_0-9]*$/.test(segment) ? segment : `\`${segment.replace(/[`\\]/g, "\\$&")}\``).join(".")
+
+function setNested(fields: Record<string, FirestoreValue>, path: string[], value: FirestoreValue) {
+  const [head, ...rest] = path
+  if (rest.length === 0) {
+    fields[head] = value
+    return
+  }
+  const existing = fields[head]
+  const map = existing != null && "mapValue" in existing ? existing : { mapValue: { fields: {} } }
+  fields[head] = map
+  setNested(map.mapValue.fields ??= {}, rest, value)
+}
+
+/**
+ * Changes only the named fields of an existing document as the user the token belongs to, so firestore.rules
+ * apply, as the app's updateDoc does. Resolves with the HTTP status: 404 when there is no such document and
+ * the rules would otherwise have let the change through.
+ */
+export function updateDocAs(idToken: string, path: string, changes: FieldChange[]): Promise<number> {
+  return commitAs(idToken, path, changes, "update")
+}
+
+/** Creates a document from these changes as the user the token belongs to, so firestore.rules apply. */
+export function createDocAs(idToken: string, path: string, changes: FieldChange[]): Promise<number> {
+  return commitAs(idToken, path, changes, "create")
+}
+
+async function commitAs(idToken: string, path: string, changes: FieldChange[], mode: "update" | "create"): Promise<number> {
+  const fields: Record<string, FirestoreValue> = {}
+  const mask: string[] = []
+  const transforms: Record<string, unknown>[] = [] // unknown: Firestore's transform JSON
+  for (const change of changes) {
+    const name = fieldPath(change.path)
+    if ("value" in change) {
+      setNested(fields, change.path, toFirestoreValue(change.value))
+      mask.push(name)
+    } else if ("remove" in change) {
+      mask.push(name)
+    } else if ("serverTime" in change) {
+      transforms.push({ fieldPath: name, setToServerValue: "REQUEST_TIME" })
+    } else if ("append" in change) {
+      transforms.push({ fieldPath: name, appendMissingElements: { values: change.append.map(toFirestoreValue) } })
+    } else {
+      transforms.push({ fieldPath: name, removeAllFromArray: { values: change.removeItems.map(toFirestoreValue) } })
+    }
+  }
+  const response = await fetch(`${DOCUMENTS}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      writes: [{
+        update: { name: `projects/${PROJECT_ID}/databases/(default)/documents/${path}`, fields },
+        ...(mode === "update" ? { updateMask: { fieldPaths: mask } } : {}),
+        updateTransforms: transforms,
+        currentDocument: { exists: mode === "update" },
+      }],
+    }),
+  })
+  return response.status
+}
+
+/** Lists the documents of a collection whose list field contains `item`, as the user the token belongs to. */
+export async function queryArrayContainsAs(idToken: string, collectionId: string, field: string, item: string): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}:runQuery`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId }],
+        where: { fieldFilter: { field: { fieldPath: field }, op: "ARRAY_CONTAINS", value: toFirestoreValue(item) } },
+      },
+    }),
+  })
+  return response.status
+}
+
+/** Deletes these documents in one batch as the user the token belongs to, so firestore.rules apply. */
+export async function deleteDocsAs(idToken: string, paths: string[]): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ writes: paths.map((path) => ({ delete: `projects/${PROJECT_ID}/databases/(default)/documents/${path}` })) }),
+  })
+  return response.status
+}
+
+/** Deletes a document as the user the token belongs to, so firestore.rules apply. Resolves with the HTTP status. */
+export async function deleteDocAs(idToken: string, path: string): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}/${path}`, { method: "DELETE", headers: { Authorization: `Bearer ${idToken}` } })
+  return response.status
+}
+
+/**
  * Gives a character, and everything in it that is looked up by id, ids no other test uses.
  * Characters are stored in one shared collection, so two tests seeding the same fixture would
  * otherwise write to the same document.
