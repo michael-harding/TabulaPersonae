@@ -161,6 +161,18 @@ describe("PlayersModule", () => {
     expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["players", "p1"], remove: true }])
   })
 
+  it.each([
+    ["typed-in", {}, "Delete Ann", "Confirm Delete Ann"],
+    ["linked", { characterId: "char-1" }, "Remove Ann", "Confirm Remove Ann"],
+  ])("names removing a %s card", (_, fields, name, confirmName) => {
+    renderPlayers([card("p1", { playerName: "Ann", ...fields })])
+    const button = screen.getByTestId("player-delete-p1")
+
+    expect(button).toHaveAccessibleName(name)
+    fireEvent.click(button)
+    expect(button).toHaveAccessibleName(confirmName)
+  })
+
   it("can't add more cards than the limit", () => {
     renderPlayers(Array.from({ length: CAMPAIGN_MAX_PLAYER_ENTRIES }, (_, i) => card(`p${i}`, { playerName: `P${i}` })))
 

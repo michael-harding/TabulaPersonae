@@ -39,6 +39,8 @@ function PlayerCard(props: { player: CampaignPlayer; onEdit: () => void; onDelet
   const isReadOnly = useReadOnly()
   const links = () => sheetLinks(props.player)
   const subject = () => props.player.characterName || props.player.playerName || "player"
+  // Removing a linked card leaves the character itself alone, which "Delete" would suggest otherwise
+  const linked = () => props.player.characterId != null
 
   return (
     <article data-test={`player-card-${props.player.id}`} class="flex gap-3 rounded-lg border p-3">
@@ -79,10 +81,10 @@ function PlayerCard(props: { player: CampaignPlayer; onEdit: () => void; onDelet
                   <Pencil class="h-4 w-4" aria-hidden="true" />
                 </button>
               </Tooltip>
-              <Tooltip content="Delete player">
+              <Tooltip content={linked() ? "Remove from campaign" : "Delete player"}>
                 <ConfirmButton
                   data-test={`player-delete-${props.player.id}`}
-                  verb="Delete"
+                  verb={linked() ? "Remove" : "Delete"}
                   subject={subject()}
                   variant="ghostDestructive"
                   size="bareIcon"
