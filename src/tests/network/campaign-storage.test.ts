@@ -158,9 +158,9 @@ describe("updateCampaign", () => {
 })
 
 describe("subscribeToCampaign", () => {
-  const listen = () => {
+  const listen = (id = "c1") => {
     const callback = vi.fn<(snapshot: CampaignSnapshot) => void>()
-    const unsubscribe = subscribeToCampaign("c1", callback)
+    const unsubscribe = subscribeToCampaign(id, callback)
     const [, options, onNext, onError] = mockDocumentListen.mock.calls[0]
     return { callback, unsubscribe, options, onNext, onError }
   }
@@ -208,6 +208,86 @@ describe("subscribeToCampaign", () => {
 
     expect(callback).toHaveBeenCalledWith({ status: "denied" })
     expect(console.error).not.toHaveBeenCalled()
+  })
+
+  describe("a campaign this device has just created", () => {
+    // The create goes to the server apart from the listen, so the server can refuse the listen before the
+    // campaign exists there
+    const createSlowly = (id: string) => {
+      let finish!: (ok: boolean) => void
+      mockSetDoc.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+        finish = (ok) => (ok ? resolve() : reject(new Error("refused")))
+      }))
+      void createCampaign({ ...createDefaultCampaign("owner", "Ann"), id })
+      return finish
+    }
+    const flush = () => new Promise((resolve) => setTimeout(resolve))
+
+    it("listens again once the server has it, instead of reporting a refusal", async () => {
+      const finish = createSlowly("new1")
+      const { callback, onError } = listen("new1")
+
+      onError({ code: "permission-denied" })
+      expect(callback).not.toHaveBeenCalled()
+      finish(true)
+      await flush()
+
+      const [, , onNext] = mockDocumentListen.mock.calls[1]
+      onNext(docSnap("new1", { ownerId: "owner", memberIds: ["owner"], name: "Phandelver" }))
+      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ status: "loaded", fromCache: false }))
+    })
+
+    it("reports the refusal when the campaign couldn't be created", async () => {
+      const finish = createSlowly("new2")
+      const { callback, onError } = listen("new2")
+
+      onError({ code: "permission-denied" })
+      finish(false)
+      await flush()
+
+      expect(callback).toHaveBeenCalledWith({ status: "denied" })
+      expect(mockDocumentListen).toHaveBeenCalledTimes(1)
+    })
+
+    it("reports a second refusal, once it has listened again", async () => {
+      const finish = createSlowly("new3")
+      const { callback, onError } = listen("new3")
+
+      onError({ code: "permission-denied" })
+      finish(true)
+      await flush()
+      const [, , , onErrorAgain] = mockDocumentListen.mock.calls[1]
+      onErrorAgain({ code: "permission-denied" })
+
+      expect(callback).toHaveBeenCalledWith({ status: "denied" })
+    })
+
+    it("doesn't listen again once it has been stopped", async () => {
+      const finish = createSlowly("new4")
+      mockDocumentListen.mockReturnValueOnce(vi.fn())
+      const { unsubscribe, onError } = listen("new4")
+
+      onError({ code: "permission-denied" })
+      unsubscribe()
+      finish(true)
+      await flush()
+
+      expect(mockDocumentListen).toHaveBeenCalledTimes(1)
+    })
+
+    it("stops the second listener too", async () => {
+      const stopSecond = vi.fn()
+      const finish = createSlowly("new5")
+      mockDocumentListen.mockReturnValueOnce(vi.fn()).mockReturnValueOnce(stopSecond)
+      const { unsubscribe, onError } = listen("new5")
+
+      onError({ code: "permission-denied" })
+      finish(true)
+      await flush()
+      unsubscribe()
+
+      expect(stopSecond).toHaveBeenCalled()
+    })
   })
 
   it("reports and logs any other error", () => {

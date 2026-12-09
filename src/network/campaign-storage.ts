@@ -91,14 +91,19 @@ function documentData(campaign: Campaign) {
   }
 }
 
-export async function createCampaign(campaign: Campaign): Promise<boolean> {
-  try {
-    await setDoc(campaignRef(campaign.id), documentData(campaign))
-    return true
-  } catch (error) {
-    console.error('Failed to create campaign:', campaign.id, error)
-    return false
-  }
+/** Whether each campaign created on this device has reached the server, by id. */
+const createdHere = new Map<string, Promise<boolean>>()
+
+export function createCampaign(campaign: Campaign): Promise<boolean> {
+  const created = setDoc(campaignRef(campaign.id), documentData(campaign)).then(
+    () => true,
+    (error: unknown) => {
+      console.error('Failed to create campaign:', campaign.id, error)
+      return false
+    },
+  )
+  createdHere.set(campaign.id, created)
+  return created
 }
 
 /**
@@ -107,6 +112,32 @@ export async function createCampaign(campaign: Campaign): Promise<boolean> {
  * subscribe again. Returns the function that stops listening.
  */
 export function subscribeToCampaign(id: string, callback: (snapshot: CampaignSnapshot) => void): () => void {
+  let stopListening = () => {}
+  let stopped = false
+  const listen = (retryOnRefusal: boolean) => {
+    stopListening = listenToCampaign(id, (snapshot) => {
+      const created = createdHere.get(id)
+      if (snapshot.status !== 'denied' || !retryOnRefusal || created == null) {
+        callback(snapshot)
+        return
+      }
+      // The create and the listen reach the server apart, so it can refuse the listen before the campaign
+      // exists there. Its creator would be offered to join their own campaign, which the server refuses too.
+      void created.then((ok) => {
+        if (stopped) return
+        if (ok) listen(false)
+        else callback(snapshot)
+      })
+    })
+  }
+  listen(true)
+  return () => {
+    stopped = true
+    stopListening()
+  }
+}
+
+function listenToCampaign(id: string, callback: (snapshot: CampaignSnapshot) => void): () => void {
   try {
     return onSnapshot(
       campaignRef(id),
