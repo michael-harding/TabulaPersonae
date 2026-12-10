@@ -44,6 +44,7 @@ export async function seedCampaign(members: { user: TestUser; name: string }[], 
     links: {},
     npcs: {},
     locations: {},
+    groups: {},
     inventory: { equipment: {}, coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } },
     initiative: { entries: {}, savedNames: [] },
     createdAt: now,
@@ -64,7 +65,7 @@ const entry = (id: string, order: number, title: string, url = "") =>
 export async function seedFullCampaign(
   page: Page,
   testInfo: TestInfo,
-  images: { highlightImageUrl: string; portraitUrl: string } = { highlightImageUrl: "", portraitUrl: "" },
+  images: { highlightImageUrl: string; portraitUrl: string; mapUrl: string } = { highlightImageUrl: "", portraitUrl: "", mapUrl: "" },
 ): Promise<string> {
   const user = await createUser(testInfo)
   const character = withUniqueId({ ...testCharacter, isPublic: true, portraitUrl: images.portraitUrl })
@@ -73,7 +74,7 @@ export async function seedFullCampaign(
     highlightImageUrl: images.highlightImageUrl,
     setting: "The Sword Coast, *near Neverwinter*.",
     links: { wiki: entry("wiki", 0, "Campaign Wiki", "https://example.com/wiki") },
-    locations: { phandalin: entry("phandalin", 0, "Phandalin", "https://example.com/map") },
+    locations: { phandalin: entry("phandalin", 0, "Phandalin", images.mapUrl) },
     npcs: { gundren: entry("gundren", 0, "Gundren"), sildar: entry("sildar", 1, "Sildar") },
     characters: {
       linked: {

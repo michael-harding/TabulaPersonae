@@ -18,6 +18,7 @@ export type CampaignModuleId =
   | 'links'
   | 'locations'
   | 'npcs'
+  | 'groups'
   | 'players'
   | 'characters'
   | 'initiative'
@@ -25,14 +26,14 @@ export type CampaignModuleId =
   | 'party-inventory'
 
 export const CAMPAIGN_MODULE_IDS: ReadonlySet<string> = new Set<string>([
-  'campaign-setting', 'links', 'locations', 'npcs', 'players', 'characters', 'initiative', 'session-notes', 'party-inventory',
+  'campaign-setting', 'links', 'locations', 'npcs', 'groups', 'players', 'characters', 'initiative', 'session-notes', 'party-inventory',
 ] satisfies CampaignModuleId[])
 
 export type CampaignTabConfig = UserTabConfig<CampaignModuleId>
 
 export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
   tabs: [
-    { id: 'campaign', label: 'Campaign', modules: ['campaign-setting', 'links', 'locations', 'npcs'] },
+    { id: 'campaign', label: 'Campaign', modules: ['campaign-setting', 'links', 'locations', 'npcs', 'groups'] },
     { id: 'players', label: 'Players', modules: ['players', 'characters', 'initiative'] },
     { id: 'session-notes', label: 'Session Notes', modules: ['session-notes'] },
     { id: 'inventory', label: 'Inventory', modules: ['party-inventory'] },
@@ -58,7 +59,7 @@ export interface Ordered {
   order: number
 }
 
-/** A link, NPC or location card. */
+/** A link, NPC, location or group card. */
 export interface CampaignEntry extends Ordered {
   title: string
   /** Markdown. */
@@ -66,7 +67,7 @@ export interface CampaignEntry extends Ordered {
   url: string
 }
 
-export type CampaignEntryKind = 'links' | 'npcs' | 'locations'
+export type CampaignEntryKind = 'links' | 'npcs' | 'locations' | 'groups'
 
 /**
  * A character card, belonging to the member who added it, whose name in the campaign it shows as the player's. One
@@ -121,6 +122,7 @@ export interface Campaign {
   links: Record<string, CampaignEntry>
   npcs: Record<string, CampaignEntry>
   locations: Record<string, CampaignEntry>
+  groups: Record<string, CampaignEntry>
   inventory: { equipment: Record<string, PartyItem>; coins: Coins }
   initiative: { entries: Record<string, InitiativeEntry>; savedNames: string[] }
 }
@@ -154,6 +156,7 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     links: {},
     npcs: {},
     locations: {},
+    groups: {},
     inventory: { equipment: {}, coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } },
     initiative: { entries: {}, savedNames: [] },
   }
@@ -379,6 +382,7 @@ export function parseCampaign(id: string, data: unknown): Campaign | null {
     links: parseMap(raw.links, parseEntry),
     npcs: parseMap(raw.npcs, parseEntry),
     locations: parseMap(raw.locations, parseEntry),
+    groups: parseMap(raw.groups, parseEntry),
     inventory: { equipment: parseMap(inventory.equipment, parsePartyItem), coins: parseCoins(inventory.coins) },
     initiative: { entries: parseMap(initiative.entries, parseInitiativeEntry), savedNames: stringList(initiative.savedNames) },
   }

@@ -1,5 +1,6 @@
 import { createSignal, For, Show, type Component, type JSX } from "solid-js"
 import { A } from "@solidjs/router"
+import Flag from "lucide-solid/icons/flag"
 import Link from "lucide-solid/icons/link"
 import MapPin from "lucide-solid/icons/map-pin"
 import Pencil from "lucide-solid/icons/pencil"
@@ -14,6 +15,7 @@ import { cn, INLINE_LINK_TARGET, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ConfirmButton } from "@/components/ui/confirm-button"
+import { ExternalImage } from "@/components/ui/external-image"
 import { ExternalLink } from "@/components/ui/external-link"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { Tooltip } from "@/components/ui/tooltip"
@@ -26,13 +28,16 @@ interface EntryKindConfig {
   icon: Component<{ class?: string; "aria-hidden"?: "true" }>
   urlLabel: string
   linkText: string
+  /** Whether the URL is shown as the card's image, when it links to one. */
+  showsImage: boolean
   empty: string
 }
 
 export const ENTRY_KINDS: Record<CampaignEntryKind, EntryKindConfig> = {
-  links: { title: "Links", singular: "Link", icon: Link, urlLabel: "URL", linkText: "Open link", empty: "No links added yet." },
-  npcs: { title: "NPCs", singular: "NPC", icon: UsersRound, urlLabel: "URL", linkText: "Open link", empty: "No NPCs added yet." },
-  locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", empty: "No locations added yet." },
+  links: { title: "Links", singular: "Link", icon: Link, urlLabel: "URL", linkText: "Open link", showsImage: false, empty: "No links added yet." },
+  npcs: { title: "NPCs", singular: "NPC", icon: UsersRound, urlLabel: "URL", linkText: "Open link", showsImage: true, empty: "No NPCs added yet." },
+  locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", showsImage: true, empty: "No locations added yet." },
+  groups: { title: "Groups", singular: "Group", icon: Flag, urlLabel: "URL", linkText: "Open link", showsImage: true, empty: "No groups added yet." },
 }
 
 /** The id of an entry's card, for links to it from elsewhere on the page (session notes' tags). */
@@ -60,6 +65,7 @@ export function useEntryEditor(kind: () => CampaignEntryKind) {
       open={open()}
       singular={ENTRY_KINDS[kind()].singular}
       urlLabel={ENTRY_KINDS[kind()].urlLabel}
+      showsImage={ENTRY_KINDS[kind()].showsImage}
       entry={editing()}
       onSave={save}
       onCancel={() => setOpen(false)}
@@ -76,7 +82,7 @@ export function useEntryEditor(kind: () => CampaignEntryKind) {
 interface EntryCardProps {
   kind: CampaignEntryKind
   entry: CampaignEntry
-  /** Starts the card's hooks: `<hook>-card-<id>`, `<hook>-link-<id>`. */
+  /** Starts the card's hooks: `<hook>-card-<id>`, `<hook>-image-<id>`, `<hook>-link-<id>`. */
   hook: string
   /** For links to the card. Only the kind's own module gives one, so that it is unique on the page. */
   id?: string
@@ -86,33 +92,44 @@ interface EntryCardProps {
   actions?: JSX.Element
 }
 
-/** A link, NPC or location: its title, description and link. */
+/** A link, NPC, location or group: its image, title, description and link. */
 export function EntryCard(props: EntryCardProps) {
   return (
-    <article data-sem="entry-card" id={props.id} data-test={`${props.hook}-card-${props.entry.id}`} class="scroll-mt-4 space-y-1 rounded-lg border p-3">
-      <div class="flex items-start justify-between gap-2">
-        <h2 class="font-medium">
-          <Show when={props.titleHref} fallback={props.entry.title}>
-            {(href) => <A href={href()} class={cn(INLINE_LINK_TARGET, "text-primary underline underline-offset-4 hover:no-underline")}>{props.entry.title}</A>}
+    <article data-sem="entry-card" id={props.id} data-test={`${props.hook}-card-${props.entry.id}`} class="flex scroll-mt-4 gap-3 rounded-lg border p-3">
+      <Show when={ENTRY_KINDS[props.kind].showsImage}>
+        <ExternalImage
+          data-test={`${props.hook}-image-${props.entry.id}`}
+          src={props.entry.url}
+          alt=""
+          class="h-16 w-16 shrink-0 rounded-md object-cover"
+          loading="lazy"
+        />
+      </Show>
+      <div class="min-w-0 flex-1 space-y-1">
+        <div class="flex items-start justify-between gap-2">
+          <h2 class="font-medium">
+            <Show when={props.titleHref} fallback={props.entry.title}>
+              {(href) => <A href={href()} class={cn(INLINE_LINK_TARGET, "text-primary underline underline-offset-4 hover:no-underline")}>{props.entry.title}</A>}
+            </Show>
+          </h2>
+          <Show when={props.actions}>
+            <div class="flex shrink-0 items-center">{props.actions}</div>
           </Show>
-        </h2>
-        <Show when={props.actions}>
-          <div class="flex shrink-0 items-center">{props.actions}</div>
+        </div>
+        <Show when={props.entry.description}>
+          <MarkdownContent text={props.entry.description} class="text-muted-foreground" />
+        </Show>
+        <Show when={props.entry.url}>
+          <ExternalLink data-test={`${props.hook}-link-${props.entry.id}`} href={props.entry.url} class="text-sm">
+            {ENTRY_KINDS[props.kind].linkText}
+          </ExternalLink>
         </Show>
       </div>
-      <Show when={props.entry.description}>
-        <MarkdownContent text={props.entry.description} class="text-muted-foreground" />
-      </Show>
-      <Show when={props.entry.url}>
-        <ExternalLink data-test={`${props.hook}-link-${props.entry.id}`} href={props.entry.url} class="text-sm">
-          {ENTRY_KINDS[props.kind].linkText}
-        </ExternalLink>
-      </Show>
     </article>
   )
 }
 
-/** The campaign's links, NPCs or locations, as cards. */
+/** The campaign's links, NPCs, locations or groups, as cards. */
 export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
   const { update } = useCampaign()
   const campaign = useLoadedCampaign()

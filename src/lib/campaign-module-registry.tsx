@@ -37,6 +37,11 @@ export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDe
     description: "The characters the party meets",
     render: () => <EntryCardsModule kind="npcs" />,
   },
+  groups: {
+    label: "Groups",
+    description: "Factions, guilds and other organizations",
+    render: () => <EntryCardsModule kind="groups" />,
+  },
   players: {
     label: "Players",
     description: "Who is in the campaign, and the link to invite more",

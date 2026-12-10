@@ -3,6 +3,7 @@ import { createSignal, Show } from "solid-js"
 import { httpsUrl, requiredText, useFormValidation } from "@/hooks/use-form-validation"
 import type { CampaignEntry } from "@/lib/campaign-types"
 import { Button } from "@/components/ui/button"
+import { ExternalImage } from "@/components/ui/external-image"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,7 +14,15 @@ export type EntryFields = Pick<CampaignEntry, "title" | "description" | "url">
 
 const EMPTY: EntryFields = { title: "", description: "", url: "" }
 
-function EntryForm(props: { initial: EntryFields; urlLabel: string; onSave: (fields: EntryFields) => void; onCancel: () => void }) {
+interface EntryFormProps {
+  initial: EntryFields
+  urlLabel: string
+  showsImage: boolean
+  onSave: (fields: EntryFields) => void
+  onCancel: () => void
+}
+
+function EntryForm(props: EntryFormProps) {
   const [fields, setFields] = createSignal<EntryFields>({ ...props.initial })
   const validation = useFormValidation(() => [
     requiredText("entry-title", "Title", fields().title),
@@ -30,6 +39,9 @@ function EntryForm(props: { initial: EntryFields; urlLabel: string; onSave: (fie
 
   return (
     <form class="space-y-4" onSubmit={save} noValidate>
+      <Show when={props.showsImage}>
+        <ExternalImage data-test="entry-image" src={fields().url.trim()} alt="" class="block w-full rounded-md" />
+      </Show>
       <RequiredLegend />
       <FormErrorSummary validation={validation} />
       <div class="space-y-1">
@@ -77,16 +89,18 @@ function EntryForm(props: { initial: EntryFields; urlLabel: string; onSave: (fie
 
 interface EntryEditModalProps {
   open: boolean
-  /** "NPC", "Location" or "Link". */
+  /** "NPC", "Location", "Group" or "Link". */
   singular: string
   urlLabel: string
+  /** Whether the URL is shown as an image above the form, when it links to one. */
+  showsImage: boolean
   /** Null adds a new one. */
   entry: CampaignEntry | null
   onSave: (fields: EntryFields) => void
   onCancel: () => void
 }
 
-/** Adds or edits a link, NPC or location card. */
+/** Adds or edits a link, NPC, location or group card. */
 export function EntryEditModal(props: EntryEditModalProps) {
   return (
     <Modal open={props.open} onOpenChange={(open) => { if (!open) props.onCancel() }}>
@@ -98,7 +112,13 @@ export function EntryEditModal(props: EntryEditModalProps) {
               <ModalHeader>
                 <ModalTitle>{entry ? "Edit" : "Add"} {props.singular}</ModalTitle>
               </ModalHeader>
-              <EntryForm initial={entry ?? EMPTY} urlLabel={props.urlLabel} onSave={props.onSave} onCancel={props.onCancel} />
+              <EntryForm
+                initial={entry ?? EMPTY}
+                urlLabel={props.urlLabel}
+                showsImage={props.showsImage}
+                onSave={props.onSave}
+                onCancel={props.onCancel}
+              />
             </>
           )}
         </Show>

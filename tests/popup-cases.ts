@@ -350,7 +350,7 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     },
   },
   {
-    // Links and Locations have the same form, named for them
+    // Links, Locations and Groups have the same form, named for them
     name: "campaign-entry-add", tab: "campaign", open: async (page) => {
       await click(page, "npcs-add")
       return dialog(page)

@@ -39,6 +39,7 @@ describe("createDefaultCampaign", () => {
 
     expect(campaign.characters).toEqual({})
     expect(campaign.npcs).toEqual({})
+    expect(campaign.groups).toEqual({})
     expect(campaign.inventory.equipment).toEqual({})
     expect(campaign.initiative).toEqual({ entries: {}, savedNames: [] })
     expect(campaign.tabConfig).toEqual(DEFAULT_CAMPAIGN_TAB_CONFIG)
@@ -56,11 +57,11 @@ describe("DEFAULT_CAMPAIGN_TAB_CONFIG", () => {
     expect(modules.every((id) => CAMPAIGN_MODULE_IDS.has(id))).toBe(true)
   })
 
-  it("puts setting, links, locations and NPCs on the Campaign tab", () => {
+  it("puts setting, links, locations, NPCs and groups on the Campaign tab", () => {
     expect(DEFAULT_CAMPAIGN_TAB_CONFIG.tabs[0]).toEqual({
       id: "campaign",
       label: "Campaign",
-      modules: ["campaign-setting", "links", "locations", "npcs"],
+      modules: ["campaign-setting", "links", "locations", "npcs", "groups"],
     })
   })
 })
@@ -208,6 +209,7 @@ describe("parseCampaign", () => {
       links: {},
       npcs: {},
       locations: {},
+      groups: {},
       inventory: { equipment: {}, coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } },
       initiative: { entries: {}, savedNames: [] },
       tabConfig: DEFAULT_CAMPAIGN_TAB_CONFIG,
@@ -240,6 +242,12 @@ describe("parseCampaign", () => {
     const campaign = parseCampaign("c1", stored({ npcs: { n1: { id: "stale", order: 3, title: "Sildar" } } }))
 
     expect(campaign?.npcs).toEqual({ n1: { id: "n1", order: 3, title: "Sildar", description: "", url: "" } })
+  })
+
+  it("reads groups as entries", () => {
+    const campaign = parseCampaign("c1", stored({ groups: { g1: { order: 1, title: "Zhentarim", url: "https://example.com/z.png" } } }))
+
+    expect(campaign?.groups).toEqual({ g1: { id: "g1", order: 1, title: "Zhentarim", description: "", url: "https://example.com/z.png" } })
   })
 
   it("drops an item that is not an object", () => {
