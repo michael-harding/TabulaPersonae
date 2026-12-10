@@ -160,12 +160,13 @@ service cloud.firestore {
           return get(/databases/$(database)/documents/campaigns/$(campaignId)).data;
         }
         function validSession(data) {
-          return data.keys().hasOnly(['title', 'date', 'body', 'npcIds', 'locationIds', 'updatedAt'])
+          return data.keys().hasOnly(['title', 'date', 'body', 'npcIds', 'locationIds', 'groupIds', 'updatedAt'])
             && (!('title' in data) || (data.title is string && data.title.size() <= 200))
             && (!('date' in data) || (data.date is string && data.date.size() <= 10))
             && (!('body' in data) || data.body is string)
             && (!('npcIds' in data) || (data.npcIds is list && data.npcIds.size() <= 200))
-            && (!('locationIds' in data) || (data.locationIds is list && data.locationIds.size() <= 200));
+            && (!('locationIds' in data) || (data.locationIds is list && data.locationIds.size() <= 200))
+            && (!('groupIds' in data) || (data.groupIds is list && data.groupIds.size() <= 200));
         }
 
         allow read, delete: if isMember(parentCampaign());
