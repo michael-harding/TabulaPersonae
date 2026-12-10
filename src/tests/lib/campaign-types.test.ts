@@ -317,12 +317,12 @@ describe("parseCampaign", () => {
 
 describe("parseCampaignSession", () => {
   it("reads a session", () => {
-    expect(parseCampaignSession("s1", { title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"] }))
-      .toEqual({ id: "s1", title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], locationIds: [] })
+    expect(parseCampaignSession("s1", { title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], groupIds: ["g1"] }))
+      .toEqual({ id: "s1", title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], locationIds: [], groupIds: ["g1"] })
   })
 
   it("leaves every field empty for data that isn't a session", () => {
     expect(parseCampaignSession("s1", null))
-      .toEqual({ id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [] })
+      .toEqual({ id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [], groupIds: [] })
   })
 })

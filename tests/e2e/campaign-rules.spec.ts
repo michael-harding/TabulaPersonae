@@ -315,12 +315,14 @@ test.describe("Campaign storage rules", () => {
     const id = await seedCampaign([owner, player])
     const session = `campaigns/${id}/sessions/s1`
 
-    expect(await writeDocAs(player.idToken, session, { title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], locationIds: [] })).toBe(200)
+    expect(await writeDocAs(player.idToken, session, { title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], locationIds: [], groupIds: ["g1"] })).toBe(200)
     expect(await readDocAs(owner.idToken, session)).toBe(200)
     expect(await readDocAs(stranger.idToken, session)).toBe(403)
     expect(await writeDocAs(stranger.idToken, `campaigns/${id}/sessions/s2`, { title: "Intruder" })).toBe(403)
     expect(await writeDocAs(player.idToken, session, { title: "Session 1", secret: true })).toBe(403)
     expect(await writeDocAs(player.idToken, session, { title: "x".repeat(201) })).toBe(403)
+    expect(await writeDocAs(player.idToken, session, { groupIds: "g1" })).toBe(403)
+    expect(await writeDocAs(player.idToken, session, { groupIds: Array.from({ length: 201 }, (_, i) => `g${i}`) })).toBe(403)
     expect(await deleteDocAs(stranger.idToken, session)).toBe(403)
     expect(await deleteDocAs(player.idToken, session)).toBe(200)
   })

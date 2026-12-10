@@ -9,13 +9,14 @@ import { screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../../
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
-  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], ...overrides })
+  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
 
 const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "" })
 
 const campaign = testCampaign({
   npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar") },
   locations: { phandalin: npc("phandalin", "Phandalin") },
+  groups: { zhentarim: npc("zhentarim", "Zhentarim"), harpers: npc("harpers", "Harpers") },
 })
 
 function renderNotes(sessions: CampaignSession[], options: { readOnly?: boolean } = {}) {
@@ -54,7 +55,7 @@ describe("SessionNotesModule", () => {
     fireEvent.click(screen.getByTestId("session-add"))
 
     const [[, id, fields]] = vi.mocked(saveSession).mock.calls
-    expect(fields).toEqual({ title: "Session 2", date: today(), body: "", npcIds: [], locationIds: [] })
+    expect(fields).toEqual({ title: "Session 2", date: today(), body: "", npcIds: [], locationIds: [], groupIds: [] })
     expect(JSON.parse(localStorage.getItem("dnd-collapsible-sessions-camp-1") ?? "[]")).toEqual([id])
   })
 
@@ -118,11 +119,12 @@ describe("SessionNotesModule", () => {
     ["title", "Goblin"],
     ["notes", "wagon"],
     ["tagged NPC", "gundren"],
+    ["tagged group", "zhentarim"],
   ])("searches the %s", (_, query) => {
     renderNotes([
       session("1", { title: "Goblin Arrows" }),
       session("2", { body: "Found the wagon" }),
-      session("3", { npcIds: ["gundren"] }),
+      session("3", { npcIds: ["gundren"], groupIds: ["zhentarim"] }),
       session("4"),
     ])
 
@@ -132,19 +134,21 @@ describe("SessionNotesModule", () => {
   })
 
   it("links each tag to its card on the tab that shows it", () => {
-    renderNotes([session("1", { npcIds: ["gundren"], locationIds: ["phandalin"] })])
+    renderNotes([session("1", { npcIds: ["gundren"], locationIds: ["phandalin"], groupIds: ["zhentarim"] })])
     open("1")
 
     expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#npcs-gundren")
     expect(screen.getByRole("link", { name: "Phandalin" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#locations-phandalin")
+    expect(screen.getByRole("link", { name: "Zhentarim" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#groups-zhentarim")
   })
 
-  it("shows each tagged NPC and location as a card with its description", () => {
-    renderNotes([session("1", { npcIds: ["gundren"], locationIds: ["phandalin"] })])
+  it("shows each tagged NPC, location and group as a card with its description", () => {
+    renderNotes([session("1", { npcIds: ["gundren"], locationIds: ["phandalin"], groupIds: ["zhentarim"] })])
     open("1")
 
     expect(screen.getByTestId("session-npcs-1-card-gundren")).toHaveTextContent("About Gundren.")
     expect(screen.getByTestId("session-locations-1-card-phandalin")).toHaveTextContent("About Phandalin.")
+    expect(screen.getByTestId("session-groups-1-card-zhentarim")).toHaveTextContent("About Zhentarim.")
   })
 
   // Untagging leaves the NPC itself in place, so it needs no second click
@@ -196,6 +200,42 @@ describe("SessionNotesModule", () => {
     expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { npcIds: [id] })
   })
 
+  it("tags an existing group", async () => {
+    const user = userEvent.setup()
+    renderNotes([session("1", { groupIds: ["zhentarim"] })])
+    open("1")
+
+    await user.click(screen.getByTestId("session-groups-1-add"))
+    await user.click(await screen.findByRole("menuitem", { name: "Harpers" }))
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: ["zhentarim", "harpers"] })
+  })
+
+  it("tags a new group, adding its card", async () => {
+    const user = userEvent.setup()
+    renderNotes([session("1")])
+    open("1")
+
+    await user.click(screen.getByTestId("session-groups-1-add"))
+    await user.click(await screen.findByRole("menuitem", { name: "Custom…" }))
+    await user.type(await screen.findByRole("textbox", { name: "New group" }), "Lords' Alliance{Enter}")
+
+    const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
+    expect(change).toMatchObject({ path: ["groups", expect.any(String)], value: { title: "Lords' Alliance" } })
+    const id = (change as { path: string[] }).path[1]
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: [id] })
+  })
+
+  it("removes a group tag at once, keeping the group", () => {
+    renderNotes([session("1", { groupIds: ["zhentarim", "harpers"] })])
+    open("1")
+
+    fireEvent.click(screen.getByTestId("session-groups-1-remove-zhentarim"))
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: ["harpers"] })
+    expect(updateCampaign).not.toHaveBeenCalled()
+  })
+
   it("deletes a session on a second click", () => {
     renderNotes([session("1")])
     open("1")
@@ -224,7 +264,7 @@ describe("SessionNotesModule", () => {
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = renderNotes([session("1", { npcIds: ["gundren"] }), session("2")])
+    const { container } = renderNotes([session("1", { npcIds: ["gundren"], groupIds: ["zhentarim"] }), session("2")])
     open("1")
 
     const results = await axe(container)

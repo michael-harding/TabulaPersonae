@@ -26,13 +26,15 @@ import { Tooltip } from "@/components/ui/tooltip"
 
 import { EntryCard, entryAnchor, useEntryEditor } from "./entry-cards-module"
 
-type TagKind = "npcs" | "locations"
+type TagKind = "npcs" | "locations" | "groups"
 type SessionText = Pick<CampaignSession, "title" | "date" | "body">
 
-const TAG_FIELD: Record<TagKind, "npcIds" | "locationIds"> = { npcs: "npcIds", locations: "locationIds" }
+const TAG_KINDS: readonly TagKind[] = ["npcs", "locations", "groups"]
+const TAG_FIELD: Record<TagKind, "npcIds" | "locationIds" | "groupIds"> = { npcs: "npcIds", locations: "locationIds", groups: "groupIds" }
 const TAG_LABEL: Record<TagKind, { plural: string; singular: string }> = {
   npcs: { plural: "NPCs", singular: "NPC" },
   locations: { plural: "Locations", singular: "location" },
+  groups: { plural: "Groups", singular: "group" },
 }
 
 const STATUS_TEXT: Record<AutosaveStatus, string> = {
@@ -71,7 +73,7 @@ function entryHref(campaign: Campaign, kind: TagKind, id: string): string | null
   return tab == null ? null : `/campaign/${campaign.id}?tab=${encodeURIComponent(tab.id)}#${entryAnchor(kind, id)}`
 }
 
-/** A session's NPCs or locations, as their cards. */
+/** A session's NPCs, locations or groups, as their cards. */
 function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
   const { campaignId, update } = useCampaign()
   const campaign = useLoadedCampaign()
@@ -265,8 +267,7 @@ function SessionItem(props: { session: CampaignSession; open: boolean; onOpenCha
                 <span data-test={`session-conflict-${props.session.id}`}>Updated by another player: the last save wins.</span>
               </Show>
             </div>
-            <SessionTags session={props.session} kind="npcs" />
-            <SessionTags session={props.session} kind="locations" />
+            <For each={TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} />}</For>
             <Show when={!isReadOnly()}>
               <div class="flex justify-end">
                 <ConfirmButton
@@ -298,10 +299,8 @@ export function SessionNotesModule() {
   const [search, setSearch] = createSignal("")
   const [openIds, setOpenIds] = createPersistedSetSignal<string>(() => `dnd-collapsible-sessions-${campaignId()}`, [])
 
-  const tagTitles = (session: CampaignSession) => [
-    ...session.npcIds.map((id) => campaign().npcs[id]?.title ?? ""),
-    ...session.locationIds.map((id) => campaign().locations[id]?.title ?? ""),
-  ]
+  const tagTitles = (session: CampaignSession) =>
+    TAG_KINDS.flatMap((kind) => session[TAG_FIELD[kind]].map((id) => campaign()[kind][id]?.title ?? ""))
   const shown = createMemo(() => {
     const query = search().trim().toLowerCase()
     if (query === "") return sessions()
@@ -320,7 +319,7 @@ export function SessionNotesModule() {
 
   const addSession = () => {
     const id = crypto.randomUUID()
-    void saveSession(campaignId(), id, { title: `Session ${sessions().length + 1}`, date: today(), body: "", npcIds: [], locationIds: [] })
+    void saveSession(campaignId(), id, { title: `Session ${sessions().length + 1}`, date: today(), body: "", npcIds: [], locationIds: [], groupIds: [] })
     setOpen(id, true)
   }
 

@@ -59,7 +59,7 @@ export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDe
   },
   "session-notes": {
     label: "Session Notes",
-    description: "Notes from each session, tagged with NPCs and locations",
+    description: "Notes from each session, tagged with NPCs, locations and groups",
     render: () => <SessionNotesModule />,
   },
   "party-inventory": {

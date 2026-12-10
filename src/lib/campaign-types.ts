@@ -137,6 +137,7 @@ export interface CampaignSession {
   body: string
   npcIds: string[]
   locationIds: string[]
+  groupIds: string[]
 }
 
 export function createDefaultCampaign(ownerId: string, displayName: string): Campaign {
@@ -397,5 +398,6 @@ export function parseCampaignSession(id: string, data: unknown): CampaignSession
     body: text(raw.body),
     npcIds: stringList(raw.npcIds),
     locationIds: stringList(raw.locationIds),
+    groupIds: stringList(raw.groupIds),
   }
 }
