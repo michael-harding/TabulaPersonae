@@ -168,7 +168,7 @@ function CampaignCard(props: CampaignCardProps) {
   const subject = () => props.campaign.name || "campaign"
 
   return (
-    <Card data-test={`campaign-card-${props.campaign.id}`} class="group relative flex overflow-hidden text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
+    <Card data-sem="campaign-card" data-test={`campaign-card-${props.campaign.id}`} class="group relative flex overflow-hidden text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
       {/* gap-2 keeps the buttons' 44px hit areas, which are wider than the buttons, from overlapping */}
       <div class="absolute top-2 right-2 z-10 flex gap-2">
         <Button

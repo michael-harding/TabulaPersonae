@@ -6,7 +6,7 @@ import Users from "lucide-solid/icons/users"
 
 import { useAuth } from "@/lib/auth-context"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
-import { removeMemberWithCharacters } from "@/lib/campaign-membership"
+import { removeMemberAsOwner } from "@/lib/campaign-membership"
 import { CAMPAIGN_INVITE_DAYS, CAMPAIGN_MAX_MEMBERS, createInvite, inviteExpired, inviteExpiresAt, invitePath, type Campaign, type CampaignMember } from "@/lib/campaign-types"
 import { useReadOnly } from "@/lib/read-only-context"
 import { notifyIfFailed } from "@/lib/save-feedback"
@@ -34,7 +34,7 @@ function MemberRow(props: { campaign: Campaign; userId: string; member: Campaign
 
   const remove = async () => {
     setRemoving(true)
-    await notifyIfFailed(removeMemberWithCharacters(props.campaign, props.userId), {
+    await notifyIfFailed(removeMemberAsOwner(props.campaign, props.userId), {
       title: "Player not removed",
       description: `${props.member.displayName} could not be removed from the campaign.`,
     })
@@ -42,7 +42,7 @@ function MemberRow(props: { campaign: Campaign; userId: string; member: Campaign
   }
 
   return (
-    <li data-test={`campaign-member-${props.userId}`} class="flex min-h-11 items-center gap-2">
+    <li data-sem="member-row" data-test={`campaign-member-${props.userId}`} class="flex min-h-11 items-center gap-2">
       <span class="min-w-0 flex-1 truncate">{props.member.displayName}</span>
       <Show when={isSelf()}>
         <Chip variant="secondary" class="text-xs">You</Chip>
@@ -89,7 +89,7 @@ function InviteLink(props: { campaign: Campaign }) {
   }
 
   return (
-    <section data-test="campaign-invite" aria-labelledby="campaign-invite-heading" class="space-y-3">
+    <section data-sem="invite-link" data-test="campaign-invite" aria-labelledby="campaign-invite-heading" class="space-y-3">
       <h2 id="campaign-invite-heading" class="font-semibold">Invite Link</h2>
       <Show
         when={!inviteExpired(invite(), Date.now())}

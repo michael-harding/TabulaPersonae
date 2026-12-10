@@ -38,7 +38,7 @@ function EntryForm(props: EntryFormProps) {
   }
 
   return (
-    <form class="space-y-4" onSubmit={save} noValidate>
+    <form data-sem="entry-form" class="space-y-4" onSubmit={save} noValidate>
       <Show when={props.showsImage}>
         <ExternalImage data-test="entry-image" src={fields().url.trim()} alt="" class="block w-full rounded-md" />
       </Show>

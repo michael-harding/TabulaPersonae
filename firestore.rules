@@ -105,7 +105,8 @@ service cloud.firestore {
 
       // Replacing an expired invite. Refused while it is valid, so that of two members replacing it at once only
       // the first is kept, and nobody can cut short a link the others have shared - except the owner, who can
-      // replace a link that has been shared too widely.
+      // replace a link that has been shared too widely. The app's automatic renewal checks the server's copy in a
+      // transaction first, so that the owner's never replaces one another member has just made.
       allow update: if isMember(resource.data)
         && changedKeys().hasOnly(['invite', 'updatedAt'])
         && (isOwner() || !inviteUnexpired())
@@ -161,6 +162,7 @@ service cloud.firestore {
         }
         function validSession(data) {
           return data.keys().hasOnly(['title', 'date', 'body', 'npcIds', 'locationIds', 'groupIds', 'updatedAt'])
+            // Must match SESSION_TITLE_MAX_LENGTH in src/lib/campaign-types.ts
             && (!('title' in data) || (data.title is string && data.title.size() <= 200))
             && (!('date' in data) || (data.date is string && data.date.size() <= 10))
             && (!('body' in data) || data.body is string)

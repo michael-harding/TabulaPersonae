@@ -14,8 +14,9 @@ export function useMemberNameSync(campaign: Accessor<Campaign | null>) {
   const { user } = useAuth()
   const { displayName } = useUserProfile()
   const online = useOnline()
-  // Each name once per campaign, so that a refused write isn't retried with every snapshot
-  const written = new Set<string>()
+  // The name sent to each campaign, by id, until saved: a refused write, which the next snapshot undoes, would
+  // otherwise be sent again with every snapshot, for good
+  const sending = new Map<string, string>()
 
   createEffect(() => {
     const current = campaign()
@@ -23,9 +24,11 @@ export function useMemberNameSync(campaign: Accessor<Campaign | null>) {
     const name = displayName()
     if (current == null || uid == null || name == null || !online()) return
     const stored = current.members[uid]?.displayName
-    const key = `${current.id}\n${name}`
-    if (stored == null || stored === name || written.has(key)) return
-    written.add(key)
-    void renameMember(current.id, uid, name)
+    if (stored == null || stored === name || sending.get(current.id) === name) return
+    const id = current.id
+    sending.set(id, name)
+    void renameMember(id, uid, name).then((saved) => {
+      if (saved && sending.get(id) === name) sending.delete(id)
+    })
   })
 }

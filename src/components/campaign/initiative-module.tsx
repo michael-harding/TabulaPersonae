@@ -90,6 +90,7 @@ function InitiativeRow(props: {
   const item = createSortableItem(untrack(() => props.entry.id))
   return (
     <li
+      data-sem="initiative-row"
       ref={item.ref}
       style={item.style()}
       data-test={`initiative-row-${props.entry.id}`}

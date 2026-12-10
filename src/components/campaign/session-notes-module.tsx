@@ -7,7 +7,7 @@ import X from "lucide-solid/icons/x"
 
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
-import { nextOrder, type Campaign, type CampaignSession } from "@/lib/campaign-types"
+import { nextOrder, SESSION_TITLE_MAX_LENGTH, type Campaign, type CampaignSession } from "@/lib/campaign-types"
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import { useReadOnly } from "@/lib/read-only-context"
 import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
@@ -42,7 +42,8 @@ const STATUS_TEXT: Record<AutosaveStatus, string> = {
   pending: "Unsaved changes",
   saving: "Saving…",
   saved: "Saved",
-  error: "Not saved. Check your connection.",
+  // Offline, a save waits for the connection instead of failing, so a failure is the server refusing it
+  error: "Couldn't save these notes. Copy anything you need before leaving this page.",
 }
 
 const pad = (n: number) => String(n).padStart(2, "0")
@@ -96,7 +97,8 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
     return true
   }
 
-  const card = (id: string, remove?: () => void) => (
+  // null: read-only, where a card has no actions
+  const card = (id: string, remove: (() => void) | null) => (
     <Show when={campaign()[props.kind][id]}>
       {(entry) => (
         <EntryCard
@@ -104,7 +106,7 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
           entry={entry()}
           hook={hook()}
           titleHref={entryHref(campaign(), props.kind, id)}
-          actions={remove == null ? undefined : (
+          actions={remove == null ? null : (
             <>
               <Tooltip content={`Edit ${label().singular}`}>
                 <button
@@ -145,7 +147,7 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
             <div data-test={hook()} class="space-y-1">
               <p class="text-xs font-medium">{label().plural}</p>
               <div class="flex flex-col gap-2">
-                <For each={ids()}>{(id) => card(id)}</For>
+                <For each={ids()}>{(id) => card(id, null)}</For>
               </div>
             </div>
           </Show>
@@ -170,7 +172,12 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
   )
 }
 
-function SessionItem(props: { session: CampaignSession; open: boolean; onOpenChange: (open: boolean) => void }) {
+function SessionItem(props: {
+  session: CampaignSession
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onFocusChange: (focused: boolean) => void
+}) {
   const { campaignId } = useCampaign()
   const isReadOnly = useReadOnly()
   const [draft, setDraft] = createSignal<SessionText>(textOf(untrack(() => props.session)))
@@ -213,7 +220,7 @@ function SessionItem(props: { session: CampaignSession; open: boolean; onOpenCha
 
   return (
     <Collapsible open={props.open} onOpenChange={props.onOpenChange}>
-      <article data-test={`session-${props.session.id}`} class="rounded-lg border">
+      <article data-sem="session-item" data-test={`session-${props.session.id}`} class="rounded-lg border">
         <CollapsibleTrigger data-test={`session-toggle-${props.session.id}`} class={cn("flex w-full items-center gap-3 rounded-lg p-3 text-left", HOVER_ACCENT)}>
           <span class="min-w-0 flex-1">
             <span data-test={`session-title-${props.session.id}`} class="block truncate font-semibold">{draft().title || "Untitled session"}</span>
@@ -224,10 +231,14 @@ function SessionItem(props: { session: CampaignSession; open: boolean; onOpenCha
         <CollapsibleContent>
           <div
             class="space-y-4 border-t p-3"
-            onFocusIn={() => { focused = true }}
+            onFocusIn={() => {
+              focused = true
+              props.onFocusChange(true)
+            }}
             onFocusOut={(e) => {
               if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
               focused = false
+              props.onFocusChange(false)
               void autosave.flush()
             }}
           >
@@ -242,7 +253,7 @@ function SessionItem(props: { session: CampaignSession; open: boolean; onOpenCha
               <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
                 <div class="space-y-1">
                   <Label for={fieldId("title")}>Title</Label>
-                  <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
+                  <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
                 </div>
                 <div class="space-y-1">
                   <Label for={fieldId("date")}>Date</Label>
@@ -298,13 +309,16 @@ export function SessionNotesModule() {
   const sessions = useSessions(campaignId)
   const [search, setSearch] = createSignal("")
   const [openIds, setOpenIds] = createPersistedSetSignal<string>(() => `dnd-collapsible-sessions-${campaignId()}`, [])
+  // The session being edited stays listed even once its saved notes no longer match the search, so that it isn't
+  // taken away mid-edit. null: none
+  const [focusedId, setFocusedId] = createSignal<string | null>(null)
 
   const tagTitles = (session: CampaignSession) =>
     TAG_KINDS.flatMap((kind) => session[TAG_FIELD[kind]].map((id) => campaign()[kind][id]?.title ?? ""))
   const shown = createMemo(() => {
     const query = search().trim().toLowerCase()
     if (query === "") return sessions()
-    return sessions().filter((session) =>
+    return sessions().filter((session) => session.id === focusedId() ||
       [session.title, session.body, ...tagTitles(session)].some((text) => text.toLowerCase().includes(query)))
   })
 
@@ -349,7 +363,14 @@ export function SessionNotesModule() {
           <For each={shown().map((session) => session.id)}>
             {(id) => (
               <Show when={byId().get(id)}>
-                {(session) => <SessionItem session={session()} open={openIds().has(id)} onOpenChange={(open) => setOpen(id, open)} />}
+                {(session) => (
+                  <SessionItem
+                    session={session()}
+                    open={openIds().has(id)}
+                    onOpenChange={(open) => setOpen(id, open)}
+                    onFocusChange={(focused) => setFocusedId((current) => (focused ? id : current === id ? null : current))}
+                  />
+                )}
               </Show>
             )}
           </For>

@@ -99,7 +99,7 @@ function CharacterForm(props: CharacterFormProps) {
   }
 
   return (
-    <form class="space-y-4" onSubmit={save} noValidate>
+    <form data-sem="character-form" class="space-y-4" onSubmit={save} noValidate>
       <FormErrorSummary validation={validation} />
       <Show when={props.characters.length > 0}>
         <div class="space-y-1">

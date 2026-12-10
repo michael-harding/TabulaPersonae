@@ -41,7 +41,7 @@ function CharacterCard(props: { card: CampaignCharacter; playerName: string; onE
   const linked = () => props.card.characterId != null
 
   return (
-    <article data-test={`campaign-character-card-${props.card.id}`} class="flex gap-3 rounded-lg border p-3">
+    <article data-sem="campaign-character-card" data-test={`campaign-character-card-${props.card.id}`} class="flex gap-3 rounded-lg border p-3">
       <ExternalImage
         data-test={`campaign-character-portrait-${props.card.id}`}
         src={props.card.portraitUrl}

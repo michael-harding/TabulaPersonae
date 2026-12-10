@@ -11,6 +11,7 @@ export const CAMPAIGN_MAX_MEMBERS = 20
 export const CAMPAIGN_MAX_CHARACTERS = 40
 export const CAMPAIGN_NAME_MAX_LENGTH = 100
 export const CAMPAIGN_INVITE_DAYS = 14
+export const SESSION_TITLE_MAX_LENGTH = 200
 const DAY_MS = 24 * 60 * 60 * 1000
 
 export type CampaignModuleId =

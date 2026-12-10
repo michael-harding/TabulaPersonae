@@ -9,6 +9,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -18,6 +19,7 @@ import {
 } from 'firebase/firestore'
 
 import {
+  inviteExpired,
   parseCampaign,
   parseCampaignSession,
   type Campaign,
@@ -241,8 +243,8 @@ export async function joinCampaign(id: string, userId: string, displayName: stri
 }
 
 /**
- * Replaces an expired invite, or, for the owner, a valid one. The rules refuse a member while the current one is
- * still valid, so when two members replace it at once, only the first is kept. False when refused, as the second is.
+ * The owner's Refresh: replaces the invite even while it is valid, as the rules let only the owner do. False when
+ * refused.
  */
 export async function renewInvite(id: string, invite: CampaignInvite): Promise<boolean> {
   try {
@@ -252,6 +254,33 @@ export async function renewInvite(id: string, invite: CampaignInvite): Promise<b
       new FieldPath('updatedAt'), serverTimestamp(),
     )
     return true
+  } catch (error) {
+    if (!isRefusal(error)) console.error('Failed to renew campaign invite:', id, error)
+    return false
+  }
+}
+
+/**
+ * Replaces the invite with the given token once it has expired, for any member. Checked against the server's copy
+ * in a transaction, so that it never replaces an invite another member has just made: the rules would refuse that
+ * for a member, but not for the owner. True once that token has been replaced, whoever replaced it. False when it
+ * hasn't, as when this device's clock is ahead of the server's, so that the caller tries again later.
+ */
+export async function renewExpiredInvite(id: string, expiredToken: string, invite: CampaignInvite): Promise<boolean> {
+  try {
+    return await runTransaction(getDb(), async (transaction) => {
+      const snap = await transaction.get(campaignRef(id))
+      const current = snap.exists() ? parseCampaign(snap.id, snap.data()) : null
+      // null: deleted, so there is nothing to replace
+      if (current == null || current.invite.token !== expiredToken) return true
+      if (!inviteExpired(current.invite, Date.now())) return false
+      transaction.update(
+        campaignRef(id),
+        new FieldPath('invite'), { token: invite.token, createdAt: serverTimestamp() },
+        new FieldPath('updatedAt'), serverTimestamp(),
+      )
+      return true
+    })
   } catch (error) {
     if (!isRefusal(error)) console.error('Failed to renew campaign invite:', id, error)
     return false
@@ -279,14 +308,23 @@ export async function renameMember(id: string, userId: string, displayName: stri
   return updateCampaign(id, [{ path: ['members', userId, 'displayName'], value: displayName }])
 }
 
-/** Deletes the sessions with the campaign in one batch, so that a failure leaves everything in place. */
+/** Firestore refuses a batch of more writes than this. */
+const BATCH_LIMIT = 500
+
+/**
+ * Deletes the sessions with the campaign, the campaign last: once it is gone, the rules let nobody delete the sessions
+ * left. Fewer than a batch's worth go in one batch with the campaign, so that a failure leaves everything in place.
+ * More go in batches before it, and a failure part way leaves the campaign, so that deleting it again finishes the job.
+ */
 export async function deleteCampaign(id: string): Promise<boolean> {
   try {
-    const sessions = await getDocs(sessionsRef(id))
-    const batch = writeBatch(getDb())
-    sessions.forEach((session) => batch.delete(session.ref))
-    batch.delete(campaignRef(id))
-    await batch.commit()
+    const sessions = (await getDocs(sessionsRef(id))).docs.map((session) => session.ref)
+    const refs = [...sessions, campaignRef(id)]
+    for (let start = 0; start < refs.length; start += BATCH_LIMIT) {
+      const batch = writeBatch(getDb())
+      refs.slice(start, start + BATCH_LIMIT).forEach((ref) => batch.delete(ref))
+      await batch.commit()
+    }
     return true
   } catch (error) {
     console.error('Failed to delete campaign:', id, error)
