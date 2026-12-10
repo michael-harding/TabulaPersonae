@@ -280,6 +280,14 @@ function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
+/**
+ * The `hiddenCampaignIds` field of the user's own `userSettings/{uid}` document: campaigns they have hidden from
+ * their list. Hiding is the user's choice alone, so it is kept with their settings rather than in the campaign.
+ */
+export function parseHiddenCampaignIds(value: unknown): string[] {
+  return stringList(value)
+}
+
 /** A Firestore Timestamp, without importing the SDK here. */
 function millis(value: unknown): number | null {
   const toMillis = asRecord(value)?.toMillis

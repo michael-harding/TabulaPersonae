@@ -1,4 +1,6 @@
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   doc,
   getDocs,
@@ -18,6 +20,7 @@ import {
   waitForPendingWrites
 } from 'firebase/firestore';
 
+import { parseHiddenCampaignIds } from '@/lib/campaign-types';
 import type { Character } from '@/lib/character-types';
 import { migrateCharacter } from '@/lib/character-migrations';
 import { parseTabConfig } from '@/lib/tab-config-types';
@@ -269,6 +272,41 @@ export async function getTabConfigFromFirebase(userId: string): Promise<UserTabC
       console.error('Failed to get tab config from Firebase:', error)
     }
     return null;
+  }
+}
+
+/**
+ * Calls back with the ids of the campaigns the user has hidden, including this device's own changes before the
+ * server has confirmed them. Returns the function that stops listening.
+ */
+export function subscribeToHiddenCampaignIds(userId: string, callback: (campaignIds: string[]) => void): () => void {
+  try {
+    const settingsRef = doc(getDb(), USER_SETTINGS_COLLECTION, userId);
+    return onSnapshot(
+      settingsRef,
+      // An account that has never saved a setting has no document
+      (snap) => callback(parseHiddenCampaignIds(snap.exists() ? snap.data().hiddenCampaignIds : null)),
+      (error) => console.error('Failed to read hidden campaigns from Firebase:', error),
+    );
+  } catch (error) {
+    console.error('Failed to read hidden campaigns from Firebase:', error);
+    return () => {};
+  }
+}
+
+/**
+ * Resolves whether it was saved. Adds or removes only this id, so that a campaign hidden on another device in the
+ * meantime stays hidden.
+ */
+export async function setCampaignHidden(campaignId: string, hidden: boolean, userId: string): Promise<boolean> {
+  try {
+    const settingsRef = doc(getDb(), USER_SETTINGS_COLLECTION, userId);
+    const change = hidden ? arrayUnion(campaignId) : arrayRemove(campaignId);
+    await setDoc(settingsRef, { hiddenCampaignIds: change }, { merge: true });
+    return true;
+  } catch (error) {
+    console.error('Failed to save hidden campaigns to Firebase:', error);
+    return false;
   }
 }
 

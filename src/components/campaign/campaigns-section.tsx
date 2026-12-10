@@ -1,5 +1,7 @@
-import { createEffect, createSignal, For, on, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch } from "solid-js"
 import { A, useNavigate } from "@solidjs/router"
+import Eye from "lucide-solid/icons/eye"
+import EyeOff from "lucide-solid/icons/eye-off"
 import LogIn from "lucide-solid/icons/log-in"
 import MapIcon from "lucide-solid/icons/map"
 import Plus from "lucide-solid/icons/plus"
@@ -7,6 +9,7 @@ import Trash2 from "lucide-solid/icons/trash-2"
 import UserPlus from "lucide-solid/icons/user-plus"
 
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
+import { useHiddenCampaigns } from "@/hooks/use-hidden-campaigns"
 import { useMyCampaigns } from "@/hooks/use-my-campaigns"
 import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
@@ -23,6 +26,7 @@ import { cn, HOVER_ACCENT } from "@/lib/utils"
 import { createCampaign, deleteCampaign } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmButton } from "@/components/ui/confirm-button"
 import { ExternalImage } from "@/components/ui/external-image"
 import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
@@ -149,31 +153,53 @@ function JoinCampaignModal(props: { open: boolean; onOpenChange: (open: boolean)
   )
 }
 
-function CampaignCard(props: { campaign: Campaign }) {
+interface CampaignCardProps {
+  campaign: Campaign
+  hidden: boolean
+  onHiddenChange: (hidden: boolean) => void
+  visibilityToggleRef: (element: HTMLButtonElement) => void
+}
+
+function CampaignCard(props: CampaignCardProps) {
   const { user } = useAuth()
   const online = useOnline()
   const isOwner = () => props.campaign.ownerId === user()?.uid
   const playerCount = () => props.campaign.memberIds.length
+  const subject = () => props.campaign.name || "campaign"
 
   return (
     <Card data-test={`campaign-card-${props.campaign.id}`} class="group relative flex overflow-hidden text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
-      <Show when={isOwner()}>
-        <ConfirmButton
-          data-test={`delete-campaign-button-${props.campaign.id}`}
+      {/* gap-2 keeps the buttons' 44px hit areas, which are wider than the buttons, from overlapping */}
+      <div class="absolute top-2 right-2 z-10 flex gap-2">
+        <Button
+          ref={props.visibilityToggleRef}
+          data-test={`campaign-visibility-button-${props.campaign.id}`}
           variant="ghost"
           size="sm"
-          verb="Delete"
-          subject={props.campaign.name || "campaign"}
-          class="absolute top-2 right-2 z-10"
-          disabled={!online()}
-          onConfirm={() => void notifyIfFailed(deleteCampaign(props.campaign.id), {
-            title: "Campaign not deleted",
-            description: `${props.campaign.name || "The campaign"} could not be deleted.`,
-          })}
+          aria-label={`${props.hidden ? "Show" : "Hide"} ${subject()}`}
+          onClick={() => props.onHiddenChange(!props.hidden)}
         >
-          <Trash2 class="h-4 w-4" aria-hidden="true" />
-        </ConfirmButton>
-      </Show>
+          <Show when={props.hidden} fallback={<EyeOff class="h-4 w-4" aria-hidden="true" />}>
+            <Eye class="h-4 w-4" aria-hidden="true" />
+          </Show>
+        </Button>
+        <Show when={isOwner()}>
+          <ConfirmButton
+            data-test={`delete-campaign-button-${props.campaign.id}`}
+            variant="ghost"
+            size="sm"
+            verb="Delete"
+            subject={subject()}
+            disabled={!online()}
+            onConfirm={() => void notifyIfFailed(deleteCampaign(props.campaign.id), {
+              title: "Campaign not deleted",
+              description: `${props.campaign.name || "The campaign"} could not be deleted.`,
+            })}
+          >
+            <Trash2 class="h-4 w-4" aria-hidden="true" />
+          </ConfirmButton>
+        </Show>
+      </div>
       <A href={`/campaign/${props.campaign.id}`} class={cn("group/link flex min-h-24 flex-1 transition-colors", HOVER_ACCENT)}>
         <div class="w-1/4 shrink-0 self-stretch overflow-hidden bg-muted">
           <ExternalImage
@@ -189,7 +215,7 @@ function CampaignCard(props: { campaign: Campaign }) {
             }
           />
         </div>
-        <div class="min-w-0 flex-1 space-y-1 p-4 pr-12">
+        <div class={cn("min-w-0 flex-1 space-y-1 p-4", isOwner() ? "pr-24" : "pr-12")}>
           <h3 class="truncate text-lg font-semibold text-primary">{props.campaign.name || "Unnamed Campaign"}</h3>
           <p class="text-sm text-muted-foreground group-hover/link:text-accent-foreground">
             {playerCount() === 1 ? "1 player" : `${playerCount()} players`} · {isOwner() ? "Owner" : "Player"}
@@ -204,8 +230,42 @@ function CampaignCard(props: { campaign: Campaign }) {
 export function CampaignsSection() {
   const { user, leaveGuestMode } = useAuth()
   const campaigns = useMyCampaigns()
+  const { hiddenIds, setHidden } = useHiddenCampaigns()
+  const shownCampaigns = createMemo(() => campaigns().filter((campaign) => !hiddenIds().has(campaign.id)))
+  const hiddenCampaigns = createMemo(() => campaigns().filter((campaign) => hiddenIds().has(campaign.id)))
+  const [hiddenOpen, setHiddenOpen] = createSignal(false)
   const [newOpen, setNewOpen] = createSignal(false)
   const [joinOpen, setJoinOpen] = createSignal(false)
+
+  // A moved card is a new element in the other list, so focus would otherwise be lost with the old one. It
+  // follows the card, or goes to the collapsed section the card went into.
+  const visibilityToggles = new Map<string, HTMLButtonElement>()
+  const registerVisibilityToggle = (campaignId: string) => (element: HTMLButtonElement) => {
+    visibilityToggles.set(campaignId, element)
+    onCleanup(() => { if (visibilityToggles.get(campaignId) === element) visibilityToggles.delete(campaignId) })
+  }
+  let hiddenTrigger: HTMLButtonElement | undefined // undefined: no campaign is hidden, so there is no section
+  // null: no move is waiting for the list to change
+  let pendingMove: { campaignId: string; hidden: boolean } | null = null
+  const move = (campaign: Campaign, hidden: boolean) => {
+    pendingMove = { campaignId: campaign.id, hidden }
+    setHidden(campaign, hidden)
+  }
+  createEffect(on(hiddenIds, (ids) => {
+    if (pendingMove == null || ids.has(pendingMove.campaignId) !== pendingMove.hidden) return
+    const campaignId = pendingMove.campaignId
+    pendingMove = null
+    ;(visibilityToggles.get(campaignId) ?? hiddenTrigger)?.focus()
+  }, { defer: true }))
+
+  const card = (campaign: Campaign, hidden: boolean) => (
+    <CampaignCard
+      campaign={campaign}
+      hidden={hidden}
+      onHiddenChange={(next) => move(campaign, next)}
+      visibilityToggleRef={registerVisibilityToggle(campaign.id)}
+    />
+  )
 
   return (
     <section data-sem="campaigns-section" aria-labelledby="campaigns-heading" class="space-y-4 text-left">
@@ -222,10 +282,35 @@ export function CampaignsSection() {
           </div>
         }
       >
-        <Show when={campaigns().length > 0} fallback={<p class="text-muted-foreground">You aren't in any campaigns yet.</p>}>
-          <div class="space-y-3">
-            <For each={campaigns()}>{(campaign) => <CampaignCard campaign={campaign} />}</For>
-          </div>
+        <Switch>
+          <Match when={campaigns().length === 0}>
+            <p class="text-muted-foreground">You aren't in any campaigns yet.</p>
+          </Match>
+          <Match when={shownCampaigns().length === 0}>
+            <p class="text-muted-foreground">All your campaigns are hidden.</p>
+          </Match>
+          <Match when={shownCampaigns().length > 0}>
+            <div data-test="campaigns-shown" class="space-y-3">
+              <For each={shownCampaigns()}>{(campaign) => card(campaign, false)}</For>
+            </div>
+          </Match>
+        </Switch>
+        <Show when={hiddenCampaigns().length > 0}>
+          <Collapsible open={hiddenOpen()} onOpenChange={setHiddenOpen}>
+            <CollapsibleTrigger
+              ref={hiddenTrigger}
+              data-test="hidden-campaigns-toggle"
+              class={cn("flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors", HOVER_ACCENT)}
+            >
+              <CollapsibleChevron />
+              Hidden campaigns ({hiddenCampaigns().length})
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div class="space-y-3 pt-3">
+                <For each={hiddenCampaigns()}>{(campaign) => card(campaign, true)}</For>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
         </Show>
         <div class="flex flex-wrap gap-2">
           <Button data-test="new-campaign-button" variant="outline" class="gap-2 bg-transparent" onClick={() => setNewOpen(true)}>

@@ -14,6 +14,12 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: vi.fn(),
 }))
 
+vi.mock("@/network/firebase-storage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/network/firebase-storage")>(),
+  subscribeToHiddenCampaignIds: vi.fn(() => () => {}),
+  setCampaignHidden: vi.fn(() => Promise.resolve(true)),
+}))
+
 import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 

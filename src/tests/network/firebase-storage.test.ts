@@ -1,4 +1,6 @@
 vi.mock('firebase/firestore', () => ({
+  arrayRemove: (...values: string[]) => ({ arrayRemove: values }),
+  arrayUnion: (...values: string[]) => ({ arrayUnion: values }),
   collection: vi.fn(() => ({})),
   doc: vi.fn(() => ({})),
   query: vi.fn(() => ({})),
@@ -60,6 +62,8 @@ import {
   saveTabConfigToFirebase,
   saveUserProfileToFirebase,
   subscribeToUserProfile,
+  subscribeToHiddenCampaignIds,
+  setCampaignHidden,
   hasUnsyncedChanges,
   type CharacterSyncSnapshot,
 } from '@/network/firebase-storage'
@@ -76,6 +80,9 @@ const mockGetDocFromCache = vi.mocked(getDocFromCache)
 // (document reference + options + listener), so the mock is typed to it.
 type DocumentListen = (ref: DocumentReference, options: SnapshotListenOptions, onNext: (snap: DocumentSnapshot) => void) => Unsubscribe
 const mockOnSnapshot = vi.mocked<DocumentListen>(onSnapshot)
+// The overload subscribeToHiddenCampaignIds calls: document reference + listener + error handler
+type DocumentListenNoOptions = (ref: DocumentReference, onNext: (snap: DocumentSnapshot) => void, onError: (error: FirestoreError) => void) => Unsubscribe
+const mockOnSnapshotNoOptions = vi.mocked<DocumentListenNoOptions>(onSnapshot)
 // The overload subscribeToUserProfile calls: document reference + options + listener + error handler
 type DocumentListenWithErrors = (ref: DocumentReference, options: SnapshotListenOptions, onNext: (snap: DocumentSnapshot) => void, onError: (error: FirestoreError) => void) => Unsubscribe
 const mockOnSnapshotWithErrors = vi.mocked<DocumentListenWithErrors>(onSnapshot)
@@ -763,6 +770,79 @@ describe('saveTabConfigToFirebase', () => {
 
     expect(await saveTabConfigToFirebase(tabConfig, userId)).toBe(false)
     expect(errorSpy).toHaveBeenCalledWith('Failed to save tab config to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('subscribeToHiddenCampaignIds', () => {
+  let deliverSnapshot: (snap: DocumentSnapshot) => void = () => {}
+  let deliverError: (error: FirestoreError) => void = () => {}
+  const unsubscribe = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOnSnapshotNoOptions.mockImplementation((_ref, onNext, onError) => {
+      deliverSnapshot = onNext
+      deliverError = onError
+      return unsubscribe
+    })
+  })
+
+  it('listens to the user\'s settings document and returns the function that stops listening', () => {
+    const stop = subscribeToHiddenCampaignIds(userId, vi.fn())
+
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(stop).toBe(unsubscribe)
+  })
+
+  it('passes each version of the list on as it arrives, keeping only ids', () => {
+    const received: string[][] = []
+    subscribeToHiddenCampaignIds(userId, (ids) => received.push(ids))
+
+    deliverSnapshot(makeRawListenerSnap(true, { hiddenCampaignIds: ['a', 42, 'b'], tabConfig: {} }))
+    deliverSnapshot(makeRawListenerSnap(true, { tabConfig: {} }))
+    deliverSnapshot(makeRawListenerSnap(false, {}))
+
+    expect(received).toEqual([['a', 'b'], [], []])
+  })
+
+  it('logs a failed listen', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    subscribeToHiddenCampaignIds(userId, vi.fn())
+    // A plain object: FirestoreError's constructor is SDK-internal
+    const failure = { code: 'permission-denied', message: 'denied', name: 'FirebaseError' } as FirestoreError
+
+    deliverError(failure)
+
+    expect(errorSpy).toHaveBeenCalledWith('Failed to read hidden campaigns from Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('setCampaignHidden', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSetDoc.mockResolvedValue(undefined)
+  })
+
+  it('adds only this id to the list in the user settings document, leaving other settings in place', async () => {
+    expect(await setCampaignHidden('camp-1', true, userId)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { hiddenCampaignIds: { arrayUnion: ['camp-1'] } }, { merge: true })
+  })
+
+  it('removes only this id from the list to show the campaign again', async () => {
+    expect(await setCampaignHidden('camp-1', false, userId)).toBe(true)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { hiddenCampaignIds: { arrayRemove: ['camp-1'] } }, { merge: true })
+  })
+
+  it('reports failure and logs when the write is rejected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('permission-denied')
+    mockSetDoc.mockRejectedValue(failure)
+
+    expect(await setCampaignHidden('camp-1', true, userId)).toBe(false)
+    expect(errorSpy).toHaveBeenCalledWith('Failed to save hidden campaigns to Firebase:', failure)
     errorSpy.mockRestore()
   })
 })
