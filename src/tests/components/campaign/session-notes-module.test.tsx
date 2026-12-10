@@ -2,7 +2,7 @@ import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 
 import { SessionNotesModule, today } from "@/components/campaign/session-notes-module"
-import type { CampaignEntry, CampaignSession } from "@/lib/campaign-types"
+import { SESSION_TITLE_MAX_LENGTH, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
 import { deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
 
 import { screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
@@ -92,6 +92,27 @@ describe("SessionNotesModule", () => {
     await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ body: "Met Sildar" })))
   })
 
+  it("limits the title to what the server accepts", () => {
+    renderNotes([session("1")])
+    open("1")
+
+    expect(screen.getByTestId("session-title-input-1")).toHaveAttribute("maxLength", String(SESSION_TITLE_MAX_LENGTH))
+  })
+
+  it("says the notes weren't saved, without blaming the connection, when the save is refused", async () => {
+    vi.mocked(saveSession).mockResolvedValueOnce(false)
+    renderNotes([session("1")])
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+
+    fireEvent.focusIn(body)
+    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    fireEvent.focusOut(body)
+
+    await waitFor(() => expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Couldn't save these notes"))
+    expect(screen.getByTestId("session-save-status-1")).not.toHaveTextContent("connection")
+  })
+
   it("shows another player's change", () => {
     const { receive } = renderNotes([session("1", { body: "Old" })])
     open("1")
@@ -131,6 +152,33 @@ describe("SessionNotesModule", () => {
     fireEvent.input(screen.getByTestId("session-search"), { target: { value: query } })
 
     expect(screen.getAllByTestId(/^session-toggle-/)).toHaveLength(1)
+  })
+
+  it("keeps the session being edited listed once its saved notes no longer match the search", () => {
+    const { receive } = renderNotes([session("1", { body: "Goblin ambush" }), session("2")])
+    fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+    fireEvent.input(body, { target: { value: "Ambush" } })
+
+    receive([session("1", { body: "Ambush" }), session("2")])
+
+    expect(screen.getByTestId("session-body-input-1")).toBe(body)
+    expect(screen.queryByTestId("session-toggle-2")).not.toBeInTheDocument()
+  })
+
+  it("takes a session that no longer matches out of the search once editing it is done", () => {
+    const { receive } = renderNotes([session("1", { body: "Goblin ambush" })])
+    fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+    receive([session("1", { body: "Ambush" })])
+
+    fireEvent.focusOut(body)
+
+    expect(screen.queryByTestId("session-toggle-1")).not.toBeInTheDocument()
   })
 
   it("links each tag to its card on the tab that shows it", () => {

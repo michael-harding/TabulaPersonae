@@ -105,20 +105,33 @@ describe("CampaignSettings", () => {
   })
 
   describe("colors", () => {
-    it("saves a preset campaign color for everyone", () => {
+    it("saves a preset campaign color for everyone", async () => {
       renderSettings()
 
       fireEvent.click(screen.getByRole("button", { name: "Blue theme color" }))
 
-      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "#3b82f6" }])
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "#3b82f6" }]))
     })
 
-    it("saves a preset background for everyone", () => {
+    it("saves a preset background for everyone", async () => {
       renderSettings()
 
       fireEvent.click(screen.getByRole("button", { name: "Parchment background color" }))
 
-      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "#f8f1e3" }])
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "#f8f1e3" }]))
+    })
+
+    it("shows a color dragged in the picker at once, and saves only where it settles", async () => {
+      renderSettings()
+      const picker = screen.getByTestId("sheet-color-custom-input")
+
+      for (const color of ["#100000", "#200000", "#300000"]) fireEvent.input(picker, { target: { value: color } })
+
+      expect(screen.getByLabelText("Custom theme color, selected")).toBeInTheDocument()
+      expect(document.body).toHaveAttribute("data-sheet-color")
+      expect(updateCampaign).not.toHaveBeenCalled()
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "#300000" }]))
+      expect(updateCampaign).toHaveBeenCalledOnce()
     })
 
     it("shows the campaign's colors as selected", () => {
@@ -128,14 +141,16 @@ describe("CampaignSettings", () => {
       expect(screen.getByRole("button", { name: "Black background color" })).toHaveAttribute("aria-pressed", "true")
     })
 
-    it("resets each color to the theme's own", () => {
+    it("resets each color to the theme's own", async () => {
       renderSettings(campaignWith({ sheetColor: "#ef4444", sheetBackground: "#030303" }))
 
       fireEvent.click(screen.getByRole("button", { name: "Reset campaign color" }))
       fireEvent.click(screen.getByRole("button", { name: "Reset background color" }))
 
-      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "" }])
-      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "" }])
+      await waitFor(() => {
+        expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "" }])
+        expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "" }])
+      })
     })
 
     it("offers no reset while the campaign has the theme's colors", () => {

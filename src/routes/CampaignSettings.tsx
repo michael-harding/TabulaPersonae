@@ -6,6 +6,7 @@ import LogOut from "lucide-solid/icons/log-out"
 import Palette from "lucide-solid/icons/palette"
 import Trash2 from "lucide-solid/icons/trash-2"
 
+import { useAutosave } from "@/hooks/use-autosave"
 import { useDocumentTitle } from "@/hooks/use-document-title"
 import { useMyCharacters } from "@/hooks/use-my-characters"
 import { useNoIndex } from "@/hooks/use-no-index"
@@ -15,7 +16,7 @@ import { useSheetColor } from "@/hooks/use-sheet-color"
 import { useAuth } from "@/lib/auth-context"
 import { CampaignProvider, useCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULES } from "@/lib/campaign-module-registry"
-import { removeMemberWithCharacters } from "@/lib/campaign-membership"
+import { leaveCampaign } from "@/lib/campaign-membership"
 import { notifyIfFailed } from "@/lib/save-feedback"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
 import { deleteCampaign } from "@/network/campaign-storage"
@@ -42,6 +43,33 @@ function Section(props: { icon: JSX.Element; title: string; "data-test": string;
   )
 }
 
+// Dragging a colour picker changes its colour many times a second, each a write to the document every member is
+// listening to
+const COLOR_WRITE_DELAY_MS = 400
+
+/** A campaign colour: shown here as soon as it is picked, and written once it settles. */
+function useColorDraft(saved: () => string | undefined, write: (color: string) => Promise<boolean>) {
+  const [draft, setDraft] = createSignal<string | null>(null) // null: nothing waiting to be written
+  const autosave = useAutosave({
+    delayMs: COLOR_WRITE_DELAY_MS,
+    save: async () => {
+      const color = draft()
+      if (color == null) return true
+      const written = await write(color)
+      if (draft() === color) setDraft(null)
+      return written
+    },
+  })
+  return {
+    // Empty: the theme's own, as stored
+    value: () => draft() ?? saved(),
+    set: (color: string | undefined) => {
+      setDraft(color ?? "")
+      autosave.schedule()
+    },
+  }
+}
+
 function CampaignSettings() {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -49,15 +77,17 @@ function CampaignSettings() {
   const online = useOnline()
   const characters = useMyCharacters()
   const [leaving, setLeaving] = createSignal(false)
-  useSheetColor(() => campaign()?.sheetColor)
-  useSheetBackground(() => campaign()?.sheetBackground)
+  const sheetColor = useColorDraft(() => campaign()?.sheetColor, (color) => update([{ path: ["sheetColor"], value: color }]))
+  const sheetBackground = useColorDraft(() => campaign()?.sheetBackground, (color) => update([{ path: ["sheetBackground"], value: color }]))
+  useSheetColor(sheetColor.value)
+  useSheetBackground(sheetBackground.value)
 
   const leave = async () => {
     const c = campaign()
     const uid = user()?.uid
     if (c == null || uid == null) return
     setLeaving(true)
-    const left = await notifyIfFailed(removeMemberWithCharacters(c, uid), {
+    const left = await notifyIfFailed(leaveCampaign(c, uid), {
       title: "Campaign not left",
       description: "You could not leave the campaign. Check your connection and try again.",
     })
@@ -116,11 +146,11 @@ function CampaignSettings() {
               <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to change the colors.</p>}>
                 <SheetColorFields
                   colorLabel="Campaign Color"
-                  color={c().sheetColor}
-                  background={c().sheetBackground}
+                  color={sheetColor.value()}
+                  background={sheetBackground.value()}
                   surface="card"
-                  onColorChange={(color) => void update([{ path: ["sheetColor"], value: color ?? "" }])}
-                  onBackgroundChange={(background) => void update([{ path: ["sheetBackground"], value: background ?? "" }])}
+                  onColorChange={sheetColor.set}
+                  onBackgroundChange={sheetBackground.set}
                 />
               </Show>
             </Section>

@@ -3,7 +3,7 @@ import { type Browser, type Page, type TestInfo } from "@playwright/test"
 import { testCharacter } from "../visual/fixtures"
 import { blankCharacter, inviteToken, openCampaign, seedCampaign } from "./campaign-fixtures"
 import { createUser, readDoc, seedCharacter, signIn, Timestamp, withUniqueId, type TestUser } from "./emulator"
-import { confirmClick, openSheet, reload } from "./helpers"
+import { confirmClick, openSheet, openSidebar, reload } from "./helpers"
 import { axeBuilder, finishAnimations, guardAgainstFirebase, test, expect } from "./test"
 
 // Campaigns shared between players, against the Firebase emulators, so firestore.rules decide every read
@@ -199,6 +199,23 @@ test.describe("Campaigns", () => {
     await context.setOffline(false)
     await expect(page.locator('[data-test="campaign-offline-banner"]')).toHaveCount(0)
     await expect(page.locator('[data-test="npcs-add"]')).toBeVisible()
+  })
+
+  // The dev server has no service worker to have downloaded the page's code beforehand, as a visit to the app does
+  test("offline, a page not yet downloaded says so instead of showing nothing", async ({ page, context }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }])
+    await signIn(page, owner)
+    await openCampaign(page, id)
+
+    await context.setOffline(true)
+    await (await openSidebar(page)).locator('[data-test="sidebar-campaign-settings-link"]').click()
+    await expect(page.getByRole("alert")).toContainText("Offline: this page can't be opened")
+    await expect(page.locator('[data-test="page-error-reload-button"]')).toHaveCount(0)
+
+    await context.setOffline(false)
+    await page.locator('[data-test="page-error-reload-button"]').click()
+    await expect(page.getByRole("heading", { level: 1, name: "Campaign Settings" })).toBeVisible()
   })
 
   test("a player leaves, and the owner removes another", async ({ page, browser }, testInfo) => {

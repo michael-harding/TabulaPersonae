@@ -53,12 +53,29 @@ describe("useMemberNameSync", () => {
     dispose()
   })
 
-  it("writes each name once, so a refused write isn't retried with every snapshot", () => {
+  it("doesn't send a refused name again when the snapshot undoes it", async () => {
+    vi.mocked(renameMember).mockResolvedValueOnce(false)
     const { setCampaign, dispose } = renderHook(campaignNaming("Ann"), "Annie")
+    await Promise.resolve()
 
     setCampaign(campaignNaming("Ann"))
 
     expect(renameMember).toHaveBeenCalledOnce()
+    dispose()
+  })
+
+  it("sends a name changed back to an earlier one", async () => {
+    const { setCampaign, setDisplayName, dispose } = renderHook(campaignNaming("Ann"), "Annie")
+    await Promise.resolve()
+    setCampaign(campaignNaming("Annie"))
+
+    setDisplayName("Ann")
+    await Promise.resolve()
+    setCampaign(campaignNaming("Ann"))
+    setDisplayName("Annie")
+
+    expect(renameMember).toHaveBeenLastCalledWith("camp-1", "test-user", "Annie")
+    expect(renameMember).toHaveBeenCalledTimes(3)
     dispose()
   })
 

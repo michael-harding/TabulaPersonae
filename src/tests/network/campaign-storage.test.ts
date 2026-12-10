@@ -15,6 +15,7 @@ vi.mock("firebase/firestore", () => ({
   getDocs: vi.fn(),
   onSnapshot: vi.fn(),
   query: vi.fn((ref: object) => ref),
+  runTransaction: vi.fn(),
   serverTimestamp: () => "__now__",
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
@@ -26,6 +27,7 @@ import {
   deleteDoc,
   getDocs,
   onSnapshot,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -41,6 +43,7 @@ import {
   deleteCampaign,
   deleteSession,
   joinCampaign,
+  renewExpiredInvite,
   renewInvite,
   removeMember,
   renameMember,
@@ -74,9 +77,10 @@ const docSnap = (id: string, data: object | null, fromCache = false) => ({
   data: () => data,
   metadata: { fromCache },
 })
+const queryDoc = (item: { id: string; data: object }) => ({ id: item.id, data: () => item.data, ref: { path: item.id } })
 const querySnap = (docs: { id: string; data: object }[]) => ({
-  forEach: (callback: (item: { id: string; data: () => object; ref: object }) => void) =>
-    docs.forEach((item) => callback({ id: item.id, data: () => item.data, ref: { path: item.id } })),
+  docs: docs.map(queryDoc),
+  forEach: (callback: (item: ReturnType<typeof queryDoc>) => void) => docs.map(queryDoc).forEach((item) => callback(item)),
 })
 
 beforeEach(() => {
@@ -445,6 +449,70 @@ describe("renameMember", () => {
   })
 })
 
+describe("renewExpiredInvite", () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const transaction = { get: vi.fn(), update: vi.fn() }
+  const stored = (token: string, createdAt: number) =>
+    docSnap("c1", { ownerId: "owner", memberIds: ["owner"], invite: { token, createdAt: { toMillis: () => createdAt } } })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 100 * DAY })
+    transaction.get.mockReset()
+    transaction.update.mockReset()
+    vi.mocked(runTransaction).mockImplementation((_db, update) => update(transaction as never))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("replaces the expired invite, its time stamped on the server", async () => {
+    transaction.get.mockResolvedValue(stored("old", Date.now() - 15 * DAY))
+
+    await expect(renewExpiredInvite("c1", "old", { token: "new", createdAt: null })).resolves.toBe(true)
+
+    const [ref, ...updates] = transaction.update.mock.calls[0]
+    expect(ref).toEqual({ path: "campaigns/c1" })
+    expect(segmentsOf(updates[0])).toEqual(["invite"])
+    expect(updates[1]).toEqual({ token: "new", createdAt: "__now__" })
+  })
+
+  it("leaves an invite another member has just made, as the rules would let the owner replace it", async () => {
+    transaction.get.mockResolvedValue(stored("theirs", Date.now()))
+
+    await expect(renewExpiredInvite("c1", "old", { token: "new", createdAt: null })).resolves.toBe(true)
+    expect(transaction.update).not.toHaveBeenCalled()
+  })
+
+  it("leaves an invite that hasn't expired yet, and says so to be tried again", async () => {
+    transaction.get.mockResolvedValue(stored("old", Date.now() - DAY))
+
+    await expect(renewExpiredInvite("c1", "old", { token: "new", createdAt: null })).resolves.toBe(false)
+    expect(transaction.update).not.toHaveBeenCalled()
+  })
+
+  it("has nothing to replace in a deleted campaign", async () => {
+    transaction.get.mockResolvedValue(docSnap("c1", null))
+
+    await expect(renewExpiredInvite("c1", "old", { token: "new", createdAt: null })).resolves.toBe(true)
+    expect(transaction.update).not.toHaveBeenCalled()
+  })
+
+  it("reports a refusal without logging it", async () => {
+    vi.mocked(runTransaction).mockRejectedValue({ code: "permission-denied" })
+
+    await expect(renewExpiredInvite("c1", "old", { token: "new", createdAt: null })).resolves.toBe(false)
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it("logs any other failure", async () => {
+    vi.mocked(runTransaction).mockRejectedValue({ code: "unavailable" })
+
+    await expect(renewExpiredInvite("c1", "old", { token: "new", createdAt: null })).resolves.toBe(false)
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
 describe("deleteCampaign", () => {
   const batch = { delete: vi.fn(), commit: vi.fn() }
 
@@ -461,6 +529,32 @@ describe("deleteCampaign", () => {
 
     expect(batch.delete.mock.calls.map(([ref]) => ref)).toEqual([{ path: "s1" }, { path: "s2" }, { path: "campaigns/c1" }])
     expect(batch.commit).toHaveBeenCalledTimes(1)
+  })
+
+  it("deletes more sessions than a batch holds in several, the campaign in the last", async () => {
+    const sessions = Array.from({ length: 520 }, (_, i) => ({ id: `s${i}`, data: {} }))
+    vi.mocked(getDocs).mockResolvedValue(querySnap(sessions) as unknown as Awaited<ReturnType<typeof getDocs>>) // unknown: see above
+    const committed: number[] = []
+    batch.commit.mockImplementation(() => {
+      committed.push(batch.delete.mock.calls.length)
+      return Promise.resolve()
+    })
+
+    await expect(deleteCampaign("c1")).resolves.toBe(true)
+
+    expect(committed).toEqual([500, 521])
+    expect(batch.delete.mock.calls.at(-1)?.[0]).toEqual({ path: "campaigns/c1" })
+  })
+
+  it("leaves the campaign when a batch of its sessions fails", async () => {
+    const sessions = Array.from({ length: 520 }, (_, i) => ({ id: `s${i}`, data: {} }))
+    vi.mocked(getDocs).mockResolvedValue(querySnap(sessions) as unknown as Awaited<ReturnType<typeof getDocs>>) // unknown: see above
+    batch.commit.mockRejectedValueOnce(new Error("unavailable"))
+
+    await expect(deleteCampaign("c1")).resolves.toBe(false)
+
+    expect(batch.commit).toHaveBeenCalledTimes(1)
+    expect(batch.delete.mock.calls.map(([ref]) => ref)).not.toContainEqual({ path: "campaigns/c1" })
   })
 
   it("reports a failure", async () => {

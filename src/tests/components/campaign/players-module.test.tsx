@@ -1,9 +1,12 @@
+vi.mock("@/hooks/use-toast", async () => (await import("../../mocks/toast")).toastModuleMock)
+
 import { axe } from "vitest-axe"
 
 import { PlayersModule } from "@/components/campaign/players-module"
 import { CAMPAIGN_INVITE_DAYS, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
 import { removeMember, renewInvite, updateCampaign } from "@/network/campaign-storage"
 
+import { mockToast } from "../../mocks/toast"
 import { screen, within, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
@@ -95,23 +98,34 @@ describe("PlayersModule", () => {
   })
 
   describe("as the owner", () => {
-    it("removes a player and their character cards", async () => {
+    it("removes a player, then their character cards", async () => {
       renderPlayers()
 
       confirmClick(screen.getByTestId("campaign-member-remove-u2"))
 
-      await waitFor(() => expect(removeMember).toHaveBeenCalledWith("camp-1", "u2"))
-      expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "card-bo"], remove: true }])
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "card-bo"], remove: true }]))
+      expect(removeMember).toHaveBeenCalledWith("camp-1", "u2")
+      expect(vi.mocked(removeMember).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(updateCampaign).mock.invocationCallOrder[0])
     })
 
-    it("doesn't remove the player when their cards couldn't be removed", async () => {
+    it("keeps the player's cards when the player couldn't be removed", async () => {
+      vi.mocked(removeMember).mockResolvedValueOnce(false)
+      renderPlayers()
+
+      confirmClick(screen.getByTestId("campaign-member-remove-u2"))
+
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Player not removed" })))
+      expect(updateCampaign).not.toHaveBeenCalled()
+    })
+
+    it("says so when the player was removed but their cards weren't", async () => {
       vi.mocked(updateCampaign).mockResolvedValueOnce(false)
       renderPlayers()
 
       confirmClick(screen.getByTestId("campaign-member-remove-u2"))
 
-      await waitFor(() => expect(updateCampaign).toHaveBeenCalled())
-      expect(removeMember).not.toHaveBeenCalled()
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Character cards not removed" })))
+      expect(mockToast).toHaveBeenCalledOnce()
     })
 
     it("can't remove themselves", () => {
