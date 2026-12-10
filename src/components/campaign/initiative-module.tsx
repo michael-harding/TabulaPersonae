@@ -39,9 +39,9 @@ export function byInitiative(rows: readonly InitiativeEntry[]): InitiativeEntry[
 
 /** A row for each player card with a character, as a fight starts. */
 export function resetEntries(campaign: Campaign): Record<string, InitiativeEntry> {
-  const rows = sortedEntries(campaign.players)
+  const rows = sortedEntries(campaign.characters)
     .filter((player) => player.characterName.trim() !== "")
-    .map((player, order): InitiativeEntry => ({ id: crypto.randomUUID(), order, name: player.characterName, initiative: null, playerId: player.id }))
+    .map((player, order): InitiativeEntry => ({ id: crypto.randomUUID(), order, name: player.characterName, initiative: null, campaignCharacterId: player.id }))
   return Object.fromEntries(rows.map((row) => [row.id, row]))
 }
 
@@ -145,7 +145,7 @@ export function InitiativeModule() {
     event?.preventDefault()
     const name = newName().trim()
     if (name === "") return
-    const entry: InitiativeEntry = { id: crypto.randomUUID(), order: nextOrder(campaign().initiative.entries), name, initiative: null, playerId: null }
+    const entry: InitiativeEntry = { id: crypto.randomUUID(), order: nextOrder(campaign().initiative.entries), name, initiative: null, campaignCharacterId: null }
     const changes: CampaignChange[] = [{ path: entryPath(entry.id), value: entry }]
     if (!savedNames().includes(name)) changes.push({ path: ["initiative", "savedNames"], addToList: [name] })
     void update(changes)

@@ -182,20 +182,21 @@ Frontend dependencies are audited with `pnpm audit` before each release. Third-p
 
 ## 10. Campaigns
 
-A campaign is shared by up to 20 signed-in members, where a character has a single owner. Campaigns are private: only members can read one, and knowing its id is the invitation to join.
+A campaign is shared by up to 20 signed-in members, where a character has a single owner. Campaigns are private: only members can read one, and its current invite link is the invitation to join.
 
 ### Data model
 
 - **One document per campaign**, `campaigns/{id}`, typed and parsed in `src/lib/campaign-types.ts`. Its session notes are a subcollection, `campaigns/{id}/sessions/{sessionId}`, so that the campaign document stays small while the notes grow.
-- **Collections are maps keyed by id**, each entry with an `order` number: players, links, NPCs, locations, party items and initiative rows. Arrays are not used, because Firestore can only replace an array whole.
+- **Collections are maps keyed by id**, each entry with an `order` number: character cards, links, NPCs, locations, party items and initiative rows. Arrays are not used, because Firestore can only replace an array whole.
 - **Writes are field paths.** `updateCampaign` (`src/network/campaign-storage.ts`) takes a list of changes, each writing one path such as `npcs.<id>` or `inventory.coins.gp`. Two members editing different entries, or different fields of one, never overwrite each other. When two edit the same field, the last write wins. Lists of plain values (saved initiative names) are changed with `arrayUnion`/`arrayRemove`.
-- **Limits** (20 members, 40 player cards, a 100-character name) are constants in `campaign-types.ts`, repeated in `firestore.rules`, which enforce them.
+- **Limits** (20 members, 40 character cards, a 100-character name, a 14-day invite) are constants in `campaign-types.ts`, repeated in `firestore.rules`, which enforce them.
 
 ### Membership
 
-- **The rules allow one kind of change per write**: a member editing content (never `ownerId`, `memberIds` or `members`), a user joining, a member leaving, the owner removing another member, or a member renaming themselves. Only the owner deletes the campaign, and the owner cannot leave or remove themselves.
-- **Joining is blind.** A non-member cannot read the campaign, so the client cannot check it first: `joinCampaign` adds the user to `memberIds` and `members` with `arrayUnion` and lets the rules decide. A missing campaign and a full one look the same to the user ("not found, or already has 20 players"). A Firestore listener that was refused permission stops for good, so `CampaignProvider` subscribes again after a join.
-- **Membership changes need a connection.** Joining, leaving, removing a member and deleting a campaign are refused offline and awaited, because a queued write would leave the user believing it had happened. Leaving or removing a member first removes their player cards. Deleting removes the sessions and the campaign in one batch.
+- **The rules allow one kind of change per write**: a member editing content (never `ownerId`, `memberIds`, `members` or `invite`), a member replacing an expired invite, a user joining, a member leaving, the owner removing another member, or a member renaming themselves. Only the owner deletes the campaign, and the owner cannot leave or remove themselves.
+- **One invite link at a time.** The campaign's `invite` holds a random token and the server time it was made. The link is `/campaign/{id}?invite={token}`, and any member can share it from the Players module. It lasts 14 days. After that, the first member to open the campaign online replaces it (`useInviteRenewal`, called by `CampaignProvider`), including while the page stays open. The rules allow a replacement only once the current invite has expired, so when two members replace it at once only the first succeeds, and nobody can cut short a link the others have shared. The campaign's id alone no longer lets anyone join.
+- **Joining is blind.** A non-member cannot read the campaign, so the client cannot check it first: `joinCampaign` adds the user to `memberIds` and `members` with `arrayUnion` and lets the rules decide. Rules cannot read a request's parameters, so the joining member's entry carries the token they were given (`inviteToken`), which must match the campaign's unexpired one. A missing campaign, an expired or old token and a full campaign look the same to the user. Without a token in the address, a non-member is told to ask for an invite link. A Firestore listener that was refused permission stops for good, so `CampaignProvider` subscribes again after a join.
+- **Membership changes need a connection.** Joining, leaving, removing a member and deleting a campaign are refused offline and awaited, because a queued write would leave the user believing it had happened. Leaving or removing a member first removes their character cards (`removeMemberWithCharacters`). Deleting removes the sessions and the campaign in one batch.
 
 ### Offline
 
@@ -209,7 +210,7 @@ Each snapshot brings new objects. `CampaignProvider` and `useMyCampaigns` merge 
 
 ### Linked characters
 
-Members cannot read each other's private characters, so a player card linked to a character holds a copy of what it shows: name, class, subclass, level, background, portrait, and whether the character is shared. Only the character's owner can bring the copy up to date, which their client does, writing only the fields that differ, whenever they have the campaign or the character's Campaigns module open. Links to the character's sheet and backstory are shown only while the character is shared. Deleting a character unlinks it from the owner's campaigns.
+Members cannot read each other's private characters, so a character card linked to a character holds a copy of what it shows: name, class, subclass, level, background, portrait, and whether the character is shared. Only the character's owner can bring the copy up to date, which their client does, writing only the fields that differ, whenever they have the campaign or the character's Campaigns module open. Links to the character's sheet and backstory are shown only while the character is shared. Deleting a character unlinks it from the owner's campaigns.
 
 ### Search engines
 

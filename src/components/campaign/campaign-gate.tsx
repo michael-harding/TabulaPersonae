@@ -4,12 +4,13 @@ import Scroll from "lucide-solid/icons/scroll"
 import WifiOff from "lucide-solid/icons/wifi-off"
 import TriangleAlert from "lucide-solid/icons/triangle-alert"
 import LogIn from "lucide-solid/icons/log-in"
+import Lock from "lucide-solid/icons/lock"
 
 import { useAuth } from "@/lib/auth-context"
 import { useCampaign } from "@/lib/campaign-context"
 import { Button } from "@/components/ui/button"
 
-import { JoinCampaignCard } from "./join-campaign-card"
+import { JoinCampaignCard, useInviteToken } from "./join-campaign-card"
 
 function Notice(props: ParentProps<{ icon: JSX.Element; title: string; "data-test": string }>) {
   return (
@@ -27,13 +28,14 @@ const ICON = "mx-auto h-12 w-12"
 
 /**
  * Shows its children only once the campaign has loaded for a member. Otherwise it says why not: signed out,
- * a guest, offline with nothing cached, or not a member, who is offered to join.
+ * a guest, offline with nothing cached, or not a member, who is offered to join if they came with an invite link.
  */
 export function CampaignGate(props: ParentProps) {
   const { user, skipAuth, loading, leaveGuestMode } = useAuth()
   const { status, resubscribe } = useCampaign()
   const location = useLocation()
   const navigate = useNavigate()
+  const inviteToken = useInviteToken()
   const here = () => `${location.pathname}${location.search}${location.hash}`
   const signedOut = () => !loading() && user() == null && !skipAuth()
 
@@ -65,8 +67,13 @@ export function CampaignGate(props: ParentProps) {
           <Button data-test="campaign-retry-button" variant="outline" onClick={resubscribe}>Try again</Button>
         </Notice>
       </Match>
+      <Match when={status() === "denied" && inviteToken()}>
+        {(token) => <JoinCampaignCard token={token()} />}
+      </Match>
       <Match when={status() === "denied"}>
-        <JoinCampaignCard />
+        <Notice data-test="campaign-denied" title="You aren't in this campaign" icon={<Lock class={`${ICON} text-muted-foreground`} aria-hidden="true" />}>
+          <p class="text-sm text-muted-foreground">Ask a player in the campaign for its invite link.</p>
+        </Notice>
       </Match>
       <Match when={status() === "loaded"}>{props.children}</Match>
     </Switch>

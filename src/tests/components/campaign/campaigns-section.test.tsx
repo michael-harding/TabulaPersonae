@@ -126,24 +126,25 @@ describe("CampaignsSection", () => {
   })
 
   describe("Join Campaign", () => {
+    it("opens the campaign from its invite link, keeping the token", () => {
+      renderSection()
+
+      fireEvent.click(screen.getByTestId("join-campaign-open-button"))
+      fireEvent.input(screen.getByTestId("join-campaign-invite-input"), { target: { value: "https://tabulapersonae.app/campaign/abc-123?invite=t1" } })
+      fireEvent.click(screen.getByTestId("join-campaign-continue"))
+
+      expect(mockNavigate).toHaveBeenCalledWith("/campaign/abc-123?invite=t1")
+    })
+
     it.each([
-      ["link", "https://tabulapersonae.app/campaign/abc-123"],
-      ["ID", "abc-123"],
-    ])("opens the campaign from its %s", (_, invite) => {
+      ["a link elsewhere", "https://example.com/elsewhere"],
+      ["a campaign id", "abc-123"],
+      ["a link without a token", "https://tabulapersonae.app/campaign/abc-123"],
+    ])("refuses %s", (_, invite) => {
       renderSection()
 
       fireEvent.click(screen.getByTestId("join-campaign-open-button"))
       fireEvent.input(screen.getByTestId("join-campaign-invite-input"), { target: { value: invite } })
-      fireEvent.click(screen.getByTestId("join-campaign-continue"))
-
-      expect(mockNavigate).toHaveBeenCalledWith("/campaign/abc-123")
-    })
-
-    it("refuses something that isn't an invite", () => {
-      renderSection()
-
-      fireEvent.click(screen.getByTestId("join-campaign-open-button"))
-      fireEvent.input(screen.getByTestId("join-campaign-invite-input"), { target: { value: "https://example.com/elsewhere" } })
       fireEvent.click(screen.getByTestId("join-campaign-continue"))
 
       expect(screen.getByTestId("join-campaign-invite-input")).toHaveAttribute("aria-invalid", "true")

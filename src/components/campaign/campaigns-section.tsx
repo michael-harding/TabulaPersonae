@@ -12,8 +12,9 @@ import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
 import {
   CAMPAIGN_NAME_MAX_LENGTH,
-  campaignIdFromInvite,
   createDefaultCampaign,
+  invitePath,
+  parseInviteLink,
   type Campaign,
 } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
@@ -99,8 +100,8 @@ function JoinCampaignModal(props: { open: boolean; onOpenChange: (open: boolean)
   const navigate = useNavigate()
   const [invite, setInvite] = createSignal("")
   const validation = useFormValidation(() => [
-    requiredText(INVITE_FIELD_ID, "Invite link or campaign ID", invite())
-      ?? (campaignIdFromInvite(invite()) == null ? { fieldId: INVITE_FIELD_ID, message: "Enter the invite link or campaign ID you were given" } : undefined),
+    requiredText(INVITE_FIELD_ID, "Invite link", invite())
+      ?? (parseInviteLink(invite()) == null ? { fieldId: INVITE_FIELD_ID, message: "Enter the whole invite link you were given" } : undefined),
   ])
   createEffect(on(() => props.open, (open) => {
     if (!open) return
@@ -110,10 +111,10 @@ function JoinCampaignModal(props: { open: boolean; onOpenChange: (open: boolean)
 
   const open = (event: Event) => {
     event.preventDefault()
-    const id = campaignIdFromInvite(invite())
-    if (!validation.validate() || id == null) return
+    const link = parseInviteLink(invite())
+    if (!validation.validate() || link == null) return
     props.onOpenChange(false)
-    navigate(`/campaign/${id}`)
+    navigate(invitePath(link.campaignId, link.token))
   }
 
   return (
@@ -121,12 +122,12 @@ function JoinCampaignModal(props: { open: boolean; onOpenChange: (open: boolean)
       <ModalContent data-test="join-campaign-dialog">
         <ModalHeader>
           <ModalTitle>Join Campaign</ModalTitle>
-          <ModalDescription>Ask a player in the campaign for its invite link or ID.</ModalDescription>
+          <ModalDescription>Ask a player in the campaign for its invite link.</ModalDescription>
         </ModalHeader>
         <form class="space-y-4" onSubmit={open} noValidate>
           <FormErrorSummary validation={validation} />
           <div class="space-y-2">
-            <Label for={INVITE_FIELD_ID} required>Invite link or campaign ID</Label>
+            <Label for={INVITE_FIELD_ID} required>Invite link</Label>
             <Input
               id={INVITE_FIELD_ID}
               data-test="join-campaign-invite-input"

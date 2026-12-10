@@ -13,15 +13,18 @@ export const CAMPAIGN_TABS = ["campaign", "players", "session-notes", "inventory
 
 const TABS = [
   { id: "campaign", label: "Campaign", modules: ["campaign-setting", "links", "locations", "npcs"] },
-  { id: "players", label: "Players", modules: ["players", "initiative"] },
+  { id: "players", label: "Players", modules: ["players", "characters", "initiative"] },
   { id: "session-notes", label: "Session Notes", modules: ["session-notes"] },
   { id: "inventory", label: "Inventory", modules: ["party-inventory"] },
 ]
 
-export const blankPlayer = {
+export const blankCharacter = {
   userId: null, characterId: null, playerName: "", characterName: "", className: "", subclass: "", level: null,
   background: "", backstoryUrl: "", characterSheetUrl: "", portraitUrl: "", discordName: "", characterIsPublic: false,
 }
+
+/** The token of a campaign seedCampaign stored, made the moment it was stored. */
+export const inviteToken = (campaignId: string) => `token-${campaignId}-00000000000000000000`
 
 /** Stores a campaign owned by the first member, as the app would have. Returns its id. */
 export async function seedCampaign(members: { user: TestUser; name: string }[], fields: Record<string, unknown> = {}): Promise<string> {
@@ -31,11 +34,12 @@ export async function seedCampaign(members: { user: TestUser; name: string }[], 
     ownerId: members[0].user.uid,
     memberIds: members.map((m) => m.user.uid),
     members: Object.fromEntries(members.map((m) => [m.user.uid, { displayName: m.name, joinedAt: now }])),
+    invite: { token: inviteToken(id), createdAt: now },
     name: "Lost Mine",
     highlightImageUrl: "",
     setting: "",
     tabConfig: { tabs: TABS },
-    players: {},
+    characters: {},
     links: {},
     npcs: {},
     locations: {},
@@ -70,22 +74,22 @@ export async function seedFullCampaign(
     links: { wiki: entry("wiki", 0, "Campaign Wiki", "https://example.com/wiki") },
     locations: { phandalin: entry("phandalin", 0, "Phandalin", "https://example.com/map") },
     npcs: { gundren: entry("gundren", 0, "Gundren"), sildar: entry("sildar", 1, "Sildar") },
-    players: {
+    characters: {
       linked: {
-        ...blankPlayer, id: "linked", order: 0, userId: user.uid, characterId: character.id, playerName: "Ann",
+        ...blankCharacter, id: "linked", order: 0, userId: user.uid, characterId: character.id, playerName: "Ann",
         // The character's own values, so opening the campaign has nothing to bring up to date
         characterName: character.name, className: character.class, subclass: character.subclass ?? "", level: character.level,
         background: character.background, portraitUrl: images.portraitUrl, characterIsPublic: true,
       },
       manual: {
-        ...blankPlayer, id: "manual", order: 1, playerName: "Bo", characterName: "Tordek", className: "Fighter", level: 3,
+        ...blankCharacter, id: "manual", order: 1, playerName: "Bo", characterName: "Tordek", className: "Fighter", level: 3,
         discordName: "bo#1", characterSheetUrl: "https://example.com/sheet",
       },
     },
     initiative: {
       entries: {
-        tordek: { id: "tordek", order: 0, name: "Tordek", initiative: 15, playerId: "manual" },
-        goblin: { id: "goblin", order: 1, name: "Goblin", initiative: null, playerId: null },
+        tordek: { id: "tordek", order: 0, name: "Tordek", initiative: 15, campaignCharacterId: "manual" },
+        goblin: { id: "goblin", order: 1, name: "Goblin", initiative: null, campaignCharacterId: null },
       },
       savedNames: ["Goblin", "Bugbear"],
     },

@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js"
 
 import { httpsUrl, imageUrl, useFormValidation, type ValidationIssue } from "@/hooks/use-form-validation"
-import { characterSnapshot, type CampaignPlayer } from "@/lib/campaign-types"
+import { characterSnapshot, type CampaignCharacter } from "@/lib/campaign-types"
 import type { Character } from "@/lib/character-types"
 import { Button } from "@/components/ui/button"
 import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
@@ -11,13 +11,13 @@ import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/com
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 /** The fields the form edits: everything but where the card sits. */
-export type PlayerFields = Omit<CampaignPlayer, "id" | "order">
+export type CharacterFields = Omit<CampaignCharacter, "id" | "order">
 
-export function playerFields(player: CampaignPlayer): PlayerFields {
-  const fields: Partial<CampaignPlayer> = { ...player }
+export function characterFields(card: CampaignCharacter): CharacterFields {
+  const fields: Partial<CampaignCharacter> = { ...card }
   delete fields.id
   delete fields.order
-  return fields as PlayerFields
+  return fields as CharacterFields
 }
 
 const NO_CHARACTER = ""
@@ -36,7 +36,7 @@ const MANUAL_FIELDS: { field: TextField; label: string; type?: "url" }[] = [
   { field: "backstoryUrl", label: "Backstory URL", type: "url" },
 ]
 
-const fieldId = (field: string) => `player-${field}`
+const fieldId = (field: string) => `campaign-character-${field}`
 
 function levelIssue(raw: string): ValidationIssue | undefined {
   if (raw.trim() === "") return undefined
@@ -45,18 +45,18 @@ function levelIssue(raw: string): ValidationIssue | undefined {
   return { fieldId: fieldId("level"), message: `Level must be a whole number from 1 to ${MAX_LEVEL}` }
 }
 
-interface PlayerFormProps {
-  initial: PlayerFields
+interface CharacterFormProps {
+  initial: CharacterFields
   /** The user's own characters, to link. Empty when the card is someone else's. */
   characters: readonly Character[]
   userId: string
-  onSave: (fields: PlayerFields) => void
+  onSave: (fields: CharacterFields) => void
   onCancel: () => void
 }
 
-function PlayerForm(props: PlayerFormProps) {
+function CharacterForm(props: CharacterFormProps) {
   // The form starts from the card as it was when opened
-  const [fields, setFields] = createSignal<PlayerFields>({ ...props.initial })
+  const [fields, setFields] = createSignal<CharacterFields>({ ...props.initial })
   const [level, setLevel] = createSignal(props.initial.level == null ? "" : String(props.initial.level))
   const linked = () => fields().characterId != null
   const validation = useFormValidation(() => linked() ? [] : [
@@ -89,7 +89,7 @@ function PlayerForm(props: PlayerFormProps) {
     const current = fields()
     const trimmed = Object.fromEntries(
       Object.entries(current).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
-    ) as PlayerFields
+    ) as CharacterFields
     props.onSave(linked() ? trimmed : { ...trimmed, level: level().trim() === "" ? null : Number(level()) })
   }
 
@@ -104,25 +104,25 @@ function PlayerForm(props: PlayerFormProps) {
       <FormErrorSummary validation={validation} />
       <Show when={props.characters.length > 0}>
         <div class="space-y-1">
-          <Label for="player-character">Your Character</Label>
+          <Label for="campaign-character-link">Your Character</Label>
           <Select options={characterOptions()} value={fields().characterId ?? NO_CHARACTER} onValueChange={chooseCharacter}>
-            <SelectTrigger id="player-character" data-test="player-character-select"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="campaign-character-link" data-test="campaign-character-select"><SelectValue /></SelectTrigger>
             <SelectContent />
           </Select>
         </div>
       </Show>
       <div class="space-y-1">
         <Label for={fieldId("playerName")}>Player Name</Label>
-        <Input id={fieldId("playerName")} data-test="player-name-input" value={fields().playerName} onInput={(e) => set("playerName", e.currentTarget.value)} />
+        <Input id={fieldId("playerName")} data-test="campaign-character-player-name-input" value={fields().playerName} onInput={(e) => set("playerName", e.currentTarget.value)} />
       </div>
       <div class="space-y-1">
         <Label for={fieldId("discordName")}>Discord Name</Label>
-        <Input id={fieldId("discordName")} data-test="player-discord-input" value={fields().discordName} onInput={(e) => set("discordName", e.currentTarget.value)} />
+        <Input id={fieldId("discordName")} data-test="campaign-character-discord-input" value={fields().discordName} onInput={(e) => set("discordName", e.currentTarget.value)} />
       </div>
       <Show
         when={!linked()}
         fallback={
-          <div data-test="player-linked-summary" class="rounded-md border p-3 text-sm">
+          <div data-test="campaign-character-linked-summary" class="rounded-md border p-3 text-sm">
             <p class="font-medium">{fields().characterName || "Unnamed Character"}</p>
             <p class="text-muted-foreground">{summary()}</p>
             <p class="mt-2 text-xs text-muted-foreground">
@@ -135,7 +135,7 @@ function PlayerForm(props: PlayerFormProps) {
           {({ field, label }) => (
             <div class="space-y-1">
               <Label for={fieldId(field)}>{label}</Label>
-              <Input id={fieldId(field)} data-test={`player-${field}-input`} value={fields()[field]} onInput={(e) => set(field, e.currentTarget.value)} />
+              <Input id={fieldId(field)} data-test={`campaign-character-${field}-input`} value={fields()[field]} onInput={(e) => set(field, e.currentTarget.value)} />
             </div>
           )}
         </For>
@@ -143,7 +143,7 @@ function PlayerForm(props: PlayerFormProps) {
           <Label for={fieldId("level")}>Level</Label>
           <Input
             id={fieldId("level")}
-            data-test="player-level-input"
+            data-test="campaign-character-level-input"
             inputMode="numeric"
             value={level()}
             onInput={(e) => setLevel(e.currentTarget.value)}
@@ -157,7 +157,7 @@ function PlayerForm(props: PlayerFormProps) {
               <Label for={fieldId(field)}>{label}</Label>
               <Input
                 id={fieldId(field)}
-                data-test={`player-${field}-input`}
+                data-test={`campaign-character-${field}-input`}
                 type="url"
                 placeholder="https://"
                 value={fields()[field]}
@@ -170,40 +170,40 @@ function PlayerForm(props: PlayerFormProps) {
         </For>
       </Show>
       <ModalFooter>
-        <Button data-test="player-form-cancel" type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
-        <Button data-test="player-form-submit" type="submit">Save</Button>
+        <Button data-test="campaign-character-form-cancel" type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
+        <Button data-test="campaign-character-form-submit" type="submit">Save</Button>
       </ModalFooter>
     </form>
   )
 }
 
-interface PlayerEditModalProps {
+interface CharacterEditModalProps {
   open: boolean
   /** The card's fields as the form starts, and whether it is a new card. */
-  player: { fields: PlayerFields; isNew: boolean } | null
+  card: { fields: CharacterFields; isNew: boolean } | null
   characters: readonly Character[]
   userId: string
-  onSave: (fields: PlayerFields) => void
+  onSave: (fields: CharacterFields) => void
   onCancel: () => void
 }
 
-/** Adds or edits a player card, typed in by hand or linked to one of the user's characters. */
-export function PlayerEditModal(props: PlayerEditModalProps) {
+/** Adds or edits a character card, typed in by hand or linked to one of the user's characters. */
+export function CharacterEditModal(props: CharacterEditModalProps) {
   return (
     <Modal open={props.open} onOpenChange={(open) => { if (!open) props.onCancel() }}>
-      <ModalContent data-test="player-edit-dialog" class="max-w-md">
+      <ModalContent data-test="campaign-character-edit-dialog" class="max-w-md">
         {/* Keyed so the form starts over each time the modal opens */}
-        <Show when={props.open && props.player} keyed>
-          {(player) => {
+        <Show when={props.open && props.card} keyed>
+          {(card) => {
             // Only the card's own player can link it to their character, or change which
-            const canLink = () => player.fields.userId == null || player.fields.userId === props.userId
+            const canLink = () => card.fields.userId == null || card.fields.userId === props.userId
             return (
               <>
                 <ModalHeader>
-                  <ModalTitle>{player.isNew ? "Add" : "Edit"} Player</ModalTitle>
+                  <ModalTitle>{card.isNew ? "Add" : "Edit"} Character</ModalTitle>
                 </ModalHeader>
-                <PlayerForm
-                  initial={player.fields}
+                <CharacterForm
+                  initial={card.fields}
                   characters={canLink() ? props.characters : []}
                   userId={props.userId}
                   onSave={props.onSave}

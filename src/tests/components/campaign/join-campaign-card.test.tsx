@@ -6,6 +6,7 @@ vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value }))
 
 import { axe } from "vitest-axe"
 import { createSignal } from "solid-js"
+import { useSearchParams } from "@solidjs/router"
 
 import { JoinCampaignCard } from "@/components/campaign/join-campaign-card"
 import { useCampaign, type CampaignContextValue } from "@/lib/campaign-context"
@@ -20,8 +21,10 @@ function renderCard(profile: Parameters<typeof createMockUserProfile>[0] = {}) {
   vi.mocked(useUserProfile).mockReturnValue(mockProfile)
   const resubscribe = vi.fn()
   vi.mocked(useCampaign).mockReturnValue({ campaignId: () => "camp-1", resubscribe } as unknown as CampaignContextValue) // unknown: only what the card reads
-  const result = render(() => <JoinCampaignCard />)
-  return { ...result, resubscribe, mockProfile }
+  const setSearchParams = vi.fn()
+  vi.mocked(useSearchParams).mockReturnValue([{ invite: "token-1" }, setSearchParams])
+  const result = render(() => <JoinCampaignCard token="token-1" />)
+  return { ...result, resubscribe, mockProfile, setSearchParams }
 }
 
 describe("JoinCampaignCard", () => {
@@ -39,17 +42,16 @@ describe("JoinCampaignCard", () => {
       fireEvent.click(screen.getByTestId("join-campaign-button"))
 
       await waitFor(() => expect(resubscribe).toHaveBeenCalledOnce())
-      expect(joinCampaign).toHaveBeenCalledWith("camp-1", "test-user", "Ann")
+      expect(joinCampaign).toHaveBeenCalledWith("camp-1", "test-user", "Ann", "token-1")
     })
 
-    it("adds a player card for the new member", async () => {
-      renderCard({ displayName: () => "Ann" })
+    it("takes the token out of the address once joined, adding no character card", async () => {
+      const { setSearchParams } = renderCard({ displayName: () => "Ann" })
 
       fireEvent.click(screen.getByTestId("join-campaign-button"))
 
-      await waitFor(() => expect(updateCampaign).toHaveBeenCalledOnce())
-      const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
-      expect(change).toMatchObject({ path: ["players", expect.any(String)], value: { userId: "test-user", playerName: "Ann" } })
+      await waitFor(() => expect(setSearchParams).toHaveBeenCalledWith({ invite: undefined }, { replace: true }))
+      expect(updateCampaign).not.toHaveBeenCalled()
     })
   })
 
@@ -76,7 +78,7 @@ describe("JoinCampaignCard", () => {
       fireEvent.click(screen.getByTestId("join-campaign-button"))
 
       await waitFor(() => expect(resubscribe).toHaveBeenCalledOnce())
-      expect(joinCampaign).toHaveBeenCalledWith("camp-1", "test-user", "Bo")
+      expect(joinCampaign).toHaveBeenCalledWith("camp-1", "test-user", "Bo", "token-1")
       expect(mockProfile.saveDisplayName).toHaveBeenCalledWith("Bo")
     })
 
@@ -118,7 +120,7 @@ describe("JoinCampaignCard", () => {
 
     fireEvent.click(screen.getByTestId("join-campaign-button"))
 
-    expect(await screen.findByTestId("join-campaign-error")).toHaveTextContent("already has 20 players")
+    expect(await screen.findByTestId("join-campaign-error")).toHaveTextContent("has expired, or the campaign already has 20 players")
     expect(resubscribe).not.toHaveBeenCalled()
     expect(updateCampaign).not.toHaveBeenCalled()
   })

@@ -33,7 +33,14 @@ async function member(testInfo: TestInfo, label: string): Promise<Member> {
   return { uid: user.uid, idToken }
 }
 
-/** Stores a campaign as an administrator, with these members, the first being the owner. */
+const TOKEN = "11111111-1111-4111-8111-111111111111"
+const NEW_TOKEN = "22222222-2222-4222-8222-222222222222"
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** An invite made this many days ago. Invites last 14. */
+const inviteMadeDaysAgo = (days: number) => ({ token: TOKEN, createdAt: new Timestamp(new Date(Date.now() - days * DAY_MS)) })
+
+/** Stores a campaign as an administrator, with these members, the first being the owner, and a day-old invite. */
 async function seedCampaign(members: Member[], extra: Record<string, unknown> = {}): Promise<string> {
   const id = randomUUID()
   const joinedAt = new Timestamp(new Date())
@@ -41,18 +48,26 @@ async function seedCampaign(members: Member[], extra: Record<string, unknown> = 
     ownerId: members[0].uid,
     memberIds: members.map((m) => m.uid),
     members: Object.fromEntries(members.map((m, index) => [m.uid, { displayName: `Player ${index}`, joinedAt }])),
+    invite: inviteMadeDaysAgo(1),
     name: "Lost Mine",
-    players: {},
+    characters: {},
     npcs: {},
     ...extra,
   })
   return id
 }
 
-const join = (user: Member, displayName = "Newcomer"): FieldChange[] => [
+const join = (user: Member, displayName = "Newcomer", token: string | null = TOKEN): FieldChange[] => [
   { path: ["memberIds"], append: [user.uid] },
   { path: ["members", user.uid, "displayName"], value: displayName },
   { path: ["members", user.uid, "joinedAt"], serverTime: true },
+  ...(token == null ? [] : [{ path: ["members", user.uid, "inviteToken"], value: token }]),
+  { path: ["updatedAt"], serverTime: true },
+]
+
+const renew = (token = NEW_TOKEN): FieldChange[] => [
+  { path: ["invite", "token"], value: token },
+  { path: ["invite", "createdAt"], serverTime: true },
   { path: ["updatedAt"], serverTime: true },
 ]
 
@@ -69,7 +84,7 @@ test.describe("Campaign storage rules", () => {
   test("let anyone signed in create a campaign that they own and are the only member of", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
     const other = await member(testInfo, "other")
-    const create = (changes: FieldChange[] = [], members: Member[] = [owner]) => createDocAs(owner.idToken, `campaigns/${randomUUID()}`, [
+    const defaults = (members: Member[]): FieldChange[] => [
       { path: ["ownerId"], value: owner.uid },
       { path: ["memberIds"], value: members.map((m) => m.uid) },
       ...members.flatMap((m): FieldChange[] => [
@@ -77,12 +92,21 @@ test.describe("Campaign storage rules", () => {
         { path: ["members", m.uid, "joinedAt"], serverTime: true },
       ]),
       { path: ["name"], value: "Lost Mine" },
-      { path: ["players"], value: {} },
+      { path: ["characters"], value: {} },
+      { path: ["invite", "token"], value: TOKEN },
+      { path: ["invite", "createdAt"], serverTime: true },
       { path: ["createdAt"], serverTime: true },
+    ]
+    // A change replaces the default for its path: a transform would otherwise apply after it
+    const create = (changes: FieldChange[] = [], members: Member[] = [owner]) => createDocAs(owner.idToken, `campaigns/${randomUUID()}`, [
+      ...defaults(members).filter((base) => !changes.some((change) => change.path.join(".") === base.path.join("."))),
       ...changes,
     ])
 
     expect(await create()).toBe(200)
+    // An invite that would last longer than its 14 days, or a token easy to guess
+    expect(await create([{ path: ["invite", "createdAt"], value: new Timestamp(new Date(Date.now() + DAY_MS)) }])).toBe(403)
+    expect(await create([{ path: ["invite", "token"], value: "short" }])).toBe(403)
     expect(await create([{ path: ["ownerId"], value: other.uid }])).toBe(403)
     expect(await create([], [owner, other])).toBe(403)
     expect(await create([{ path: ["name"], value: "x".repeat(101) }])).toBe(403)
@@ -114,13 +138,15 @@ test.describe("Campaign storage rules", () => {
     expect(await updateDocAs(player.idToken, path, [{ path: ["ownerId"], value: player.uid }])).toBe(403)
     expect(await updateDocAs(player.idToken, path, [{ path: ["name"], value: "x".repeat(101) }])).toBe(403)
     expect(await updateDocAs(player.idToken, path, [{ path: ["members", owner.uid, "displayName"], value: "Renamed" }])).toBe(403)
-    // Adding someone else: inviting means sharing the campaign's id, never writing them in
+    // Adding someone else: inviting means sharing the invite link, never writing them in
     expect(await updateDocAs(player.idToken, path, join(stranger))).toBe(403)
+    // Replacing an invite along with the content
+    expect(await updateDocAs(player.idToken, path, [{ path: ["invite", "token"], value: NEW_TOKEN }])).toBe(403)
 
     expect(await readDoc(path)).toMatchObject({ name: "Lost Mine", ownerId: owner.uid, npcs: { n1: { title: "Sildar" } } })
   })
 
-  test("let anyone signed in join a campaign they know the id of, adding only themselves", async ({}, testInfo) => {
+  test("let anyone signed in with the current invite token join, adding only themselves", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
     const newcomer = await member(testInfo, "newcomer")
     const other = await member(testInfo, "other")
@@ -128,7 +154,7 @@ test.describe("Campaign storage rules", () => {
     const path = `campaigns/${id}`
 
     // Writing anything else while joining
-    expect(await updateDocAs(newcomer.idToken, path, [...join(newcomer), { path: ["players", "p1"], value: { playerName: "Bo" } }])).toBe(403)
+    expect(await updateDocAs(newcomer.idToken, path, [...join(newcomer), { path: ["characters", "p1"], value: { playerName: "Bo" } }])).toBe(403)
     // A join time that isn't the server's
     expect(await updateDocAs(newcomer.idToken, path, [
       { path: ["memberIds"], append: [newcomer.uid] },
@@ -138,6 +164,9 @@ test.describe("Campaign storage rules", () => {
     expect(await updateDocAs(newcomer.idToken, path, join(newcomer, "  "))).toBe(403)
     // Joining as someone else
     expect(await updateDocAs(newcomer.idToken, path, join(other))).toBe(403)
+    // Knowing only the campaign's id, or an old token
+    expect(await updateDocAs(newcomer.idToken, path, join(newcomer, "Bo", null))).toBe(403)
+    expect(await updateDocAs(newcomer.idToken, path, join(newcomer, "Bo", NEW_TOKEN))).toBe(403)
 
     expect(await updateDocAs(newcomer.idToken, path, join(newcomer, "Bo"))).toBe(200)
     expect(await readDocAs(newcomer.idToken, path)).toBe(200)
@@ -147,6 +176,37 @@ test.describe("Campaign storage rules", () => {
     })
     // Already a member
     expect(await updateDocAs(newcomer.idToken, path, join(newcomer, "Bo"))).toBe(403)
+  })
+
+  test("refuse a join with an expired invite", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const newcomer = await member(testInfo, "newcomer")
+    const id = await seedCampaign([owner], { invite: inviteMadeDaysAgo(14) })
+
+    expect(await updateDocAs(newcomer.idToken, `campaigns/${id}`, join(newcomer))).toBe(403)
+  })
+
+  test("let a member replace an invite only once it has expired", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const stranger = await member(testInfo, "stranger")
+    const current = await seedCampaign([owner, player])
+    const expired = await seedCampaign([owner, player], { invite: inviteMadeDaysAgo(15) })
+
+    // Cutting short a link the others may have shared
+    expect(await updateDocAs(player.idToken, `campaigns/${current}`, renew())).toBe(403)
+    expect(await updateDocAs(stranger.idToken, `campaigns/${expired}`, renew())).toBe(403)
+    expect(await updateDocAs(player.idToken, `campaigns/${expired}`, renew(TOKEN))).toBe(403)
+    expect(await updateDocAs(player.idToken, `campaigns/${expired}`, [
+      { path: ["invite", "token"], value: NEW_TOKEN },
+      { path: ["invite", "createdAt"], value: new Timestamp(new Date(Date.now() + 30 * DAY_MS)) },
+    ])).toBe(403)
+    expect(await updateDocAs(player.idToken, `campaigns/${expired}`, [...renew(), { path: ["name"], value: "Renamed" }])).toBe(403)
+
+    expect(await updateDocAs(player.idToken, `campaigns/${expired}`, renew())).toBe(200)
+    expect(await readDoc(`campaigns/${expired}`)).toMatchObject({ invite: { token: NEW_TOKEN } })
+    // The other member's renewal, a moment later, finds it valid again
+    expect(await updateDocAs(owner.idToken, `campaigns/${expired}`, renew(TOKEN.replace(/1/g, "3")))).toBe(403)
   })
 
   test("refuse a join to a campaign that doesn't exist", async ({}, testInfo) => {
@@ -203,13 +263,13 @@ test.describe("Campaign storage rules", () => {
     expect(await readDoc(path)).toMatchObject({ members: { [player.uid]: { displayName: "Bobby" } } })
   })
 
-  test("limit a campaign to 40 player cards", async ({}, testInfo) => {
+  test("limit a campaign to 40 character cards", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
-    const players = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { playerName: `P${index}` }]))
-    const id = await seedCampaign([owner], { players })
+    const characters = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { playerName: `P${index}` }]))
+    const id = await seedCampaign([owner], { characters })
 
-    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["players", "p40"], value: { playerName: "One too many" } }])).toBe(403)
-    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["players", "p0", "playerName"], value: "Renamed" }])).toBe(200)
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["characters", "p40"], value: { playerName: "One too many" } }])).toBe(403)
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["characters", "p0", "playerName"], value: "Renamed" }])).toBe(200)
   })
 
   test("let only the owner delete a campaign", async ({}, testInfo) => {

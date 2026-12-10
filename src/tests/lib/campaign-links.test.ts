@@ -1,11 +1,11 @@
 import { unlinkCharacterFromCampaigns, unlinkChanges } from "@/lib/campaign-links"
-import { createDefaultCampaign, createPlayer, type Campaign } from "@/lib/campaign-types"
+import { createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
 import { getMyCampaigns, updateCampaign } from "@/network/campaign-storage"
 
-const card = (id: string, userId: string, characterId: string | null) => ({ ...createPlayer(0, { userId, characterId, characterIsPublic: true, characterName: "Tordek" }), id })
+const card = (id: string, userId: string, characterId: string | null) => ({ ...createCampaignCharacter(0, { userId, characterId, characterIsPublic: true, characterName: "Tordek" }), id })
 
 function campaignWith(id: string, ...cards: ReturnType<typeof card>[]): Campaign {
-  return { ...createDefaultCampaign("test-user", "Ann"), id, players: Object.fromEntries(cards.map((c) => [c.id, c])) }
+  return { ...createDefaultCampaign("test-user", "Ann"), id, characters: Object.fromEntries(cards.map((c) => [c.id, c])) }
 }
 
 describe("unlinkChanges", () => {
@@ -13,8 +13,8 @@ describe("unlinkChanges", () => {
     const campaign = campaignWith("a", card("mine", "test-user", "char-1"), card("other-char", "test-user", "char-2"), card("theirs", "u2", "char-1"))
 
     expect(unlinkChanges(campaign, "test-user", "char-1")).toEqual([
-      { path: ["players", "mine", "characterId"], value: null },
-      { path: ["players", "mine", "characterIsPublic"], value: false },
+      { path: ["characters", "mine", "characterId"], value: null },
+      { path: ["characters", "mine", "characterIsPublic"], value: false },
     ])
   })
 })

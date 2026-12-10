@@ -4,7 +4,7 @@ import { axe } from "vitest-axe"
 
 import { CharacterCampaignsModule } from "@/components/character-campaigns-module"
 import { useAuth } from "@/lib/auth-context"
-import { characterSnapshot, createDefaultCampaign, createPlayer, type Campaign } from "@/lib/campaign-types"
+import { characterSnapshot, createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import { subscribeToMyCampaigns, updateCampaign } from "@/network/campaign-storage"
 
@@ -14,8 +14,8 @@ import { createMockAuth, createTestUser } from "../mocks/auth"
 const tordek: Character = { ...createDefaultCharacter(), id: "char-1", name: "Tordek", level: 6 }
 
 function campaign(id: string, name: string, characterId: string | null, overrides: Partial<Campaign> = {}): Campaign {
-  const card = { ...createPlayer(0, { userId: "test-user", characterId, ...characterSnapshot(tordek) }), id: `card-${id}` }
-  return { ...createDefaultCampaign("test-user", "Ann"), id, name, players: { [card.id]: card }, ...overrides }
+  const card = { ...createCampaignCharacter(0, { userId: "test-user", characterId, ...characterSnapshot(tordek) }), id: `card-${id}` }
+  return { ...createDefaultCampaign("test-user", "Ann"), id, name, characters: { [card.id]: card }, ...overrides }
 }
 
 function renderModule(campaigns: Campaign[], auth: Parameters<typeof createMockAuth>[0] = { user: () => createTestUser() }) {
@@ -56,10 +56,10 @@ describe("CharacterCampaignsModule", () => {
 
   it("brings the character's cards up to date", () => {
     const stale = campaign("a", "Lost Mine", "char-1")
-    Object.values(stale.players)[0].level = 5
+    Object.values(stale.characters)[0].level = 5
     renderModule([stale])
 
-    expect(updateCampaign).toHaveBeenCalledWith("a", [{ path: ["players", "card-a", "level"], value: 6 }])
+    expect(updateCampaign).toHaveBeenCalledWith("a", [{ path: ["characters", "card-a", "level"], value: 6 }])
   })
 
   it("asks a guest to sign in, and back to the sheet afterwards", () => {

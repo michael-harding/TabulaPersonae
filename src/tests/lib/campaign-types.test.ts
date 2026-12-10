@@ -3,8 +3,12 @@ import {
   CAMPAIGN_MODULE_IDS,
   DEFAULT_CAMPAIGN_TAB_CONFIG,
   createDefaultCampaign,
-  createPlayer,
-  campaignIdFromInvite,
+  createCampaignCharacter,
+  CAMPAIGN_INVITE_DAYS,
+  inviteExpired,
+  inviteExpiresAt,
+  invitePath,
+  parseInviteLink,
   characterSnapshot,
   staleSnapshotFields,
   nextOrder,
@@ -33,7 +37,7 @@ describe("createDefaultCampaign", () => {
   it("starts with every collection empty and the default tabs", () => {
     const campaign = createDefaultCampaign("owner", "Ann")
 
-    expect(campaign.players).toEqual({})
+    expect(campaign.characters).toEqual({})
     expect(campaign.npcs).toEqual({})
     expect(campaign.inventory.equipment).toEqual({})
     expect(campaign.initiative).toEqual({ entries: {}, savedNames: [] })
@@ -61,24 +65,58 @@ describe("DEFAULT_CAMPAIGN_TAB_CONFIG", () => {
   })
 })
 
-describe("campaignIdFromInvite", () => {
+describe("parseInviteLink", () => {
   it.each([
-    ["an id", "0b6e2c1d-9f1a-4c5e-8f43-2a1d6c7e9b10", "0b6e2c1d-9f1a-4c5e-8f43-2a1d6c7e9b10"],
-    ["an id with spaces around it", "  abc-123 ", "abc-123"],
-    ["a link", "https://tabulapersonae.app/campaign/abc-123", "abc-123"],
-    ["a link to a tab", "https://tabulapersonae.app/campaign/abc-123?tab=players#npcs-1", "abc-123"],
-    ["a link to its settings", "http://localhost:5173/campaign/abc-123/settings", "abc-123"],
-  ])("reads %s", (_, raw, id) => {
-    expect(campaignIdFromInvite(raw)).toBe(id)
+    ["a link", "https://tabulapersonae.app/campaign/abc-123?invite=t1", { campaignId: "abc-123", token: "t1" }],
+    ["a link with spaces around it", "  https://tabulapersonae.app/campaign/abc-123?invite=t1 ", { campaignId: "abc-123", token: "t1" }],
+    ["a link to a tab", "https://tabulapersonae.app/campaign/abc-123?tab=players&invite=t1#npcs-1", { campaignId: "abc-123", token: "t1" }],
+  ])("reads %s", (_, raw, expected) => {
+    expect(parseInviteLink(raw)).toEqual(expected)
   })
 
   it.each([
     ["blank", "  "],
-    ["a link to something else", "https://tabulapersonae.app/character/abc-123"],
-    ["a path", "/campaign/abc-123"],
-    ["text with a slash", "abc/123"],
+    ["a campaign id", "0b6e2c1d-9f1a-4c5e-8f43-2a1d6c7e9b10"],
+    ["a link without a token", "https://tabulapersonae.app/campaign/abc-123"],
+    ["a link with an empty token", "https://tabulapersonae.app/campaign/abc-123?invite="],
+    ["a link to something else", "https://tabulapersonae.app/character/abc-123?invite=t1"],
+    ["a path", "/campaign/abc-123?invite=t1"],
   ])("refuses %s", (_, raw) => {
-    expect(campaignIdFromInvite(raw)).toBeNull()
+    expect(parseInviteLink(raw)).toBeNull()
+  })
+
+  it("reads the link invitePath makes", () => {
+    expect(parseInviteLink(`https://x.example${invitePath("abc-123", "a b")}`)).toEqual({ campaignId: "abc-123", token: "a b" })
+  })
+})
+
+describe("invite expiry", () => {
+  const DAY = 24 * 60 * 60 * 1000
+
+  it("expires the given number of days after it was made", () => {
+    const invite = { token: "t1", createdAt: 1000 }
+
+    expect(inviteExpiresAt(invite)).toBe(1000 + CAMPAIGN_INVITE_DAYS * DAY)
+    expect(inviteExpired(invite, 1000 + CAMPAIGN_INVITE_DAYS * DAY - 1)).toBe(false)
+    expect(inviteExpired(invite, 1000 + CAMPAIGN_INVITE_DAYS * DAY)).toBe(true)
+  })
+
+  it("hasn't expired while waiting for the server's time", () => {
+    const invite = { token: "t1", createdAt: null }
+
+    expect(inviteExpiresAt(invite)).toBeNull()
+    expect(inviteExpired(invite, Date.now())).toBe(false)
+  })
+
+  it("has expired with no token", () => {
+    expect(inviteExpired({ token: "", createdAt: null }, 0)).toBe(true)
+  })
+
+  it("is new in a new campaign", () => {
+    const { invite } = createDefaultCampaign("u1", "Ann")
+
+    expect(invite.createdAt).toBeNull()
+    expect(invite.token).not.toBe(createDefaultCampaign("u1", "Ann").invite.token)
   })
 })
 
@@ -102,22 +140,22 @@ describe("characterSnapshot", () => {
 describe("staleSnapshotFields", () => {
   it("is only what changed", () => {
     const character = { ...createDefaultCharacter(), name: "Tordek", level: 6 }
-    const player = createPlayer(0, { ...characterSnapshot({ ...character, level: 5 }), characterId: character.id })
+    const card = createCampaignCharacter(0, { ...characterSnapshot({ ...character, level: 5 }), characterId: character.id })
 
-    expect(staleSnapshotFields(player, character)).toEqual({ level: 6 })
+    expect(staleSnapshotFields(card, character)).toEqual({ level: 6 })
   })
 })
 
-describe("createPlayer", () => {
+describe("createCampaignCharacter", () => {
   it("is a blank card at the given place, with a new id", () => {
-    const player = createPlayer(3)
+    const card = createCampaignCharacter(3)
 
-    expect(player).toMatchObject({ order: 3, userId: null, characterId: null, playerName: "", level: null, characterIsPublic: false })
-    expect(player.id).not.toBe(createPlayer(3).id)
+    expect(card).toMatchObject({ order: 3, userId: null, characterId: null, playerName: "", level: null, characterIsPublic: false })
+    expect(card.id).not.toBe(createCampaignCharacter(3).id)
   })
 
   it("takes the fields given", () => {
-    expect(createPlayer(0, { userId: "u1", playerName: "Ann" })).toMatchObject({ userId: "u1", playerName: "Ann" })
+    expect(createCampaignCharacter(0, { userId: "u1", playerName: "Ann" })).toMatchObject({ userId: "u1", playerName: "Ann" })
   })
 })
 
@@ -163,7 +201,8 @@ describe("parseCampaign", () => {
       name: "The Lost Mine",
       setting: "",
       highlightImageUrl: "",
-      players: {},
+      invite: { token: "", createdAt: null },
+      characters: {},
       links: {},
       npcs: {},
       locations: {},
@@ -171,6 +210,12 @@ describe("parseCampaign", () => {
       initiative: { entries: {}, savedNames: [] },
       tabConfig: DEFAULT_CAMPAIGN_TAB_CONFIG,
     })
+  })
+
+  it("reads the invite's time from the server timestamp", () => {
+    const campaign = parseCampaign("c1", stored({ invite: { token: "t1", createdAt: { toMillis: () => 5000 } } }))
+
+    expect(campaign?.invite).toEqual({ token: "t1", createdAt: 5000 })
   })
 
   it("reads a member's join time from the server timestamp", () => {
@@ -195,12 +240,12 @@ describe("parseCampaign", () => {
     expect(Object.keys(campaign?.links ?? {})).toEqual(["l2"])
   })
 
-  it("reads a player card, leaving unknown or missing fields empty", () => {
+  it("reads a character card, leaving unknown or missing fields empty", () => {
     const campaign = parseCampaign("c1", stored({
-      players: { p1: { userId: "u1", characterId: "ch1", playerName: "Bo", level: "3", characterIsPublic: true } },
+      characters: { p1: { userId: "u1", characterId: "ch1", playerName: "Bo", level: "3", characterIsPublic: true } },
     }))
 
-    expect(campaign?.players.p1).toMatchObject({
+    expect(campaign?.characters.p1).toMatchObject({
       id: "p1",
       userId: "u1",
       characterId: "ch1",
@@ -212,9 +257,9 @@ describe("parseCampaign", () => {
   })
 
   it("reads a card with no user or character as null", () => {
-    const campaign = parseCampaign("c1", stored({ players: { p1: { playerName: "Cy" } } }))
+    const campaign = parseCampaign("c1", stored({ characters: { p1: { playerName: "Cy" } } }))
 
-    expect(campaign?.players.p1).toMatchObject({ userId: null, characterId: null, characterIsPublic: false })
+    expect(campaign?.characters.p1).toMatchObject({ userId: null, characterId: null, characterIsPublic: false })
   })
 
   it("reads initiative rows and saved names", () => {
@@ -223,7 +268,7 @@ describe("parseCampaign", () => {
     }))
 
     expect(campaign?.initiative).toEqual({
-      entries: { r1: { id: "r1", order: 0, name: "Goblin", initiative: 12, playerId: null } },
+      entries: { r1: { id: "r1", order: 0, name: "Goblin", initiative: 12, campaignCharacterId: null } },
       savedNames: ["Goblin"],
     })
   })

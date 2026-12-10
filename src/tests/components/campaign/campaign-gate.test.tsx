@@ -3,6 +3,7 @@ vi.mock("@/lib/campaign-context", () => ({ useCampaign: vi.fn() }))
 vi.mock("@/network/campaign-storage", () => ({ joinCampaign: vi.fn(), updateCampaign: vi.fn() }))
 
 import { axe } from "vitest-axe"
+import { useSearchParams } from "@solidjs/router"
 
 import { CampaignGate } from "@/components/campaign/campaign-gate"
 import { useAuth } from "@/lib/auth-context"
@@ -24,6 +25,7 @@ function renderGate(status: CampaignStatus, auth: Parameters<typeof createMockAu
 describe("CampaignGate", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useSearchParams).mockReturnValue([{}, vi.fn()])
   })
 
   it("shows the campaign once it has loaded", () => {
@@ -68,15 +70,31 @@ describe("CampaignGate", () => {
     expect(resubscribe).toHaveBeenCalledOnce()
   })
 
-  it("offers to join a campaign the user isn't a member of", () => {
+  it("offers to join a campaign the user isn't a member of, given an invite link", () => {
+    vi.mocked(useSearchParams).mockReturnValue([{ invite: "token-1" }, vi.fn()])
     renderGate("denied")
 
     expect(screen.getByTestId("join-campaign-button")).toBeInTheDocument()
     expect(screen.queryByTestId("campaign-content")).not.toBeInTheDocument()
   })
 
+  it("says to ask for an invite link without one", () => {
+    renderGate("denied")
+
+    expect(screen.getByTestId("campaign-denied")).toHaveTextContent("invite link")
+    expect(screen.queryByTestId("join-campaign-button")).not.toBeInTheDocument()
+  })
+
   it.each<CampaignStatus>(["offline", "error", "denied"])("has no accessibility violations when %s", async (status) => {
     const { container } = renderGate(status)
+
+    const results = await axe(container)
+    expect(results.violations).toHaveLength(0)
+  })
+
+  it("has no accessibility violations offering to join", async () => {
+    vi.mocked(useSearchParams).mockReturnValue([{ invite: "token-1" }, vi.fn()])
+    const { container } = renderGate("denied")
 
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)

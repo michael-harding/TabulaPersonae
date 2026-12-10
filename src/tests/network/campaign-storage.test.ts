@@ -41,6 +41,7 @@ import {
   deleteCampaign,
   deleteSession,
   joinCampaign,
+  renewInvite,
   removeMember,
   renameMember,
   saveSession,
@@ -94,13 +95,21 @@ describe("createCampaign", () => {
     const [ref, data] = mockSetDoc.mock.calls[0]
     expect(ref).toEqual({ path: `campaigns/${campaign.id}` })
     expect(data).not.toHaveProperty("id")
-    expect(data).toMatchObject({ ownerId: "owner", memberIds: ["owner"], players: {}, createdAt: "__now__", updatedAt: "__now__" })
+    expect(data).toMatchObject({ ownerId: "owner", memberIds: ["owner"], characters: {}, createdAt: "__now__", updatedAt: "__now__" })
   })
 
   it("stamps each member's join time on the server", async () => {
     await createCampaign(createDefaultCampaign("owner", "Ann"))
 
     expect(mockSetDoc.mock.calls[0][1]).toMatchObject({ members: { owner: { displayName: "Ann", joinedAt: "__now__" } } })
+  })
+
+  it("stamps the invite's time on the server", async () => {
+    const campaign = createDefaultCampaign("owner", "Ann")
+
+    await createCampaign(campaign)
+
+    expect(mockSetDoc.mock.calls[0][1]).toMatchObject({ invite: { token: campaign.invite.token, createdAt: "__now__" } })
   })
 
   it("reports a failure", async () => {
@@ -361,27 +370,51 @@ describe("subscribeToMyCampaigns", () => {
 })
 
 describe("joinCampaign", () => {
-  it("adds the user to the members with their display name", async () => {
-    await expect(joinCampaign("c1", "u2", "Bo")).resolves.toBe("joined")
+  it("adds the user to the members with their display name and the invite's token", async () => {
+    await expect(joinCampaign("c1", "u2", "Bo", "token-1")).resolves.toBe("joined")
 
     const updates = fieldUpdates()
     expect(segmentsOf(updates[0])).toEqual(["memberIds"])
     expect(updates[1]).toEqual({ arrayUnion: ["u2"] })
     expect(segmentsOf(updates[2])).toEqual(["members", "u2"])
-    expect(updates[3]).toEqual({ displayName: "Bo", joinedAt: "__now__" })
+    expect(updates[3]).toEqual({ displayName: "Bo", joinedAt: "__now__", inviteToken: "token-1" })
   })
 
   it.each(["permission-denied", "not-found"])("reports %s as refused, without logging it", async (code) => {
     mockUpdateDoc.mockRejectedValue({ code })
 
-    await expect(joinCampaign("c1", "u2", "Bo")).resolves.toBe("refused")
+    await expect(joinCampaign("c1", "u2", "Bo", "token-1")).resolves.toBe("refused")
     expect(console.error).not.toHaveBeenCalled()
   })
 
   it("reports any other error as failed", async () => {
     mockUpdateDoc.mockRejectedValue({ code: "unavailable" })
 
-    await expect(joinCampaign("c1", "u2", "Bo")).resolves.toBe("failed")
+    await expect(joinCampaign("c1", "u2", "Bo", "token-1")).resolves.toBe("failed")
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("renewInvite", () => {
+  it("writes the new token, its time stamped on the server", async () => {
+    await expect(renewInvite("c1", { token: "token-2", createdAt: null })).resolves.toBe(true)
+
+    const updates = fieldUpdates()
+    expect(segmentsOf(updates[0])).toEqual(["invite"])
+    expect(updates[1]).toEqual({ token: "token-2", createdAt: "__now__" })
+  })
+
+  it("is quietly false when refused, as when another member renewed it first", async () => {
+    mockUpdateDoc.mockRejectedValue({ code: "permission-denied" })
+
+    await expect(renewInvite("c1", { token: "token-2", createdAt: null })).resolves.toBe(false)
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it("logs any other error", async () => {
+    mockUpdateDoc.mockRejectedValue({ code: "unavailable" })
+
+    await expect(renewInvite("c1", { token: "token-2", createdAt: null })).resolves.toBe(false)
     expect(console.error).toHaveBeenCalled()
   })
 })

@@ -1,24 +1,24 @@
 import { createRoot, createSignal } from "solid-js"
 
 import { linkedCharacterChanges, useLinkedCharacterRefresh } from "@/hooks/use-linked-character-refresh"
-import { characterSnapshot, createDefaultCampaign, createPlayer, type Campaign } from "@/lib/campaign-types"
+import { characterSnapshot, createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import { updateCampaign } from "@/network/campaign-storage"
 
 const tordek: Character = { ...createDefaultCharacter(), id: "char-1", name: "Tordek", level: 6 }
 
-function campaignWithCards(...players: ReturnType<typeof createPlayer>[]): Campaign {
-  return { ...createDefaultCampaign("test-user", "Ann"), id: "camp-1", players: Object.fromEntries(players.map((p) => [p.id, p])) }
+function campaignWithCards(...cards: ReturnType<typeof createCampaignCharacter>[]): Campaign {
+  return { ...createDefaultCampaign("test-user", "Ann"), id: "camp-1", characters: Object.fromEntries(cards.map((p) => [p.id, p])) }
 }
 
 const linked = (userId: string, character: Character, overrides = {}) =>
-  ({ ...createPlayer(0, { userId, characterId: character.id, ...characterSnapshot(character), ...overrides }), id: `card-${userId}` })
+  ({ ...createCampaignCharacter(0, { userId, characterId: character.id, ...characterSnapshot(character), ...overrides }), id: `card-${userId}` })
 
 describe("linkedCharacterChanges", () => {
   it("brings the user's own linked cards up to date, field by field", () => {
     const campaign = campaignWithCards(linked("test-user", tordek, { level: 5 }))
 
-    expect(linkedCharacterChanges(campaign, "test-user", [tordek])).toEqual([{ path: ["players", "card-test-user", "level"], value: 6 }])
+    expect(linkedCharacterChanges(campaign, "test-user", [tordek])).toEqual([{ path: ["characters", "card-test-user", "level"], value: 6 }])
   })
 
   it("leaves other members' cards alone", () => {
@@ -56,7 +56,7 @@ describe("useLinkedCharacterRefresh", () => {
 
     setCharacters([tordek])
 
-    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["players", "card-test-user", "characterName"], value: "Tordek" }])
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "card-test-user", "characterName"], value: "Tordek" }])
     dispose()
   })
 })

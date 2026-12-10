@@ -2,6 +2,7 @@ import type { JSXElement } from "solid-js"
 
 import type { CampaignModuleId } from "@/lib/campaign-types"
 import { CampaignSettingModule } from "@/components/campaign/campaign-setting-module"
+import { CharactersModule } from "@/components/campaign/characters-module"
 import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
 import { InitiativeModule } from "@/components/campaign/initiative-module"
 import { PartyInventoryModule } from "@/components/campaign/party-inventory-module"
@@ -38,8 +39,13 @@ export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDe
   },
   players: {
     label: "Players",
-    description: "Who is playing, and their characters",
+    description: "Who is in the campaign, and the link to invite more",
     render: () => <PlayersModule />,
+  },
+  characters: {
+    label: "Characters",
+    description: "The party's characters and who plays them",
+    render: () => <CharactersModule />,
   },
   initiative: {
     label: "Initiative Tracker",

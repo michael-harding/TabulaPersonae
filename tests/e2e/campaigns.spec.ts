@@ -1,8 +1,8 @@
 import { type Browser, type Page, type TestInfo } from "@playwright/test"
 
 import { testCharacter } from "../visual/fixtures"
-import { blankPlayer, openCampaign, seedCampaign } from "./campaign-fixtures"
-import { createUser, readDoc, seedCharacter, signIn, withUniqueId, type TestUser } from "./emulator"
+import { blankCharacter, inviteToken, openCampaign, seedCampaign } from "./campaign-fixtures"
+import { createUser, readDoc, seedCharacter, signIn, Timestamp, withUniqueId, type TestUser } from "./emulator"
 import { confirmClick, openSheet, reload } from "./helpers"
 import { axeBuilder, finishAnimations, guardAgainstFirebase, test, expect } from "./test"
 
@@ -39,9 +39,9 @@ test.describe("Campaigns", () => {
     const campaignId = new URL(page.url()).pathname.split("/").pop()!
     await expect.poll(async () => (await readDoc(`userProfiles/${owner.uid}`))?.displayName).toBe("Ann")
 
-    await page.locator('[data-test="campaign-settings-button"]').click()
+    await page.getByRole("tab", { name: "Players" }).click()
     const inviteUrl = await page.locator('[data-test="campaign-invite-url-input"]').inputValue()
-    expect(inviteUrl).toBe(`${new URL(page.url()).origin}/campaign/${campaignId}`)
+    expect(inviteUrl).toMatch(new RegExp(`^${new URL(page.url()).origin}/campaign/${campaignId}\\?invite=[\\w-]{36}$`))
 
     // Signed out, the link goes by the sign-in page and back
     const context = await browser.newContext({ ...testInfo.project.use, baseURL: testInfo.project.use.baseURL })
@@ -52,17 +52,19 @@ test.describe("Campaigns", () => {
     await playerPage.locator('[data-test="auth-email-input"]').fill(player.email)
     await playerPage.locator('[data-test="auth-password-input"]').fill(player.password)
     await playerPage.locator('[data-test="auth-submit-button"]').click()
-    await expect(playerPage).toHaveURL(`/campaign/${campaignId}`)
+    await expect(playerPage).toHaveURL(new URL(inviteUrl).pathname + new URL(inviteUrl).search)
 
     await playerPage.locator('[data-test="member-display-name-input"]').fill("Bo")
     await expectNoViolations(playerPage)
     await playerPage.locator('[data-test="join-campaign-button"]').click()
     await expect(playerPage.getByRole("heading", { level: 1, name: "Lost Mine" })).toBeVisible()
+    // A member's address doesn't keep the token
+    await expect(playerPage).toHaveURL(`/campaign/${campaignId}`)
     await playerPage.getByRole("tab", { name: "Players" }).click()
     await expect(playerPage.locator('[data-test="players-module"]')).toContainText("Bo")
     await expectNoViolations(playerPage)
 
-    await expect(page.locator('[data-test="campaign-members-section"]')).toContainText("Bo")
+    await expect(page.locator('[data-test="players-module"]')).toContainText("Bo")
     expect(reached).toEqual([])
     await context.close()
   })
@@ -74,11 +76,52 @@ test.describe("Campaigns", () => {
     const id = await seedCampaign([{ user: owner, name: "Ann" }])
     await signIn(page, player)
 
-    await page.goto(`/campaign/${id}`)
+    await page.goto(`/campaign/${id}?invite=${inviteToken(id)}`)
     await page.locator('[data-test="member-display-name-input"]').fill("Bo")
     await page.locator('[data-test="join-campaign-button"]').click()
 
     await expect(page.getByRole("heading", { level: 1, name: "Lost Mine" })).toBeVisible()
+  })
+
+  test("the campaign's address alone doesn't let anyone join", async ({ page }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const stranger = await createUser(testInfo, "stranger")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }])
+    await signIn(page, stranger)
+
+    await page.goto(`/campaign/${id}`)
+
+    await expect(page.locator('[data-test="campaign-denied"]')).toBeVisible()
+    await expect(page.locator('[data-test="join-campaign-button"]')).toHaveCount(0)
+    await expectNoViolations(page)
+  })
+
+  test("an expired invite link can't be joined with, and is replaced when a member opens the campaign", async ({ page, browser }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const latecomer = await createUser(testInfo, "latecomer")
+    const expiredToken = "expired-token-000000000000000000000000"
+    const fifteenDaysAgo = new Timestamp(new Date(Date.now() - 15 * 24 * 60 * 60 * 1000))
+    const id = await seedCampaign([{ user: owner, name: "Ann" }], { invite: { token: expiredToken, createdAt: fifteenDaysAgo } })
+
+    const late = await secondPlayer(browser, testInfo, latecomer)
+    await late.page.goto(`/campaign/${id}?invite=${expiredToken}`)
+    await late.page.locator('[data-test="member-display-name-input"]').fill("Bo")
+    await late.page.locator('[data-test="join-campaign-button"]').click()
+    await expect(late.page.locator('[data-test="join-campaign-error"]')).toContainText("expired")
+
+    await signIn(page, owner)
+    await openCampaign(page, id, "players")
+    await expect.poll(async () => ((await readDoc(`campaigns/${id}`))?.invite as { token: string }).token).not.toBe(expiredToken)
+    const renewedUrl = await page.locator('[data-test="campaign-invite-url-input"]').inputValue()
+    expect(renewedUrl).not.toContain(expiredToken)
+
+    await late.page.goto(new URL(renewedUrl).pathname + new URL(renewedUrl).search)
+    // A name is kept for the account only once a join succeeds
+    await late.page.locator('[data-test="member-display-name-input"]').fill("Bo")
+    await late.page.locator('[data-test="join-campaign-button"]').click()
+    await expect(late.page.getByRole("heading", { level: 1, name: "Lost Mine" })).toBeVisible()
+    expect(late.reached).toEqual([])
+    await late.close()
   })
 
   test("two players adding NPCs at once both keep theirs", async ({ page, browser }, testInfo) => {
@@ -108,8 +151,8 @@ test.describe("Campaigns", () => {
   test("@mobile resetting initiative adds each player's character", async ({ page }, testInfo) => {
     const owner = await createUser(testInfo, "owner")
     const id = await seedCampaign([{ user: owner, name: "Ann" }], {
-      players: { p1: { ...blankPlayer, id: "p1", order: 0, playerName: "Ann", characterName: "Tordek" } },
-      initiative: { entries: { old: { id: "old", order: 0, name: "Goblin", initiative: 12, playerId: null } }, savedNames: ["Goblin"] },
+      characters: { p1: { ...blankCharacter, id: "p1", order: 0, playerName: "Ann", characterName: "Tordek" } },
+      initiative: { entries: { old: { id: "old", order: 0, name: "Goblin", initiative: 12, campaignCharacterId: null } }, savedNames: ["Goblin"] },
     })
     await signIn(page, owner)
     await openCampaign(page, id, "players")
@@ -163,7 +206,7 @@ test.describe("Campaigns", () => {
     const leaver = await createUser(testInfo, "leaver")
     const removed = await createUser(testInfo, "removed")
     const id = await seedCampaign([{ user: owner, name: "Ann" }, { user: leaver, name: "Bo" }, { user: removed, name: "Cy" }], {
-      players: { bo: { ...blankPlayer, id: "bo", order: 0, userId: leaver.uid, playerName: "Bo" } },
+      characters: { bo: { ...blankCharacter, id: "bo", order: 0, userId: leaver.uid, playerName: "Bo" } },
     })
     const leaving = await secondPlayer(browser, testInfo, leaver)
     const removing = await secondPlayer(browser, testInfo, removed)
@@ -174,15 +217,15 @@ test.describe("Campaigns", () => {
     await expect(leaving.page).toHaveURL("/")
     await expect.poll(async () => (await readDoc(`campaigns/${id}`))?.memberIds).toEqual([owner.uid, removed.uid])
     // Their card goes with them
-    expect((await readDoc(`campaigns/${id}`))?.players).toEqual({})
+    expect((await readDoc(`campaigns/${id}`))?.characters).toEqual({})
 
     await signIn(page, owner)
-    await page.goto(`/campaign/${id}/settings`)
+    await openCampaign(page, id, "players")
     await confirmClick(page.locator(`[data-test="campaign-member-remove-${removed.uid}"]`))
     await expect.poll(async () => (await readDoc(`campaigns/${id}`))?.memberIds).toEqual([owner.uid])
 
-    // Removed, the campaign can only be joined again
-    await expect(removing.page.locator('[data-test="join-campaign-button"]')).toBeVisible()
+    // Removed, the campaign can only be joined again with an invite link
+    await expect(removing.page.locator('[data-test="campaign-denied"]')).toBeVisible()
     await expectNoViolations(removing.page)
     await leaving.close()
     await removing.close()
@@ -193,7 +236,7 @@ test.describe("Campaigns", () => {
     const character = withUniqueId({ ...testCharacter, isPublic: true })
     await seedCharacter(owner.uid, character)
     const id = await seedCampaign([{ user: owner, name: "Ann" }], {
-      players: { p1: { ...blankPlayer, id: "p1", order: 0, userId: owner.uid, characterId: character.id, characterName: "Old name" } },
+      characters: { p1: { ...blankCharacter, id: "p1", order: 0, userId: owner.uid, characterId: character.id, characterName: "Old name" } },
     })
     await signIn(page, owner)
     await openSheet(page, character.id, "Character")
@@ -202,12 +245,12 @@ test.describe("Campaigns", () => {
     await expect(link).toHaveAttribute("href", `/campaign/${id}?tab=players`)
     await expect(link).toHaveAttribute("target", "_blank")
     // Opening the sheet brought the card's copy of the character up to date
-    await expect.poll(async () => ((await readDoc(`campaigns/${id}`))?.players as Record<string, { characterName: string }>).p1.characterName)
+    await expect.poll(async () => ((await readDoc(`campaigns/${id}`))?.characters as Record<string, { characterName: string }>).p1.characterName)
       .toBe(character.name)
 
     const [campaignPage] = await Promise.all([page.context().waitForEvent("page"), link.click()])
     await expect(campaignPage.getByRole("tab", { name: "Players" })).toHaveAttribute("aria-selected", "true")
-    await expect(campaignPage.locator('[data-test="player-sheet-link-p1"]')).toHaveAttribute("href", `/share/${character.id}`)
+    await expect(campaignPage.locator('[data-test="campaign-character-sheet-link-p1"]')).toHaveAttribute("href", `/share/${character.id}`)
     await campaignPage.close()
 
     await page.goto(`/share/${character.id}`)

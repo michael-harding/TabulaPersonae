@@ -1,14 +1,14 @@
 import { axe } from "vitest-axe"
 
 import { byInitiative, InitiativeModule, resetEntries } from "@/components/campaign/initiative-module"
-import { createPlayer, type InitiativeEntry } from "@/lib/campaign-types"
+import { createCampaignCharacter, type InitiativeEntry } from "@/lib/campaign-types"
 import { updateCampaign } from "@/network/campaign-storage"
 
 import { screen, fireEvent, cleanupPortals, confirmClick } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 const row = (id: string, order: number, initiative: number | null = null): InitiativeEntry =>
-  ({ id, order, name: `Name ${id}`, initiative, playerId: null })
+  ({ id, order, name: `Name ${id}`, initiative, campaignCharacterId: null })
 
 function renderTracker(rows: InitiativeEntry[], savedNames: string[] = [], options: { readOnly?: boolean } = {}) {
   return renderCampaignModule(
@@ -30,16 +30,16 @@ describe("byInitiative", () => {
 
 describe("resetEntries", () => {
   it("has a row for each player card with a character, in the cards' order", () => {
-    const players = [
-      { ...createPlayer(1, { characterName: "Sildar" }), id: "p2" },
-      { ...createPlayer(0, { characterName: "Tordek" }), id: "p1" },
-      { ...createPlayer(2, { playerName: "No character" }), id: "p3" },
+    const cards = [
+      { ...createCampaignCharacter(1, { characterName: "Sildar" }), id: "p2" },
+      { ...createCampaignCharacter(0, { characterName: "Tordek" }), id: "p1" },
+      { ...createCampaignCharacter(2, { playerName: "No character" }), id: "p3" },
     ]
-    const entries = Object.values(resetEntries(testCampaign({ players: Object.fromEntries(players.map((p) => [p.id, p])) })))
+    const entries = Object.values(resetEntries(testCampaign({ characters: Object.fromEntries(cards.map((p) => [p.id, p])) })))
 
-    expect(entries.map(({ name, order, playerId, initiative }) => ({ name, order, playerId, initiative }))).toEqual([
-      { name: "Tordek", order: 0, playerId: "p1", initiative: null },
-      { name: "Sildar", order: 1, playerId: "p2", initiative: null },
+    expect(entries.map(({ name, order, campaignCharacterId, initiative }) => ({ name, order, campaignCharacterId, initiative }))).toEqual([
+      { name: "Tordek", order: 0, campaignCharacterId: "p1", initiative: null },
+      { name: "Sildar", order: 1, campaignCharacterId: "p2", initiative: null },
     ])
   })
 })
@@ -124,7 +124,7 @@ describe("InitiativeModule", () => {
     fireEvent.keyDown(screen.getByTestId("initiative-new-name"), { key: "Enter" })
 
     expect(writes()).toEqual([
-      { path: ["initiative", "entries", expect.any(String)], value: expect.objectContaining({ name: "Goblin", order: 4, initiative: null, playerId: null }) },
+      { path: ["initiative", "entries", expect.any(String)], value: expect.objectContaining({ name: "Goblin", order: 4, initiative: null, campaignCharacterId: null }) },
       { path: ["initiative", "savedNames"], addToList: ["Goblin"] },
     ])
     expect(screen.getByTestId("initiative-new-name")).toHaveValue("")
@@ -159,7 +159,7 @@ describe("InitiativeModule", () => {
 
   it("resets to the player's characters on a second click", () => {
     renderCampaignModule(() => <InitiativeModule />, testCampaign({
-      players: { p1: { ...createPlayer(0, { characterName: "Tordek" }), id: "p1" } },
+      characters: { p1: { ...createCampaignCharacter(0, { characterName: "Tordek" }), id: "p1" } },
       initiative: { entries: { a: row("a", 0, 5) }, savedNames: [] },
     }))
 

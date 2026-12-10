@@ -385,7 +385,7 @@ export const SCENES: Scene[] = [
     open: async (page, testInfo) => {
       const id = await seedFullCampaign(page, testInfo)
       await page.goto(`/campaign/${id}/settings`)
-      await expect(page.locator('[data-test="campaign-invite-url-input"]')).toBeVisible()
+      await expect(page.locator('[data-test="campaign-member-name-input"]')).toBeVisible()
     },
   },
   ...CAMPAIGN_POPUPS.map((popup): Scene => ({

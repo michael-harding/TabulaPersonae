@@ -8,12 +8,12 @@ import { updateCampaign, type CampaignChange } from "@/network/campaign-storage"
 
 /** The changes that bring the user's own linked cards up to date with their characters. */
 export function linkedCharacterChanges(campaign: Campaign, userId: string, characters: readonly Character[]): CampaignChange[] {
-  return Object.values(campaign.players).flatMap((player) => {
+  return Object.values(campaign.characters).flatMap((player) => {
     if (player.userId !== userId || player.characterId == null) return []
     const character = characters.find((c) => c.id === player.characterId)
     if (character == null) return []
     return Object.entries(staleSnapshotFields(player, character))
-      .map(([field, value]): CampaignChange => ({ path: ["players", player.id, field], value }))
+      .map(([field, value]): CampaignChange => ({ path: ["characters", player.id, field], value }))
   })
 }
 

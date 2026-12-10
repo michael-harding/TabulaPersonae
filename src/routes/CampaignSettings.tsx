@@ -1,13 +1,10 @@
-import { createEffect, createSignal, createUniqueId, For, Show, type JSX } from "solid-js"
+import { createEffect, createSignal, createUniqueId, Show, type JSX } from "solid-js"
 import { A, useNavigate, useParams } from "@solidjs/router"
 import ChevronLeft from "lucide-solid/icons/chevron-left"
-import Crown from "lucide-solid/icons/crown"
 import LayoutPanelTop from "lucide-solid/icons/layout-panel-top"
 import LogOut from "lucide-solid/icons/log-out"
 import Trash2 from "lucide-solid/icons/trash-2"
-import UserMinus from "lucide-solid/icons/user-minus"
-import UserPlus from "lucide-solid/icons/user-plus"
-import Users from "lucide-solid/icons/users"
+import UserRound from "lucide-solid/icons/user-round"
 
 import { useDocumentTitle } from "@/hooks/use-document-title"
 import { displayNameIssue, requiredText, useFormValidation } from "@/hooks/use-form-validation"
@@ -17,18 +14,16 @@ import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
 import { CampaignProvider, useCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULES } from "@/lib/campaign-module-registry"
-import type { Campaign, CampaignMember } from "@/lib/campaign-types"
+import { removeMemberWithCharacters } from "@/lib/campaign-membership"
 import { notifyIfFailed } from "@/lib/save-feedback"
 import { DISPLAY_NAME_MAX_LENGTH, normalizeDisplayName } from "@/lib/user-profile-types"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
-import { deleteCampaign, removeMember, renameMember, updateCampaign } from "@/network/campaign-storage"
+import { deleteCampaign, renameMember } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
-import { ShareLink } from "@/components/share-link"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 import { TabLayoutEditor } from "@/components/tab-layout-editor"
 import { Button } from "@/components/ui/button"
-import { Chip } from "@/components/ui/chip"
 import { ConfirmButton } from "@/components/ui/confirm-button"
 import { FieldError } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
@@ -49,16 +44,6 @@ function Section(props: { icon: JSX.Element; title: string; "data-test": string;
       {props.children}
     </section>
   )
-}
-
-/** Takes their player cards out first: once they have left, only the owner could. */
-async function removeWithCards(campaign: Campaign, userId: string): Promise<boolean> {
-  const cards = Object.values(campaign.players).filter((player) => player.userId === userId)
-  if (cards.length > 0) {
-    const removed = await updateCampaign(campaign.id, cards.map((player) => ({ path: ["players", player.id], remove: true as const })))
-    if (!removed) return false
-  }
-  return removeMember(campaign.id, userId)
 }
 
 function RenameSelf(props: { campaignId: string; userId: string; current: string }) {
@@ -107,52 +92,6 @@ function RenameSelf(props: { campaignId: string; userId: string; current: string
   )
 }
 
-function MemberRow(props: { campaign: Campaign; userId: string; member: CampaignMember }) {
-  const { user } = useAuth()
-  const { isOwner } = useCampaign()
-  const online = useOnline()
-  const [removing, setRemoving] = createSignal(false)
-  const isSelf = () => user()?.uid === props.userId
-  const isTheOwner = () => props.campaign.ownerId === props.userId
-
-  const remove = async () => {
-    setRemoving(true)
-    await notifyIfFailed(removeWithCards(props.campaign, props.userId), {
-      title: "Player not removed",
-      description: `${props.member.displayName} could not be removed from the campaign.`,
-    })
-    setRemoving(false)
-  }
-
-  return (
-    <li data-test={`campaign-member-${props.userId}`} class="flex min-h-11 items-center gap-2">
-      <span class="min-w-0 flex-1 truncate">{props.member.displayName}</span>
-      <Show when={isSelf()}>
-        <Chip variant="secondary" class="text-xs">You</Chip>
-      </Show>
-      <Show when={isTheOwner()}>
-        <Chip variant="secondary" class="flex items-center gap-1 text-xs">
-          <Crown class="h-3 w-3" aria-hidden="true" />
-          Owner
-        </Chip>
-      </Show>
-      <Show when={isOwner() && !isSelf()}>
-        <ConfirmButton
-          data-test={`campaign-member-remove-${props.userId}`}
-          variant="ghost"
-          size="sm"
-          verb="Remove"
-          subject={props.member.displayName}
-          disabled={!online() || removing()}
-          onConfirm={() => void remove()}
-        >
-          <UserMinus class="h-4 w-4" aria-hidden="true" />
-        </ConfirmButton>
-      </Show>
-    </li>
-  )
-}
-
 function CampaignSettings() {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -160,23 +99,13 @@ function CampaignSettings() {
   const online = useOnline()
   const characters = useMyCharacters()
   const [leaving, setLeaving] = createSignal(false)
-  const inviteUrl = () => `${window.location.origin}/campaign/${campaignId()}`
-
-  const members = () => {
-    const c = campaign()
-    if (c == null) return []
-    return Object.entries(c.members).sort(([idA, a], [idB, b]) =>
-      Number(idB === c.ownerId) - Number(idA === c.ownerId)
-        || (a.joinedAt ?? Infinity) - (b.joinedAt ?? Infinity)
-        || a.displayName.localeCompare(b.displayName))
-  }
 
   const leave = async () => {
     const c = campaign()
     const uid = user()?.uid
     if (c == null || uid == null) return
     setLeaving(true)
-    const left = await notifyIfFailed(removeWithCards(c, uid), {
+    const left = await notifyIfFailed(removeMemberWithCharacters(c, uid), {
       title: "Campaign not left",
       description: "You could not leave the campaign. Check your connection and try again.",
     })
@@ -217,34 +146,13 @@ function CampaignSettings() {
               </p>
             </Show>
 
-            <Section data-test="campaign-invite-section" title="Invite Players" icon={<UserPlus class="h-5 w-5 text-primary" aria-hidden="true" />}>
-              <p class="text-sm text-muted-foreground">
-                Anyone signed in who has this link can join, up to 20 players. Any player can share it.
-              </p>
-              <ShareLink
-                data-test="campaign-invite-url"
-                url={inviteUrl()}
-                label="Invite link"
-                copyLabel="Copy invite link"
-                qrAlt="QR code for the invite link"
-              />
-              <p class="text-sm text-muted-foreground">
-                Campaign ID: <code data-test="campaign-id" class="select-all break-all">{campaignId()}</code>
-              </p>
-            </Section>
-
-            <Section data-test="campaign-members-section" title="Players" icon={<Users class="h-5 w-5 text-primary" aria-hidden="true" />}>
-              <Show when={user()?.uid}>
-                {(uid) => (
+            <Show when={user()?.uid}>
+              {(uid) => (
+                <Section data-test="campaign-member-name-section" title="Your Name" icon={<UserRound class="h-5 w-5 text-primary" aria-hidden="true" />}>
                   <RenameSelf campaignId={campaignId()} userId={uid()} current={c().members[uid()]?.displayName ?? ""} />
-                )}
-              </Show>
-              <ul class="divide-y">
-                <For each={members()}>
-                  {([userId, member]) => <MemberRow campaign={c()} userId={userId} member={member} />}
-                </For>
-              </ul>
-            </Section>
+                </Section>
+              )}
+            </Show>
 
             <Section data-test="campaign-tabs-section" title="Tabs" icon={<LayoutPanelTop class="h-5 w-5 text-primary" aria-hidden="true" />}>
               <p class="text-sm text-muted-foreground">
@@ -268,7 +176,7 @@ function CampaignSettings() {
                 when={isOwner()}
                 fallback={
                   <>
-                    <p class="text-sm text-muted-foreground">Your player cards are removed. You can join again with the invite link.</p>
+                    <p class="text-sm text-muted-foreground">Your character cards are removed. You can join again with an invite link.</p>
                     <ConfirmButton data-test="leave-campaign-button" variant="outline" verb="Leave" subject="campaign" disabled={!online() || leaving()} onConfirm={() => void leave()}>
                       <LogOut class="h-4 w-4" aria-hidden="true" />
                       Leave Campaign

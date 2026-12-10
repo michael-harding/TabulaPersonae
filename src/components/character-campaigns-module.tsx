@@ -19,7 +19,7 @@ export function CharacterCampaignsModule(props: CharacterCampaignsModuleProps) {
   const { user, leaveGuestMode } = useAuth()
   const myCampaigns = useMyCampaigns()
   const campaigns = createMemo(() => myCampaigns()
-    .filter((campaign) => Object.values(campaign.players).some((player) => player.characterId === props.character.id)))
+    .filter((campaign) => Object.values(campaign.characters).some((player) => player.characterId === props.character.id)))
 
   // The cards show a copy of the character, which only its owner can bring up to date
   useLinkedCharacterRefresh(campaigns, () => [props.character])

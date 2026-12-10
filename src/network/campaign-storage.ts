@@ -21,6 +21,7 @@ import {
   parseCampaign,
   parseCampaignSession,
   type Campaign,
+  type CampaignInvite,
   type CampaignSession,
 } from '@/lib/campaign-types'
 
@@ -80,12 +81,13 @@ function isRefusal(error: unknown): boolean { // unknown: a rejected promise can
 
 /** The id is the document's own, not a field. */
 function documentData(campaign: Campaign) {
-  const fields = Object.entries(storable(campaign) as object).filter(([key]) => key !== 'id' && key !== 'members')
+  const fields = Object.entries(storable(campaign) as object).filter(([key]) => !['id', 'members', 'invite'].includes(key))
   const members = Object.entries(campaign.members)
     .map(([uid, member]) => [uid, { displayName: member.displayName, joinedAt: serverTimestamp() }])
   return {
     ...Object.fromEntries(fields),
     members: Object.fromEntries(members),
+    invite: { token: campaign.invite.token, createdAt: serverTimestamp() },
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   }
@@ -218,15 +220,16 @@ export async function updateCampaign(id: string, changes: CampaignChange[]): Pro
 
 /**
  * Written without reading the campaign first, since only members can read it. Refused when there is no such
- * campaign, when it is full, or when the user is already a member. Resolves only once the server has answered,
- * so it needs a connection.
+ * campaign, when the token isn't its current one or has expired, when it is full, or when the user is already a
+ * member. Resolves only once the server has answered, so it needs a connection.
  */
-export async function joinCampaign(id: string, userId: string, displayName: string): Promise<JoinResult> {
+export async function joinCampaign(id: string, userId: string, displayName: string, inviteToken: string): Promise<JoinResult> {
   try {
     await updateDoc(
       campaignRef(id),
       new FieldPath('memberIds'), arrayUnion(userId),
-      new FieldPath('members', userId), { displayName, joinedAt: serverTimestamp() },
+      // The rules can see the token only in what is written
+      new FieldPath('members', userId), { displayName, joinedAt: serverTimestamp(), inviteToken },
       new FieldPath('updatedAt'), serverTimestamp(),
     )
     return 'joined'
@@ -234,6 +237,24 @@ export async function joinCampaign(id: string, userId: string, displayName: stri
     if (isRefusal(error)) return 'refused'
     console.error('Failed to join campaign:', id, error)
     return 'failed'
+  }
+}
+
+/**
+ * Replaces an expired invite. The rules refuse it while the current one is still valid, so when two members
+ * replace it at once, only the first is kept. False when refused, as the second is.
+ */
+export async function renewInvite(id: string, invite: CampaignInvite): Promise<boolean> {
+  try {
+    await updateDoc(
+      campaignRef(id),
+      new FieldPath('invite'), { token: invite.token, createdAt: serverTimestamp() },
+      new FieldPath('updatedAt'), serverTimestamp(),
+    )
+    return true
+  } catch (error) {
+    if (!isRefusal(error)) console.error('Failed to renew campaign invite:', id, error)
+    return false
   }
 }
 

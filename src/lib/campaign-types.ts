@@ -5,11 +5,13 @@ import { parseTabConfig, type UserTabConfig } from '@/lib/tab-config-types'
 /** Accounts that can open the campaign, the owner included. */
 export const CAMPAIGN_MAX_MEMBERS = 20
 /**
- * Player cards. Higher than the member limit because a member may add several characters, and cards can be
+ * Character cards. Higher than the member limit because a member may add several characters, and cards can be
  * added for players who don't use the app. Bounds the document's size as much as anything.
  */
-export const CAMPAIGN_MAX_PLAYER_ENTRIES = 40
+export const CAMPAIGN_MAX_CHARACTERS = 40
 export const CAMPAIGN_NAME_MAX_LENGTH = 100
+export const CAMPAIGN_INVITE_DAYS = 14
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export type CampaignModuleId =
   | 'campaign-setting'
@@ -17,12 +19,13 @@ export type CampaignModuleId =
   | 'locations'
   | 'npcs'
   | 'players'
+  | 'characters'
   | 'initiative'
   | 'session-notes'
   | 'party-inventory'
 
 export const CAMPAIGN_MODULE_IDS: ReadonlySet<string> = new Set<string>([
-  'campaign-setting', 'links', 'locations', 'npcs', 'players', 'initiative', 'session-notes', 'party-inventory',
+  'campaign-setting', 'links', 'locations', 'npcs', 'players', 'characters', 'initiative', 'session-notes', 'party-inventory',
 ] satisfies CampaignModuleId[])
 
 export type CampaignTabConfig = UserTabConfig<CampaignModuleId>
@@ -30,7 +33,7 @@ export type CampaignTabConfig = UserTabConfig<CampaignModuleId>
 export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
   tabs: [
     { id: 'campaign', label: 'Campaign', modules: ['campaign-setting', 'links', 'locations', 'npcs'] },
-    { id: 'players', label: 'Players', modules: ['players', 'initiative'] },
+    { id: 'players', label: 'Players', modules: ['players', 'characters', 'initiative'] },
     { id: 'session-notes', label: 'Session Notes', modules: ['session-notes'] },
     { id: 'inventory', label: 'Inventory', modules: ['party-inventory'] },
   ],
@@ -40,6 +43,13 @@ export interface CampaignMember {
   displayName: string
   // null: the join has not reached the server yet, so it has no server time
   joinedAt: number | null
+}
+
+/** Anyone signed in with the token can join until it expires, after which any member's visit replaces it. */
+export interface CampaignInvite {
+  token: string
+  // null: not yet on the server, so it has no server time
+  createdAt: number | null
 }
 
 /** Something that keeps its place in a list stored as a map keyed by id. */
@@ -59,10 +69,10 @@ export interface CampaignEntry extends Ordered {
 export type CampaignEntryKind = 'links' | 'npcs' | 'locations'
 
 /**
- * A player card. One linked to a character shows a copy of that character's details, refreshed by the character's
+ * A character card. One linked to a character shows a copy of that character's details, refreshed by the character's
  * owner: other members can't read a private character.
  */
-export interface CampaignPlayer extends Ordered {
+export interface CampaignCharacter extends Ordered {
   // null: a card for someone who doesn't use the app, or isn't a member
   userId: string | null
   // null: the card isn't linked to a character
@@ -91,7 +101,7 @@ export interface InitiativeEntry extends Ordered {
   // null: not rolled yet
   initiative: number | null
   // null: an enemy or NPC rather than a player's character
-  playerId: string | null
+  campaignCharacterId: string | null
 }
 
 export interface Campaign {
@@ -99,12 +109,13 @@ export interface Campaign {
   ownerId: string
   memberIds: string[]
   members: Record<string, CampaignMember>
+  invite: CampaignInvite
   name: string
   highlightImageUrl: string
   /** Markdown. */
   setting: string
   tabConfig: CampaignTabConfig
-  players: Record<string, CampaignPlayer>
+  characters: Record<string, CampaignCharacter>
   links: Record<string, CampaignEntry>
   npcs: Record<string, CampaignEntry>
   locations: Record<string, CampaignEntry>
@@ -130,11 +141,12 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     ownerId,
     memberIds: [ownerId],
     members: { [ownerId]: { displayName, joinedAt: null } },
+    invite: createInvite(),
     name: 'New Campaign',
     highlightImageUrl: '',
     setting: '',
     tabConfig: DEFAULT_CAMPAIGN_TAB_CONFIG,
-    players: {},
+    characters: {},
     links: {},
     npcs: {},
     locations: {},
@@ -144,7 +156,7 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
 }
 
 /** A blank card, with the fields given. */
-export function createPlayer(order: number, fields: Partial<Omit<CampaignPlayer, 'id' | 'order'>> = {}): CampaignPlayer {
+export function createCampaignCharacter(order: number, fields: Partial<Omit<CampaignCharacter, 'id' | 'order'>> = {}): CampaignCharacter {
   return {
     id: crypto.randomUUID(),
     order,
@@ -165,15 +177,38 @@ export function createPlayer(order: number, fields: Partial<Omit<CampaignPlayer,
   }
 }
 
-const CAMPAIGN_ID_PATTERN = /^[\w-]{1,128}$/
+/** A new token, its time set by the server when saved. */
+export function createInvite(): CampaignInvite {
+  return { token: crypto.randomUUID(), createdAt: null }
+}
+
+/** Null while the invite has no server time yet. Must match the expiry in firestore.rules. */
+export function inviteExpiresAt(invite: CampaignInvite): number | null {
+  return invite.createdAt == null ? null : invite.createdAt + CAMPAIGN_INVITE_DAYS * DAY_MS
+}
+
+/** A campaign without a token, as parsed from a document that has none, has nothing to join with. */
+export function inviteExpired(invite: CampaignInvite, now: number): boolean {
+  const expiresAt = inviteExpiresAt(invite)
+  return invite.token === '' || (expiresAt != null && now >= expiresAt)
+}
+
+/** The search parameter carrying an invite's token. */
+export const INVITE_PARAM = 'invite'
+
+export function invitePath(campaignId: string, token: string): string {
+  return `/campaign/${campaignId}?${INVITE_PARAM}=${encodeURIComponent(token)}`
+}
+
 const CAMPAIGN_PATH_PATTERN = /^\/campaign\/([\w-]{1,128})(?:\/|$)/
 
-/** The campaign id in what a player was given to join: the id, or a link to the campaign. Null for anything else. */
-export function campaignIdFromInvite(raw: string): string | null {
-  const text = raw.trim()
-  if (CAMPAIGN_ID_PATTERN.test(text)) return text
+/** The campaign and token in an invite link a player was given. Null for anything else. */
+export function parseInviteLink(raw: string): { campaignId: string; token: string } | null {
   try {
-    return CAMPAIGN_PATH_PATTERN.exec(new URL(text).pathname)?.[1] ?? null
+    const url = new URL(raw.trim())
+    const campaignId = CAMPAIGN_PATH_PATTERN.exec(url.pathname)?.[1]
+    const token = url.searchParams.get(INVITE_PARAM)
+    return campaignId != null && token ? { campaignId, token } : null
   } catch {
     return null
   }
@@ -181,7 +216,7 @@ export function campaignIdFromInvite(raw: string): string | null {
 
 /** What a card linked to a character shows of it. */
 export type CharacterSnapshot = Pick<
-  CampaignPlayer,
+  CampaignCharacter,
   'characterName' | 'className' | 'subclass' | 'level' | 'background' | 'portraitUrl' | 'characterIsPublic'
 >
 
@@ -202,10 +237,10 @@ export function characterSnapshot(character: Character): CharacterSnapshot {
 }
 
 /** The fields of the card's copy that no longer match the character. */
-export function staleSnapshotFields(player: CampaignPlayer, character: Character): Partial<CharacterSnapshot> {
+export function staleSnapshotFields(card: CampaignCharacter, character: Character): Partial<CharacterSnapshot> {
   const snapshot = characterSnapshot(character)
   return Object.fromEntries(CHARACTER_SNAPSHOT_FIELDS
-    .filter((field) => player[field] !== snapshot[field])
+    .filter((field) => card[field] !== snapshot[field])
     .map((field) => [field, snapshot[field]]))
 }
 
@@ -259,7 +294,7 @@ function parseEntry(id: string, raw: Raw): CampaignEntry {
   return { id, order: numberOrNull(raw.order) ?? 0, title: text(raw.title), description: text(raw.description), url: text(raw.url) }
 }
 
-function parsePlayer(id: string, raw: Raw): CampaignPlayer {
+function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {
   return {
     id,
     order: numberOrNull(raw.order) ?? 0,
@@ -285,7 +320,7 @@ function parseInitiativeEntry(id: string, raw: Raw): InitiativeEntry {
     order: numberOrNull(raw.order) ?? 0,
     name: text(raw.name),
     initiative: numberOrNull(raw.initiative),
-    playerId: typeof raw.playerId === 'string' ? raw.playerId : null,
+    campaignCharacterId: typeof raw.campaignCharacterId === 'string' ? raw.campaignCharacterId : null,
   }
 }
 
@@ -315,16 +350,18 @@ export function parseCampaign(id: string, data: unknown): Campaign | null {
   if (raw == null || typeof raw.ownerId !== 'string' || !Array.isArray(raw.memberIds)) return null
   const inventory = asRecord(raw.inventory) ?? {}
   const initiative = asRecord(raw.initiative) ?? {}
+  const invite = asRecord(raw.invite) ?? {}
   return {
     id,
     ownerId: raw.ownerId,
     memberIds: stringList(raw.memberIds),
     members: parseMap(raw.members, (_id, member) => ({ displayName: text(member.displayName), joinedAt: millis(member.joinedAt) })),
+    invite: { token: text(invite.token), createdAt: millis(invite.createdAt) },
     name: text(raw.name),
     highlightImageUrl: text(raw.highlightImageUrl),
     setting: text(raw.setting),
     tabConfig: parseTabConfig<CampaignModuleId>(raw.tabConfig, CAMPAIGN_MODULE_IDS) ?? DEFAULT_CAMPAIGN_TAB_CONFIG,
-    players: parseMap(raw.players, parsePlayer),
+    characters: parseMap(raw.characters, parseCampaignCharacter),
     links: parseMap(raw.links, parseEntry),
     npcs: parseMap(raw.npcs, parseEntry),
     locations: parseMap(raw.locations, parseEntry),

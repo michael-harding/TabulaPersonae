@@ -1,23 +1,35 @@
 import { createSignal, Show } from "solid-js"
+import { useSearchParams } from "@solidjs/router"
 import UserPlus from "lucide-solid/icons/user-plus"
 
 import { useOnline } from "@/hooks/use-online"
 import { useFormValidation } from "@/hooks/use-form-validation"
 import { useAuth } from "@/lib/auth-context"
 import { useCampaign } from "@/lib/campaign-context"
-import { CAMPAIGN_MAX_MEMBERS, createPlayer } from "@/lib/campaign-types"
-import { joinCampaign, updateCampaign } from "@/network/campaign-storage"
+import { CAMPAIGN_MAX_MEMBERS, INVITE_PARAM } from "@/lib/campaign-types"
+import { joinCampaign } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { FormErrorSummary } from "@/components/ui/form-validation"
 
 import { MemberNameField, useMemberName } from "./member-name-field"
 
-const REFUSED = `There is no campaign with this link, or it already has ${CAMPAIGN_MAX_MEMBERS} players.`
+const REFUSED = `This invite link has expired, or the campaign already has ${CAMPAIGN_MAX_MEMBERS} players. Ask a player in the campaign for its current link.`
 const FAILED = "Couldn't join the campaign. Check your connection and try again."
 
-/** For a signed-in user who isn't a member. Knowing the link is the invitation. */
-export function JoinCampaignCard() {
+/** The invite token in the page's address, if any. */
+export function useInviteToken(): () => string | null {
+  const [searchParams] = useSearchParams()
+  return () => {
+    const raw = searchParams[INVITE_PARAM]
+    const token = Array.isArray(raw) ? raw[0] : raw
+    return token || null
+  }
+}
+
+/** For a signed-in user who isn't a member, with an invite link. */
+export function JoinCampaignCard(props: { token: string }) {
+  const [, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const { campaignId, resubscribe } = useCampaign()
   const online = useOnline()
@@ -34,16 +46,15 @@ export function JoinCampaignCard() {
     if (!validation.validate() || uid == null || name == null) return
     setJoining(true)
     setError(null)
-    const result = await joinCampaign(campaignId(), uid, name)
+    const result = await joinCampaign(campaignId(), uid, name, props.token)
     setJoining(false)
     if (result !== "joined") {
       setError(result === "refused" ? REFUSED : FAILED)
       return
     }
     memberName.remember()
-    // Its order is the time, so that it goes after the existing cards, which this user can't read yet
-    const player = createPlayer(Date.now(), { userId: uid, playerName: name })
-    void updateCampaign(campaignId(), [{ path: ["players", player.id], value: player }])
+    // A member's address needn't carry the token on, to be shared once it has expired
+    setSearchParams({ [INVITE_PARAM]: undefined }, { replace: true })
     resubscribe()
   }
 

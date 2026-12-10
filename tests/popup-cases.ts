@@ -331,7 +331,7 @@ export interface CampaignPopupCase {
  * Focus goes where the form puts it when they arrive first.
  */
 async function focusCharacterSelect(page: Page) {
-  const select = byTest(page, "player-character-select")
+  const select = byTest(page, "campaign-character-select")
   await expect(select).toBeVisible()
   await select.focus()
 }
@@ -357,17 +357,17 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     },
   },
   {
-    name: "campaign-player-add", tab: "players", open: async (page) => {
-      await click(page, "players-add")
+    name: "campaign-character-add", tab: "players", open: async (page) => {
+      await click(page, "characters-add")
       await focusCharacterSelect(page)
       return dialog(page)
     },
   },
   {
     // A card linked to one of the member's characters shows the character's details, not fields for them
-    name: "campaign-player-edit-linked", tab: "players", open: async (page) => {
-      await click(page, "player-edit-linked")
-      await expect(byTest(page, "player-linked-summary")).toBeVisible()
+    name: "campaign-character-edit-linked", tab: "players", open: async (page) => {
+      await click(page, "campaign-character-edit-linked")
+      await expect(byTest(page, "campaign-character-linked-summary")).toBeVisible()
       await focusCharacterSelect(page)
       return dialog(page)
     },

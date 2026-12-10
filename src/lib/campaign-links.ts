@@ -3,11 +3,11 @@ import { getMyCampaigns, updateCampaign, type CampaignChange } from "@/network/c
 
 /** Turns the user's cards linked to the character into typed-in cards, keeping what they showed. */
 export function unlinkChanges(campaign: Campaign, userId: string, characterId: string): CampaignChange[] {
-  return Object.values(campaign.players)
+  return Object.values(campaign.characters)
     .filter((player) => player.userId === userId && player.characterId === characterId)
     .flatMap((player): CampaignChange[] => [
-      { path: ["players", player.id, "characterId"], value: null },
-      { path: ["players", player.id, "characterIsPublic"], value: false },
+      { path: ["characters", player.id, "characterId"], value: null },
+      { path: ["characters", player.id, "characterIsPublic"], value: false },
     ])
 }
 

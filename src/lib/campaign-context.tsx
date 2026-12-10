@@ -1,6 +1,7 @@
 import { createContext, createEffect, createMemo, createSignal, onCleanup, untrack, useContext, type Accessor, type ParentProps } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 
+import { useInviteRenewal } from "@/hooks/use-invite-renewal"
 import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
 import { notifyIfFailed } from "@/lib/save-feedback"
@@ -97,6 +98,8 @@ export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
       }
     }))
   })
+
+  useInviteRenewal(campaign)
 
   const isOwner = () => {
     const uid = userId()
