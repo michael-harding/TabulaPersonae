@@ -18,9 +18,10 @@ const TABS = [
   { id: "inventory", label: "Inventory", modules: ["party-inventory"] },
 ]
 
+/** A card with nothing filled in. Every card also has the userId of the member who added it. */
 export const blankCharacter = {
-  userId: null, characterId: null, playerName: "", characterName: "", className: "", subclass: "", level: null,
-  background: "", backstoryUrl: "", characterSheetUrl: "", portraitUrl: "", discordName: "", characterIsPublic: false,
+  characterId: null, characterName: "", className: "", subclass: "", level: null,
+  background: "", backstoryUrl: "", characterSheetUrl: "", portraitUrl: "", characterIsPublic: false,
 }
 
 /** The token of a campaign seedCampaign stored, made the moment it was stored. */
@@ -76,14 +77,14 @@ export async function seedFullCampaign(
     npcs: { gundren: entry("gundren", 0, "Gundren"), sildar: entry("sildar", 1, "Sildar") },
     characters: {
       linked: {
-        ...blankCharacter, id: "linked", order: 0, userId: user.uid, characterId: character.id, playerName: "Ann",
+        ...blankCharacter, id: "linked", order: 0, userId: user.uid, characterId: character.id,
         // The character's own values, so opening the campaign has nothing to bring up to date
         characterName: character.name, className: character.class, subclass: character.subclass ?? "", level: character.level,
         background: character.background, portraitUrl: images.portraitUrl, characterIsPublic: true,
       },
       manual: {
-        ...blankCharacter, id: "manual", order: 1, playerName: "Bo", characterName: "Tordek", className: "Fighter", level: 3,
-        discordName: "bo#1", characterSheetUrl: "https://example.com/sheet",
+        ...blankCharacter, id: "manual", order: 1, userId: user.uid, characterName: "Tordek", className: "Fighter", level: 3,
+        characterSheetUrl: "https://example.com/sheet",
       },
     },
     initiative: {

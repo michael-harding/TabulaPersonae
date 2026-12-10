@@ -8,7 +8,7 @@ import { screen, within, waitFor, cleanupPortals, confirmClick } from "../../tes
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 const DAY = 24 * 60 * 60 * 1000
-const bosCard = { ...createCampaignCharacter(0, { userId: "u2", playerName: "Bo" }), id: "card-bo" }
+const bosCard = { ...createCampaignCharacter(0, "u2"), id: "card-bo" }
 
 /** Owned by the test user, with Bo as a second member and an invite made an hour ago. */
 function campaignWith(overrides: Partial<Campaign> = {}): Campaign {

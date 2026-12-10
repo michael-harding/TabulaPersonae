@@ -12,7 +12,7 @@ function campaignWithCards(...cards: ReturnType<typeof createCampaignCharacter>[
 }
 
 const linked = (userId: string, character: Character, overrides = {}) =>
-  ({ ...createCampaignCharacter(0, { userId, characterId: character.id, ...characterSnapshot(character), ...overrides }), id: `card-${userId}` })
+  ({ ...createCampaignCharacter(0, userId, { characterId: character.id, ...characterSnapshot(character), ...overrides }), id: `card-${userId}` })
 
 describe("linkedCharacterChanges", () => {
   it("brings the user's own linked cards up to date, field by field", () => {

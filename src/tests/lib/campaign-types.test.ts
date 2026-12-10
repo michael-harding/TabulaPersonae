@@ -140,7 +140,7 @@ describe("characterSnapshot", () => {
 describe("staleSnapshotFields", () => {
   it("is only what changed", () => {
     const character = { ...createDefaultCharacter(), name: "Tordek", level: 6 }
-    const card = createCampaignCharacter(0, { ...characterSnapshot({ ...character, level: 5 }), characterId: character.id })
+    const card = createCampaignCharacter(0, "u1", { ...characterSnapshot({ ...character, level: 5 }), characterId: character.id })
 
     expect(staleSnapshotFields(card, character)).toEqual({ level: 6 })
   })
@@ -148,14 +148,14 @@ describe("staleSnapshotFields", () => {
 
 describe("createCampaignCharacter", () => {
   it("is a blank card at the given place, with a new id", () => {
-    const card = createCampaignCharacter(3)
+    const card = createCampaignCharacter(3, "u1")
 
-    expect(card).toMatchObject({ order: 3, userId: null, characterId: null, playerName: "", level: null, characterIsPublic: false })
-    expect(card.id).not.toBe(createCampaignCharacter(3).id)
+    expect(card).toMatchObject({ order: 3, userId: "u1", characterId: null, characterName: "", level: null, characterIsPublic: false })
+    expect(card.id).not.toBe(createCampaignCharacter(3, "u1").id)
   })
 
   it("takes the fields given", () => {
-    expect(createCampaignCharacter(0, { userId: "u1", playerName: "Ann" })).toMatchObject({ userId: "u1", playerName: "Ann" })
+    expect(createCampaignCharacter(0, "u1", { characterName: "Tordek" })).toMatchObject({ userId: "u1", characterName: "Tordek" })
   })
 })
 
@@ -242,24 +242,24 @@ describe("parseCampaign", () => {
 
   it("reads a character card, leaving unknown or missing fields empty", () => {
     const campaign = parseCampaign("c1", stored({
-      characters: { p1: { userId: "u1", characterId: "ch1", playerName: "Bo", level: "3", characterIsPublic: true } },
+      characters: { p1: { userId: "u1", characterId: "ch1", characterName: "Tordek", level: "3", characterIsPublic: true } },
     }))
 
     expect(campaign?.characters.p1).toMatchObject({
       id: "p1",
       userId: "u1",
       characterId: "ch1",
-      playerName: "Bo",
-      characterName: "",
+      characterName: "Tordek",
+      className: "",
       level: null,
       characterIsPublic: true,
     })
   })
 
-  it("reads a card with no user or character as null", () => {
-    const campaign = parseCampaign("c1", stored({ characters: { p1: { playerName: "Cy" } } }))
+  it("reads a card with no character as unlinked", () => {
+    const campaign = parseCampaign("c1", stored({ characters: { p1: { userId: "u1", characterName: "Cy" } } }))
 
-    expect(campaign?.characters.p1).toMatchObject({ userId: null, characterId: null, characterIsPublic: false })
+    expect(campaign?.characters.p1).toMatchObject({ userId: "u1", characterId: null, characterIsPublic: false })
   })
 
   it("reads initiative rows and saved names", () => {

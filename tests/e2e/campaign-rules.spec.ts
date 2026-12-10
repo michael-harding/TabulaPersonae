@@ -154,7 +154,7 @@ test.describe("Campaign storage rules", () => {
     const path = `campaigns/${id}`
 
     // Writing anything else while joining
-    expect(await updateDocAs(newcomer.idToken, path, [...join(newcomer), { path: ["characters", "p1"], value: { playerName: "Bo" } }])).toBe(403)
+    expect(await updateDocAs(newcomer.idToken, path, [...join(newcomer), { path: ["characters", "p1"], value: { userId: newcomer.uid, characterName: "Sildar" } }])).toBe(403)
     // A join time that isn't the server's
     expect(await updateDocAs(newcomer.idToken, path, [
       { path: ["memberIds"], append: [newcomer.uid] },
@@ -265,11 +265,11 @@ test.describe("Campaign storage rules", () => {
 
   test("limit a campaign to 40 character cards", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
-    const characters = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { playerName: `P${index}` }]))
+    const characters = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { userId: owner.uid, characterName: `C${index}` }]))
     const id = await seedCampaign([owner], { characters })
 
-    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["characters", "p40"], value: { playerName: "One too many" } }])).toBe(403)
-    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["characters", "p0", "playerName"], value: "Renamed" }])).toBe(200)
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["characters", "p40"], value: { userId: owner.uid, characterName: "One too many" } }])).toBe(403)
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [{ path: ["characters", "p0", "characterName"], value: "Renamed" }])).toBe(200)
   })
 
   test("let only the owner delete a campaign", async ({}, testInfo) => {

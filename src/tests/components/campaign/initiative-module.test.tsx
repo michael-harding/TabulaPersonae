@@ -31,9 +31,9 @@ describe("byInitiative", () => {
 describe("resetEntries", () => {
   it("has a row for each player card with a character, in the cards' order", () => {
     const cards = [
-      { ...createCampaignCharacter(1, { characterName: "Sildar" }), id: "p2" },
-      { ...createCampaignCharacter(0, { characterName: "Tordek" }), id: "p1" },
-      { ...createCampaignCharacter(2, { playerName: "No character" }), id: "p3" },
+      { ...createCampaignCharacter(1, "u2", { characterName: "Sildar" }), id: "p2" },
+      { ...createCampaignCharacter(0, "test-user", { characterName: "Tordek" }), id: "p1" },
+      { ...createCampaignCharacter(2, "u3"), id: "p3" },
     ]
     const entries = Object.values(resetEntries(testCampaign({ characters: Object.fromEntries(cards.map((p) => [p.id, p])) })))
 
@@ -159,7 +159,7 @@ describe("InitiativeModule", () => {
 
   it("resets to the player's characters on a second click", () => {
     renderCampaignModule(() => <InitiativeModule />, testCampaign({
-      characters: { p1: { ...createCampaignCharacter(0, { characterName: "Tordek" }), id: "p1" } },
+      characters: { p1: { ...createCampaignCharacter(0, "test-user", { characterName: "Tordek" }), id: "p1" } },
       initiative: { entries: { a: row("a", 0, 5) }, savedNames: [] },
     }))
 

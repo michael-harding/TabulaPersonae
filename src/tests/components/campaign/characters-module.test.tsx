@@ -16,12 +16,19 @@ const tordek: Character = {
   background: "Soldier", isPublic: true,
 }
 
-const card = (id: string, fields: Partial<CampaignCharacter> = {}): CampaignCharacter => ({ ...createCampaignCharacter(0, fields), id })
+/** The test user's, Ann's, unless another member's id is given. */
+const card = (id: string, fields: Partial<CampaignCharacter> = {}): CampaignCharacter =>
+  ({ ...createCampaignCharacter(0, fields.userId ?? "test-user", fields), id })
 
+/** In a campaign of the test user, Ann, and Bo (u2). */
 function renderCharacters(cards: CampaignCharacter[], options: { readOnly?: boolean } = {}) {
   return renderCampaignModule(
     () => <CharactersModule />,
-    testCampaign({ characters: Object.fromEntries(cards.map((p, order) => [p.id, { ...p, order }])) }),
+    testCampaign({
+      memberIds: ["test-user", "u2"],
+      members: { "test-user": { displayName: "Ann", joinedAt: 1000 }, "u2": { displayName: "Bo", joinedAt: 2000 } },
+      characters: Object.fromEntries(cards.map((p, order) => [p.id, { ...p, order }])),
+    }),
     options,
   )
 }
@@ -37,30 +44,30 @@ describe("CharactersModule", () => {
   })
 
   describe("a card", () => {
-    it("shows the player's name as a smaller heading under the character's", () => {
-      renderCharacters([card("p1", { playerName: "Ann", characterName: "Tordek" })])
+    it("shows the name in the campaign of the member who added it, as a smaller heading under the character's", () => {
+      renderCharacters([card("p1", { userId: "u2", characterName: "Tordek" })])
 
       expect(screen.getByTestId("campaign-character-name-p1").tagName).toBe("H2")
+      expect(screen.getByTestId("campaign-character-player-name-p1")).toHaveTextContent("Bo")
       expect(screen.getByTestId("campaign-character-player-name-p1").tagName).toBe("H3")
     })
 
-    it("makes the player's name the heading when there is no character", () => {
-      renderCharacters([card("p1", { playerName: "Ann" })])
+    it("makes the player's name the heading when there is no character name", () => {
+      renderCharacters([card("p1")])
 
       expect(screen.getByTestId("campaign-character-player-name-p1").tagName).toBe("H2")
     })
 
-    it("shows the class, subclass, level, background and Discord name", () => {
-      renderCharacters([card("p1", { className: "Fighter", subclass: "Champion", level: 5, background: "Soldier", discordName: "ann#1" })])
+    it("shows the class, subclass, level and background", () => {
+      renderCharacters([card("p1", { className: "Fighter", subclass: "Champion", level: 5, background: "Soldier" })])
 
       expect(screen.getByTestId("campaign-character-class-p1")).toHaveTextContent("Fighter (Champion) · Level 5 · Soldier")
-      expect(screen.getByTestId("campaign-character-discord-p1")).toHaveTextContent("Discord: ann#1")
     })
 
     it("hides empty fields", () => {
-      renderCharacters([card("p1", { playerName: "Ann" })])
+      renderCharacters([card("p1")])
 
-      for (const hook of ["campaign-character-name-p1", "campaign-character-class-p1", "campaign-character-discord-p1", "campaign-character-portrait-p1", "campaign-character-sheet-link-p1", "campaign-character-backstory-link-p1"]) {
+      for (const hook of ["campaign-character-name-p1", "campaign-character-class-p1", "campaign-character-portrait-p1", "campaign-character-sheet-link-p1", "campaign-character-backstory-link-p1"]) {
         expect(screen.queryByTestId(hook)).not.toBeInTheDocument()
       }
     })
@@ -94,35 +101,43 @@ describe("CharactersModule", () => {
     })
   })
 
-  it("adds a typed-in character card", async () => {
+  it("adds a typed-in card as the user's own", async () => {
     renderCharacters([])
 
     fireEvent.click(screen.getByTestId("characters-add"))
-    fireEvent.input(screen.getByTestId("campaign-character-player-name-input"), { target: { value: " Bo " } })
+    fireEvent.input(screen.getByTestId("campaign-character-characterName-input"), { target: { value: " Sildar " } })
     fireEvent.input(screen.getByTestId("campaign-character-level-input"), { target: { value: "3" } })
     fireEvent.click(screen.getByTestId("campaign-character-form-submit"))
 
-    await waitFor(() => expect(lastWrite()).toMatchObject({ path: ["characters", expect.any(String)], value: { playerName: "Bo", level: 3, userId: null } }))
+    await waitFor(() => expect(lastWrite()).toMatchObject({ path: ["characters", expect.any(String)], value: { characterName: "Sildar", level: 3, userId: "test-user" } }))
+  })
+
+  it("has no player name or Discord name to type", () => {
+    renderCharacters([])
+
+    fireEvent.click(screen.getByTestId("characters-add"))
+
+    expect(screen.queryByTestId("campaign-character-player-name-input")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("campaign-character-discord-input")).not.toBeInTheDocument()
   })
 
   it("adds the user's own card linked to their character", async () => {
     renderCharacters([])
 
-    fireEvent.click(screen.getByTestId("characters-add-mine"))
+    fireEvent.click(screen.getByTestId("characters-add"))
     const modal = screen.getByRole("dialog")
-    expect(within(modal).getByTestId("campaign-character-player-name-input")).toHaveValue("Ann")
     fireEvent.click(await within(modal).findByRole("combobox", { name: "Your Character" }))
     fireEvent.click(within(modal).getByRole("option", { name: /Tordek/ }))
     expect(within(modal).getByTestId("campaign-character-linked-summary")).toHaveTextContent("Tordek")
     fireEvent.click(within(modal).getByTestId("campaign-character-form-submit"))
 
     await waitFor(() => expect(lastWrite()).toMatchObject({
-      value: { userId: "test-user", characterId: "char-1", playerName: "Ann", ...characterSnapshot(tordek) },
+      value: { userId: "test-user", characterId: "char-1", ...characterSnapshot(tordek) },
     }))
   })
 
   it("doesn't offer the user's characters on another player's card", async () => {
-    renderCharacters([card("p1", { userId: "u2", playerName: "Bo" })])
+    renderCharacters([card("p1", { userId: "u2" })])
 
     fireEvent.click(screen.getByTestId("campaign-character-edit-p1"))
 
@@ -130,14 +145,14 @@ describe("CharactersModule", () => {
     expect(within(screen.getByRole("dialog")).queryByRole("combobox", { name: "Your Character" })).not.toBeInTheDocument()
   })
 
-  it("edits a card, keeping its place", async () => {
-    renderCharacters([card("p1", { playerName: "Ann" }), card("p2", { playerName: "Bo" })])
+  it("edits another member's card, keeping its place and its player", async () => {
+    renderCharacters([card("p1"), card("p2", { userId: "u2", characterName: "Tordek" })])
 
     fireEvent.click(screen.getByTestId("campaign-character-edit-p2"))
-    fireEvent.input(screen.getByTestId("campaign-character-discord-input"), { target: { value: "bo#2" } })
+    fireEvent.input(screen.getByTestId("campaign-character-className-input"), { target: { value: "Fighter" } })
     fireEvent.click(screen.getByTestId("campaign-character-form-submit"))
 
-    await waitFor(() => expect(lastWrite()).toMatchObject({ path: ["characters", "p2"], value: { id: "p2", order: 1, playerName: "Bo", discordName: "bo#2" } }))
+    await waitFor(() => expect(lastWrite()).toMatchObject({ path: ["characters", "p2"], value: { id: "p2", order: 1, userId: "u2", className: "Fighter" } }))
   })
 
   it("checks the level and links of a typed-in card", () => {
@@ -154,7 +169,7 @@ describe("CharactersModule", () => {
   })
 
   it("deletes a card on a second click", () => {
-    renderCharacters([card("p1", { playerName: "Ann" })])
+    renderCharacters([card("p1")])
 
     confirmClick(screen.getByTestId("campaign-character-delete-p1"))
 
@@ -165,7 +180,7 @@ describe("CharactersModule", () => {
     ["typed-in", {}, "Delete Ann", "Confirm Delete Ann"],
     ["linked", { characterId: "char-1" }, "Remove Ann", "Confirm Remove Ann"],
   ])("names removing a %s card", (_, fields, name, confirmName) => {
-    renderCharacters([card("p1", { playerName: "Ann", ...fields })])
+    renderCharacters([card("p1", fields)])
     const button = screen.getByTestId("campaign-character-delete-p1")
 
     expect(button).toHaveAccessibleName(name)
@@ -174,15 +189,14 @@ describe("CharactersModule", () => {
   })
 
   it("can't add more cards than the limit", () => {
-    renderCharacters(Array.from({ length: CAMPAIGN_MAX_CHARACTERS }, (_, i) => card(`p${i}`, { playerName: `P${i}` })))
+    renderCharacters(Array.from({ length: CAMPAIGN_MAX_CHARACTERS }, (_, i) => card(`p${i}`)))
 
     expect(screen.getByTestId("characters-add")).toBeDisabled()
-    expect(screen.getByTestId("characters-add-mine")).toBeDisabled()
     expect(screen.getByTestId("characters-full")).toBeInTheDocument()
   })
 
   it("can't be changed when read-only", () => {
-    renderCharacters([card("p1", { playerName: "Ann" })], { readOnly: true })
+    renderCharacters([card("p1")], { readOnly: true })
 
     expect(screen.queryByTestId("characters-add")).not.toBeInTheDocument()
     expect(screen.queryByTestId("campaign-character-edit-p1")).not.toBeInTheDocument()
@@ -191,20 +205,17 @@ describe("CharactersModule", () => {
 
   it("has no accessibility violations", async () => {
     const { container } = renderCharacters([
-      card("p1", { playerName: "Ann", characterName: "Tordek", className: "Fighter", discordName: "ann", characterSheetUrl: "https://x.example" }),
-      card("p2", { playerName: "Bo" }),
+      card("p1", { characterName: "Tordek", className: "Fighter", characterSheetUrl: "https://x.example" }),
+      card("p2", { userId: "u2" }),
     ])
 
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)
   })
 
-  it.each([
-    ["typed in", "characters-add"],
-    ["linked", "characters-add-mine"],
-  ])("has no accessibility violations in the %s form", async (_, button) => {
+  it("has no accessibility violations in the form", async () => {
     renderCharacters([])
-    fireEvent.click(screen.getByTestId(button))
+    fireEvent.click(screen.getByTestId("characters-add"))
     await within(screen.getByRole("dialog")).findByRole("combobox", { name: "Your Character" })
 
     const results = await axe(screen.getByTestId("campaign-character-edit-dialog"))

@@ -39,7 +39,7 @@ test.describe("Campaign pages", () => {
   test("settings", async ({ page }, testInfo) => {
     const id = await seedMember(page, testInfo)
     await page.goto(`/campaign/${id}/settings`)
-    await expect(page.locator('[data-test="campaign-member-name-input"]')).toBeVisible()
+    await expect(page.locator('[data-test="campaign-tabs-section"]')).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot("campaign-settings.png", { fullPage: true })
   })

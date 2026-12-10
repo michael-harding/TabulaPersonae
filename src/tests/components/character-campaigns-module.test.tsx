@@ -14,7 +14,7 @@ import { createMockAuth, createTestUser } from "../mocks/auth"
 const tordek: Character = { ...createDefaultCharacter(), id: "char-1", name: "Tordek", level: 6 }
 
 function campaign(id: string, name: string, characterId: string | null, overrides: Partial<Campaign> = {}): Campaign {
-  const card = { ...createCampaignCharacter(0, { userId: "test-user", characterId, ...characterSnapshot(tordek) }), id: `card-${id}` }
+  const card = { ...createCampaignCharacter(0, "test-user", { characterId, ...characterSnapshot(tordek) }), id: `card-${id}` }
   return { ...createDefaultCampaign("test-user", "Ann"), id, name, characters: { [card.id]: card }, ...overrides }
 }
 

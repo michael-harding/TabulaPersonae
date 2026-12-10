@@ -8,12 +8,12 @@ import { axe } from "vitest-axe"
 
 import CampaignSettingsRoute from "@/routes/CampaignSettings"
 import { createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
-import { deleteCampaign, removeMember, renameMember, subscribeToCampaign, updateCampaign } from "@/network/campaign-storage"
+import { deleteCampaign, removeMember, subscribeToCampaign, updateCampaign } from "@/network/campaign-storage"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../test-utils"
 import { mockNavigate } from "../mocks/router"
 
-const bosCard = { ...createCampaignCharacter(0, { userId: "u2", playerName: "Bo" }), id: "card-bo" }
+const bosCard = { ...createCampaignCharacter(0, "u2"), id: "card-bo" }
 
 /** Owned by the test user, with Bo as a second member. */
 function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
@@ -52,27 +52,6 @@ describe("CampaignSettings", () => {
     expect(screen.getByTestId("back-to-campaign-link")).toHaveAttribute("href", "/campaign/test-id")
   })
 
-  describe("renaming yourself", () => {
-    it("saves your new name", async () => {
-      renderSettings()
-
-      fireEvent.input(screen.getByTestId("campaign-member-name-input"), { target: { value: " Annie " } })
-      fireEvent.click(screen.getByTestId("campaign-member-name-save"))
-
-      await waitFor(() => expect(renameMember).toHaveBeenCalledWith("test-id", "test-user", "Annie"))
-    })
-
-    it("needs a name", () => {
-      renderSettings()
-
-      fireEvent.input(screen.getByTestId("campaign-member-name-input"), { target: { value: "  " } })
-      fireEvent.click(screen.getByTestId("campaign-member-name-save"))
-
-      expect(screen.getByTestId("campaign-member-name-input")).toHaveAttribute("aria-invalid", "true")
-      expect(renameMember).not.toHaveBeenCalled()
-    })
-  })
-
   describe("as the owner", () => {
     it("deletes the campaign and goes home", async () => {
       renderSettings()
@@ -93,7 +72,7 @@ describe("CampaignSettings", () => {
     })
 
     it("leaves, taking their character cards, and goes home", async () => {
-      const mine = { ...createCampaignCharacter(1, { userId: "test-user" }), id: "card-ann" }
+      const mine = { ...createCampaignCharacter(1, "test-user"), id: "card-ann" }
       renderSettings({ ...asPlayer(), characters: { [bosCard.id]: bosCard, [mine.id]: mine } })
 
       confirmClick(screen.getByTestId("leave-campaign-button"))
@@ -134,7 +113,6 @@ describe("CampaignSettings", () => {
       renderSettings()
 
       expect(screen.getByTestId("campaign-settings-offline")).toBeInTheDocument()
-      expect(screen.getByTestId("campaign-member-name-input")).toBeDisabled()
       expect(screen.getByTestId("delete-campaign-button")).toBeDisabled()
       expect(screen.queryByTestId("add-tab-button")).not.toBeInTheDocument()
     })

@@ -151,7 +151,7 @@ test.describe("Campaigns", () => {
   test("@mobile resetting initiative adds each player's character", async ({ page }, testInfo) => {
     const owner = await createUser(testInfo, "owner")
     const id = await seedCampaign([{ user: owner, name: "Ann" }], {
-      characters: { p1: { ...blankCharacter, id: "p1", order: 0, playerName: "Ann", characterName: "Tordek" } },
+      characters: { p1: { ...blankCharacter, id: "p1", order: 0, userId: owner.uid, characterName: "Tordek" } },
       initiative: { entries: { old: { id: "old", order: 0, name: "Goblin", initiative: 12, campaignCharacterId: null } }, savedNames: ["Goblin"] },
     })
     await signIn(page, owner)
@@ -206,7 +206,7 @@ test.describe("Campaigns", () => {
     const leaver = await createUser(testInfo, "leaver")
     const removed = await createUser(testInfo, "removed")
     const id = await seedCampaign([{ user: owner, name: "Ann" }, { user: leaver, name: "Bo" }, { user: removed, name: "Cy" }], {
-      characters: { bo: { ...blankCharacter, id: "bo", order: 0, userId: leaver.uid, playerName: "Bo" } },
+      characters: { bo: { ...blankCharacter, id: "bo", order: 0, userId: leaver.uid, characterName: "Sildar" } },
     })
     const leaving = await secondPlayer(browser, testInfo, leaver)
     const removing = await secondPlayer(browser, testInfo, removed)

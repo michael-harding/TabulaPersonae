@@ -2,7 +2,7 @@ import { unlinkCharacterFromCampaigns, unlinkChanges } from "@/lib/campaign-link
 import { createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
 import { getMyCampaigns, updateCampaign } from "@/network/campaign-storage"
 
-const card = (id: string, userId: string, characterId: string | null) => ({ ...createCampaignCharacter(0, { userId, characterId, characterIsPublic: true, characterName: "Tordek" }), id })
+const card = (id: string, userId: string, characterId: string | null) => ({ ...createCampaignCharacter(0, userId, { characterId, characterIsPublic: true, characterName: "Tordek" }), id })
 
 function campaignWith(id: string, ...cards: ReturnType<typeof card>[]): Campaign {
   return { ...createDefaultCampaign("test-user", "Ann"), id, characters: Object.fromEntries(cards.map((c) => [c.id, c])) }
