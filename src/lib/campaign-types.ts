@@ -5,8 +5,8 @@ import { parseTabConfig, type UserTabConfig } from '@/lib/tab-config-types'
 /** Accounts that can open the campaign, the owner included. */
 export const CAMPAIGN_MAX_MEMBERS = 20
 /**
- * Character cards. Higher than the member limit because a member may add several characters, and cards can be
- * added for players who don't use the app. Bounds the document's size as much as anything.
+ * Character cards. Higher than the member limit because a member may add several, such as one for a player who
+ * doesn't use the app. Bounds the document's size as much as anything.
  */
 export const CAMPAIGN_MAX_CHARACTERS = 40
 export const CAMPAIGN_NAME_MAX_LENGTH = 100
@@ -69,15 +69,14 @@ export interface CampaignEntry extends Ordered {
 export type CampaignEntryKind = 'links' | 'npcs' | 'locations'
 
 /**
- * A character card. One linked to a character shows a copy of that character's details, refreshed by the character's
- * owner: other members can't read a private character.
+ * A character card, belonging to the member who added it, whose name in the campaign it shows as the player's. One
+ * linked to a character shows a copy of that character's details, refreshed by the character's owner: other members
+ * can't read a private character.
  */
 export interface CampaignCharacter extends Ordered {
-  // null: a card for someone who doesn't use the app, or isn't a member
-  userId: string | null
+  userId: string
   // null: the card isn't linked to a character
   characterId: string | null
-  playerName: string
   characterName: string
   className: string
   subclass: string
@@ -87,7 +86,6 @@ export interface CampaignCharacter extends Ordered {
   backstoryUrl: string
   characterSheetUrl: string
   portraitUrl: string
-  discordName: string
   /** Only for a linked character: links to its sheet and backstory are shown only when it is shared. */
   characterIsPublic: boolean
 }
@@ -155,14 +153,17 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
   }
 }
 
-/** A blank card, with the fields given. */
-export function createCampaignCharacter(order: number, fields: Partial<Omit<CampaignCharacter, 'id' | 'order'>> = {}): CampaignCharacter {
+/** A blank card of the member's, with the fields given. */
+export function createCampaignCharacter(
+  order: number,
+  userId: string,
+  fields: Partial<Omit<CampaignCharacter, 'id' | 'order' | 'userId'>> = {},
+): CampaignCharacter {
   return {
     id: crypto.randomUUID(),
     order,
-    userId: null,
+    userId,
     characterId: null,
-    playerName: '',
     characterName: '',
     className: '',
     subclass: '',
@@ -171,7 +172,6 @@ export function createCampaignCharacter(order: number, fields: Partial<Omit<Camp
     backstoryUrl: '',
     characterSheetUrl: '',
     portraitUrl: '',
-    discordName: '',
     characterIsPublic: false,
     ...fields,
   }
@@ -298,9 +298,8 @@ function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {
   return {
     id,
     order: numberOrNull(raw.order) ?? 0,
-    userId: typeof raw.userId === 'string' ? raw.userId : null,
+    userId: text(raw.userId),
     characterId: typeof raw.characterId === 'string' ? raw.characterId : null,
-    playerName: text(raw.playerName),
     characterName: text(raw.characterName),
     className: text(raw.className),
     subclass: text(raw.subclass),
@@ -309,7 +308,6 @@ function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {
     backstoryUrl: text(raw.backstoryUrl),
     characterSheetUrl: text(raw.characterSheetUrl),
     portraitUrl: text(raw.portraitUrl),
-    discordName: text(raw.discordName),
     characterIsPublic: raw.characterIsPublic === true,
   }
 }

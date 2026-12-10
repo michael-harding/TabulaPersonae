@@ -274,7 +274,7 @@ export async function removeMember(id: string, userId: string): Promise<boolean>
   }
 }
 
-/** Only a member's own name: the rules refuse a change to anyone else's. */
+/** Only a member's own name, copied from their display name: the rules refuse a change to anyone else's. */
 export async function renameMember(id: string, userId: string, displayName: string): Promise<boolean> {
   return updateCampaign(id, [{ path: ['members', userId, 'displayName'], value: displayName }])
 }

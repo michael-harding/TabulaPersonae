@@ -37,11 +37,11 @@ export function byInitiative(rows: readonly InitiativeEntry[]): InitiativeEntry[
     .map(({ row }) => row)
 }
 
-/** A row for each player card with a character, as a fight starts. */
+/** A row for each named character card, as a fight starts. */
 export function resetEntries(campaign: Campaign): Record<string, InitiativeEntry> {
   const rows = sortedEntries(campaign.characters)
-    .filter((player) => player.characterName.trim() !== "")
-    .map((player, order): InitiativeEntry => ({ id: crypto.randomUUID(), order, name: player.characterName, initiative: null, campaignCharacterId: player.id }))
+    .filter((card) => card.characterName.trim() !== "")
+    .map((card, order): InitiativeEntry => ({ id: crypto.randomUUID(), order, name: card.characterName, initiative: null, campaignCharacterId: card.id }))
   return Object.fromEntries(rows.map((row) => [row.id, row]))
 }
 

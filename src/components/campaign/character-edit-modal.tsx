@@ -23,7 +23,7 @@ export function characterFields(card: CampaignCharacter): CharacterFields {
 const NO_CHARACTER = ""
 const MAX_LEVEL = 30
 
-type TextField = "playerName" | "discordName" | "characterName" | "className" | "subclass" | "background" | "portraitUrl" | "characterSheetUrl" | "backstoryUrl"
+type TextField = "characterName" | "className" | "subclass" | "background" | "portraitUrl" | "characterSheetUrl" | "backstoryUrl"
 
 // The fields of a card typed in by hand; a linked card takes them from its character
 const MANUAL_FIELDS: { field: TextField; label: string; type?: "url" }[] = [
@@ -49,7 +49,6 @@ interface CharacterFormProps {
   initial: CharacterFields
   /** The user's own characters, to link. Empty when the card is someone else's. */
   characters: readonly Character[]
-  userId: string
   onSave: (fields: CharacterFields) => void
   onCancel: () => void
 }
@@ -79,7 +78,7 @@ function CharacterForm(props: CharacterFormProps) {
       setFields((prev) => ({ ...prev, characterId: null, characterIsPublic: false }))
       return
     }
-    setFields((prev) => ({ ...prev, ...characterSnapshot(character), characterId: character.id, userId: props.userId }))
+    setFields((prev) => ({ ...prev, ...characterSnapshot(character), characterId: character.id }))
     setLevel(String(character.level))
   }
 
@@ -111,14 +110,6 @@ function CharacterForm(props: CharacterFormProps) {
           </Select>
         </div>
       </Show>
-      <div class="space-y-1">
-        <Label for={fieldId("playerName")}>Player Name</Label>
-        <Input id={fieldId("playerName")} data-test="campaign-character-player-name-input" value={fields().playerName} onInput={(e) => set("playerName", e.currentTarget.value)} />
-      </div>
-      <div class="space-y-1">
-        <Label for={fieldId("discordName")}>Discord Name</Label>
-        <Input id={fieldId("discordName")} data-test="campaign-character-discord-input" value={fields().discordName} onInput={(e) => set("discordName", e.currentTarget.value)} />
-      </div>
       <Show
         when={!linked()}
         fallback={
@@ -196,7 +187,7 @@ export function CharacterEditModal(props: CharacterEditModalProps) {
         <Show when={props.open && props.card} keyed>
           {(card) => {
             // Only the card's own player can link it to their character, or change which
-            const canLink = () => card.fields.userId == null || card.fields.userId === props.userId
+            const canLink = () => card.fields.userId === props.userId
             return (
               <>
                 <ModalHeader>
@@ -205,7 +196,6 @@ export function CharacterEditModal(props: CharacterEditModalProps) {
                 <CharacterForm
                   initial={card.fields}
                   characters={canLink() ? props.characters : []}
-                  userId={props.userId}
                   onSave={props.onSave}
                   onCancel={props.onCancel}
                 />

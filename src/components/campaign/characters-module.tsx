@@ -3,7 +3,6 @@ import { Dynamic } from "solid-js/web"
 import Pencil from "lucide-solid/icons/pencil"
 import Plus from "lucide-solid/icons/plus"
 import Trash2 from "lucide-solid/icons/trash-2"
-import UserRound from "lucide-solid/icons/user-round"
 import Swords from "lucide-solid/icons/swords"
 
 import { useMyCharacters } from "@/hooks/use-my-characters"
@@ -12,7 +11,6 @@ import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MAX_CHARACTERS, createCampaignCharacter, nextOrder, sortedEntries, type CampaignCharacter } from "@/lib/campaign-types"
 import { publicSheetPath } from "@/lib/module-registry"
 import { useReadOnly } from "@/lib/read-only-context"
-import { useUserProfile } from "@/lib/user-profile-context"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -35,10 +33,10 @@ function classLine(card: CampaignCharacter): string {
   return [className, card.level != null && `Level ${card.level}`, card.background].filter(Boolean).join(" · ")
 }
 
-function CharacterCard(props: { card: CampaignCharacter; onEdit: () => void; onDelete: () => void }) {
+function CharacterCard(props: { card: CampaignCharacter; playerName: string; onEdit: () => void; onDelete: () => void }) {
   const isReadOnly = useReadOnly()
   const links = () => sheetLinks(props.card)
-  const subject = () => props.card.characterName || props.card.playerName || "character"
+  const subject = () => props.card.characterName || props.playerName || "character"
   // Removing a linked card leaves the character itself alone, which "Delete" would suggest otherwise
   const linked = () => props.card.characterId != null
 
@@ -57,14 +55,14 @@ function CharacterCard(props: { card: CampaignCharacter; onEdit: () => void; onD
             <Show when={props.card.characterName}>
               <h2 data-test={`campaign-character-name-${props.card.id}`} class="font-semibold">{props.card.characterName}</h2>
             </Show>
-            <Show when={props.card.playerName}>
+            <Show when={props.playerName}>
               {/* A smaller heading than the character's, under it */}
               <Dynamic
                 component={props.card.characterName ? "h3" : "h2"}
                 data-test={`campaign-character-player-name-${props.card.id}`}
                 class={props.card.characterName ? "text-sm text-muted-foreground" : "font-semibold"}
               >
-                {props.card.playerName}
+                {props.playerName}
               </Dynamic>
             </Show>
           </div>
@@ -99,9 +97,6 @@ function CharacterCard(props: { card: CampaignCharacter; onEdit: () => void; onD
         <Show when={classLine(props.card)}>
           {(line) => <p data-test={`campaign-character-class-${props.card.id}`} class="text-sm">{line()}</p>}
         </Show>
-        <Show when={props.card.discordName}>
-          <p data-test={`campaign-character-discord-${props.card.id}`} class="text-sm text-muted-foreground">Discord: {props.card.discordName}</p>
-        </Show>
         <Show when={links().sheet || links().backstory}>
           <div class="flex flex-wrap gap-x-4 text-sm">
             <Show when={links().sheet}>
@@ -121,7 +116,6 @@ export function CharactersModule() {
   const { update } = useCampaign()
   const campaign = useLoadedCampaign()
   const { user } = useAuth()
-  const { displayName } = useUserProfile()
   const isReadOnly = useReadOnly()
   const characters = useMyCharacters()
   const cards = () => sortedEntries(campaign().characters)
@@ -130,7 +124,7 @@ export function CharactersModule() {
   // null: the modal is closed. `id` is null for a new card.
   const [editing, setEditing] = createSignal<{ id: string | null; fields: CharacterFields } | null>(null)
 
-  const openAdd = (fields: Partial<CharacterFields> = {}) => setEditing({ id: null, fields: characterFields(createCampaignCharacter(0, fields)) })
+  const openAdd = () => setEditing({ id: null, fields: characterFields(createCampaignCharacter(0, userId())) })
   const openEdit = (card: CampaignCharacter) => setEditing({ id: card.id, fields: characterFields(card) })
 
   const save = (fields: CharacterFields) => {
@@ -139,7 +133,7 @@ export function CharactersModule() {
     const existing = current.id == null ? null : campaign().characters[current.id]
     const card: CampaignCharacter = existing != null
       ? { ...existing, ...fields }
-      : { ...createCampaignCharacter(nextOrder(campaign().characters)), ...fields }
+      : { ...createCampaignCharacter(nextOrder(campaign().characters), userId()), ...fields }
     void update([{ path: ["characters", card.id], value: card }])
     setEditing(null)
   }
@@ -153,17 +147,10 @@ export function CharactersModule() {
             Characters
           </span>
           <Show when={!isReadOnly()}>
-            <div class="flex flex-wrap gap-2">
-              <Button data-test="characters-add-mine" variant="outline" size="sm" class="gap-1" disabled={full()}
-                onClick={() => openAdd({ userId: userId(), playerName: displayName() ?? "" })}>
-                <UserRound class="h-3 w-3" aria-hidden="true" />
-                Add My Character
-              </Button>
-              <Button data-test="characters-add" variant="outline" size="sm" class="gap-1" disabled={full()} onClick={() => openAdd()}>
-                <Plus class="h-3 w-3" aria-hidden="true" />
-                Add Character
-              </Button>
-            </div>
+            <Button data-test="characters-add" variant="outline" size="sm" class="gap-1" disabled={full()} onClick={openAdd}>
+              <Plus class="h-3 w-3" aria-hidden="true" />
+              Add Character
+            </Button>
           </Show>
         </CardTitle>
       </CardHeader>
@@ -176,6 +163,7 @@ export function CharactersModule() {
             {(card) => (
               <CharacterCard
                 card={card}
+                playerName={campaign().members[card.userId]?.displayName ?? ""}
                 onEdit={() => openEdit(card)}
                 onDelete={() => void update([{ path: ["characters", card.id], remove: true }])}
               />
