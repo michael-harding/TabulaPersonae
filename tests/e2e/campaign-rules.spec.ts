@@ -186,12 +186,13 @@ test.describe("Campaign storage rules", () => {
     expect(await updateDocAs(newcomer.idToken, `campaigns/${id}`, join(newcomer))).toBe(403)
   })
 
-  test("let a member replace an invite only once it has expired", async ({}, testInfo) => {
+  test("let a player replace an invite only once it has expired", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
     const player = await member(testInfo, "player")
+    const other = await member(testInfo, "other")
     const stranger = await member(testInfo, "stranger")
-    const current = await seedCampaign([owner, player])
-    const expired = await seedCampaign([owner, player], { invite: inviteMadeDaysAgo(15) })
+    const current = await seedCampaign([owner, player, other])
+    const expired = await seedCampaign([owner, player, other], { invite: inviteMadeDaysAgo(15) })
 
     // Cutting short a link the others may have shared
     expect(await updateDocAs(player.idToken, `campaigns/${current}`, renew())).toBe(403)
@@ -206,7 +207,20 @@ test.describe("Campaign storage rules", () => {
     expect(await updateDocAs(player.idToken, `campaigns/${expired}`, renew())).toBe(200)
     expect(await readDoc(`campaigns/${expired}`)).toMatchObject({ invite: { token: NEW_TOKEN } })
     // The other member's renewal, a moment later, finds it valid again
-    expect(await updateDocAs(owner.idToken, `campaigns/${expired}`, renew(TOKEN.replace(/1/g, "3")))).toBe(403)
+    expect(await updateDocAs(other.idToken, `campaigns/${expired}`, renew(TOKEN.replace(/1/g, "3")))).toBe(403)
+  })
+
+  test("let the owner replace a valid invite, so the old one no longer lets anyone join", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const newcomer = await member(testInfo, "newcomer")
+    const id = await seedCampaign([owner])
+
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, renew(TOKEN))).toBe(403)
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, [...renew(), { path: ["name"], value: "Renamed" }])).toBe(403)
+
+    expect(await updateDocAs(owner.idToken, `campaigns/${id}`, renew())).toBe(200)
+    expect(await updateDocAs(newcomer.idToken, `campaigns/${id}`, join(newcomer))).toBe(403)
+    expect(await updateDocAs(newcomer.idToken, `campaigns/${id}`, join(newcomer, "Newcomer", NEW_TOKEN))).toBe(200)
   })
 
   test("refuse a join to a campaign that doesn't exist", async ({}, testInfo) => {

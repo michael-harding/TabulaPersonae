@@ -2,7 +2,7 @@ import { axe } from "vitest-axe"
 
 import { PlayersModule } from "@/components/campaign/players-module"
 import { CAMPAIGN_INVITE_DAYS, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
-import { removeMember, updateCampaign } from "@/network/campaign-storage"
+import { removeMember, renewInvite, updateCampaign } from "@/network/campaign-storage"
 
 import { screen, within, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
@@ -70,6 +70,27 @@ describe("PlayersModule", () => {
       renderPlayers(asPlayer())
 
       expect(screen.getByTestId("campaign-invite-url-input")).toBeInTheDocument()
+    })
+
+    it("can be refreshed by the owner while still valid", async () => {
+      renderPlayers()
+
+      confirmClick(screen.getByTestId("campaign-invite-refresh"))
+
+      await waitFor(() => expect(renewInvite).toHaveBeenCalledWith("camp-1", { token: expect.any(String), createdAt: null }))
+      expect(vi.mocked(renewInvite).mock.calls[0][1].token).not.toBe("token-1")
+    })
+
+    it("can't be refreshed by a player", () => {
+      renderPlayers(asPlayer())
+
+      expect(screen.queryByTestId("campaign-invite-refresh")).not.toBeInTheDocument()
+    })
+
+    it("can't be refreshed when read-only", () => {
+      renderPlayers(campaignWith(), { readOnly: true })
+
+      expect(screen.queryByTestId("campaign-invite-refresh")).not.toBeInTheDocument()
     })
   })
 

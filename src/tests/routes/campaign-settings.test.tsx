@@ -1,4 +1,4 @@
-vi.mock("@/lib/theme", () => ({ theme: () => "system", setTheme: vi.fn() }))
+vi.mock("@/lib/theme", () => ({ theme: () => "system", setTheme: vi.fn(), setSheetTone: vi.fn() }))
 vi.mock("@/hooks/use-toast", async () => (await import("../mocks/toast")).toastModuleMock)
 
 const online = vi.hoisted(() => ({ value: null as null | (() => boolean) }))
@@ -104,6 +104,54 @@ describe("CampaignSettings", () => {
     expect(change).toHaveProperty("value.tabs.1.modules", ["players", "characters", "initiative", "links"])
   })
 
+  describe("colors", () => {
+    it("saves a preset campaign color for everyone", () => {
+      renderSettings()
+
+      fireEvent.click(screen.getByRole("button", { name: "Blue theme color" }))
+
+      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "#3b82f6" }])
+    })
+
+    it("saves a preset background for everyone", () => {
+      renderSettings()
+
+      fireEvent.click(screen.getByRole("button", { name: "Parchment background color" }))
+
+      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "#f8f1e3" }])
+    })
+
+    it("shows the campaign's colors as selected", () => {
+      renderSettings(campaignWith({ sheetColor: "#ef4444", sheetBackground: "#030303" }))
+
+      expect(screen.getByRole("button", { name: "Red theme color" })).toHaveAttribute("aria-pressed", "true")
+      expect(screen.getByRole("button", { name: "Black background color" })).toHaveAttribute("aria-pressed", "true")
+    })
+
+    it("resets each color to the theme's own", () => {
+      renderSettings(campaignWith({ sheetColor: "#ef4444", sheetBackground: "#030303" }))
+
+      fireEvent.click(screen.getByRole("button", { name: "Reset campaign color" }))
+      fireEvent.click(screen.getByRole("button", { name: "Reset background color" }))
+
+      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "" }])
+      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "" }])
+    })
+
+    it("offers no reset while the campaign has the theme's colors", () => {
+      renderSettings()
+
+      expect(screen.queryByTestId("sheet-color-reset-button")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("sheet-background-reset-button")).not.toBeInTheDocument()
+    })
+
+    it("shows the page in the campaign's colors", () => {
+      renderSettings(campaignWith({ sheetColor: "#ef4444" }))
+
+      expect(document.body).toHaveAttribute("data-sheet-color")
+    })
+  })
+
   describe("offline", () => {
     beforeEach(() => {
       online.value = () => false
@@ -115,6 +163,7 @@ describe("CampaignSettings", () => {
       expect(screen.getByTestId("campaign-settings-offline")).toBeInTheDocument()
       expect(screen.getByTestId("delete-campaign-button")).toBeDisabled()
       expect(screen.queryByTestId("add-tab-button")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("sheet-color-swatches")).not.toBeInTheDocument()
     })
   })
 

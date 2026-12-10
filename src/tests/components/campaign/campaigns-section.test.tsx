@@ -5,6 +5,7 @@ import { axe } from "vitest-axe"
 import { CampaignsSection } from "@/components/campaign/campaigns-section"
 import { useAuth } from "@/lib/auth-context"
 import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
+import { sheetColorShades } from "@/lib/sheet-color"
 import { useUserProfile } from "@/lib/user-profile-context"
 import { createCampaign, deleteCampaign, subscribeToMyCampaigns } from "@/network/campaign-storage"
 
@@ -70,6 +71,14 @@ describe("CampaignsSection", () => {
     renderSection([campaign("a", "Lost Mine", { highlightImageUrl: "https://images.example.com/map.png" })])
 
     expect(screen.getByTestId("campaign-card-image-a")).toHaveAttribute("src", "https://images.example.com/map.png")
+  })
+
+  it("shows each card in its campaign's color", () => {
+    renderSection([campaign("a", "Lost Mine", { sheetColor: "#ef4444" }), campaign("b", "Storm King")])
+
+    expect(screen.getByTestId("campaign-card-a")).toHaveAttribute("data-sheet-color")
+    expect(screen.getByTestId("campaign-card-a").style.getPropertyValue("--sheet-primary-light")).toBe(sheetColorShades("#ef4444")!.light)
+    expect(screen.getByTestId("campaign-card-b")).not.toHaveAttribute("data-sheet-color")
   })
 
   it("lets only the owner delete a campaign", () => {

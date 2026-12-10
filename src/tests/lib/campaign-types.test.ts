@@ -201,6 +201,8 @@ describe("parseCampaign", () => {
       name: "The Lost Mine",
       setting: "",
       highlightImageUrl: "",
+      sheetColor: "",
+      sheetBackground: "",
       invite: { token: "", createdAt: null },
       characters: {},
       links: {},
@@ -210,6 +212,12 @@ describe("parseCampaign", () => {
       initiative: { entries: {}, savedNames: [] },
       tabConfig: DEFAULT_CAMPAIGN_TAB_CONFIG,
     })
+  })
+
+  it("reads the campaign's colors", () => {
+    const campaign = parseCampaign("c1", stored({ sheetColor: "#3b82f6", sheetBackground: "#180f08" }))
+
+    expect(campaign).toMatchObject({ sheetColor: "#3b82f6", sheetBackground: "#180f08" })
   })
 
   it("reads the invite's time from the server timestamp", () => {

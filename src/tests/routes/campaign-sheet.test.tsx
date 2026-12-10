@@ -1,4 +1,4 @@
-vi.mock("@/lib/theme", () => ({ theme: () => "system", setTheme: vi.fn() }))
+vi.mock("@/lib/theme", () => ({ theme: () => "system", setTheme: vi.fn(), setSheetTone: vi.fn() }))
 
 const online = vi.hoisted(() => ({ value: null as null | (() => boolean) }))
 vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value?.() ?? true }))
@@ -8,9 +8,12 @@ import { useSearchParams } from "@solidjs/router"
 
 import CampaignSheetRoute from "@/routes/CampaignSheet"
 import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
+import { sheetBackground } from "@/lib/sheet-background"
+import { sheetColorShades } from "@/lib/sheet-color"
+import { setSheetTone } from "@/lib/theme"
 import { subscribeToCampaign } from "@/network/campaign-storage"
 
-import { render, screen, fireEvent, cleanupPortals } from "../test-utils"
+import { render, screen, fireEvent, cleanup, cleanupPortals } from "../test-utils"
 
 function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
   return { ...createDefaultCampaign("test-user", "Ann"), id: "test-id", name: "Lost Mine", ...overrides }
@@ -104,6 +107,27 @@ describe("CampaignSheet", () => {
     renderSheet()
 
     expect(screen.getByTestId("campaign-offline-banner")).toHaveTextContent("can't be edited")
+  })
+
+  // On <body>, not the sheet's root: popups portaled to <body> (popovers, tooltips) need it too
+  it("gives the page the campaign's colors, and takes them away when it closes", () => {
+    renderSheet(campaignWith({ sheetColor: "#eab308", sheetBackground: "#180f08" }))
+
+    expect(document.body).toHaveAttribute("data-sheet-color")
+    expect(document.body.style.getPropertyValue("--sheet-primary-light")).toBe(sheetColorShades("#eab308")!.light)
+    expect(document.body.style.getPropertyValue("--background")).toBe(sheetBackground("#180f08")!.style["--background"])
+    expect(setSheetTone).toHaveBeenLastCalledWith("dark")
+    cleanup()
+    expect(document.body).not.toHaveAttribute("data-sheet-color")
+    expect(document.body.style.getPropertyValue("--background")).toBe("")
+    expect(setSheetTone).toHaveBeenLastCalledWith(null)
+  })
+
+  it("keeps the theme's own colors when the campaign has none", () => {
+    renderSheet()
+
+    expect(document.body).not.toHaveAttribute("data-sheet-color")
+    expect(document.body.style.getPropertyValue("--background")).toBe("")
   })
 
   it("has no accessibility violations", async () => {
