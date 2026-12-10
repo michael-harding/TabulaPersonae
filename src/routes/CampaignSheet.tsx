@@ -9,6 +9,8 @@ import { useLinkedCharacterRefresh } from "@/hooks/use-linked-character-refresh"
 import { useMyCharacters } from "@/hooks/use-my-characters"
 import { useNoIndex } from "@/hooks/use-no-index"
 import { useOnline } from "@/hooks/use-online"
+import { useSheetBackground } from "@/hooks/use-sheet-background"
+import { useSheetColor } from "@/hooks/use-sheet-color"
 import { CampaignProvider, useCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULE_REGISTRY } from "@/lib/campaign-module-registry"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
@@ -28,6 +30,8 @@ function CampaignSheet() {
   const [searchParams, setSearchParams] = useSearchParams()
   const characters = useMyCharacters()
   useLinkedCharacterRefresh(() => (campaign() == null ? [] : [campaign()!]), characters)
+  useSheetColor(() => campaign()?.sheetColor)
+  useSheetBackground(() => campaign()?.sheetBackground)
 
   const tabs = () => campaign()?.tabConfig.tabs ?? []
   const activeTab = createMemo(() => {

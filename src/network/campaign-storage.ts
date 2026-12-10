@@ -241,8 +241,8 @@ export async function joinCampaign(id: string, userId: string, displayName: stri
 }
 
 /**
- * Replaces an expired invite. The rules refuse it while the current one is still valid, so when two members
- * replace it at once, only the first is kept. False when refused, as the second is.
+ * Replaces an expired invite, or, for the owner, a valid one. The rules refuse a member while the current one is
+ * still valid, so when two members replace it at once, only the first is kept. False when refused, as the second is.
  */
 export async function renewInvite(id: string, invite: CampaignInvite): Promise<boolean> {
   try {

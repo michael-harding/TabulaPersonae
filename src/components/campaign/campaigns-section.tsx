@@ -18,6 +18,7 @@ import {
   type Campaign,
 } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
+import { sheetColorAttributes } from "@/lib/sheet-color"
 import { cn, HOVER_ACCENT } from "@/lib/utils"
 import { createCampaign, deleteCampaign } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
@@ -155,7 +156,7 @@ function CampaignCard(props: { campaign: Campaign }) {
   const playerCount = () => props.campaign.memberIds.length
 
   return (
-    <Card data-test={`campaign-card-${props.campaign.id}`} class="group relative flex overflow-hidden text-left">
+    <Card data-test={`campaign-card-${props.campaign.id}`} class="group relative flex overflow-hidden text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
       <Show when={isOwner()}>
         <ConfirmButton
           data-test={`delete-campaign-button-${props.campaign.id}`}

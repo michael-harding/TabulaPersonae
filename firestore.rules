@@ -104,10 +104,11 @@ service cloud.firestore {
         && validCampaign(request.resource.data);
 
       // Replacing an expired invite. Refused while it is valid, so that of two members replacing it at once only
-      // the first is kept, and nobody can cut short a link the others have shared.
+      // the first is kept, and nobody can cut short a link the others have shared - except the owner, who can
+      // replace a link that has been shared too widely.
       allow update: if isMember(resource.data)
         && changedKeys().hasOnly(['invite', 'updatedAt'])
-        && !inviteUnexpired()
+        && (isOwner() || !inviteUnexpired())
         && request.resource.data.invite.token != resource.data.invite.token
         && request.resource.data.invite.createdAt == request.time
         && validCampaign(request.resource.data);

@@ -1,14 +1,16 @@
 import { createSignal, For, Show } from "solid-js"
 import Crown from "lucide-solid/icons/crown"
+import RefreshCw from "lucide-solid/icons/refresh-cw"
 import UserMinus from "lucide-solid/icons/user-minus"
 import Users from "lucide-solid/icons/users"
 
 import { useAuth } from "@/lib/auth-context"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { removeMemberWithCharacters } from "@/lib/campaign-membership"
-import { CAMPAIGN_INVITE_DAYS, CAMPAIGN_MAX_MEMBERS, inviteExpired, inviteExpiresAt, invitePath, type Campaign, type CampaignMember } from "@/lib/campaign-types"
+import { CAMPAIGN_INVITE_DAYS, CAMPAIGN_MAX_MEMBERS, createInvite, inviteExpired, inviteExpiresAt, invitePath, type Campaign, type CampaignMember } from "@/lib/campaign-types"
 import { useReadOnly } from "@/lib/read-only-context"
 import { notifyIfFailed } from "@/lib/save-feedback"
+import { renewInvite } from "@/network/campaign-storage"
 import { ShareLink } from "@/components/share-link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Chip } from "@/components/ui/chip"
@@ -73,8 +75,18 @@ function formatExpiry(time: number): string {
 }
 
 function InviteLink(props: { campaign: Campaign }) {
+  const { isOwner } = useCampaign()
+  const isReadOnly = useReadOnly()
   const invite = () => props.campaign.invite
   const url = () => `${window.location.origin}${invitePath(props.campaign.id, invite().token)}`
+  const canRefresh = () => isOwner() && !isReadOnly()
+
+  const refresh = () => {
+    void notifyIfFailed(renewInvite(props.campaign.id, createInvite()), {
+      title: "Invite link not refreshed",
+      description: "The old invite link still works.",
+    })
+  }
 
   return (
     <section data-test="campaign-invite" aria-labelledby="campaign-invite-heading" class="space-y-3">
@@ -85,6 +97,7 @@ function InviteLink(props: { campaign: Campaign }) {
       >
         <p class="text-sm text-muted-foreground">
           Anyone signed in with this link can join, up to {CAMPAIGN_MAX_MEMBERS} players. It lasts {CAMPAIGN_INVITE_DAYS} days, and a new one is made when it expires.
+          <Show when={canRefresh()}> If it has been shared too widely, refresh it: the old link stops working, and players who have joined stay.</Show>
         </p>
         <ShareLink
           data-test="campaign-invite-url"
@@ -93,9 +106,17 @@ function InviteLink(props: { campaign: Campaign }) {
           copyLabel="Copy invite link"
           qrAlt="QR code for the invite link"
         />
-        <Show when={inviteExpiresAt(invite())}>
-          {(expiresAt) => <p data-test="campaign-invite-expiry" class="text-sm text-muted-foreground">Expires {formatExpiry(expiresAt())}</p>}
-        </Show>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <Show when={inviteExpiresAt(invite())}>
+            {(expiresAt) => <p data-test="campaign-invite-expiry" class="text-sm text-muted-foreground">Expires {formatExpiry(expiresAt())}</p>}
+          </Show>
+          <Show when={canRefresh()}>
+            <ConfirmButton data-test="campaign-invite-refresh" variant="outline" size="sm" verb="Refresh" subject="invite link" class="ml-auto" onConfirm={refresh}>
+              <RefreshCw class="h-4 w-4" aria-hidden="true" />
+              Refresh link
+            </ConfirmButton>
+          </Show>
+        </div>
       </Show>
     </section>
   )

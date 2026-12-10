@@ -110,6 +110,10 @@ export interface Campaign {
   invite: CampaignInvite
   name: string
   highlightImageUrl: string
+  /** Hex, as a character's sheetColor. Empty: the theme's own. */
+  sheetColor: string
+  /** Hex, as a character's sheetBackground. Empty: the theme's own. */
+  sheetBackground: string
   /** Markdown. */
   setting: string
   tabConfig: CampaignTabConfig
@@ -142,6 +146,8 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     invite: createInvite(),
     name: 'New Campaign',
     highlightImageUrl: '',
+    sheetColor: '',
+    sheetBackground: '',
     setting: '',
     tabConfig: DEFAULT_CAMPAIGN_TAB_CONFIG,
     characters: {},
@@ -357,6 +363,8 @@ export function parseCampaign(id: string, data: unknown): Campaign | null {
     invite: { token: text(invite.token), createdAt: millis(invite.createdAt) },
     name: text(raw.name),
     highlightImageUrl: text(raw.highlightImageUrl),
+    sheetColor: text(raw.sheetColor),
+    sheetBackground: text(raw.sheetBackground),
     setting: text(raw.setting),
     tabConfig: parseTabConfig<CampaignModuleId>(raw.tabConfig, CAMPAIGN_MODULE_IDS) ?? DEFAULT_CAMPAIGN_TAB_CONFIG,
     characters: parseMap(raw.characters, parseCampaignCharacter),

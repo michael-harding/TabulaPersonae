@@ -1,25 +1,18 @@
-import { For, Show, createUniqueId } from "solid-js"
+import { Show, createUniqueId } from "solid-js"
 import Settings2 from "lucide-solid/icons/settings-2"
-import Pipette from "lucide-solid/icons/pipette"
 import Share2 from "lucide-solid/icons/share-2"
 
 import type { Character } from "@/lib/character-types"
 import { Label } from "@/components/ui/label"
 import { SwitchButton } from "@/components/ui/switch-button"
 import { ShareLink } from "@/components/share-link"
+import { SheetColorFields } from "@/components/sheet-color-fields"
 import { useAuth } from "@/lib/auth-context"
-import { SHEET_BACKGROUND_PRESETS } from "@/lib/sheet-background"
-import { normalizeHex, oklchToHex, readableOn, SHEET_COLOR_PRESETS } from "@/lib/sheet-color"
-import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 
 interface SettingsSectionProps {
   character: Character
   onUpdate: (character: Character) => void
 }
-
-const UNSET_CUSTOM_SWATCH = oklchToHex({ l: 0.75, c: 0, h: 0 })
-// A swatch can be any colour, so the ring takes the theme's. Its gap matches the sidebar's background.
-const SELECTED_SWATCH_RING = "0 0 0 2px var(--background), 0 0 0 4px var(--foreground)"
 
 const SECTION = "flex flex-col gap-3 border-t px-4 py-4"
 export const SIDEBAR_HEADING = "flex items-center gap-2 text-sm font-semibold"
@@ -46,106 +39,14 @@ export function SheetSettingsSection(props: SettingsSectionProps) {
         />
       </div>
 
-      <ColorSwatches
-        label="Sheet Color"
-        id="sheet-color"
-        noun="theme color"
-        presets={SHEET_COLOR_PRESETS.map((p) => ({ name: p.name, value: p.value, light: p.light, dark: p.dark }))}
-        value={props.character.sheetColor}
-        customPickerDefault="#6366f1"
-        onChange={(sheetColor) => props.onUpdate({ ...props.character, sheetColor })}
-      />
-
-      <ColorSwatches
-        label="Background Color"
-        id="sheet-background"
-        noun="background color"
-        presets={SHEET_BACKGROUND_PRESETS.map((p) => ({ name: p.name, value: p.value, light: p.value, dark: p.value }))}
-        value={props.character.sheetBackground}
-        customPickerDefault="#ffffff"
-        onChange={(sheetBackground) => props.onUpdate({ ...props.character, sheetBackground })}
+      <SheetColorFields
+        colorLabel="Sheet Color"
+        color={props.character.sheetColor}
+        background={props.character.sheetBackground}
+        onColorChange={(sheetColor) => props.onUpdate({ ...props.character, sheetColor })}
+        onBackgroundChange={(sheetBackground) => props.onUpdate({ ...props.character, sheetBackground })}
       />
     </section>
-  )
-}
-
-interface ColorSwatchesProps {
-  label: string
-  id: string
-  /** Completes each swatch's accessible name: "theme color" gives "Red theme color". */
-  noun: string
-  presets: { name: string; value: string; light: string; dark: string }[]
-  value: string | undefined
-  customPickerDefault: string
-  onChange: (value: string | undefined) => void
-}
-
-function ColorSwatches(props: ColorSwatchesProps) {
-  const selected = () => (props.value == null ? null : normalizeHex(props.value))
-  const isCustom = () => selected() != null && !props.presets.some((p) => p.value === selected())
-  const pipetteColor = () => readableOn(isCustom() ? selected()! : UNSET_CUSTOM_SWATCH)
-
-  return (
-    <div class="flex flex-col gap-1">
-      <Label class="text-sm font-medium">{props.label}</Label>
-      <div data-test={`${props.id}-swatches`} class="flex flex-wrap items-center">
-        <For each={props.presets}>
-          {(preset) => (
-            <button
-              type="button"
-              data-test={`${props.id}-preset-${preset.name.toLowerCase().replace(/\s+/g, "-")}`}
-              aria-label={`${preset.name} ${props.noun}`}
-              aria-pressed={selected() === preset.value}
-              class="w-11 h-11 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => props.onChange(preset.value)}
-            >
-              <span
-                class="w-6 h-6 rounded-full border border-input transition-all bg-[color:var(--swatch-light)] dark:bg-[color:var(--swatch-dark)]"
-                style={{
-                  "--swatch-light": preset.light,
-                  "--swatch-dark": preset.dark,
-                  "box-shadow": selected() === preset.value ? SELECTED_SWATCH_RING : "none",
-                }}
-              />
-            </button>
-          )}
-        </For>
-
-        <label
-          class="w-11 h-11 flex items-center justify-center rounded-full cursor-pointer focus-within:outline-none focus-within:ring-2 focus-within:ring-ring"
-        >
-          <span
-            class="relative w-6 h-6 rounded-full border border-input transition-all flex items-center justify-center overflow-hidden"
-            style={{
-              "background-color": isCustom() ? selected()! : UNSET_CUSTOM_SWATCH,
-              "box-shadow": isCustom() ? SELECTED_SWATCH_RING : "none",
-            }}
-          >
-            <input
-              type="color"
-              data-test={`${props.id}-custom-input`}
-              aria-label={isCustom() ? `Custom ${props.noun}, selected` : `Custom ${props.noun}`}
-              value={isCustom() ? selected()! : props.customPickerDefault}
-              onInput={(e) => props.onChange(e.currentTarget.value)}
-              class="absolute inset-0 w-full h-full cursor-pointer border-none p-0 opacity-0"
-            />
-            <Pipette class="h-3 w-3 pointer-events-none" style={{ color: pipetteColor() }} aria-hidden="true" />
-          </span>
-        </label>
-
-        <Show when={props.value}>
-          <button
-            type="button"
-            data-test={`${props.id}-reset-button`}
-            aria-label={`Reset ${props.label.toLowerCase()}`}
-            class={cn(TOUCH_TARGET_BOX, "px-1 text-xs text-muted-foreground hover:text-foreground transition-colors underline-offset-2 hover:underline")}
-            onClick={() => props.onChange(undefined)}
-          >
-            Reset
-          </button>
-        </Show>
-      </div>
-    </div>
   )
 }
 

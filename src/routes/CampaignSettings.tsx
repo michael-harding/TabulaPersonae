@@ -3,12 +3,15 @@ import { A, useNavigate, useParams } from "@solidjs/router"
 import ChevronLeft from "lucide-solid/icons/chevron-left"
 import LayoutPanelTop from "lucide-solid/icons/layout-panel-top"
 import LogOut from "lucide-solid/icons/log-out"
+import Palette from "lucide-solid/icons/palette"
 import Trash2 from "lucide-solid/icons/trash-2"
 
 import { useDocumentTitle } from "@/hooks/use-document-title"
 import { useMyCharacters } from "@/hooks/use-my-characters"
 import { useNoIndex } from "@/hooks/use-no-index"
 import { useOnline } from "@/hooks/use-online"
+import { useSheetBackground } from "@/hooks/use-sheet-background"
+import { useSheetColor } from "@/hooks/use-sheet-color"
 import { useAuth } from "@/lib/auth-context"
 import { CampaignProvider, useCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULES } from "@/lib/campaign-module-registry"
@@ -18,6 +21,7 @@ import { INLINE_LINK_TARGET } from "@/lib/utils"
 import { deleteCampaign } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
 import { SidebarMenu } from "@/components/sidebar-menu"
+import { SheetColorFields } from "@/components/sheet-color-fields"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 import { TabLayoutEditor } from "@/components/tab-layout-editor"
 import { ConfirmButton } from "@/components/ui/confirm-button"
@@ -45,6 +49,8 @@ function CampaignSettings() {
   const online = useOnline()
   const characters = useMyCharacters()
   const [leaving, setLeaving] = createSignal(false)
+  useSheetColor(() => campaign()?.sheetColor)
+  useSheetBackground(() => campaign()?.sheetBackground)
 
   const leave = async () => {
     const c = campaign()
@@ -101,6 +107,20 @@ function CampaignSettings() {
                   tabs={c().tabConfig.tabs}
                   modules={CAMPAIGN_MODULES}
                   onSave={(tabs) => void update([{ path: ["tabConfig"], value: { tabs } }])}
+                />
+              </Show>
+            </Section>
+
+            <Section data-test="campaign-colors-section" title="Colors" icon={<Palette class="h-5 w-5 text-primary" aria-hidden="true" />}>
+              <p class="text-sm text-muted-foreground">The campaign's colors, the same for every player.</p>
+              <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to change the colors.</p>}>
+                <SheetColorFields
+                  colorLabel="Campaign Color"
+                  color={c().sheetColor}
+                  background={c().sheetBackground}
+                  surface="card"
+                  onColorChange={(color) => void update([{ path: ["sheetColor"], value: color ?? "" }])}
+                  onBackgroundChange={(background) => void update([{ path: ["sheetBackground"], value: background ?? "" }])}
                 />
               </Show>
             </Section>
