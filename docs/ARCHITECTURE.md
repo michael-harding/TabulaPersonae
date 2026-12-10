@@ -186,8 +186,8 @@ A campaign is shared by up to 20 signed-in members, where a character has a sing
 
 ### Data model
 
-- **One document per campaign**, `campaigns/{id}`, typed and parsed in `src/lib/campaign-types.ts`. Its session notes are a subcollection, `campaigns/{id}/sessions/{sessionId}`, so that the campaign document stays small while the notes grow.
-- **Collections are maps keyed by id**, each entry with an `order` number: character cards, links, NPCs, locations, party items and initiative rows. Arrays are not used, because Firestore can only replace an array whole.
+- **One document per campaign**, `campaigns/{id}`, typed and parsed in `src/lib/campaign-types.ts`. Its session notes are a subcollection, `campaigns/{id}/sessions/{sessionId}`, so that the campaign document stays small while the notes grow. A session is tagged with NPCs, locations and groups by listing their ids (`npcIds`, `locationIds`, `groupIds`).
+- **Collections are maps keyed by id**, each entry with an `order` number: character cards, links, NPCs, locations, groups, party items and initiative rows. Arrays are not used, because Firestore can only replace an array whole.
 - **Writes are field paths.** `updateCampaign` (`src/network/campaign-storage.ts`) takes a list of changes, each writing one path such as `npcs.<id>` or `inventory.coins.gp`. Two members editing different entries, or different fields of one, never overwrite each other. When two edit the same field, the last write wins. Lists of plain values (saved initiative names) are changed with `arrayUnion`/`arrayRemove`.
 - **Limits** (20 members, 40 character cards, a 100-character name, a 14-day invite) are constants in `campaign-types.ts`, repeated in `firestore.rules`, which enforce them.
 
