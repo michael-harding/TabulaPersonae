@@ -182,7 +182,7 @@ Frontend dependencies are audited with `pnpm audit` before each release. Third-p
 
 ## 10. Campaigns
 
-A campaign is shared by up to 20 signed-in members, where a character has a single owner. Campaigns are private: only members can read one, and its current invite link is the invitation to join.
+A campaign is shared by up to 20 signed-in members, where a character has a single owner. Only members can read a campaign, and its current invite link is the invitation to join. The owner can also share it publicly, which publishes a read-only copy without its membership (see Public sharing).
 
 ### Data model
 
@@ -198,6 +198,15 @@ A campaign is shared by up to 20 signed-in members, where a character has a sing
 - **Joining is blind.** A non-member cannot read the campaign, so the client cannot check it first: `joinCampaign` adds the user to `memberIds` and `members` with `arrayUnion` and lets the rules decide. Rules cannot read a request's parameters, so the joining member's entry carries the token they were given (`inviteToken`), which must match the campaign's unexpired one. A missing campaign, an expired or old token and a full campaign look the same to the user. Without a token in the address, a non-member is told to ask for an invite link. A Firestore listener that was refused permission stops for good, so `CampaignProvider` subscribes again after a join.
 - **Membership changes need a connection.** Joining, leaving, removing a member and deleting a campaign are refused offline and awaited, because a queued write would leave the user believing it had happened. Leaving or removing a member first removes their character cards (`removeMemberWithCharacters`). Deleting removes the sessions and the campaign in one batch.
 
+### Public sharing
+
+Firestore rules can only allow or refuse a whole document, so a campaign document readable by anyone would expose its invite token, the members' display names and their account ids. Sharing therefore publishes a separate copy instead.
+
+- **The owner shares.** Only the owner can change the campaign's `isPublic`. Turning it on writes `publicCampaigns/{id}` in the same batch, holding only `PUBLIC_CAMPAIGN_FIELDS` (`src/lib/campaign-types.ts`): no `ownerId`, `memberIds`, `members` or `invite`, and no `userId` on the character cards. Turning it off deletes the copy in the same batch, and deleting the campaign deletes it too.
+- **Writes keep the copy in step.** While the campaign is shared, `updateCampaign` writes the same changes to the copy in one batch, leaving out member changes and card owners (`publicCopyChanges`). Every caller says whether the campaign is shared (`{ isPublic }`), as it last saw it. If the owner has just stopped sharing, the copy is gone and the batch is refused, so the change is saved to the campaign alone. A change saved just as the owner starts sharing can miss the copy until it is next edited.
+- **Read by link only.** Anyone can read a copy by its id, but nobody can list them, so a campaign is found only through its link, `/share/campaign/{id}`, as a character is through `/share/{id}`. The rules accept a write to the copy only from a member of a campaign that is shared once the batch has been applied, and only with the copy's own fields. A shared campaign's session notes can be read by anyone too.
+- **The public page** (`PublicCampaignSheet`) reads the copy once, and shows it through `PublicCampaignProvider`, read-only. It shows the campaign's own tabs without the modules that `CAMPAIGN_MODULE_PUBLIC_SAFE` leaves out: the Players module, which shows who is in the campaign and the invite link. Character cards show no player name, since names come from the membership. Campaign modules link to their own cards through the context's `pagePath`, so the same links work on both pages.
+
 ### Offline
 
 Firestore's cache shows a campaign that has been opened before. Offline, the whole campaign is read-only (`ReadOnlyProvider` from `canEdit()`), because edits queued on one device would stay unseen by the other members, who could make conflicting ones meanwhile. An autosave pending when the connection drops is flushed first, so no typed text is lost. A campaign that is in neither the cache nor reachable says it can't be loaded offline, rather than offering to join it.
@@ -212,6 +221,8 @@ Each snapshot brings new objects. `CampaignProvider` and `useMyCampaigns` merge 
 
 Members cannot read each other's private characters, so a character card linked to a character holds a copy of what it shows: name, class, subclass, level, background, portrait, and whether the character is shared. Only the character's owner can bring the copy up to date, which their client does, writing only the fields that differ, whenever they have the campaign or the character's Campaigns module open. Links to the character's sheet and backstory are shown only while the character is shared. Deleting a character unlinks it from the owner's campaigns.
 
+A character's shared sheet can't list campaigns, since only members can read them, so the character records the campaigns it is linked in, as `campaignIds`. The owner's client updates it at the same moments as the cards' copies, one campaign at a time with `arrayUnion`/`arrayRemove` (`setCharacterCampaignLink`). Saving the character never writes or deletes the field, so a save from an older copy can't undo it. The shared sheet's Campaigns module reads the public copy of each campaign listed, and shows those that are shared and still have a card linked to the character. The list can still hold campaigns the character has left, or private ones. Their ids let nobody read or join them.
+
 ### Search engines
 
-Campaign pages and shared character pages carry `<meta name="robots" content="noindex, nofollow">` while open (`useNoIndex`), and the server sends the same as an `X-Robots-Tag` header for `/campaign/*` and `/share/*`.
+Campaign pages, shared campaign pages and shared character pages carry `<meta name="robots" content="noindex, nofollow">` while open (`useNoIndex`), and the server sends the same as an `X-Robots-Tag` header for `/campaign/*` and `/share/*`.
