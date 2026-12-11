@@ -80,6 +80,11 @@ export default function PrivacyPolicy() {
           <li>Enforce the Terms of Use</li>
         </ul>
         <p>Personal information is not sold, rented, or shared with third parties for marketing purposes.</p>
+        <p>
+          If content or activity appears to be illegal, the content and related account information
+          may be shared with law enforcement or other appropriate authorities, and information may
+          also be disclosed when required by law.
+        </p>
       </section>
 
       <section class="space-y-2">

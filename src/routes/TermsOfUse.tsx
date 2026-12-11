@@ -108,7 +108,8 @@ export default function TermsOfUse() {
         <h2 class="font-semibold text-base">7. Enforcement</h2>
         <p>
           We may remove or stop sharing any content that breaks these Terms, and may suspend or delete
-          the accounts responsible, with or without notice.
+          the accounts responsible, with or without notice. Content or activity that appears to be
+          illegal may be reported to law enforcement or other appropriate authorities.
         </p>
       </section>
 
