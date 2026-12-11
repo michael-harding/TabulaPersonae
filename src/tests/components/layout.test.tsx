@@ -91,24 +91,32 @@ describe("Layout", () => {
     mockUseAuth.mockReturnValue(createMockAuth())
     render(() => <Layout>{null}</Layout>)
     const footer = within(screen.getByRole("contentinfo"))
-    expect(footer.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms")
-    expect(footer.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy")
+    expect(footer.getByRole("link", { name: "Terms of Use" })).toHaveAttribute("href", "/terms")
+    expect(footer.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy")
   })
 
   it("opens the Terms of Use in a dialog from the footer when signed in", () => {
     render(() => <Layout>{null}</Layout>)
     const footer = within(screen.getByRole("contentinfo"))
-    expect(footer.queryByRole("link", { name: "Terms" })).not.toBeInTheDocument()
-    fireEvent.click(footer.getByRole("button", { name: "Terms" }))
+    expect(footer.queryByRole("link", { name: "Terms of Use" })).not.toBeInTheDocument()
+    fireEvent.click(footer.getByRole("button", { name: "Terms of Use" }))
     const dialog = within(screen.getByRole("dialog", { name: "Terms of Use" }))
     expect(dialog.getByRole("heading", { name: /content standards/i, level: 3 })).toBeInTheDocument()
+  })
+
+  it("opens the policies in dialogs when continuing without an account", () => {
+    mockUseAuth.mockReturnValue(createMockAuth({ skipAuth: () => true }))
+    render(() => <Layout>{null}</Layout>)
+    const footer = within(screen.getByRole("contentinfo"))
+    expect(footer.getByRole("button", { name: "Terms of Use" })).toBeInTheDocument()
+    expect(footer.getByRole("button", { name: "Privacy Policy" })).toBeInTheDocument()
   })
 
   it("opens the Privacy Policy in a dialog from the footer when signed in", () => {
     render(() => <Layout>{null}</Layout>)
     const footer = within(screen.getByRole("contentinfo"))
-    expect(footer.queryByRole("link", { name: "Privacy" })).not.toBeInTheDocument()
-    fireEvent.click(footer.getByRole("button", { name: "Privacy" }))
+    expect(footer.queryByRole("link", { name: "Privacy Policy" })).not.toBeInTheDocument()
+    fireEvent.click(footer.getByRole("button", { name: "Privacy Policy" }))
     const dialog = within(screen.getByRole("dialog", { name: "Privacy Policy" }))
     expect(dialog.getByRole("heading", { name: /content moderation/i, level: 3 })).toBeInTheDocument()
   })

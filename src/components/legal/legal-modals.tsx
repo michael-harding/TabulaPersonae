@@ -9,7 +9,7 @@ const BODY_CLASS = "space-y-6 text-sm text-foreground"
 export function TermsOfUseModal() {
   return (
     <Modal>
-      <ModalTrigger data-test="terms-link" class={TRIGGER_CLASS}>Terms</ModalTrigger>
+      <ModalTrigger data-test="terms-link" class={TRIGGER_CLASS}>Terms of Use</ModalTrigger>
       <ModalContent data-test="terms-dialog" class="max-w-2xl">
         <ModalHeader>
           <ModalTitle>Terms of Use</ModalTitle>
@@ -25,7 +25,7 @@ export function TermsOfUseModal() {
 export function PrivacyPolicyModal() {
   return (
     <Modal>
-      <ModalTrigger data-test="privacy-link" class={TRIGGER_CLASS}>Privacy</ModalTrigger>
+      <ModalTrigger data-test="privacy-link" class={TRIGGER_CLASS}>Privacy Policy</ModalTrigger>
       <ModalContent data-test="privacy-dialog" class="max-w-2xl">
         <ModalHeader>
           <ModalTitle>Privacy Policy</ModalTitle>

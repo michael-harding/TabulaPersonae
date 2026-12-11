@@ -14,7 +14,7 @@ import { PageErrorBoundary } from './page-error-boundary'
 export default function Layout(props: ParentProps) {
   const [syncState, setSyncState] = createSignal<CharacterSyncState>(null)
   const location = useLocation()
-  const { user } = useAuth()
+  const { user, skipAuth } = useAuth()
   let mainRef: HTMLElement | undefined
 
   // Tells screen reader users the page changed (ACCESSIBILITY.md §7). The first run is the initial load,
@@ -39,9 +39,9 @@ export default function Layout(props: ParentProps) {
           <span class="mx-2">·</span>
           <span>AGPLv3</span>
           <span class="mx-2">·</span>
-          {/* Signed in, a modal keeps the user on the page they were using; the pages' Back goes to sign-in */}
+          {/* Past sign-in, a modal keeps the user on the page they were using; the pages' Back goes to sign-in */}
           <Show
-            when={user()}
+            when={user() || skipAuth()}
             fallback={
               <>
                 <A data-test="terms-link" href="/terms" class="underline-offset-4 hover:underline">
@@ -49,7 +49,7 @@ export default function Layout(props: ParentProps) {
                 </A>
                 <span class="mx-2">·</span>
                 <A data-test="privacy-link" href="/privacy" class="underline-offset-4 hover:underline">
-                  Privacy
+                  Privacy Policy
                 </A>
               </>
             }
