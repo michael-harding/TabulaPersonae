@@ -30,10 +30,10 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Campaigns - shared by their members, who are the only ones who can read them. The campaign's invite token is
-    // the invitation: anyone signed in who has it can join while it is unexpired and the campaign has room. Each
-    // kind of change to the membership has its own rule, so that no member can add or remove anyone but
-    // themselves, except the owner removing others.
+    // Campaigns - shared by their members, who are the only ones who can read them (publicCampaigns holds a shared
+    // campaign's public copy). The campaign's invite token is the invitation: anyone signed in who has it can join
+    // while it is unexpired and the campaign has room. Each kind of change to the membership has its own rule, so
+    // that no member can add or remove anyone but themselves, except the owner removing others.
     match /campaigns/{campaignId} {
       function signedIn() {
         return request.auth != null;
@@ -68,7 +68,8 @@ service cloud.firestore {
           && data.characters is map && data.characters.size() <= 40
           && data.invite is map && data.invite.keys().hasOnly(['token', 'createdAt'])
           && data.invite.token is string && data.invite.token.size() >= 32 && data.invite.token.size() <= 64
-          && data.invite.createdAt is timestamp;
+          && data.invite.createdAt is timestamp
+          && (!('isPublic' in data) || data.isPublic is bool);
       }
       // Must match CAMPAIGN_INVITE_DAYS in src/lib/campaign-types.ts
       function inviteUnexpired() {
@@ -98,9 +99,10 @@ service cloud.firestore {
         && request.resource.data.invite.createdAt == request.time
         && validCampaign(request.resource.data);
 
-      // Editing the campaign's content
+      // Editing the campaign's content. Only the owner can share it publicly or stop.
       allow update: if isMember(resource.data)
         && !changedKeys().hasAny(['ownerId', 'createdAt', 'memberIds', 'members', 'invite'])
+        && (isOwner() || !changedKeys().hasAny(['isPublic']))
         && validCampaign(request.resource.data);
 
       // Replacing an expired invite. Refused while it is valid, so that of two members replacing it at once only
@@ -171,9 +173,34 @@ service cloud.firestore {
             && (!('groupIds' in data) || (data.groupIds is list && data.groupIds.size() <= 200));
         }
 
-        allow read, delete: if isMember(parentCampaign());
+        // A shared campaign's notes are public too
+        allow read: if isMember(parentCampaign()) || parentCampaign().get('isPublic', false) == true;
+        allow delete: if isMember(parentCampaign());
         allow create, update: if isMember(parentCampaign()) && validSession(request.resource.data);
       }
+    }
+
+    // A shared campaign's public copy: its content, without who is in it, whose each character card is, or how to join
+    // it. Anyone can read one by its id, but nobody can list them, so that a campaign is found only through its link.
+    // Members keep it in step with the campaign by writing both in one batch, which is why it is checked against the
+    // campaign as the batch leaves it.
+    match /publicCampaigns/{campaignId} {
+      function campaignAfter() {
+        return getAfter(/databases/$(database)/documents/campaigns/$(campaignId)).data;
+      }
+
+      allow get: if true;
+
+      allow create, update: if request.auth != null
+        && request.auth.uid in campaignAfter().memberIds
+        && campaignAfter().get('isPublic', false) == true
+        // Must match PUBLIC_CAMPAIGN_FIELDS in src/lib/campaign-types.ts
+        && request.resource.data.keys().hasOnly(['name', 'highlightImageUrl', 'sheetColor', 'sheetBackground', 'setting',
+          'tabConfig', 'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative', 'updatedAt']);
+
+      // The owner stopping sharing, or deleting the campaign
+      allow delete: if request.auth != null
+        && get(/databases/$(database)/documents/campaigns/$(campaignId)).data.ownerId == request.auth.uid;
     }
   }
 }
