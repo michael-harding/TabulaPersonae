@@ -3,12 +3,11 @@ import type { ParentProps } from 'solid-js'
 import { useLocation } from '@solidjs/router'
 
 import { SyncContext, type CharacterSyncState } from '@/lib/sync-context'
+import { REPOSITORY_URL } from '@/lib/utils'
 
 import { AttributionModal } from './attribution-modal'
 import { OfflineIndicator } from './offline-indicator'
 import { PageErrorBoundary } from './page-error-boundary'
-
-const REPOSITORY_URL = 'https://github.com/michael-harding/TabulaPersonae'
 
 export default function Layout(props: ParentProps) {
   const [syncState, setSyncState] = createSignal<CharacterSyncState>(null)

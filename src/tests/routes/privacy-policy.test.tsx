@@ -33,6 +33,19 @@ describe("PrivacyPolicy page", () => {
     expect(screen.getByRole("heading", { name: /information collected for account holders/i })).toBeInTheDocument()
     expect(screen.getByText(/all character data is stored exclusively in your browser's local storage/i)).toBeInTheDocument()
   })
+
+  it("discloses possible automated and AI moderation", () => {
+    render(() => <PrivacyPolicy />)
+    expect(screen.getByRole("heading", { name: /content moderation/i })).toBeInTheDocument()
+    expect(screen.getByText(/may use automated tools, including AI-based moderation services/i)).toBeInTheDocument()
+  })
+
+  it("sends questions to the repository's GitHub issues in a new tab", () => {
+    render(() => <PrivacyPolicy />)
+    const link = screen.getByRole("link", { name: /opening an issue on github/i })
+    expect(link).toHaveAttribute("href", "https://github.com/michael-harding/TabulaPersonae/issues")
+    expect(link).toHaveAttribute("target", "_blank")
+  })
 })
 
 describe("PrivacyPolicy page — accessibility", () => {
