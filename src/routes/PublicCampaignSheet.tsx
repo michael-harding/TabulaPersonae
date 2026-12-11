@@ -11,6 +11,7 @@ import { PublicCampaignProvider } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULE_REGISTRY } from "@/lib/campaign-module-registry"
 import { publicCampaignTabs, type Campaign } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
+import { hashTargetId } from "@/lib/url-utils"
 import { getPublicCampaign } from "@/network/campaign-storage"
 import { Chip } from "@/components/ui/chip"
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "@/components/ui/tabs"
@@ -42,7 +43,7 @@ function PublicCampaign(props: { campaign: Campaign }) {
   // A link to a card (#npcs-<id>) can name another tab, whose content renders only once it is active
   createEffect(on([activeTab, () => location.hash], ([, hash]) => {
     if (!hash) return
-    requestAnimationFrame(() => document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: "start" }))
+    requestAnimationFrame(() => document.getElementById(hashTargetId(hash))?.scrollIntoView({ block: "start" }))
   }))
 
   return (

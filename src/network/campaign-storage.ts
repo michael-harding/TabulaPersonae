@@ -22,6 +22,7 @@ import {
 
 import {
   inviteExpired,
+  millis,
   parseCampaign,
   parseCampaignSession,
   parsePublicCampaign,
@@ -290,6 +291,26 @@ export async function setCampaignPublic(campaign: Campaign, isPublic: boolean): 
   }
 }
 
+/**
+ * Rewrites a shared campaign's public copy from the server's campaign, for any member. Edits made while a member
+ * hadn't yet heard that sharing was on reach only the campaign, and this is what brings them to the copy. Does
+ * nothing for a campaign that isn't shared. Resolves only once the server has answered.
+ */
+export async function syncPublicCopy(id: string): Promise<boolean> {
+  try {
+    await runTransaction(getDb(), async (transaction) => {
+      const snap = await transaction.get(campaignRef(id))
+      const campaign = snap.exists() ? parseCampaign(snap.id, snap.data()) : null
+      if (campaign?.isPublic !== true) return
+      transaction.set(publicCampaignRef(id), { ...storable(publicCampaignData(campaign)) as object, updatedAt: serverTimestamp() })
+    })
+    return true
+  } catch (error) {
+    if (!isRefusal(error)) console.error('Failed to sync public campaign:', id, error)
+    return false
+  }
+}
+
 /** A shared campaign's public copy, for anyone. Null when it isn't shared, or couldn't be read. */
 export async function getPublicCampaign(id: string): Promise<Campaign | null> {
   try {
@@ -396,16 +417,24 @@ const BATCH_LIMIT = 500
 
 /**
  * Deletes the sessions and any public copy with the campaign, the campaign last: once it is gone, the rules let nobody
- * delete what is left. Fewer than a batch's worth go in one batch with the campaign, so that a failure leaves everything in place.
- * More go in batches before it, and a failure part way leaves the campaign, so that deleting it again finishes the job.
+ * delete what is left. The public copy always goes in the campaign's batch, so that a shared campaign never outlives
+ * its copy. When the sessions fit in that batch too, a failure leaves everything in place. More go in batches before
+ * it, and a failure part way leaves the campaign, so that deleting it again finishes the job.
  */
 export async function deleteCampaign(id: string): Promise<boolean> {
   try {
     const sessions = (await getDocs(sessionsRef(id))).docs.map((session) => session.ref)
-    const refs = [...sessions, publicCampaignRef(id), campaignRef(id)]
-    for (let start = 0; start < refs.length; start += BATCH_LIMIT) {
+    const last = [publicCampaignRef(id), campaignRef(id)]
+    const batches = []
+    if (sessions.length + last.length <= BATCH_LIMIT) {
+      batches.push([...sessions, ...last])
+    } else {
+      for (let start = 0; start < sessions.length; start += BATCH_LIMIT) batches.push(sessions.slice(start, start + BATCH_LIMIT))
+      batches.push(last)
+    }
+    for (const refs of batches) {
       const batch = writeBatch(getDb())
-      refs.slice(start, start + BATCH_LIMIT).forEach((ref) => batch.delete(ref))
+      refs.forEach((ref) => batch.delete(ref))
       await batch.commit()
     }
     return true
@@ -415,17 +444,20 @@ export async function deleteCampaign(id: string): Promise<boolean> {
   }
 }
 
-/** Newest first. */
+/** Newest first: by date, then by when each was added, those from before that was kept first. */
 export function subscribeToSessions(campaignId: string, callback: (sessions: CampaignSession[]) => void): () => void {
   try {
     return onSnapshot(
       sessionsRef(campaignId),
       (snap) => {
-        const sessions: CampaignSession[] = []
+        const sessions: { session: CampaignSession; createdAt: number }[] = []
         snap.forEach((item) => {
-          sessions.push(parseCampaignSession(item.id, item.data()))
+          // estimate: a session just added here has no server time yet, and would otherwise sort as the oldest
+          const data = item.data({ serverTimestamps: 'estimate' })
+          sessions.push({ session: parseCampaignSession(item.id, data), createdAt: millis(data.createdAt) ?? 0 })
         })
-        callback(sessions.sort((a, b) => b.date.localeCompare(a.date) || b.title.localeCompare(a.title)))
+        sessions.sort((a, b) => b.session.date.localeCompare(a.session.date) || b.createdAt - a.createdAt)
+        callback(sessions.map(({ session }) => session))
       },
       (error) => console.error('Failed to read session notes:', campaignId, error),
     )
@@ -435,18 +467,37 @@ export function subscribeToSessions(campaignId: string, callback: (sessions: Cam
   }
 }
 
-/** Merges: fields left out keep their saved values. */
+export async function createSession(campaignId: string, session: CampaignSession): Promise<boolean> {
+  try {
+    const fields = Object.entries(storable(session) as object).filter(([key]) => key !== 'id')
+    await setDoc(doc(sessionsRef(campaignId), session.id), {
+      ...Object.fromEntries(fields),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+    return true
+  } catch (error) {
+    console.error('Failed to add session notes:', campaignId, session.id, error)
+    return false
+  }
+}
+
+/**
+ * Fields left out keep their saved values. Refused once the session has been deleted, so that an edit saved late,
+ * as when another player deletes it mid-edit, never brings it back.
+ */
 export async function saveSession(
   campaignId: string,
   sessionId: string,
   fields: Partial<Omit<CampaignSession, 'id'>>,
 ): Promise<boolean> {
   try {
-    const sessionRef = doc(sessionsRef(campaignId), sessionId)
-    await setDoc(sessionRef, { ...storable(fields) as object, updatedAt: serverTimestamp() }, { merge: true })
+    await updateDoc(doc(sessionsRef(campaignId), sessionId), { ...storable(fields) as object, updatedAt: serverTimestamp() })
     return true
   } catch (error) {
-    console.error('Failed to save session notes:', campaignId, sessionId, error)
+    if ((error as { code?: unknown } | null)?.code !== 'not-found') { // unknown: a rejected promise can carry any value
+      console.error('Failed to save session notes:', campaignId, sessionId, error)
+    }
     return false
   }
 }

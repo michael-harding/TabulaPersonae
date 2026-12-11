@@ -327,7 +327,7 @@ export function parseHiddenCampaignIds(value: unknown): string[] {
 }
 
 /** A Firestore Timestamp, without importing the SDK here. */
-function millis(value: unknown): number | null {
+export function millis(value: unknown): number | null {
   const toMillis = asRecord(value)?.toMillis
   return typeof toMillis === 'function' ? (toMillis as () => number).call(value) : null
 }

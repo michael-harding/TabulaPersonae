@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js"
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import Crown from "lucide-solid/icons/crown"
 import RefreshCw from "lucide-solid/icons/refresh-cw"
 import UserMinus from "lucide-solid/icons/user-minus"
@@ -80,6 +80,16 @@ function InviteLink(props: { campaign: Campaign }) {
   const invite = () => props.campaign.invite
   const url = () => `${window.location.origin}${invitePath(props.campaign.id, invite().token)}`
   const canRefresh = () => isOwner() && !isReadOnly()
+  // Updated when the invite expires, so that a page left open stops offering it even if no renewal arrives
+  const [now, setNow] = createSignal(Date.now())
+  createEffect(() => {
+    const expiresAt = inviteExpiresAt(invite())
+    if (expiresAt == null) return
+    const delay = expiresAt - Date.now()
+    if (delay <= 0) return
+    const timer = setTimeout(() => setNow(Date.now()), delay)
+    onCleanup(() => clearTimeout(timer))
+  })
 
   const refresh = () => {
     void notifyIfFailed(renewInvite(props.campaign.id, createInvite()), {
@@ -92,7 +102,7 @@ function InviteLink(props: { campaign: Campaign }) {
     <section data-sem="invite-link" data-test="campaign-invite" aria-labelledby="campaign-invite-heading" class="space-y-3">
       <h2 id="campaign-invite-heading" class="font-semibold">Invite Link</h2>
       <Show
-        when={!inviteExpired(invite(), Date.now())}
+        when={!inviteExpired(invite(), Math.max(now(), Date.now()))}
         fallback={<p data-test="campaign-invite-renewing" class="text-sm text-muted-foreground">The invite link has expired. A new one is made once a player opens the campaign online.</p>}
       >
         <p class="text-sm text-muted-foreground">

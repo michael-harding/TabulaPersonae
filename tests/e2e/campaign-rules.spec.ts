@@ -404,6 +404,35 @@ test.describe("Shared campaign rules", () => {
     expect(await readDocAs(stranger.idToken, `campaigns/${id}`)).toBe(403)
   })
 
+  test("keep when a session was added as the server stamped it, and never bring back a deleted one", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const id = await seedCampaign([owner])
+    const session = `campaigns/${id}/sessions/s1`
+    const lastWeek = new Timestamp(new Date(Date.now() - 7 * DAY_MS))
+
+    expect(await createDocAs(owner.idToken, `campaigns/${id}/sessions/s0`, [{ path: ["title"], value: "Backdated" }, { path: ["createdAt"], value: lastWeek }])).toBe(403)
+    expect(await createDocAs(owner.idToken, session, [{ path: ["title"], value: "Session 1" }, { path: ["createdAt"], serverTime: true }])).toBe(200)
+    expect(await updateDocAs(owner.idToken, session, [{ path: ["createdAt"], value: lastWeek }])).toBe(403)
+    expect(await updateDocAs(owner.idToken, session, [{ path: ["createdAt"], remove: true }])).toBe(403)
+    expect(await updateDocAs(owner.idToken, session, [{ path: ["body"], value: "Met Sildar" }, { path: ["updatedAt"], serverTime: true }])).toBe(200)
+    expect(await deleteDocAs(owner.idToken, session)).toBe(200)
+    expect(await updateDocAs(owner.idToken, session, [{ path: ["body"], value: "Late save" }, { path: ["updatedAt"], serverTime: true }])).toBe(404)
+    expect(await readDoc(session)).toBeNull()
+  })
+
+  test("let any member, and nobody else, rewrite a shared campaign's public copy", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const stranger = await member(testInfo, "stranger")
+    const shared = await seedCampaign([owner, player], { isPublic: true })
+    const unshared = await seedCampaign([owner, player])
+    const copy: FieldChange[] = [{ path: ["name"], value: "Lost Mine" }, { path: ["characters"], value: {} }, { path: ["updatedAt"], serverTime: true }]
+
+    expect(await createDocAs(stranger.idToken, `publicCampaigns/${shared}`, copy)).toBe(403)
+    expect(await createDocAs(player.idToken, `publicCampaigns/${unshared}`, copy)).toBe(403)
+    expect(await createDocAs(player.idToken, `publicCampaigns/${shared}`, copy)).toBe(200)
+  })
+
   test("let anyone read a shared campaign's session notes, and only members write them", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
     const stranger = await member(testInfo, "stranger")

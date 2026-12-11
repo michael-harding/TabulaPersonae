@@ -11,7 +11,7 @@ import { nextOrder, SESSION_TITLE_MAX_LENGTH, type Campaign, type CampaignSessio
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import { useReadOnly } from "@/lib/read-only-context"
 import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
-import { deleteSession, saveSession, subscribeToSessions } from "@/network/campaign-storage"
+import { createSession, deleteSession, saveSession, subscribeToSessions } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
@@ -45,6 +45,9 @@ const STATUS_TEXT: Record<AutosaveStatus, string> = {
   // Offline, a save waits for the connection instead of failing, so a failure is the server refusing it
   error: "Couldn't save these notes. Copy anything you need before leaving this page.",
 }
+
+/** The rules refuse a longer date, and with it the title and notes saved alongside. */
+const SESSION_DATE_MAX = "9999-12-31"
 
 const pad = (n: number) => String(n).padStart(2, "0")
 /** In the user's own time zone, not UTC: a session in the evening is that day's. */
@@ -187,13 +190,17 @@ function SessionItem(props: {
   let focused = false
 
   const autosave = useAutosave({
-    save: () => {
+    save: async () => {
       const text = draft()
+      const previous = lastSaved
       lastSaved = text
-      return saveSession(campaignId(), props.session.id, text)
+      const saved = await saveSession(campaignId(), props.session.id, text)
+      if (!saved) lastSaved = previous
+      return saved
     },
   })
-  const busy = () => focused || autosave.status() === "pending" || autosave.status() === "saving"
+  // After a failed save the draft is the only copy of what was typed, so nothing replaces it
+  const busy = () => focused || (autosave.status() !== "idle" && autosave.status() !== "saved")
 
   // Another player's change shows unless this player is in the middle of their own, which then wins when saved
   createEffect(on(() => props.session, (session) => {
@@ -212,6 +219,7 @@ function SessionItem(props: {
   }, { defer: true }))
 
   const edit = (field: keyof SessionText, value: string) => {
+    if (field === "date" && value.length > SESSION_DATE_MAX.length) return
     setDraft((prev) => ({ ...prev, [field]: value }))
     autosave.schedule()
   }
@@ -257,7 +265,7 @@ function SessionItem(props: {
                 </div>
                 <div class="space-y-1">
                   <Label for={fieldId("date")}>Date</Label>
-                  <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
+                  <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
                 </div>
               </div>
               <div class="space-y-1">
@@ -333,7 +341,7 @@ export function SessionNotesModule() {
 
   const addSession = () => {
     const id = crypto.randomUUID()
-    void saveSession(campaignId(), id, { title: `Session ${sessions().length + 1}`, date: today(), body: "", npcIds: [], locationIds: [], groupIds: [] })
+    void createSession(campaignId(), { id, title: `Session ${sessions().length + 1}`, date: today(), body: "", npcIds: [], locationIds: [], groupIds: [] })
     setOpen(id, true)
   }
 

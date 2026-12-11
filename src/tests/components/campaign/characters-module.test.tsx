@@ -145,14 +145,30 @@ describe("CharactersModule", () => {
     expect(within(screen.getByRole("dialog")).queryByRole("combobox", { name: "Your Character" })).not.toBeInTheDocument()
   })
 
-  it("edits another member's card, keeping its place and its player", async () => {
+  it("edits another member's card, writing only the field changed", async () => {
     renderCharacters([card("p1"), card("p2", { userId: "u2", characterName: "Tordek" })])
 
     fireEvent.click(screen.getByTestId("campaign-character-edit-p2"))
     fireEvent.input(screen.getByTestId("campaign-character-className-input"), { target: { value: "Fighter" } })
     fireEvent.click(screen.getByTestId("campaign-character-form-submit"))
 
-    await waitFor(() => expect(lastWrite()).toMatchObject({ path: ["characters", "p2"], value: { id: "p2", order: 1, userId: "u2", className: "Fighter" } }))
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "p2", "className"], value: "Fighter" }], { isPublic: false }))
+  })
+
+  it("keeps a change made to the card while its form was open", async () => {
+    const typed = card("p1", { userId: "u2", characterName: "Tordek", level: 4 })
+    const { receive } = renderCharacters([typed])
+
+    fireEvent.click(screen.getByTestId("campaign-character-edit-p1"))
+    receive(testCampaign({
+      memberIds: ["test-user", "u2"],
+      members: { "test-user": { displayName: "Ann", joinedAt: 1000 }, "u2": { displayName: "Bo", joinedAt: 2000 } },
+      characters: { p1: { ...typed, level: 5 } },
+    }))
+    fireEvent.input(screen.getByTestId("campaign-character-className-input"), { target: { value: "Fighter" } })
+    fireEvent.click(screen.getByTestId("campaign-character-form-submit"))
+
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "p1", "className"], value: "Fighter" }], { isPublic: false }))
   })
 
   it("checks the level and links of a typed-in card", () => {

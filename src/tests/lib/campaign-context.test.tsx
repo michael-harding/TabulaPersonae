@@ -1,6 +1,7 @@
 vi.mock("@/network/campaign-storage", () => ({
   subscribeToCampaign: vi.fn(() => () => {}),
   updateCampaign: vi.fn(() => Promise.resolve(true)),
+  syncPublicCopy: vi.fn(() => Promise.resolve(true)),
 }))
 
 const online = vi.hoisted(() => ({ value: null as null | (() => boolean) }))
@@ -10,7 +11,7 @@ import { createEffect, createSignal, Show } from "solid-js"
 
 import { CampaignProvider, PublicCampaignProvider, useCampaign, useLoadedCampaign, type CampaignContextValue } from "@/lib/campaign-context"
 import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
-import { subscribeToCampaign, updateCampaign, type CampaignSnapshot } from "@/network/campaign-storage"
+import { subscribeToCampaign, syncPublicCopy, updateCampaign, type CampaignSnapshot } from "@/network/campaign-storage"
 
 import { render } from "../test-utils"
 
@@ -56,6 +57,15 @@ describe("CampaignProvider", () => {
     expect(ctx().campaign()?.id).toBe("camp-1")
     expect(ctx().isOwner()).toBe(true)
     expect(ctx().canEdit()).toBe(true)
+  })
+
+  it("rewrites the public copy once a member has opened the campaign", () => {
+    const { send } = renderProvider()
+    expect(syncPublicCopy).not.toHaveBeenCalled()
+
+    send({ status: "loaded", campaign: campaignWith(), fromCache: false })
+
+    expect(syncPublicCopy).toHaveBeenCalledWith("camp-1")
   })
 
   it("keeps what a snapshot didn't change as the same objects, and shows what it did", () => {

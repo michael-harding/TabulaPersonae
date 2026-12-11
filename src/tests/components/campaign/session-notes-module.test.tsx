@@ -5,7 +5,7 @@ import { SessionNotesModule, today } from "@/components/campaign/session-notes-m
 import { PublicCampaignProvider } from "@/lib/campaign-context"
 import { SESSION_TITLE_MAX_LENGTH, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
-import { deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
+import { createSession, deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
@@ -56,8 +56,10 @@ describe("SessionNotesModule", () => {
 
     fireEvent.click(screen.getByTestId("session-add"))
 
-    const [[, id, fields]] = vi.mocked(saveSession).mock.calls
+    const [[campaignId, { id, ...fields }]] = vi.mocked(createSession).mock.calls
+    expect(campaignId).toBe("camp-1")
     expect(fields).toEqual({ title: "Session 2", date: today(), body: "", npcIds: [], locationIds: [], groupIds: [] })
+    expect(saveSession).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem("dnd-collapsible-sessions-camp-1") ?? "[]")).toEqual([id])
   })
 
@@ -99,6 +101,40 @@ describe("SessionNotesModule", () => {
     open("1")
 
     expect(screen.getByTestId("session-title-input-1")).toHaveAttribute("maxLength", String(SESSION_TITLE_MAX_LENGTH))
+  })
+
+  it("limits the date to a year the server accepts, and doesn't save a longer one", async () => {
+    vi.useFakeTimers()
+    renderNotes([session("1")])
+    open("1")
+    const date = screen.getByTestId("session-date-input-1")
+    expect(date).toHaveAttribute("max", "9999-12-31")
+
+    fireEvent.input(date, { target: { value: "20255-06-01" } })
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(saveSession).not.toHaveBeenCalled()
+    expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("")
+  })
+
+  it("keeps notes that couldn't be saved when the session changes again", async () => {
+    vi.mocked(saveSession).mockResolvedValueOnce(false)
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    fireEvent.focusOut(body)
+    await waitFor(() => expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Couldn't save these notes"))
+
+    // The player's own tag: the saved notes are still the old ones
+    receive([session("1", { body: "Old", npcIds: ["gundren"] })])
+    expect(body).toHaveValue("Met Sildar")
+    expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
+
+    receive([session("1", { body: "From Bo", npcIds: ["gundren"] })])
+    expect(body).toHaveValue("Met Sildar")
+    expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
   })
 
   it("says the notes weren't saved, without blaming the connection, when the save is refused", async () => {

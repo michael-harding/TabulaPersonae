@@ -44,6 +44,7 @@ import {
 import { createCampaignCharacter, createDefaultCampaign } from "@/lib/campaign-types"
 import {
   createCampaign,
+  createSession,
   deleteCampaign,
   deleteSession,
   getPublicCampaign,
@@ -59,6 +60,7 @@ import {
   publicCopyChanges,
   setCampaignPublic,
   subscribeToSessions,
+  syncPublicCopy,
   updateCampaign,
   type CampaignSnapshot,
 } from "@/network/campaign-storage"
@@ -299,6 +301,53 @@ describe("setCampaignPublic", () => {
     batch.commit.mockRejectedValue(new Error("denied"))
 
     await expect(setCampaignPublic(createDefaultCampaign("owner", "Ann"), true)).resolves.toBe(false)
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("syncPublicCopy", () => {
+  const transaction = { get: vi.fn(), set: vi.fn() }
+
+  beforeEach(() => {
+    transaction.get.mockReset()
+    transaction.set.mockReset()
+    vi.mocked(runTransaction).mockImplementation((_db, update) => update(transaction as never))
+  })
+
+  it("rewrites the public copy from the server's campaign", async () => {
+    const campaign = { ...createDefaultCampaign("owner", "Owner"), id: "c1", isPublic: true, name: "Lost Mine" }
+    transaction.get.mockResolvedValue(docSnap("c1", { ...campaign, invite: { token: campaign.invite.token, createdAt: { toMillis: () => 0 } } }))
+
+    await expect(syncPublicCopy("c1")).resolves.toBe(true)
+
+    const [ref, data] = transaction.set.mock.calls[0]
+    expect(ref).toEqual({ path: "publicCampaigns/c1" })
+    expect(data).toMatchObject({ name: "Lost Mine", updatedAt: "__now__" })
+    expect(data).not.toHaveProperty("members")
+    expect(data).not.toHaveProperty("invite")
+  })
+
+  it.each([
+    ["isn't shared", { ...createDefaultCampaign("owner", "Owner"), invite: { token: "t".repeat(32), createdAt: { toMillis: () => 0 } } }],
+    ["has been deleted", null],
+  ])("writes nothing when the campaign %s", async (_label, data) => {
+    transaction.get.mockResolvedValue(docSnap("c1", data))
+
+    await expect(syncPublicCopy("c1")).resolves.toBe(true)
+    expect(transaction.set).not.toHaveBeenCalled()
+  })
+
+  it("reports a refusal without logging it", async () => {
+    vi.mocked(runTransaction).mockRejectedValue({ code: "permission-denied" })
+
+    await expect(syncPublicCopy("c1")).resolves.toBe(false)
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it("logs any other failure", async () => {
+    vi.mocked(runTransaction).mockRejectedValue({ code: "unavailable" })
+
+    await expect(syncPublicCopy("c1")).resolves.toBe(false)
     expect(console.error).toHaveBeenCalled()
   })
 })
@@ -712,8 +761,20 @@ describe("deleteCampaign", () => {
 
     await expect(deleteCampaign("c1")).resolves.toBe(true)
 
-    expect(committed).toEqual([500, 522])
-    expect(batch.delete.mock.calls.at(-1)?.[0]).toEqual({ path: "campaigns/c1" })
+    expect(committed).toEqual([500, 520, 522])
+    expect(batch.delete.mock.calls.slice(-2).map(([ref]) => ref)).toEqual([{ path: "publicCampaigns/c1" }, { path: "campaigns/c1" }])
+  })
+
+  it("keeps the public copy in the campaign's batch when the sessions only just overflow it", async () => {
+    const sessions = Array.from({ length: 499 }, (_, i) => ({ id: `s${i}`, data: {} }))
+    vi.mocked(getDocs).mockResolvedValue(querySnap(sessions) as unknown as Awaited<ReturnType<typeof getDocs>>) // unknown: see above
+    batch.commit.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("unavailable"))
+
+    await expect(deleteCampaign("c1")).resolves.toBe(false)
+
+    expect(batch.commit).toHaveBeenCalledTimes(2)
+    expect(batch.delete.mock.calls.slice(0, 499).map(([ref]) => ref)).not.toContainEqual({ path: "publicCampaigns/c1" })
+    expect(batch.delete.mock.calls.slice(499).map(([ref]) => ref)).toEqual([{ path: "publicCampaigns/c1" }, { path: "campaigns/c1" }])
   })
 
   it("leaves the campaign when a batch of its sessions fails", async () => {
@@ -736,18 +797,21 @@ describe("deleteCampaign", () => {
 })
 
 describe("sessions", () => {
-  it("lists sessions newest first", () => {
+  const createdAt = (ms: number) => ({ toMillis: () => ms })
+
+  it("lists sessions newest first, by date then by when each was added", () => {
     const callback = vi.fn()
     subscribeToSessions("c1", callback)
     const [, onNext] = mockOnSnapshot.mock.calls[0]
 
     onNext(querySnap([
-      { id: "s1", data: { title: "Session 1", date: "2026-11-01" } },
-      { id: "s3", data: { title: "Session 3", date: "2026-11-15" } },
-      { id: "s2", data: { title: "Session 2", date: "2026-11-01" } },
+      { id: "s9", data: { title: "Session 9", date: "2026-11-01", createdAt: createdAt(9) } },
+      { id: "s11", data: { title: "Session 11", date: "2026-11-15", createdAt: createdAt(11) } },
+      { id: "s10", data: { title: "Session 10", date: "2026-11-01", createdAt: createdAt(10) } },
+      { id: "old", data: { title: "Session 1", date: "2026-11-01" } },
     ]))
 
-    expect(callback.mock.calls[0][0].map((session: { id: string }) => session.id)).toEqual(["s3", "s2", "s1"])
+    expect(callback.mock.calls[0][0].map((session: { id: string }) => session.id)).toEqual(["s11", "s10", "s9", "old"])
   })
 
   it("logs a failure to read them", () => {
@@ -765,19 +829,43 @@ describe("sessions", () => {
     expect(subscribeToSessions("c1", vi.fn())).not.toThrow()
   })
 
-  it("saves a session by merging its fields", async () => {
+  it("adds a session, its time stamped on the server", async () => {
+    const session = { id: "s1", title: "Session 1", date: "2026-11-01", body: "", npcIds: [], locationIds: [], groupIds: [] }
+
+    await expect(createSession("c1", session)).resolves.toBe(true)
+
+    const [ref, data] = mockSetDoc.mock.calls[0]
+    expect(ref).toEqual({ path: "campaigns/c1/sessions/s1" })
+    expect(data).toEqual({ title: "Session 1", date: "2026-11-01", body: "", npcIds: [], locationIds: [], groupIds: [], createdAt: "__now__", updatedAt: "__now__" })
+  })
+
+  it("reports a failure to add a session", async () => {
+    mockSetDoc.mockRejectedValue(new Error("denied"))
+
+    await expect(createSession("c1", { id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [], groupIds: [] })).resolves.toBe(false)
+  })
+
+  it("saves only the fields given, as an update", async () => {
     await expect(saveSession("c1", "s1", { body: "Notes", title: undefined })).resolves.toBe(true)
 
-    const [ref, data, options] = mockSetDoc.mock.calls[0]
+    const [ref, data] = mockUpdateDoc.mock.calls[0]
     expect(ref).toEqual({ path: "campaigns/c1/sessions/s1" })
     expect(data).toEqual({ body: "Notes", updatedAt: "__now__" })
-    expect(options).toEqual({ merge: true })
+    expect(mockSetDoc).not.toHaveBeenCalled()
   })
 
   it("reports a failure to save", async () => {
-    mockSetDoc.mockRejectedValue(new Error("denied"))
+    mockUpdateDoc.mockRejectedValue(new Error("denied"))
 
     await expect(saveSession("c1", "s1", { body: "Notes" })).resolves.toBe(false)
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it("refuses to save a deleted session without logging it", async () => {
+    mockUpdateDoc.mockRejectedValue({ code: "not-found" })
+
+    await expect(saveSession("c1", "s1", { body: "Notes" })).resolves.toBe(false)
+    expect(console.error).not.toHaveBeenCalled()
   })
 
   it("deletes a session", async () => {

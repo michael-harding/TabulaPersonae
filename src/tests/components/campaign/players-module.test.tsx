@@ -69,6 +69,18 @@ describe("PlayersModule", () => {
       expect(screen.getByTestId("campaign-invite-renewing")).toBeInTheDocument()
     })
 
+    it("stops being offered when it expires while the page is open, though no new one has arrived", async () => {
+      vi.useFakeTimers()
+      renderPlayers(campaignWith({ invite: { token: "token-1", createdAt: Date.now() - CAMPAIGN_INVITE_DAYS * DAY + 60_000 } }), { readOnly: true })
+      expect(screen.getByTestId("campaign-invite-url-input")).toBeInTheDocument()
+
+      await vi.advanceTimersByTimeAsync(60_000)
+      vi.useRealTimers()
+
+      expect(screen.queryByTestId("campaign-invite-url-input")).not.toBeInTheDocument()
+      expect(screen.getByTestId("campaign-invite-renewing")).toBeInTheDocument()
+    })
+
     it("is offered to every player", () => {
       renderPlayers(asPlayer())
 

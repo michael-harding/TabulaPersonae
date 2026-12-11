@@ -33,3 +33,13 @@ export function redirectAfterSignIn(raw: unknown): string {
   const url = new URL(raw, window.location.origin)
   return `${url.pathname}${url.search}${url.hash}`
 }
+
+/** The element id a URL hash such as `#npcs-n1` names. A malformed escape, which decoding refuses, is taken as typed. */
+export function hashTargetId(hash: string): string {
+  const raw = hash.startsWith("#") ? hash.slice(1) : hash
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}

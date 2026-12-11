@@ -1,4 +1,4 @@
-import { isAppPath, isHttpsUrl, redirectAfterSignIn } from "@/lib/url-utils"
+import { hashTargetId, isAppPath, isHttpsUrl, redirectAfterSignIn } from "@/lib/url-utils"
 
 describe("isHttpsUrl", () => {
   it.each([
@@ -52,5 +52,15 @@ describe("redirectAfterSignIn", () => {
     ["a script", "javascript:alert(1)"],
   ])("goes home when the redirect is %s", (_label, raw) => {
     expect(redirectAfterSignIn(raw)).toBe("/")
+  })
+})
+
+describe("hashTargetId", () => {
+  it("decodes the id a hash names", () => {
+    expect(hashTargetId("#npcs-%C3%A9")).toBe("npcs-é")
+  })
+
+  it("takes a malformed escape as typed instead of throwing", () => {
+    expect(hashTargetId("#%E0%A4%A")).toBe("%E0%A4%A")
   })
 })

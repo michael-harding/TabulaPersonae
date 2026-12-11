@@ -15,6 +15,7 @@ import { CampaignProvider, useCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULE_REGISTRY } from "@/lib/campaign-module-registry"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { createUnsavedChangesGuard, UnsavedChangesProvider } from "@/lib/unsaved-changes-context"
+import { hashTargetId } from "@/lib/url-utils"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
 import { SidebarMenu } from "@/components/sidebar-menu"
@@ -50,7 +51,7 @@ function CampaignSheet() {
   // A link to a card (#npcs-<id>) can name another tab, whose content renders only once it is active
   createEffect(on([activeTab, () => location.hash], ([, hash]) => {
     if (!hash) return
-    requestAnimationFrame(() => document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: "start" }))
+    requestAnimationFrame(() => document.getElementById(hashTargetId(hash))?.scrollIntoView({ block: "start" }))
   }))
 
   return (

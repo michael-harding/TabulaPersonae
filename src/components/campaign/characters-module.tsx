@@ -12,6 +12,7 @@ import { CAMPAIGN_MAX_CHARACTERS, createCampaignCharacter, nextOrder, sortedEntr
 import { publicSheetPath } from "@/lib/module-registry"
 import { useReadOnly } from "@/lib/read-only-context"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
+import type { CampaignChange } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ConfirmButton } from "@/components/ui/confirm-button"
@@ -130,12 +131,18 @@ export function CharactersModule() {
   const save = (fields: CharacterFields) => {
     const current = editing()
     if (current == null) return
-    const existing = current.id == null ? null : campaign().characters[current.id]
-    const card: CampaignCharacter = existing != null
-      ? { ...existing, ...fields }
-      : { ...createCampaignCharacter(nextOrder(campaign().characters), userId()), ...fields }
-    void update([{ path: ["characters", card.id], value: card }])
     setEditing(null)
+    if (current.id != null && campaign().characters[current.id] != null) {
+      // Only what the form changed: the rest may have changed since it opened, as a linked character's level does
+      const id = current.id
+      const changes: CampaignChange[] = (Object.keys(fields) as (keyof CharacterFields)[])
+        .filter((field) => fields[field] !== current.fields[field])
+        .map((field) => ({ path: ["characters", id, field], value: fields[field] }))
+      if (changes.length > 0) void update(changes)
+      return
+    }
+    const card: CampaignCharacter = { ...createCampaignCharacter(nextOrder(campaign().characters), userId()), ...fields }
+    void update([{ path: ["characters", card.id], value: card }])
   }
 
   return (
