@@ -163,7 +163,7 @@ service cloud.firestore {
           return get(/databases/$(database)/documents/campaigns/$(campaignId)).data;
         }
         function validSession(data) {
-          return data.keys().hasOnly(['title', 'date', 'body', 'npcIds', 'locationIds', 'groupIds', 'updatedAt'])
+          return data.keys().hasOnly(['title', 'date', 'body', 'npcIds', 'locationIds', 'groupIds', 'createdAt', 'updatedAt'])
             // Must match SESSION_TITLE_MAX_LENGTH in src/lib/campaign-types.ts
             && (!('title' in data) || (data.title is string && data.title.size() <= 200))
             && (!('date' in data) || (data.date is string && data.date.size() <= 10))
@@ -176,14 +176,20 @@ service cloud.firestore {
         // A shared campaign's notes are public too
         allow read: if isMember(parentCampaign()) || parentCampaign().get('isPublic', false) == true;
         allow delete: if isMember(parentCampaign());
-        allow create, update: if isMember(parentCampaign()) && validSession(request.resource.data);
+        // createdAt orders sessions on the same date, so it is set once, as they are added
+        allow create: if isMember(parentCampaign()) && validSession(request.resource.data)
+          && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
+        // resource is null for a session already deleted: let that through to fail as not found, which the app
+        // expects of a late save
+        allow update: if isMember(parentCampaign()) && validSession(request.resource.data)
+          && (resource == null || request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null));
       }
     }
 
     // A shared campaign's public copy: its content, without who is in it, whose each character card is, or how to join
     // it. Anyone can read one by its id, but nobody can list them, so that a campaign is found only through its link.
     // Members keep it in step with the campaign by writing both in one batch, which is why it is checked against the
-    // campaign as the batch leaves it.
+    // campaign as the batch leaves it, and rewrite it from the campaign when they open it.
     match /publicCampaigns/{campaignId} {
       function campaignAfter() {
         return getAfter(/databases/$(database)/documents/campaigns/$(campaignId)).data;
