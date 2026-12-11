@@ -12,9 +12,12 @@ This document records the architectural decisions and rationale that underpin th
 │   ├── CONSTITUTION.md          # Rules and requirements
 │   └── ARCHITECTURE.md          # This document — decisions and rationale
 ├── src/
-│   ├── lib/                     # src/lib — Firebase, auth, storage, types, and shared utilities
+│   ├── network/                 # src/network — all network I/O, one module per service or data area
 │   │   ├── firebase.ts          # Firebase app initialization
-│   │   ├── firebase-storage.ts  # Firebase Firestore operations
+│   │   ├── firebase-auth.ts     # Firebase Auth operations
+│   │   ├── firebase-storage.ts  # Firestore operations for characters and profiles
+│   │   └── campaign-storage.ts  # Firestore operations for campaigns
+│   ├── lib/                     # src/lib — auth, storage, contexts, types, and shared utilities
 │   │   ├── auth-context.tsx     # Firebase Auth context and provider
 │   │   ├── storage-manager.ts   # Local/cloud storage abstraction
 │   │   ├── character-types.ts   # Shared TypeScript types (character data contract)
@@ -27,6 +30,7 @@ This document records the architectural decisions and rationale that underpin th
 │   │   ├── components/          # Component integration tests
 │   │   │   └── ui/              # UI primitive tests
 │   │   ├── lib/                 # Library/utility unit tests
+│   │   ├── network/             # Network module unit tests
 │   │   ├── routes/              # Route integration tests
 │   │   ├── setup.tsx            # Vitest global setup; shared mocks
 │   │   └── test-utils.tsx       # Shared test utilities
@@ -35,7 +39,7 @@ This document records the architectural decisions and rationale that underpin th
 └── public/                      # Static assets
 ```
 
-The `src/lib/` directory centralizes all network and storage abstractions alongside shared types and utilities. Centralizing network calls in one directory gives a single location to audit transport concerns (credentials, error handling) and makes it straightforward to mock all external dependencies in tests.
+The `src/network/` directory holds every module that performs network I/O, and nothing else does. Centralizing network calls in one directory gives a single location to audit transport concerns (credentials, error handling) and makes it straightforward to mock all external dependencies in tests. The `src/lib/` directory holds the storage abstractions, contexts, shared types and utilities built on top of it.
 
 `src/components/ui/` houses Kobalte-based primitive components that are wrapped and styled before use in the app. This separation keeps the UI primitive layer independent from application logic and provides a consistent internal API over Kobalte's base components.
 
@@ -75,7 +79,7 @@ Context definitions and their providers live in `src/lib/` alongside the abstrac
 ## 4. Data Flow
 
 ```
-Network abstractions (src/lib/)
+Network abstractions (src/network/)
       │
       │  network boundary
       │
@@ -101,9 +105,11 @@ Mutations call the relevant network abstraction and invalidate or refetch the re
 
 ## 5. Network Layer
 
-All network activity is confined to `src/lib/`. No component, hook, or utility outside this directory may make network requests — whether through bare `fetch`, the Firebase SDK, or any other mechanism. Centralizing network calls in one directory gives a single location to audit transport concerns (credentials, error handling, retry logic) and makes it straightforward to mock all outbound requests in tests. HTML and CSS loading from CDNs is exempt because those requests are managed by the browser or the build tool, not by application code.
+All network activity is confined to `src/network/`. No component, hook, or utility outside this directory may make network requests — whether through bare `fetch`, the Firebase SDK, or any other mechanism. Centralizing network calls in one directory gives a single location to audit transport concerns (credentials, error handling, retry logic) and makes it straightforward to mock all outbound requests in tests. HTML and CSS loading from CDNs is exempt because those requests are managed by the browser or the build tool, not by application code.
 
-Each service or API integration must be encapsulated in its own dedicated module within `src/lib/`. The interface each module exposes to the rest of the application must be fully typed, and all network activity must originate exclusively from within this directory.
+Each service or API integration must be encapsulated in its own dedicated module within `src/network/`. A large service may be split by data area (for example Firebase Auth, character storage, campaign storage) so that each module stays focused. The interface each module exposes to the rest of the application must be fully typed, and all network activity must originate exclusively from within this directory.
+
+The directory is a separate one, rather than part of `src/lib/`, so that network I/O stays discoverable: it can be found by listing a single directory, and ESLint forbids importing the Firebase SDK (other than its types) or calling `fetch` anywhere else.
 
 The types each network module exports are the canonical representation of that service's data contract within the frontend. Redefining or duplicating those types elsewhere would create multiple sources of truth and allow them to drift.
 
@@ -117,6 +123,18 @@ Authentication is handled by Firebase Auth. From the frontend's perspective:
 - Character data stored in `localStorage` during unauthenticated use is migrated to Firebase Firestore when a user signs in, then cleared from local storage to avoid duplication.
 - The app supports a "skip auth" mode (persisted as `dnd-skip-auth` in `localStorage`) for offline or guest usage without a Firebase account.
 - Token refresh and session management are handled entirely by the Firebase SDK; the frontend does not store or manage tokens directly.
+
+### User profiles
+
+What other users may be shown about an account is kept in a Firestore `userProfiles/{uid}` document, separate from the Firebase Auth account:
+
+- **The email stays private.** The email address is the sign-in id and is shown only to its owner. It is never copied into a profile, so a profile can be shown to other players (for example, fellow campaign members) without exposing it. A display name is not unique and is never used to sign in.
+- **Contents.** A profile currently holds only an optional `displayName`: trimmed, 1–40 characters. An absent field means the user has none, and clearing it removes the field. It can be set at sign-up and changed from the sidebar menu, where the owner sees their email until they set one.
+- **Not Firebase Auth's `displayName`.** Other users cannot read an account's Auth profile, and keeping the name only in Firestore leaves a single source of truth.
+- **Rules.** `firestore.rules` limit reads and writes to the owner and allow only the known fields, each validated. A new profile field must be added to the rules' list of allowed fields.
+- **Campaign members see a copy.** Members cannot read each other's profiles. Joining or creating a campaign copies the member's display name into the campaign's `members` map. Whenever they have the campaign open, their client brings that copy up to their current display name (`useMemberNameSync`); a cleared display name leaves it as it was (see §10).
+- **Data flow.** `UserProfileProvider` (`src/lib/user-profile-context.tsx`) listens to the signed-in user's document rather than reading it once. That way the profile sign-up writes, which happens only after the sign-in has been reported, and changes made in other tabs or on other devices appear without a reload. Writes go through `src/network/firebase-storage.ts` and merge, so saving one field leaves the others in place.
+- **Saving needs a connection.** The sidebar refuses to save a display name while offline rather than queueing the write, so the user is never left waiting on a save that cannot finish.
 
 ---
 
@@ -132,7 +150,7 @@ The split ensures that most tests are fast (unit and integration), while the slo
 
 All tests use mock data by default. Real network calls to Firebase introduce non-determinism (the service may be unavailable, data may change, timing may vary). Tests mock Firebase and other external dependencies via `vi.mock()`. The global setup in `src/tests/setup.tsx` provides shared, stable mocks that are reused across all integration tests.
 
-Mock data uses the types exported from `src/lib/` to ensure that mocks stay aligned with the real service contracts as those contracts evolve.
+Mock data uses the types exported from `src/lib/` and `src/network/` to ensure that mocks stay aligned with the real service contracts as those contracts evolve.
 
 ### Test selectors
 
@@ -159,3 +177,52 @@ Authentication state management is handled by the Firebase SDK. The frontend rea
 UI input validation is additive to server-side validation. The server is the authority on what data is valid; UI validation provides user feedback and reduces unnecessary round-trips, but it is not a security boundary.
 
 Frontend dependencies are audited with `pnpm audit` before each release. Third-party packages are a supply chain attack surface; auditing identifies known vulnerabilities in the dependency tree before they reach production.
+
+---
+
+## 10. Campaigns
+
+A campaign is shared by up to 20 signed-in members, where a character has a single owner. Only members can read a campaign, and its current invite link is the invitation to join. The owner can also share it publicly, which publishes a read-only copy without its membership (see Public sharing).
+
+### Data model
+
+- **One document per campaign**, `campaigns/{id}`, typed and parsed in `src/lib/campaign-types.ts`. Its session notes are a subcollection, `campaigns/{id}/sessions/{sessionId}`, so that the campaign document stays small while the notes grow. A session is tagged with NPCs, locations and groups by listing their ids (`npcIds`, `locationIds`, `groupIds`).
+- **Collections are maps keyed by id**, each entry with an `order` number: character cards, links, NPCs, locations, groups, party items and initiative rows. Arrays are not used, because Firestore can only replace an array whole.
+- **Writes are field paths.** `updateCampaign` (`src/network/campaign-storage.ts`) takes a list of changes, each writing one path such as `npcs.<id>` or `inventory.coins.gp`. Two members editing different entries, or different fields of one, never overwrite each other. When two edit the same field, the last write wins. Lists of plain values (saved initiative names) are changed with `arrayUnion`/`arrayRemove`.
+- **Limits** (20 members, 40 character cards, a 100-character name, a 14-day invite) are constants in `campaign-types.ts`, repeated in `firestore.rules`, which enforce them.
+
+### Membership
+
+- **The rules allow one kind of change per write**: a member editing content (never `ownerId`, `memberIds`, `members` or `invite`), a member replacing an expired invite, a user joining, a member leaving, the owner removing another member, or a member's client updating their name to match their display name. Only the owner deletes the campaign, and the owner cannot leave or remove themselves.
+- **One invite link at a time.** The campaign's `invite` holds a random token and the server time it was made. The link is `/campaign/{id}?invite={token}`, and any member can share it from the Players module. It lasts 14 days. After that, the first member to open the campaign online replaces it (`useInviteRenewal`, called by `CampaignProvider`), including while the page stays open. The rules allow a replacement only once the current invite has expired, so when two members replace it at once only the first succeeds, and nobody can cut short a link the others have shared. The campaign's id alone no longer lets anyone join.
+- **Joining is blind.** A non-member cannot read the campaign, so the client cannot check it first: `joinCampaign` adds the user to `memberIds` and `members` with `arrayUnion` and lets the rules decide. Rules cannot read a request's parameters, so the joining member's entry carries the token they were given (`inviteToken`), which must match the campaign's unexpired one. A missing campaign, an expired or old token and a full campaign look the same to the user. Without a token in the address, a non-member is told to ask for an invite link. A Firestore listener that was refused permission stops for good, so `CampaignProvider` subscribes again after a join.
+- **Membership changes need a connection.** Joining, leaving, removing a member and deleting a campaign are refused offline and awaited, because a queued write would leave the user believing it had happened. Leaving or removing a member first removes their character cards (`removeMemberWithCharacters`). Deleting removes the sessions and the campaign in one batch.
+
+### Public sharing
+
+Firestore rules can only allow or refuse a whole document, so a campaign document readable by anyone would expose its invite token, the members' display names and their account ids. Sharing therefore publishes a separate copy instead.
+
+- **The owner shares.** Only the owner can change the campaign's `isPublic`. Turning it on writes `publicCampaigns/{id}` in the same batch, holding only `PUBLIC_CAMPAIGN_FIELDS` (`src/lib/campaign-types.ts`): no `ownerId`, `memberIds`, `members` or `invite`, and no `userId` on the character cards. Turning it off deletes the copy in the same batch, and deleting the campaign deletes it too.
+- **Writes keep the copy in step.** While the campaign is shared, `updateCampaign` writes the same changes to the copy in one batch, leaving out member changes and card owners (`publicCopyChanges`). Every caller says whether the campaign is shared (`{ isPublic }`), as it last saw it. If the owner has just stopped sharing, the copy is gone and the batch is refused, so the change is saved to the campaign alone. A change saved just as the owner starts sharing can miss the copy until it is next edited.
+- **Read by link only.** Anyone can read a copy by its id, but nobody can list them, so a campaign is found only through its link, `/share/campaign/{id}`, as a character is through `/share/{id}`. The rules accept a write to the copy only from a member of a campaign that is shared once the batch has been applied, and only with the copy's own fields. A shared campaign's session notes can be read by anyone too.
+- **The public page** (`PublicCampaignSheet`) reads the copy once, and shows it through `PublicCampaignProvider`, read-only. It shows the campaign's own tabs without the modules that `CAMPAIGN_MODULE_PUBLIC_SAFE` leaves out: the Players module, which shows who is in the campaign and the invite link. Character cards show no player name, since names come from the membership. Campaign modules link to their own cards through the context's `pagePath`, so the same links work on both pages.
+
+### Offline
+
+Firestore's cache shows a campaign that has been opened before. Offline, the whole campaign is read-only (`ReadOnlyProvider` from `canEdit()`), because edits queued on one device would stay unseen by the other members, who could make conflicting ones meanwhile. An autosave pending when the connection drops is flushed first, so no typed text is lost. A campaign that is in neither the cache nor reachable says it can't be loaded offline, rather than offering to join it.
+
+A member removed elsewhere still has the campaign in this device's cache until they sign out, which clears it. `CampaignProvider` treats a cached campaign that no longer lists the user as one they cannot read.
+
+### Reactivity
+
+Each snapshot brings new objects. `CampaignProvider` and `useMyCampaigns` merge snapshots into stores with `reconcile` by id, so an entry that did not change stays the same object. Lists over campaign data then keep their elements, and the local state in them (a name being typed, a note being written), when another member changes something else.
+
+### Linked characters
+
+Members cannot read each other's private characters, so a character card linked to a character holds a copy of what it shows: name, class, subclass, level, background, portrait, and whether the character is shared. Only the character's owner can bring the copy up to date, which their client does, writing only the fields that differ, whenever they have the campaign or the character's Campaigns module open. Links to the character's sheet and backstory are shown only while the character is shared. Deleting a character unlinks it from the owner's campaigns.
+
+A character's shared sheet can't list campaigns, since only members can read them, so the character records the campaigns it is linked in, as `campaignIds`. The owner's client updates it at the same moments as the cards' copies, one campaign at a time with `arrayUnion`/`arrayRemove` (`setCharacterCampaignLink`). Saving the character never writes or deletes the field, so a save from an older copy can't undo it. The shared sheet's Campaigns module reads the public copy of each campaign listed, and shows those that are shared and still have a card linked to the character. The list can still hold campaigns the character has left, or private ones. Their ids let nobody read or join them.
+
+### Search engines
+
+Campaign pages, shared campaign pages and shared character pages carry `<meta name="robots" content="noindex, nofollow">` while open (`useNoIndex`), and the server sends the same as an `X-Robots-Tag` header for `/campaign/*` and `/share/*`.

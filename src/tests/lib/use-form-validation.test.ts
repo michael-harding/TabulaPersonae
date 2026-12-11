@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from "solid-js"
 
-import { imageUrl, requiredText, useFormValidation } from "@/hooks/use-form-validation"
+import { displayNameIssue, httpsUrl, imageUrl, requiredText, useFormValidation } from "@/hooks/use-form-validation"
 
 function setup(initial = { name: "", trigger: "" }) {
   const [data, setData] = createSignal(initial)
@@ -15,6 +15,16 @@ function setup(initial = { name: "", trigger: "" }) {
   return { validation, setData, dispose }
 }
 
+describe("httpsUrl", () => {
+  it.each(["", "  ", "https://example.com/wiki"])("accepts %j", (value) => {
+    expect(httpsUrl("entry-url", "URL", value)).toBeUndefined()
+  })
+
+  it.each(["http://example.com", "javascript:alert(1)", "example.com"])("refuses %j", (value) => {
+    expect(httpsUrl("entry-url", "URL", value)).toEqual({ fieldId: "entry-url", message: "URL must be a link starting with https://" })
+  })
+})
+
 describe("imageUrl", () => {
   it.each(["", "   ", undefined, "https://example.com/portrait.png"])("accepts %j", (value) => {
     expect(imageUrl("portrait-url", "Portrait URL", value)).toBeUndefined()
@@ -25,6 +35,16 @@ describe("imageUrl", () => {
       fieldId: "portrait-url",
       message: "Portrait URL must be a link starting with https://",
     })
+  })
+})
+
+describe("displayNameIssue", () => {
+  it.each(["", "   ", "B", "Bilbo Baggins", "x".repeat(40), `  ${"x".repeat(40)}  `])("accepts %j, since a display name is optional", (value) => {
+    expect(displayNameIssue("name", value)).toBeUndefined()
+  })
+
+  it("rejects a name longer than 40 characters once trimmed", () => {
+    expect(displayNameIssue("name", "x".repeat(41))).toEqual({ fieldId: "name", message: "Display Name must be 40 characters or fewer" })
   })
 })
 

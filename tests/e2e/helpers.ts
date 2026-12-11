@@ -97,8 +97,8 @@ export async function openSidebar(page: Page): Promise<Locator> {
 }
 
 /**
- * The account the sidebar menu names first — the signed-in email, or "Not Logged In"
- * for characters kept only on this device. Opens the menu to read it and closes it again.
+ * The account the sidebar menu names first — its display name, its email until one is set, or "Not Logged In" for
+ * characters kept only on this device. Opens the menu to read it and closes it again.
  */
 export async function expectAccount(page: Page, account: string): Promise<void> {
   await page.locator('[data-test="sidebar-menu-trigger"]').click()

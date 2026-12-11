@@ -4,26 +4,17 @@ import Scroll from "lucide-solid/icons/scroll"
 import Lock from "lucide-solid/icons/lock"
 
 import { useDocumentTitle } from "@/hooks/use-document-title"
+import { useNoIndex } from "@/hooks/use-no-index"
 import { useSheetBackground } from "@/hooks/use-sheet-background"
 import { useSheetColor } from "@/hooks/use-sheet-color"
 import { type Character } from "@/lib/character-types"
-import { getPublicCharacterFromFirebase } from "@/lib/firebase-storage"
+import { getPublicCharacterFromFirebase } from "@/network/firebase-storage"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
-import { DEFAULT_TAB_CONFIG } from "@/lib/tab-config-types"
-import { MODULE_REGISTRY, PUBLIC_SAFE_MODULE_IDS } from "@/lib/module-registry"
+import { MODULE_REGISTRY, PUBLIC_TAB_CONFIG } from "@/lib/module-registry"
 import { TabsRoot, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Chip } from "@/components/ui/chip"
 import { CharacterPortrait } from "@/components/character-portrait"
 import { StatsBar } from "@/components/stats-bar"
-
-const PUBLIC_TAB_CONFIG = {
-  tabs: DEFAULT_TAB_CONFIG.tabs
-    .map((tab) => ({
-      ...tab,
-      modules: tab.modules.filter((m) => PUBLIC_SAFE_MODULE_IDS.has(m)),
-    }))
-    .filter((tab) => tab.modules.length > 0),
-}
 
 export default function PublicCharacterSheet() {
   const params = useParams()
@@ -41,6 +32,7 @@ export default function PublicCharacterSheet() {
   useSheetColor(() => character()?.sheetColor)
   useSheetBackground(() => character()?.sheetBackground)
   useDocumentTitle(() => character()?.name)
+  useNoIndex()
 
   const handleTabChange = (tabId: string) => {
     setActiveTab(tabId)
@@ -85,7 +77,7 @@ export default function PublicCharacterSheet() {
         }
       >
         {(getChar) => (
-          <ReadOnlyProvider value={true}>
+          <ReadOnlyProvider value={() => true}>
             <div data-sem="public-character-sheet-route" class="bg-background">
               <StatsBar character={getChar()} />
 
@@ -134,7 +126,10 @@ export default function PublicCharacterSheet() {
                       <TabsContent value={tab.id}>
                         <div class="space-y-6">
                           <For each={tab.modules}>
-                            {(moduleId) => MODULE_REGISTRY[moduleId]?.render({ character: getChar(), onUpdate: () => {} })}
+                            {(moduleId) => {
+                              const definition = MODULE_REGISTRY[moduleId]
+                              return (definition?.renderPublic ?? definition?.render)?.({ character: getChar(), onUpdate: () => {} })
+                            }}
                           </For>
                         </div>
                       </TabsContent>

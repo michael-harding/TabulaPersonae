@@ -55,6 +55,8 @@ type ChipListEditorProps<T extends string> = {
   emptyText?: string
   editing?: boolean
   renderChip?: (value: T, remove: () => void) => JSX.Element
+  /** Each value on a row of its own, for a renderChip bigger than a chip (a card). */
+  stacked?: boolean
 }
 
 /**
@@ -194,7 +196,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
         </Show>
       </div>
       <Show when={!isEmpty() || props.emptyText}>
-        <div class={cn("flex flex-wrap items-center", editing() ? "gap-x-2" : "gap-2")}>
+        <div class={cn(props.stacked ? "flex flex-col gap-2" : "flex flex-wrap items-center", !props.stacked && (editing() ? "gap-x-2" : "gap-2"))}>
           <Show when={isEmpty()}>
             <span class="text-sm text-muted-foreground">{props.emptyText}</span>
           </Show>

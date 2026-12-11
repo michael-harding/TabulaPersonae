@@ -99,7 +99,7 @@ const toDraft = (c: Character) => pickFields(c, SKILLS_EDIT_FIELDS)
 
 export function SkillsProficienciesModule(props: SkillsProficienciesModuleProps) {
   const edit = useModuleEdit({
-    character: () => props.character,
+    source: () => props.character,
     toDraft,
     resolve: (draft): Partial<Character> => ({
       ...draft,

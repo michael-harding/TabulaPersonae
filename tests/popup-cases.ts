@@ -311,3 +311,87 @@ export const OVERLAYS: OverlayCase[] = [
     },
   },
 ]
+
+/**
+ * A modal or popup of a campaign, opened by a member signed in to the account (see seedFullCampaign in
+ * tests/e2e/campaign-fixtures.ts), against the emulators.
+ */
+export interface CampaignPopupCase {
+  name: string
+  /** A tab of the campaign, or Home when there is none. */
+  tab?: string
+  /** Opens the popup and returns it. */
+  open: (page: Page) => Promise<Locator>
+  /** The overlay or campaign popup whose visual baseline also shows this one (see ModalCase). */
+  coveredBy?: string
+}
+
+/**
+ * The member's characters can arrive after the player form opens, adding a field for them above the one it focused.
+ * Focus goes where the form puts it when they arrive first.
+ */
+async function focusCharacterSelect(page: Page) {
+  const select = byTest(page, "campaign-character-select")
+  await expect(select).toBeVisible()
+  await select.focus()
+}
+
+export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
+  {
+    name: "campaign-new", open: async (page) => {
+      await click(page, "new-campaign-button")
+      return byTest(page, "new-campaign-dialog")
+    },
+  },
+  {
+    name: "campaign-join", open: async (page) => {
+      await click(page, "join-campaign-open-button")
+      return byTest(page, "join-campaign-dialog")
+    },
+  },
+  {
+    // Links, Locations and Groups have the same form, named for them
+    name: "campaign-entry-add", tab: "campaign", open: async (page) => {
+      await click(page, "npcs-add")
+      return dialog(page)
+    },
+  },
+  {
+    name: "campaign-character-add", tab: "players", open: async (page) => {
+      await click(page, "characters-add")
+      await focusCharacterSelect(page)
+      return dialog(page)
+    },
+  },
+  {
+    // A card linked to one of the member's characters shows the character's details, not fields for them
+    name: "campaign-character-edit-linked", tab: "players", open: async (page) => {
+      await click(page, "campaign-character-edit-linked")
+      await expect(byTest(page, "campaign-character-linked-summary")).toBeVisible()
+      await focusCharacterSelect(page)
+      return dialog(page)
+    },
+  },
+  {
+    name: "campaign-initiative-names", tab: "players", coveredBy: "combobox-list", open: async (page) => {
+      await click(page, "initiative-new-name")
+      return page.getByRole("listbox")
+    },
+  },
+  {
+    name: "campaign-party-item-add", tab: "inventory", open: async (page) => {
+      await click(page, "add-equipment-button")
+      return dialog(page)
+    },
+  },
+]
+
+const campaignBaselines = new Set([
+  ...OVERLAYS.map((overlay) => overlay.name),
+  ...CAMPAIGN_POPUPS.filter((popup) => popup.coveredBy == null).map((popup) => popup.name),
+])
+for (const popup of CAMPAIGN_POPUPS) {
+  if (popup.coveredBy != null && !campaignBaselines.has(popup.coveredBy)) {
+    throw new Error(`"${popup.name}" is covered by "${popup.coveredBy}", which has no visual baseline of its own`)
+  }
+}

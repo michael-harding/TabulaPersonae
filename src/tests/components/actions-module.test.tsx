@@ -220,7 +220,7 @@ describe("ActionsModule", () => {
 
     it("does not show an Edit button in view mode when read-only", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <ActionsModule character={makeCharacter()} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -1462,7 +1462,7 @@ describe("ActionsModule", () => {
   describe("readOnly mode", () => {
     function renderReadOnly(overrides: Partial<Character> = {}) {
       return render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <ActionsModule character={makeCharacter(overrides)} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -1600,7 +1600,7 @@ describe("ActionsModule", () => {
 
     it("offers no Edit on any card when read-only", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <ActionsModule character={makeCharacter({ spells: [makeSpell()] })} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -1805,7 +1805,7 @@ describe("ActionsModule", () => {
 
       it("follows the stored order, read-only too", () => {
         render(() => (
-          <ReadOnlyProvider value={true}>
+          <ReadOnlyProvider value={() => true}>
             <ActionsModule character={makeCharacter({ classFeatures: [a1, a2], spells: [makeSpell()], actionLayout: { action: { main: ["feature:a2", "spell:sp-1", "feature:a1"] } } })} onUpdate={vi.fn()} />
           </ReadOnlyProvider>
         ))

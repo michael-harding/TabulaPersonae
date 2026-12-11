@@ -1,7 +1,7 @@
 import type { JSXElement } from 'solid-js'
 
 import type { Character } from '@/lib/character-types'
-import type { ModuleId } from '@/lib/tab-config-types'
+import { DEFAULT_TAB_CONFIG, type ModuleId, type UserTabConfig } from '@/lib/tab-config-types'
 import { ActionsModule } from '@/components/actions-module'
 import { AbilityScoresModule } from '@/components/ability-scores-module'
 import { CombatStatsModule } from '@/components/combat-stats-module'
@@ -11,6 +11,7 @@ import { FeaturesModule } from '@/components/features-module'
 import { EquipmentInventoryModule } from '@/components/equipment-inventory-module'
 import { CharacterBasicInfoModule } from '@/components/character-basic-info-module'
 import { CharacterNotesModule } from '@/components/character-notes-module'
+import { CharacterCampaignsModule, PublicCharacterCampaignsModule } from '@/components/character-campaigns-module'
 
 export interface ModuleProps {
   character: Character
@@ -22,6 +23,8 @@ export interface ModuleDefinition {
   description: string
   publicSafe: boolean
   render: (props: ModuleProps) => JSXElement
+  /** What a shared sheet shows instead, when it differs from the owner's read-only view. */
+  renderPublic?: (props: ModuleProps) => JSXElement
 }
 
 export const MODULE_REGISTRY: Record<ModuleId, ModuleDefinition> = {
@@ -79,6 +82,14 @@ export const MODULE_REGISTRY: Record<ModuleId, ModuleDefinition> = {
     publicSafe: true,
     render: (props) => <CharacterNotesModule {...props} />,
   },
+  'campaigns': {
+    label: 'Campaigns',
+    description: 'Links to the campaigns this character plays in',
+    publicSafe: true,
+    render: (props) => <CharacterCampaignsModule {...props} />,
+    // The owner's view lists the viewer's own campaigns, which only members can open
+    renderPublic: (props) => <PublicCharacterCampaignsModule {...props} />,
+  },
 }
 
 export const ALL_MODULE_IDS = Object.keys(MODULE_REGISTRY) as ModuleId[]
@@ -88,3 +99,17 @@ export const PUBLIC_SAFE_MODULE_IDS = new Set(
     .filter(([, def]) => def.publicSafe)
     .map(([id]) => id)
 )
+
+/** The tabs of a shared sheet: the default layout, with only the modules that are safe to show anyone. */
+export const PUBLIC_TAB_CONFIG: UserTabConfig = {
+  tabs: DEFAULT_TAB_CONFIG.tabs
+    .map((tab) => ({ ...tab, modules: tab.modules.filter((m) => PUBLIC_SAFE_MODULE_IDS.has(m)) }))
+    .filter((tab) => tab.modules.length > 0),
+}
+
+/** The path of a shared sheet, open at the tab holding a module when one is given. */
+export function publicSheetPath(characterId: string, moduleId?: ModuleId): string {
+  const path = `/share/${characterId}`
+  const tab = moduleId == null ? undefined : PUBLIC_TAB_CONFIG.tabs.find((t) => t.modules.includes(moduleId))
+  return tab == null ? path : `${path}?tab=${encodeURIComponent(tab.id)}`
+}

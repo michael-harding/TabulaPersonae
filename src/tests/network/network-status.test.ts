@@ -2,14 +2,14 @@ vi.mock('firebase/firestore', () => ({
   waitForPendingWrites: vi.fn(),
 }))
 
-// @/lib/firebase is mocked globally in setup.tsx: getFirebaseAuth() and getDb() return {}
+// @/network/firebase is mocked globally in setup.tsx: getFirebaseAuth() and getDb() return {}
 
-vi.unmock('@/lib/network-status')
+vi.unmock('@/network/network-status')
 
 import { createRoot } from 'solid-js'
 import { waitForPendingWrites } from 'firebase/firestore'
 
-import { createNetworkStatus } from '@/lib/network-status'
+import { createNetworkStatus } from '@/network/network-status'
 
 const mockWaitForPendingWrites = vi.mocked(waitForPendingWrites)
 

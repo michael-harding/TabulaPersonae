@@ -67,8 +67,22 @@ describe("parseTabConfig", () => {
     expect(saved.tabs[0].modules).toEqual(["sheet-settings"])
   })
 
-  it("still rejects a module that never existed", () => {
-    expect(parseTabConfig({ tabs: [{ id: "t", label: "T", modules: ["not-a-module"] }] })).toBeNull()
+  // A newer version of the app may have saved a module this one doesn't know
+  it("drops a module this version doesn't know and keeps the user's tabs", () => {
+    expect(parseTabConfig({ tabs: [{ id: "t", label: "T", modules: ["actions", "not-a-module"] }] })).toEqual({
+      tabs: [{ id: "t", label: "T", modules: ["actions"] }],
+    })
+  })
+
+  it("rejects a module id that is not a string", () => {
+    expect(parseTabConfig({ tabs: [{ id: "t", label: "T", modules: ["actions", 7] }] })).toBeNull()
+  })
+
+  it("checks module ids against the set it is given", () => {
+    const campaignIds = new Set(["npcs", "links"])
+    expect(parseTabConfig({ tabs: [{ id: "c", label: "C", modules: ["npcs", "actions", "links"] }] }, campaignIds)).toEqual({
+      tabs: [{ id: "c", label: "C", modules: ["npcs", "links"] }],
+    })
   })
 
   it.each([
@@ -83,5 +97,14 @@ describe("parseTabConfig", () => {
 
   it("no longer lists Sheet Settings in the default tabs", () => {
     expect(DEFAULT_TAB_CONFIG.tabs.flatMap((t) => t.modules)).not.toContain("sheet-settings")
+  })
+})
+
+describe("the campaigns module", () => {
+  it("is a valid module, on the tab with the notes by default", () => {
+    const tab = DEFAULT_TAB_CONFIG.tabs.find((t) => t.modules.includes("notes"))
+
+    expect(tab?.modules).toContain("campaigns")
+    expect(isValidTabConfig({ tabs: [{ id: "t", label: "T", modules: ["campaigns"] }] })).toBe(true)
   })
 })

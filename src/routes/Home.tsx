@@ -11,10 +11,12 @@ import { sheetColorAttributes } from "@/lib/sheet-color"
 import { useStorageManager } from "@/lib/storage-manager"
 import { cn, HOVER_ACCENT } from "@/lib/utils"
 import { useAuth } from "@/lib/auth-context"
+import { unlinkCharacterFromCampaigns } from "@/lib/campaign-links"
 import { notifyIfFailed, saveImportedCharacters } from "@/lib/save-feedback"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
+import { CampaignsSection } from "@/components/campaign/campaigns-section"
 import { CharacterPortrait } from "@/components/character-portrait"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
@@ -69,6 +71,8 @@ export default function Home() {
     })
     // It still exists, so show it again
     if (!succeeded) loadCharacters()
+    const uid = user()?.uid
+    if (succeeded && uid != null) void unlinkCharacterFromCampaigns(uid, characterId)
   }
 
   return (
@@ -90,8 +94,13 @@ export default function Home() {
           <div class="text-center py-12">
             <Scroll class="h-16 w-16 mx-auto mb-6 text-primary" aria-hidden="true" />
             <h1 class="text-4xl font-bold mb-4 text-foreground">TabulaPersonae</h1>
-            <p class="text-xl text-muted-foreground mb-8">Create and manage your characters</p>
+            <p class="text-xl text-muted-foreground mb-8">Create and manage your characters and campaigns</p>
 
+            <div class="space-y-12">
+            <CampaignsSection />
+
+            <section data-sem="characters-section" aria-labelledby="characters-heading" class="space-y-4">
+            <h2 id="characters-heading" class="text-left text-2xl font-semibold text-foreground">Characters</h2>
             <Show
               when={characters().length > 0}
               fallback={
@@ -171,6 +180,8 @@ export default function Home() {
                 </Button>
               </div>
             </Show>
+            </section>
+            </div>
           </div>
         </div>
       </div>

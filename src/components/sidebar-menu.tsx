@@ -9,7 +9,6 @@ import Download from "lucide-solid/icons/download"
 import Moon from "lucide-solid/icons/moon"
 import Sun from "lucide-solid/icons/sun"
 import Monitor from "lucide-solid/icons/monitor"
-import User from "lucide-solid/icons/user"
 import LogOut from "lucide-solid/icons/log-out"
 import LogIn from "lucide-solid/icons/log-in"
 import FileText from "lucide-solid/icons/file-text"
@@ -22,10 +21,11 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger, DRAWER
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { SharingSection, SheetSettingsSection, SIDEBAR_HEADING } from "@/components/sheet-settings"
+import { SidebarAccount } from "@/components/sidebar-account"
 import { theme, setTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth-context"
 import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
-import { hasUnsyncedChanges } from "@/lib/firebase-storage"
+import { hasUnsyncedChanges } from "@/network/firebase-storage"
 import { hasLocalDataAwaitingUpload } from "@/lib/local-user-data"
 import { useToast } from "@/hooks/use-toast"
 import { parsePdfCharacterSheet, mergeWithDefault } from "@/lib/pdf-parser"
@@ -74,6 +74,8 @@ interface SidebarMenuProps {
    * effect.
    */
   hideThemeToggle?: boolean
+  /** On a campaign's pages, for the link to its settings. */
+  campaignId?: string
   class?: string
 }
 
@@ -303,27 +305,28 @@ export function SidebarMenu(props: SidebarMenuProps) {
           <PanelLeftOpen aria-hidden="true" />
         </DrawerTrigger>
         <DrawerContent data-test="sidebar-menu" onCloseAutoFocus={handleDrawerCloseAutoFocus}>
-          <DrawerHeader>
+          <DrawerHeader data-test="sidebar-menu-header">
             <DrawerTitle class="sr-only">Menu</DrawerTitle>
-            <p
-              data-test="sidebar-menu-account"
-              title={user()?.email ?? undefined}
-              class="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
-            >
-              <User class="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span class="truncate">{user() ? (user()!.email ?? "Signed In") : "Not Logged In"}</span>
-            </p>
+            <SidebarAccount />
           </DrawerHeader>
 
           <nav aria-label="Main" class={GROUP}>
             <SidebarLink href="/" data-test="sidebar-all-characters-link" onFollow={() => setIsOpen(false)}>
               <Users aria-hidden="true" />
-              All Characters
+              Characters/Campaigns
             </SidebarLink>
             <SidebarLink href="/settings/tabs" data-test="sidebar-tab-settings-link" onFollow={() => setIsOpen(false)}>
               <Settings aria-hidden="true" />
               Tab Settings
             </SidebarLink>
+            <Show when={props.campaignId}>
+              {(campaignId) => (
+                <SidebarLink href={`/campaign/${campaignId()}/settings`} data-test="sidebar-campaign-settings-link" onFollow={() => setIsOpen(false)}>
+                  <Settings aria-hidden="true" />
+                  Campaign Settings
+                </SidebarLink>
+              )}
+            </Show>
           </nav>
 
           <Show when={recentCharacters().length > 0}>

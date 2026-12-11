@@ -376,7 +376,7 @@ describe("CharacterBasicInfoModule", () => {
 
     it("still renders the character name display", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <CharacterBasicInfoModule character={populatedCharacter} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -385,7 +385,7 @@ describe("CharacterBasicInfoModule", () => {
 
     it("does not render the Edit button", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <CharacterBasicInfoModule character={emptyCharacter} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -394,7 +394,7 @@ describe("CharacterBasicInfoModule", () => {
 
     it("does not offer Level Up", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <CharacterBasicInfoModule character={emptyCharacter} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))

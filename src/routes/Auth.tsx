@@ -1,14 +1,17 @@
 import { createSignal, createEffect, on, Show } from "solid-js"
-import { useNavigate, A } from "@solidjs/router"
+import { useNavigate, useSearchParams, A } from "@solidjs/router"
 import { Dialog as DialogPrimitive } from "@kobalte/core/dialog"
 import Scroll from "lucide-solid/icons/scroll"
 
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
-import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
+import { displayNameIssue, requiredText, useFormValidation } from "@/hooks/use-form-validation"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
+import { redirectAfterSignIn } from "@/lib/url-utils"
+import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/user-profile-types"
 
 const TERMS_KEY = "dnd-terms-accepted"
 
@@ -45,7 +48,7 @@ function ConsentModal(props: { open: boolean; onAgree: () => void; onDecline: ()
             </p>
             <p>
               By clicking <strong>I Agree</strong>, you confirm that you have read and accept these
-              documents. This agreement is saved to this browser and will not be shown again.
+              documents.
             </p>
           </DialogPrimitive.Description>
           <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
@@ -59,6 +62,7 @@ function ConsentModal(props: { open: boolean; onAgree: () => void; onDecline: ()
 }
 
 function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
+  const [displayName, setDisplayName] = createSignal("")
   const [email, setEmail] = createSignal("")
   const [password, setPassword] = createSignal("")
   const [confirmPassword, setConfirmPassword] = createSignal("")
@@ -85,7 +89,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
     setLoading(true)
     try {
       if (isSignUp()) {
-        await signUp(email(), password())
+        await signUp(email(), password(), displayName())
       } else {
         await signIn(email(), password())
       }
@@ -104,6 +108,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
       ?? (EMAIL_PATTERN.test(email().trim()) ? undefined : { fieldId: "auth-email", message: "Enter a valid email address" })
   // A password of only spaces is not blank
   const validation = useFormValidation(() => resetting() ? [emailIssue()] : [
+    isSignUp() && displayNameIssue("auth-display-name", displayName()),
     emailIssue(),
     requiredText("auth-password", "Password", password(), { whitespaceIsText: true })
       ?? (isSignUp() && password().length < 6 ? { fieldId: "auth-password", message: "Password should be at least 6 characters" } : undefined),
@@ -162,10 +167,31 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
       </div>
       {/* noValidate: the browser's own required-field popup would pre-empt the standard error UI. */}
       <form onSubmit={handleSubmit} noValidate class="space-y-4">
-        <RequiredLegend all />
+        {/* Signing up asks for an optional field too, so its required ones are marked */}
+        <RequiredLegend all={!isSignUp()} />
         <FormErrorSummary validation={validation} />
+        <Show when={isSignUp()}>
+          <div class="space-y-2">
+            <Label for="auth-display-name">Display Name</Label>
+            <Input
+              id="auth-display-name"
+              data-test="auth-display-name-input"
+              type="text"
+              autocomplete="nickname"
+              maxLength={DISPLAY_NAME_MAX_LENGTH}
+              placeholder="What other players will see"
+              value={displayName()}
+              onInput={(e) => setDisplayName(e.currentTarget.value)}
+              {...validation.controlProps("auth-display-name", "auth-display-name-hint")}
+            />
+            <p id="auth-display-name-hint" class="text-xs text-muted-foreground">
+              Optional. Shown to other players in campaigns. Your email address is never shown to them.
+            </p>
+            <FieldError validation={validation} fieldId="auth-display-name" />
+          </div>
+        </Show>
         <div class="space-y-2">
-          <label for="auth-email" class="text-sm font-medium">Email</label>
+          <Label for="auth-email" required={isSignUp()}>Email</Label>
           <Input
             id="auth-email"
             data-test="auth-email-input"
@@ -179,7 +205,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
           <FieldError validation={validation} fieldId="auth-email" />
         </div>
         <div class="space-y-2">
-          <label for="auth-password" class="text-sm font-medium">Password</label>
+          <Label for="auth-password" required={isSignUp()}>Password</Label>
           <Input
             id="auth-password"
             data-test="auth-password-input"
@@ -194,7 +220,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
         </div>
         <Show when={isSignUp()}>
           <div class="space-y-2">
-            <label for="confirm-password" class="text-sm font-medium">Confirm Password</label>
+            <Label for="confirm-password" required>Confirm Password</Label>
             <Input
               id="confirm-password"
               data-test="auth-confirm-password-input"
@@ -246,13 +272,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export default function Auth() {
   const { user, skipAuth, loading } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
   const [consentOpen, setConsentOpen] = createSignal(false)
   const [pendingAction, setPendingAction] = createSignal<(() => void) | null>(null)
 
   createEffect(() => {
     if (!loading() && (user() || skipAuth())) {
-      navigate("/")
+      navigate(redirectAfterSignIn(searchParams.redirect))
     }
   })
 

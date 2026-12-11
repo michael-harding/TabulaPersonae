@@ -34,7 +34,7 @@ export function EditableModule(props: EditableModuleProps) {
   const isReadOnly = useReadOnly()
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (!props.isEditing) return
+    if (!props.isEditing || isReadOnly()) return
     if (!(e.ctrlKey || e.metaKey)) return
     if (e.key.toLowerCase() === "s") {
       e.preventDefault()
@@ -55,18 +55,23 @@ export function EditableModule(props: EditableModuleProps) {
             {props.title}
             {!props.isEditing && props.headerExtra}
           </div>
-          <Show when={!isReadOnly}>
+          {/* A page can become read-only while a form is open (a campaign going offline). The form keeps its
+              Cancel, so it isn't stranded, but can't be saved. */}
+          <Show when={!isReadOnly() || props.isEditing}>
             <div class="ml-auto flex gap-1">
-            {props.headerActions}
+            <Show when={!isReadOnly()}>{props.headerActions}</Show>
             {props.isEditing ? (
-              <div class="flex gap-1">
+              <div class="flex items-center gap-1">
+                <Show when={isReadOnly()}>
+                  <span data-test={`${props["data-test"]}-reconnect`} class="text-sm text-muted-foreground">Reconnect to save</span>
+                </Show>
                 <Tooltip content="Cancel">
                   <Button data-test={`${props["data-test"]}-cancel`} variant="outline" size="sm" aria-label="Cancel" onClick={props.onCancel} class="hover:!border-red-500 hover:!text-red-500 hover:!bg-red-500/30">
                     <X class="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </Tooltip>
                 <Tooltip content="Save changes">
-                  <Button data-test={`${props["data-test"]}-save`} variant="outline" size="sm" aria-label="Save changes" onClick={props.onSave} class="border-green-700 text-green-700 dark:border-green-400 dark:text-green-400 hover:!bg-green-500/30 hover:!text-green-700 dark:hover:!text-green-400">
+                  <Button data-test={`${props["data-test"]}-save`} variant="outline" size="sm" aria-label="Save changes" disabled={isReadOnly()} onClick={props.onSave} class="border-green-700 text-green-700 dark:border-green-400 dark:text-green-400 hover:!bg-green-500/30 hover:!text-green-700 dark:hover:!text-green-400">
                     <Check class="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </Tooltip>

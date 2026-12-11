@@ -1,4 +1,4 @@
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   getPublicCharacterFromFirebase: vi.fn(),
 }))
 
@@ -12,13 +12,14 @@ vi.mock("@/lib/theme", () => ({
 import { axe } from "vitest-axe"
 
 import { createDefaultCharacter } from "@/lib/character-types"
-import { getPublicCharacterFromFirebase } from "@/lib/firebase-storage"
+import { getPublicCampaign } from "@/network/campaign-storage"
+import { getPublicCharacterFromFirebase } from "@/network/firebase-storage"
 import { sheetBackground } from "@/lib/sheet-background"
 import { sheetColorShades } from "@/lib/sheet-color"
 import { setSheetTone } from "@/lib/theme"
 import PublicCharacterSheet from "@/routes/PublicCharacterSheet"
 
-import { cleanup, render, screen, waitFor } from "../test-utils"
+import { cleanup, fireEvent, render, screen, waitFor } from "../test-utils"
 
 const mockGetPublic = vi.mocked(getPublicCharacterFromFirebase)
 
@@ -113,6 +114,16 @@ describe("PublicCharacterSheet", () => {
       expect(screen.queryByRole("button", { name: /decrease hp/i })).not.toBeInTheDocument()
     })
 
+    it("lists the shared campaigns the character plays in, from their public copies", async () => {
+      mockGetPublic.mockResolvedValue({ ...testCharacter, campaignIds: ["camp-1"] })
+      await renderAndLoad()
+      fireEvent.mouseDown(screen.getByTestId("tab-trigger-default-character"))
+      fireEvent.click(screen.getByTestId("tab-trigger-default-character"))
+
+      await waitFor(() => expect(screen.getByTestId("character-campaigns-module")).toHaveTextContent("Not in any shared campaigns."))
+      expect(getPublicCampaign).toHaveBeenCalledWith("camp-1")
+    })
+
     it("does not render the sheet settings card", async () => {
       await renderAndLoad()
       expect(screen.queryByText("Sheet Settings")).not.toBeInTheDocument()
@@ -168,5 +179,14 @@ describe("PublicCharacterSheet header portrait", () => {
     const portrait = screen.getByTestId("header-portrait")
     expect(portrait).toHaveAttribute("src", PORTRAIT)
     expect(portrait).toHaveClass("rounded-full")
+  })
+})
+
+describe("PublicCharacterSheet — search engines", () => {
+  it("asks them not to index or follow the shared sheet", () => {
+    mockGetPublic.mockImplementation(() => new Promise(() => {}))
+    render(() => <PublicCharacterSheet />)
+
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow")
   })
 })

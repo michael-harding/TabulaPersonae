@@ -105,6 +105,16 @@ describe.each(palettes)("$name contrast", (palette) => {
   })
 })
 
+// globals.css says the default accent is the Blue preset, so a character or campaign without a colour
+// looks as it would with Blue picked
+describe("default --primary", () => {
+  const blue = SHEET_COLOR_PRESETS.find((preset) => preset.name === "Blue")!
+
+  it.each(["light", "dark"] as const)("is the Blue sheet colour's %s shade", (theme) => {
+    expect(oklchToHex(themeToken(theme, "primary"))).toBe(blue[theme])
+  })
+})
+
 // The status bar's spell pills use Tailwind's amber shades, read from their classes: a dark: class
 // overrides the plain one in the dark theme. The bar is see-through over --background.
 describe.each(palettes)("$name spell effect pills", (palette) => {

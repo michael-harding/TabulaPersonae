@@ -1,4 +1,4 @@
-vi.mock('@/lib/network-status', () => ({
+vi.mock('@/network/network-status', () => ({
   createNetworkStatus: vi.fn(),
 }))
 
@@ -18,6 +18,7 @@ vi.mock('@/lib/auth-context', () => ({
     signUp: vi.fn(),
     logout: vi.fn(),
     resetPassword: vi.fn(),
+    leaveGuestMode: vi.fn(),
   })),
 }))
 
@@ -25,7 +26,7 @@ import { axe } from "vitest-axe"
 import { createSignal } from 'solid-js'
 
 import { OfflineIndicator, formatAge } from '@/components/offline-indicator'
-import { createNetworkStatus, type SyncStatus } from '@/lib/network-status'
+import { createNetworkStatus, type SyncStatus } from '@/network/network-status'
 import { useAuth } from '@/lib/auth-context'
 import { useSyncState } from '@/lib/sync-context'
 

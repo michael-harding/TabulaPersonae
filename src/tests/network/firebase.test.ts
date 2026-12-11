@@ -1,5 +1,5 @@
 // setup.tsx mocks this module globally; these tests exercise the real one against a mocked SDK.
-vi.unmock("@/lib/firebase")
+vi.unmock("@/network/firebase")
 
 vi.mock("firebase/app", () => ({
   initializeApp: vi.fn(() => ({ name: "app" })),
@@ -31,7 +31,7 @@ describe("firebase", () => {
   })
 
   it("hands out the Auth and Firestore instances once initialized", async () => {
-    const { getFirebaseAuth, getDb } = await import("@/lib/firebase")
+    const { getFirebaseAuth, getDb } = await import("@/network/firebase")
 
     expect(getFirebaseAuth()).toEqual({ name: "auth" })
     expect(getDb()).toEqual({ name: "db" })
@@ -41,7 +41,7 @@ describe("firebase", () => {
   // and the check for unsynced changes has to see the writes made in the other tabs.
   it("keeps its offline cache in a form that every open tab shares", async () => {
     const { initializeFirestore } = await import("firebase/firestore")
-    await import("@/lib/firebase")
+    await import("@/network/firebase")
 
     expect(initializeFirestore).toHaveBeenCalledWith({ name: "app" }, {
       localCache: { kind: "persistent", tabManager: { kind: "persistentMultipleTab" } },
@@ -54,7 +54,7 @@ describe("firebase", () => {
     vi.mocked(initializeApp).mockImplementation(() => { throw cause })
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
-    await expect(import("@/lib/firebase")).resolves.toBeDefined()
+    await expect(import("@/network/firebase")).resolves.toBeDefined()
 
     expect(errorSpy).toHaveBeenCalledWith("Firebase initialization error:", cause)
   })
@@ -65,7 +65,7 @@ describe("firebase", () => {
     vi.mocked(initializeApp).mockImplementation(() => { throw cause })
     vi.spyOn(console, "error").mockImplementation(() => {})
 
-    const { getFirebaseAuth, getDb } = await import("@/lib/firebase")
+    const { getFirebaseAuth, getDb } = await import("@/network/firebase")
 
     expect(() => getFirebaseAuth()).toThrow("Firebase is unavailable because it failed to initialize")
     expect(() => getDb()).toThrow("Firebase is unavailable because it failed to initialize")
@@ -78,7 +78,7 @@ describe("firebase", () => {
       const calls: string[] = []
       vi.mocked(terminate).mockImplementation(async () => { calls.push("terminate") })
       vi.mocked(clearIndexedDbPersistence).mockImplementation(async () => { calls.push("clear") })
-      const { clearFirestoreCache } = await import("@/lib/firebase")
+      const { clearFirestoreCache } = await import("@/network/firebase")
 
       await clearFirestoreCache()
 
@@ -92,7 +92,7 @@ describe("firebase", () => {
       const failure = Object.assign(new Error("another tab holds the cache"), { code: "failed-precondition" })
       vi.mocked(terminate).mockResolvedValue(undefined)
       vi.mocked(clearIndexedDbPersistence).mockRejectedValue(failure)
-      const { clearFirestoreCache } = await import("@/lib/firebase")
+      const { clearFirestoreCache } = await import("@/network/firebase")
 
       await expect(clearFirestoreCache()).rejects.toBe(failure)
     })
@@ -102,7 +102,7 @@ describe("firebase", () => {
       const failure = new Error("terminate failed")
       vi.mocked(terminate).mockRejectedValue(failure)
       vi.mocked(clearIndexedDbPersistence).mockClear()
-      const { clearFirestoreCache } = await import("@/lib/firebase")
+      const { clearFirestoreCache } = await import("@/network/firebase")
 
       await expect(clearFirestoreCache()).rejects.toBe(failure)
       expect(clearIndexedDbPersistence).not.toHaveBeenCalled()
@@ -112,7 +112,7 @@ describe("firebase", () => {
       const { initializeApp } = await import("firebase/app")
       vi.mocked(initializeApp).mockImplementation(() => { throw new Error("auth/invalid-api-key") })
       vi.spyOn(console, "error").mockImplementation(() => {})
-      const { clearFirestoreCache } = await import("@/lib/firebase")
+      const { clearFirestoreCache } = await import("@/network/firebase")
 
       await expect(clearFirestoreCache()).rejects.toThrow("Firebase is unavailable because it failed to initialize")
     })
@@ -137,7 +137,7 @@ describe("firebase", () => {
       vi.stubEnv("VITE_FIREBASE_EMULATORS", "true")
       vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "demo-tabulapersonae")
       const { connectAuthEmulator, connectFirestoreEmulator } = await connectCalls()
-      const { getDb } = await import("@/lib/firebase")
+      const { getDb } = await import("@/network/firebase")
 
       expect(getDb()).toEqual({ name: "db" })
       expect(connectAuthEmulator).toHaveBeenCalledWith({ name: "auth" }, "http://127.0.0.1:9099", { disableWarnings: true })
@@ -149,7 +149,7 @@ describe("firebase", () => {
       vi.stubEnv("VITE_FIREBASE_EMULATORS", "")
       vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "demo-tabulapersonae")
       const { connectAuthEmulator, connectFirestoreEmulator } = await connectCalls()
-      await import("@/lib/firebase")
+      await import("@/network/firebase")
 
       expect(connectAuthEmulator).not.toHaveBeenCalled()
       expect(connectFirestoreEmulator).not.toHaveBeenCalled()
@@ -160,7 +160,7 @@ describe("firebase", () => {
       vi.stubEnv("VITE_FIREBASE_EMULATORS", "true")
       vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "demo-tabulapersonae")
       const { connectAuthEmulator, connectFirestoreEmulator } = await connectCalls()
-      await import("@/lib/firebase")
+      await import("@/network/firebase")
 
       expect(connectAuthEmulator).not.toHaveBeenCalled()
       expect(connectFirestoreEmulator).not.toHaveBeenCalled()
@@ -172,7 +172,7 @@ describe("firebase", () => {
       vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "tabulapersonae-prod")
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
       const { connectAuthEmulator, connectFirestoreEmulator } = await connectCalls()
-      const { getDb } = await import("@/lib/firebase")
+      const { getDb } = await import("@/network/firebase")
 
       expect(() => getDb()).toThrow("Firebase is unavailable because it failed to initialize")
       expect(errorSpy).toHaveBeenCalledWith("Firebase initialization error:", expect.objectContaining({

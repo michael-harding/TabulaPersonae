@@ -1,5 +1,5 @@
 import { axe } from "vitest-axe"
-import type { ComponentProps } from "solid-js"
+import { createSignal, type ComponentProps } from "solid-js"
 
 import { EditableModule } from "@/components/editable-module"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
@@ -195,7 +195,7 @@ describe("EditableModule", () => {
   describe("readOnly mode", () => {
     function renderReadOnly(overrides: Partial<ComponentProps<typeof EditableModule>> = {}) {
       return render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <EditableModule data-test="test-module"
             icon={icon}
             title="Test Section"
@@ -222,13 +222,70 @@ describe("EditableModule", () => {
 
     it("still renders children content", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <EditableModule data-test="test-module" icon={icon} title="S" isEditing={false} onEdit={vi.fn()} onSave={vi.fn()} onSaveKeepEditing={vi.fn()} onCancel={vi.fn()}>
             <span>display content</span>
           </EditableModule>
         </ReadOnlyProvider>
       ))
       expect(screen.getByText("display content")).toBeInTheDocument()
+    })
+  })
+
+  // A campaign locks its modules while offline, which can happen with a form open
+  describe("becoming read-only while editing", () => {
+    function renderLocking() {
+      const [readOnly, setReadOnly] = createSignal(false)
+      const onSave = vi.fn()
+      const onSaveKeepEditing = vi.fn()
+      const onCancel = vi.fn()
+      const result = render(() => (
+        <ReadOnlyProvider value={readOnly}>
+          <EditableModule data-test="test-module" icon={icon} title="S" isEditing={true}
+            headerActions={<button data-test="level-up">Level Up</button>}
+            onEdit={vi.fn()} onSave={onSave} onSaveKeepEditing={onSaveKeepEditing} onCancel={onCancel} />
+        </ReadOnlyProvider>
+      ))
+      setReadOnly(true)
+      return { ...result, onSave, onSaveKeepEditing, onCancel }
+    }
+
+    it("keeps Cancel, so the form isn't stranded", () => {
+      const { onCancel } = renderLocking()
+
+      fireEvent.click(screen.getByTestId("test-module-cancel"))
+
+      expect(onCancel).toHaveBeenCalled()
+    })
+
+    it("disables Save and says why", () => {
+      renderLocking()
+
+      expect(screen.getByTestId("test-module-save")).toBeDisabled()
+      expect(screen.getByTestId("test-module-reconnect")).toHaveTextContent("Reconnect to save")
+    })
+
+    it("ignores the save shortcuts", () => {
+      const { onSave, onSaveKeepEditing } = renderLocking()
+
+      fireEvent.keyDown(screen.getByTestId("test-module"), { key: "s", ctrlKey: true })
+      fireEvent.keyDown(screen.getByTestId("test-module"), { key: "Enter", ctrlKey: true })
+
+      expect(onSaveKeepEditing).not.toHaveBeenCalled()
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it("hides the header actions", () => {
+      renderLocking()
+
+      expect(screen.queryByTestId("level-up")).not.toBeInTheDocument()
+    })
+
+    it("has no accessibility violations", async () => {
+      const { container } = renderLocking()
+
+      const results = await axe(container)
+      expect(results.violations).toHaveLength(0)
     })
   })
 })

@@ -190,7 +190,7 @@ describe("SpellsModule", () => {
 
     it("does not show an Edit button in view mode when read-only", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <SpellsModule character={makeSpellcaster()} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -615,7 +615,7 @@ describe("SpellsModule", () => {
 
     it("is not offered on a read-only sheet", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <SpellsModule character={withSpellSlots(makeCharacter(), { 1: { total: 2 } })} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -937,7 +937,7 @@ describe("SpellsModule", () => {
 
     function renderReadOnly(overrides: Partial<Character> = {}) {
       return render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <SpellsModule character={makeCharacter(overrides)} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))

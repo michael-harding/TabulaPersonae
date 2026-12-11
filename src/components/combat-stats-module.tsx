@@ -43,7 +43,7 @@ function CombatAdvantageList(props: { kind: AdvantageKind; character: Character;
 
   const add = (name: string) => {
     const entry: CombatAdvantage = { name, kind: props.kind, appliesTo: appliesTo() }
-    if (isReadOnly || hasCombatAdvantage(props.character, entry)) return false
+    if (isReadOnly() || hasCombatAdvantage(props.character, entry)) return false
     props.onUpdate({ ...props.character, combatAdvantages: [...(props.character.combatAdvantages ?? []), entry] })
     return true
   }
@@ -51,7 +51,7 @@ function CombatAdvantageList(props: { kind: AdvantageKind; character: Character;
   const labels = createMemo(() =>
     new Map(combatAdvantagesOfKind(props.character, props.kind).map((entry) => [combatAdvantageKey(entry), combatAdvantageLabel(entry)])))
   const setKeys = (keys: string[]) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     props.onUpdate({ ...props.character, combatAdvantages: withCombatAdvantageKeys(props.character, props.kind, keys) })
   }
 
@@ -63,7 +63,7 @@ function CombatAdvantageList(props: { kind: AdvantageKind; character: Character;
       data-test={`combat-${props.kind}`}
       variant="outline"
       emptyText="None"
-      editing={!isReadOnly}
+      editing={!isReadOnly()}
       addOpensInput
       placeholder="Reason, e.g. Help"
       values={[...labels().keys()]}
@@ -121,7 +121,7 @@ const toDraft = (c: Character) => ({
 export function CombatStatsModule(props: CombatStatsModuleProps) {
   const isReadOnly = useReadOnly()
   const edit = useModuleEdit({
-    character: () => props.character,
+    source: () => props.character,
     toDraft,
     resolve: (draft): Partial<Character> => ({
       ...draft,
@@ -158,7 +158,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
   }
 
   const adjustHitPoints = (amount: number) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     const currentHP = props.character.hitPoints?.current ?? 0
     const maxHP = getEffectiveMaxHp(props.character)
     const tempHP = props.character.hitPoints?.temporary ?? 0
@@ -180,7 +180,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
   }
 
   const toggleDeathSave = (type: "successes" | "failures", newValue: number) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     const updated = { ...props.character, deathSaves: { ...props.character.deathSaves, [type]: newValue } }
     props.onUpdate(updated)
   }
@@ -196,7 +196,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
     condition === EXHAUSTION && exhaustionLevel() > 0 ? `${EXHAUSTION} ${exhaustionLevel()}` : condition
 
   const setConditions = (next: string[]) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     const level = next.includes(EXHAUSTION) ? Math.max(exhaustionLevel(), 1) : 0
     props.onUpdate({
       ...props.character,
@@ -205,12 +205,12 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
     })
   }
   const setExhaustionLevel = (exhaustionLevel: number) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     props.onUpdate({ ...props.character, exhaustionLevel })
   }
 
   const setConditionImmunities = (conditionImmunities: string[]) => {
-    if (isReadOnly) return
+    if (isReadOnly()) return
     props.onUpdate({ ...props.character, conditionImmunities })
   }
 
@@ -361,7 +361,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
               <Heart class="h-4 w-4 text-destructive" aria-hidden="true" />
               Hit Points
             </Label>
-            <Show when={!edit.isEditing() && !isReadOnly}>
+            <Show when={!edit.isEditing() && !isReadOnly()}>
               <div class="flex gap-1">
                 <Button data-test="hp-decrease-button" size="sm" variant="outline" aria-label="Decrease HP" onClick={() => adjustHitPoints(-1)} disabled={currentHP() <= 0}>
                   <Minus class="h-3 w-3" aria-hidden="true" />
@@ -395,7 +395,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
                   />
                 </Show>
               </div>
-              <Show when={!isReadOnly}>
+              <Show when={!isReadOnly()}>
                 <div class="flex items-center gap-2">
                   <span class="text-xs text-muted-foreground">Temp HP:</span>
                   <StepperInput data-test="temp-hp-quick-stepper"
@@ -453,7 +453,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
                   availableTitle="Click to add success"
                   usedLabel="Success"
                   availableLabel="No success"
-                  readOnly={isReadOnly}
+                  readOnly={isReadOnly()}
                 />
               </div>
               <div class="space-y-2">
@@ -473,7 +473,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
                   availableTitle="Click to add failure"
                   usedLabel="Failure"
                   availableLabel="No failure"
-                  readOnly={isReadOnly}
+                  readOnly={isReadOnly()}
                 />
               </div>
             </div>
@@ -493,7 +493,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
           data-test="condition"
           variant="destructive"
           emptyText="None"
-          editing={!isReadOnly}
+          editing={!isReadOnly()}
           options={CONDITIONS}
           values={conditionValues()}
           optionLabel={conditionLabel}
@@ -502,7 +502,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
         <Show when={exhaustionLevel() > 0}>
           {/* mt-3: the stepper's hit areas reach 10px above it, clear of the chips */}
           <div data-sem="exhaustion" class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <Show when={!isReadOnly}>
+            <Show when={!isReadOnly()}>
               <span class="inline-flex items-center gap-2">
                 <span class="text-muted-foreground">Exhaustion level</span>
                 <InlineStepper data-test="exhaustion-level" label="Exhaustion level" value={exhaustionLevel()} min={1} max={MAX_EXHAUSTION_LEVEL} onChange={setExhaustionLevel} />
@@ -523,7 +523,7 @@ export function CombatStatsModule(props: CombatStatsModuleProps) {
           itemLabel="condition immunity"
           data-test="condition-immunity"
           emptyText="None"
-          editing={!isReadOnly}
+          editing={!isReadOnly()}
           options={CONDITIONS}
           values={effectiveConditionImmunities().own}
           grantedValues={effectiveConditionImmunities().granted}

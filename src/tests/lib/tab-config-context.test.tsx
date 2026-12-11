@@ -1,7 +1,7 @@
 import { render, waitFor } from "@solidjs/testing-library"
 import type { ParentProps } from "solid-js"
 
-import { getTabConfigFromFirebase, saveTabConfigToFirebase } from "@/lib/firebase-storage"
+import { getTabConfigFromFirebase, saveTabConfigToFirebase } from "@/network/firebase-storage"
 import { TabConfigProvider, useTabConfig } from "@/lib/tab-config-context"
 // Confirmed false positive: import-x/order flags a blank-line violation here that doesn't
 // reproduce in an isolated minimal file with identical import structure/grouping. Approved
@@ -23,12 +23,13 @@ vi.mock("@/lib/auth-context", () => ({
     signUp: vi.fn(),
     logout: vi.fn(),
     resetPassword: vi.fn(),
+    leaveGuestMode: vi.fn(),
   }),
   AuthProvider: (props: ParentProps) => <>{props.children}</>,
   AuthContext: {},
 }))
 
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   getTabConfigFromFirebase: vi.fn(),
   saveTabConfigToFirebase: vi.fn(),
   subscribeToCharacter: vi.fn(() => vi.fn()),

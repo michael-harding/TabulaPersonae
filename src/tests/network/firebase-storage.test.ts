@@ -1,4 +1,6 @@
 vi.mock('firebase/firestore', () => ({
+  arrayRemove: (...values: string[]) => ({ arrayRemove: values }),
+  arrayUnion: (...values: string[]) => ({ arrayUnion: values }),
   collection: vi.fn(() => ({})),
   doc: vi.fn(() => ({})),
   query: vi.fn(() => ({})),
@@ -10,6 +12,7 @@ vi.mock('firebase/firestore', () => ({
   getDocFromCache: vi.fn(),
   addDoc: vi.fn(),
   setDoc: vi.fn(),
+  updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
   deleteField: () => '__delete__',
   FieldPath: class MockFieldPath {
@@ -33,6 +36,7 @@ vi.mock('firebase/firestore', () => ({
 import {
   addDoc,
   deleteDoc,
+  doc,
   getDocs,
   getDocsFromCache,
   getDoc,
@@ -40,9 +44,11 @@ import {
   onSnapshot,
   setDoc,
   Timestamp,
+  updateDoc,
   waitForPendingWrites,
   type DocumentReference,
   type DocumentSnapshot,
+  type FirestoreError,
   type SnapshotListenOptions,
   type Unsubscribe,
 } from 'firebase/firestore'
@@ -56,9 +62,15 @@ import {
   saveCharacterToFirebase,
   deleteCharacterFromFirebase,
   saveTabConfigToFirebase,
+  saveUserProfileToFirebase,
+  subscribeToUserProfile,
+  subscribeToHiddenCampaignIds,
+  setCampaignHidden,
+  setCharacterCampaignLink,
   hasUnsyncedChanges,
   type CharacterSyncSnapshot,
-} from '@/lib/firebase-storage'
+} from '@/network/firebase-storage'
+import type { UserProfile } from '@/lib/user-profile-types'
 import { createDefaultCharacter } from '@/lib/character-types'
 
 import { makeDocRef, makeDocSnap, makeListenerSnap, makeQuerySnapshot, makeRawListenerSnap } from '../mocks/firestore'
@@ -71,6 +83,12 @@ const mockGetDocFromCache = vi.mocked(getDocFromCache)
 // (document reference + options + listener), so the mock is typed to it.
 type DocumentListen = (ref: DocumentReference, options: SnapshotListenOptions, onNext: (snap: DocumentSnapshot) => void) => Unsubscribe
 const mockOnSnapshot = vi.mocked<DocumentListen>(onSnapshot)
+// The overload subscribeToHiddenCampaignIds calls: document reference + listener + error handler
+type DocumentListenNoOptions = (ref: DocumentReference, onNext: (snap: DocumentSnapshot) => void, onError: (error: FirestoreError) => void) => Unsubscribe
+const mockOnSnapshotNoOptions = vi.mocked<DocumentListenNoOptions>(onSnapshot)
+// The overload subscribeToUserProfile calls: document reference + options + listener + error handler
+type DocumentListenWithErrors = (ref: DocumentReference, options: SnapshotListenOptions, onNext: (snap: DocumentSnapshot) => void, onError: (error: FirestoreError) => void) => Unsubscribe
+const mockOnSnapshotWithErrors = vi.mocked<DocumentListenWithErrors>(onSnapshot)
 const mockSetDoc = vi.mocked(setDoc)
 const mockAddDoc = vi.mocked(addDoc)
 const mockDeleteDoc = vi.mocked(deleteDoc)
@@ -150,6 +168,22 @@ describe('saveCharacterToFirebase', () => {
     const { written, mask } = lastWrite()
     expect(mask).not.toContain('isPublic')
     expect('isPublic' in written).toBe(false)
+  })
+
+  // Written only by setCharacterCampaignLink: a save from an older copy would put back what it held
+  it('never writes the campaigns the character is linked from', async () => {
+    await saveCharacterToFirebase(character('links-1', { campaignIds: ['old'] }), userId)
+    const { written, mask } = lastWrite()
+    expect('campaignIds' in written).toBe(false)
+    expect(mask).not.toContain('campaignIds')
+  })
+
+  it('never deletes them either, though the document held them when loaded', async () => {
+    await load('links-2', { name: 'Thorin', campaignIds: ['camp-1'] })
+    await saveCharacterToFirebase(character('links-2'), userId)
+    const { written, mask } = lastWrite()
+    expect('campaignIds' in written).toBe(false)
+    expect(mask).not.toContain('campaignIds')
   })
 
   it('deletes nothing when the character was never loaded in this session', async () => {
@@ -755,6 +789,240 @@ describe('saveTabConfigToFirebase', () => {
 
     expect(await saveTabConfigToFirebase(tabConfig, userId)).toBe(false)
     expect(errorSpy).toHaveBeenCalledWith('Failed to save tab config to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('subscribeToHiddenCampaignIds', () => {
+  let deliverSnapshot: (snap: DocumentSnapshot) => void = () => {}
+  let deliverError: (error: FirestoreError) => void = () => {}
+  const unsubscribe = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOnSnapshotNoOptions.mockImplementation((_ref, onNext, onError) => {
+      deliverSnapshot = onNext
+      deliverError = onError
+      return unsubscribe
+    })
+  })
+
+  it('listens to the user\'s settings document and returns the function that stops listening', () => {
+    const stop = subscribeToHiddenCampaignIds(userId, vi.fn())
+
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(stop).toBe(unsubscribe)
+  })
+
+  it('passes each version of the list on as it arrives, keeping only ids', () => {
+    const received: string[][] = []
+    subscribeToHiddenCampaignIds(userId, (ids) => received.push(ids))
+
+    deliverSnapshot(makeRawListenerSnap(true, { hiddenCampaignIds: ['a', 42, 'b'], tabConfig: {} }))
+    deliverSnapshot(makeRawListenerSnap(true, { tabConfig: {} }))
+    deliverSnapshot(makeRawListenerSnap(false, {}))
+
+    expect(received).toEqual([['a', 'b'], [], []])
+  })
+
+  it('logs a failed listen', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    subscribeToHiddenCampaignIds(userId, vi.fn())
+    // A plain object: FirestoreError's constructor is SDK-internal
+    const failure = { code: 'permission-denied', message: 'denied', name: 'FirebaseError' } as FirestoreError
+
+    deliverError(failure)
+
+    expect(errorSpy).toHaveBeenCalledWith('Failed to read hidden campaigns from Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('setCampaignHidden', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSetDoc.mockResolvedValue(undefined)
+  })
+
+  it('adds only this id to the list in the user settings document, leaving other settings in place', async () => {
+    expect(await setCampaignHidden('camp-1', true, userId)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { hiddenCampaignIds: { arrayUnion: ['camp-1'] } }, { merge: true })
+  })
+
+  it('removes only this id from the list to show the campaign again', async () => {
+    expect(await setCampaignHidden('camp-1', false, userId)).toBe(true)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { hiddenCampaignIds: { arrayRemove: ['camp-1'] } }, { merge: true })
+  })
+
+  it('reports failure and logs when the write is rejected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('permission-denied')
+    mockSetDoc.mockRejectedValue(failure)
+
+    expect(await setCampaignHidden('camp-1', true, userId)).toBe(false)
+    expect(errorSpy).toHaveBeenCalledWith('Failed to save hidden campaigns to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('setCharacterCampaignLink', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(updateDoc).mockResolvedValue(undefined)
+  })
+
+  const written = () => {
+    const [, field, value] = vi.mocked(updateDoc).mock.calls[0] as unknown as [unknown, { segments: string[] }, unknown] // unknown: the mocked FieldPath overload
+    return { field: field.segments, value }
+  }
+
+  it('adds only this campaign to the character\'s list', async () => {
+    expect(await setCharacterCampaignLink('char-1', 'camp-1', true)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'characters', 'char-1')
+    expect(written()).toEqual({ field: ['campaignIds'], value: { arrayUnion: ['camp-1'] } })
+  })
+
+  it('removes only this campaign from it', async () => {
+    await setCharacterCampaignLink('char-1', 'camp-1', false)
+    expect(written()).toEqual({ field: ['campaignIds'], value: { arrayRemove: ['camp-1'] } })
+  })
+
+  it('reports failure and logs when the write is rejected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(updateDoc).mockRejectedValue(new Error('permission-denied'))
+
+    expect(await setCharacterCampaignLink('char-1', 'camp-1', true)).toBe(false)
+    expect(errorSpy).toHaveBeenCalled()
+    errorSpy.mockRestore()
+  })
+})
+
+describe('saveUserProfileToFirebase', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('merges the profile into the user\'s profile document, leaving any other profile fields in place', async () => {
+    mockSetDoc.mockResolvedValue(undefined)
+
+    expect(await saveUserProfileToFirebase({ displayName: 'Bilbo' }, userId)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userProfiles', userId)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { displayName: 'Bilbo' }, { merge: true })
+  })
+
+  it('deletes the display name field when there is none, leaving the rest of the profile', async () => {
+    mockSetDoc.mockResolvedValue(undefined)
+
+    expect(await saveUserProfileToFirebase({ displayName: null }, userId)).toBe(true)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { displayName: '__delete__' }, { merge: true })
+  })
+
+  it('reports failure and logs when the write is rejected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('permission-denied')
+    mockSetDoc.mockRejectedValue(failure)
+
+    expect(await saveUserProfileToFirebase({ displayName: 'Bilbo' }, userId)).toBe(false)
+    expect(errorSpy).toHaveBeenCalledWith('Failed to save user profile to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('subscribeToUserProfile', () => {
+  let deliverSnapshot: (snap: DocumentSnapshot) => void = () => {}
+  let deliverError: (error: FirestoreError) => void = () => {}
+  const unsubscribe = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOnSnapshotWithErrors.mockImplementation((_ref, _options, onNext, onError) => {
+      deliverSnapshot = onNext
+      deliverError = onError
+      return unsubscribe
+    })
+  })
+
+  function subscribe() {
+    const received: UserProfile[] = []
+    const stop = subscribeToUserProfile(userId, (profile) => received.push(profile))
+    return { received, stop }
+  }
+
+  it('listens to the user\'s profile document and returns the function that stops listening', () => {
+    const { stop } = subscribe()
+
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userProfiles', userId)
+    expect(stop).toBe(unsubscribe)
+  })
+
+  // Without them, Firestore says nothing when the server agrees with a cached "no profile", which would then
+  // never count as settled
+  it('hears from the server even when it only confirms the cache', () => {
+    subscribe()
+
+    expect(mockOnSnapshotWithErrors).toHaveBeenCalledWith(expect.anything(), { includeMetadataChanges: true }, expect.any(Function), expect.any(Function))
+  })
+
+  it('passes each version of the profile on as it arrives', () => {
+    const { received } = subscribe()
+
+    deliverSnapshot(makeRawListenerSnap(true, { displayName: 'Bilbo' }, true))
+    deliverSnapshot(makeRawListenerSnap(true, { displayName: 'Frodo' }))
+
+    expect(received).toEqual([{ displayName: 'Bilbo' }, { displayName: 'Frodo' }])
+  })
+
+  it('reports a profile from the server, or one that exists, as settled', () => {
+    const settled: boolean[] = []
+    subscribeToUserProfile(userId, (_profile, isSettled) => settled.push(isSettled))
+
+    deliverSnapshot(makeRawListenerSnap(false, {}, false, true))
+    deliverSnapshot(makeRawListenerSnap(true, { displayName: 'Bilbo' }, false, true))
+    deliverSnapshot(makeRawListenerSnap(false, {}, false, false))
+
+    // A cached "no profile" can still be followed by the server's profile
+    expect(settled).toEqual([false, true, true])
+  })
+
+  it('calls onError when the profile cannot be read', () => {
+    const onError = vi.fn()
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    subscribeToUserProfile(userId, vi.fn(), onError)
+
+    deliverError({ code: 'permission-denied' } as FirestoreError)
+
+    expect(onError).toHaveBeenCalledOnce()
+    errorSpy.mockRestore()
+  })
+
+  it('passes no display name for an account with no profile document', () => {
+    const { received } = subscribe()
+
+    deliverSnapshot(makeRawListenerSnap(false, {}))
+
+    expect(received).toEqual([{ displayName: null }])
+  })
+
+  it('passes no display name for a profile without one, or with one that is not usable', () => {
+    const { received } = subscribe()
+
+    deliverSnapshot(makeRawListenerSnap(true, {}))
+    deliverSnapshot(makeRawListenerSnap(true, { displayName: '   ' }))
+    deliverSnapshot(makeRawListenerSnap(true, { displayName: 42 }))
+
+    expect(received).toEqual([{ displayName: null }, { displayName: null }, { displayName: null }])
+  })
+
+  it('logs a failed listen', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    subscribe()
+    // A plain object: FirestoreError's constructor is SDK-internal
+    const failure = { code: 'permission-denied', message: 'denied', name: 'FirebaseError' } as FirestoreError
+
+    deliverError(failure)
+
+    expect(errorSpy).toHaveBeenCalledWith('Failed to read user profile from Firebase:', failure)
     errorSpy.mockRestore()
   })
 })

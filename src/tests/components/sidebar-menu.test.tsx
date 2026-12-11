@@ -5,7 +5,7 @@ import { SidebarMenu } from "@/components/sidebar-menu"
 import { DRAWER_TOGGLE } from "@/components/ui/drawer"
 import { AI_IMPORT_PROMPT } from "@/lib/ai-import-prompt"
 import { useAuth } from "@/lib/auth-context"
-import { hasUnsyncedChanges } from "@/lib/firebase-storage"
+import { hasUnsyncedChanges } from "@/network/firebase-storage"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character } from "@/lib/character-types"
 import { setTheme } from "@/lib/theme"
@@ -37,7 +37,7 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: vi.fn(),
 }))
 
-vi.mock("@/lib/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", () => ({
   hasUnsyncedChanges: vi.fn(),
 }))
 
@@ -54,7 +54,7 @@ const defaultProps = {
   onImport: vi.fn<(characters: Character[]) => Promise<boolean>>(),
 }
 
-async function openMenu(extraProps: Partial<typeof defaultProps & { currentCharacter?: Character; onUpdateCharacter?: (c: Character) => void; hideThemeToggle?: boolean }> = {}) {
+async function openMenu(extraProps: Partial<typeof defaultProps & { currentCharacter?: Character; onUpdateCharacter?: (c: Character) => void; hideThemeToggle?: boolean; campaignId?: string }> = {}) {
   const user = userEvent.setup()
   render(() => <SidebarMenu {...defaultProps} {...extraProps} />)
   await user.click(screen.getByRole("button", { name: "Open menu" }))
@@ -217,14 +217,26 @@ describe("SidebarMenu export download", () => {
 })
 
 describe("SidebarMenu navigation", () => {
-  it("links to All Characters and Tab Settings", async () => {
+  it("links to Characters/Campaigns and Tab Settings", async () => {
     await openMenu()
     const nav = within(await screen.findByRole("navigation", { name: "Main" }))
-    expect(nav.getByRole("link", { name: "All Characters" })).toHaveAttribute("href", "/")
+    expect(nav.getByRole("link", { name: "Characters/Campaigns" })).toHaveAttribute("href", "/")
     expect(nav.getByRole("link", { name: "Tab Settings" })).toHaveAttribute("href", "/settings/tabs")
   })
 
-  it.each(["All Characters", "Tab Settings"])("closes the sidebar when %s is followed", async (name) => {
+  it("links to a campaign's settings on its pages", async () => {
+    await openMenu({ campaignId: "camp-1" })
+    const nav = within(await screen.findByRole("navigation", { name: "Main" }))
+    expect(nav.getByRole("link", { name: "Campaign Settings" })).toHaveAttribute("href", "/campaign/camp-1/settings")
+  })
+
+  it("has no Campaign Settings link elsewhere", async () => {
+    await openMenu()
+    const nav = within(await screen.findByRole("navigation", { name: "Main" }))
+    expect(nav.queryByRole("link", { name: "Campaign Settings" })).not.toBeInTheDocument()
+  })
+
+  it.each(["Characters/Campaigns", "Tab Settings"])("closes the sidebar when %s is followed", async (name) => {
     const user = await openMenu()
     await user.click(await screen.findByRole("link", { name }))
     await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
@@ -233,18 +245,18 @@ describe("SidebarMenu navigation", () => {
   it("marks only the current page's link", async () => {
     await openMenu()
     const menu = within(await screen.findByRole("dialog", { name: "Menu" }))
-    expect(menu.getAllByRole("link", { current: "page" })).toEqual([menu.getByRole("link", { name: "All Characters" })])
+    expect(menu.getAllByRole("link", { current: "page" })).toEqual([menu.getByRole("link", { name: "Characters/Campaigns" })])
   })
 
   // The router would otherwise navigate to the same page again, which on a sheet asks about unsaved changes
   it("goes nowhere when the current page's link is followed", async () => {
     await openMenu()
-    expect(fireEvent.click(await screen.findByRole("link", { name: "All Characters" }))).toBe(false)
+    expect(fireEvent.click(await screen.findByRole("link", { name: "Characters/Campaigns" }))).toBe(false)
   })
 
   it.each([
     ["another page's link is followed", "Tab Settings", {}],
-    ["the current page's link is opened in a new tab", "All Characters", { ctrlKey: true }],
+    ["the current page's link is opened in a new tab", "Characters/Campaigns", { ctrlKey: true }],
   ])("leaves the navigation to the router or browser when %s", async (_, name, modifiers) => {
     await openMenu()
     expect(fireEvent.click(await screen.findByRole("link", { name }), modifiers)).toBe(true)
@@ -685,6 +697,21 @@ describe("SidebarMenu account", () => {
     expect(screen.queryByRole("button", { name: "Back to Login" })).not.toBeInTheDocument()
   })
 
+  it("cancels editing the display name on Escape without closing the menu, and closes it on a second", async () => {
+    const user = await openMenu()
+    const menu = await screen.findByRole("dialog", { name: "Menu" })
+
+    await user.click(within(menu).getByRole("button", { name: "Set display name" }))
+    expect(within(menu).getByLabelText("Display name")).toHaveFocus()
+    await user.keyboard("{Escape}")
+
+    expect(within(menu).queryByLabelText("Display name")).not.toBeInTheDocument()
+    expect(screen.getByTestId("sidebar-menu")).toHaveAttribute("data-expanded")
+
+    await user.keyboard("{Escape}")
+    expect(screen.getByTestId("sidebar-menu")).toHaveAttribute("data-closed")
+  })
+
   it("says Not Logged In for characters kept only on this device", async () => {
     mockUseAuth.mockReturnValue(createMockAuth({ user: () => null, skipAuth: () => true }))
     await openMenu()
@@ -932,8 +959,11 @@ describe("SidebarMenu drawer", () => {
   it("shows the account in the header, beside the close button", async () => {
     await openMenu()
     const dialog = await screen.findByRole("dialog", { name: "Menu" })
-    const account = within(dialog).getByTestId("sidebar-menu-account")
-    expect(account.parentElement).toHaveClass("pl-16")
+    // The header that holds the dialog's title
+    const header = within(dialog).getByText("Menu").parentElement!
+    expect(header).toHaveClass("pl-16")
+    expect(header).toContainElement(within(dialog).getByTestId("sidebar-menu-account"))
+    expect(header).toContainElement(within(dialog).getByTestId("sidebar-display-name-edit"))
   })
 
   // So the close button, which opens over it, looks the same

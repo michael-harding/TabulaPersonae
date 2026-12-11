@@ -6,6 +6,7 @@ vi.mock("@/lib/auth-context", () => ({
 
 import { axe } from "vitest-axe"
 import type { ParentProps } from "solid-js"
+import { useSearchParams } from "@solidjs/router"
 
 import { useAuth } from "@/lib/auth-context"
 import Auth from "@/routes/Auth"
@@ -33,6 +34,7 @@ function setupAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
     signUp: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     resetPassword: vi.fn().mockResolvedValue(undefined),
+    leaveGuestMode: vi.fn(),
     ...overrides,
   })
 }
@@ -86,6 +88,7 @@ describe("Auth page — sign-up legal notice", () => {
 describe("Auth page — ConsentModal shown during sign-up", () => {
   function fillAndSubmitSignUp() {
     fireEvent.click(screen.getByRole("button", { name: /sign up/i }))
+    fireEvent.input(screen.getByLabelText(/^display name$/i), { target: { value: "Bilbo" } })
     fireEvent.input(screen.getByLabelText(/^email$/i), { target: { value: "user@test.com" } })
     fireEvent.input(screen.getByLabelText(/^password$/i), { target: { value: "password123" } })
     fireEvent.input(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } })
@@ -120,7 +123,7 @@ describe("Auth page — ConsentModal shown during sign-up", () => {
     fireEvent.click(screen.getByRole("button", { name: /i agree/i }))
 
     await waitFor(() => expect(dialogIsOpen()).toBe(false))
-    expect(signUp).toHaveBeenCalledWith("user@test.com", "password123")
+    expect(signUp).toHaveBeenCalledWith("user@test.com", "password123", "Bilbo")
   })
 
   it("saves terms acceptance to localStorage when user agrees", async () => {
@@ -165,7 +168,7 @@ describe("Auth page — touch targets", () => {
   it("makes the tabs, fields, buttons and links 44px tall", () => {
     render(() => <Auth />)
     fireEvent.click(screen.getByTestId("auth-signup-tab"))
-    for (const id of ["auth-signin-tab", "auth-signup-tab", "auth-email-input", "auth-password-input", "auth-confirm-password-input", "auth-submit-button"]) {
+    for (const id of ["auth-signin-tab", "auth-signup-tab", "auth-display-name-input", "auth-email-input", "auth-password-input", "auth-confirm-password-input", "auth-submit-button"]) {
       expect(screen.getByTestId(id), id).toHaveClass("h-11")
     }
     for (const link of screen.getAllByRole("link")) expect(link, link.textContent ?? "").toHaveClass("inline-flex", "min-h-11")
@@ -242,6 +245,10 @@ function makeAuthError(code: string) {
 function fillCredentials(email: string, password: string) {
   fireEvent.input(screen.getByTestId("auth-email-input"), { target: { value: email } })
   fireEvent.input(screen.getByTestId("auth-password-input"), { target: { value: password } })
+}
+
+function fillDisplayName(displayName: string) {
+  fireEvent.input(screen.getByTestId("auth-display-name-input"), { target: { value: displayName } })
 }
 
 function submitForm() {
@@ -325,11 +332,13 @@ describe("Auth page — signing in", () => {
 // ─── Auth page — required fields ─────────────────────────────────────────────
 
 describe("Auth page — required fields", () => {
-  it("says every field is required", () => {
+  it("says every field is required when signing in, without marking each one", () => {
     render(() => <Auth />)
     expect(screen.getByTestId("required-legend")).toHaveTextContent("All fields are required")
     expect(screen.getByTestId("auth-email-input")).toBeRequired()
     expect(screen.getByTestId("auth-password-input")).toBeRequired()
+    expect(screen.queryByTestId("required-mark-auth-email")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("required-mark-auth-password")).not.toBeInTheDocument()
   })
 
   it.each([
@@ -402,8 +411,9 @@ describe("Auth page — required fields", () => {
 // ─── Auth page — sign-up validation ──────────────────────────────────────────
 
 describe("Auth page — sign-up validation", () => {
-  async function signUpWith(password: string, confirmPassword: string) {
+  async function signUpWith(password: string, confirmPassword: string, displayName = "Bilbo") {
     fireEvent.click(screen.getByTestId("auth-signup-tab"))
+    fillDisplayName(displayName)
     fillCredentials("user@test.com", password)
     fireEvent.input(screen.getByTestId("auth-confirm-password-input"), { target: { value: confirmPassword } })
     submitForm()
@@ -423,6 +433,7 @@ describe("Auth page — sign-up validation", () => {
     render(() => <Auth />)
 
     fireEvent.click(screen.getByTestId("auth-signup-tab"))
+    fillDisplayName("Bilbo")
     fillCredentials("user@test.com", password)
     fireEvent.input(screen.getByTestId("auth-confirm-password-input"), { target: { value: confirm } })
     submitForm()
@@ -441,7 +452,43 @@ describe("Auth page — sign-up validation", () => {
 
     await signUpWith("123456", "123456")
 
-    await waitFor(() => expect(signUp).toHaveBeenCalledWith("user@test.com", "123456"))
+    await waitFor(() => expect(signUp).toHaveBeenCalledWith("user@test.com", "123456", "Bilbo"))
+  })
+
+  it.each(["", "   "])("creates the account without a display name when it is left as %j", async (displayName) => {
+    const signUp = vi.fn().mockResolvedValue(undefined)
+    setupAuth({ signUp })
+    render(() => <Auth />)
+
+    await signUpWith("password123", "password123", displayName)
+
+    expect(screen.queryByTestId("form-error-summary")).not.toBeInTheDocument()
+    await waitFor(() => expect(signUp).toHaveBeenCalledWith("user@test.com", "password123", displayName))
+  })
+
+  it("asks for an optional Display Name only when signing up, and explains who sees it", () => {
+    render(() => <Auth />)
+    expect(screen.queryByTestId("auth-display-name-input")).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId("auth-signup-tab"))
+
+    const field = screen.getByLabelText("Display Name")
+    expect(field).not.toBeRequired()
+    expect(screen.queryByTestId("required-mark-auth-display-name")).not.toBeInTheDocument()
+    expect(field).toHaveAttribute("autocomplete", "nickname")
+    expect(field).toHaveAttribute("maxlength", "40")
+    expect(field).toHaveAccessibleDescription("Optional. Shown to other players in campaigns. Your email address is never shown to them.")
+  })
+
+  it("marks the fields signing up requires, since the Display Name is not one of them", () => {
+    render(() => <Auth />)
+    fireEvent.click(screen.getByTestId("auth-signup-tab"))
+
+    expect(screen.getByTestId("required-legend")).toHaveTextContent("Fields marked * are required")
+    for (const id of ["auth-email", "auth-password", "confirm-password"]) {
+      expect(screen.getByTestId(`required-mark-${id}`), id).toBeInTheDocument()
+      expect(document.getElementById(id), id).toBeRequired()
+    }
   })
 
   it("explains why the account could not be created", async () => {
@@ -536,6 +583,22 @@ describe("Auth page — redirect", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/")
   })
 
+  it("returns a signed-in visitor to the page that sent them to sign in", () => {
+    vi.mocked(useSearchParams).mockReturnValueOnce([{ redirect: "/campaign/c1?tab=players" }, vi.fn()])
+    setupAuth({ user: () => createTestUser() })
+    render(() => <Auth />)
+
+    expect(mockNavigate).toHaveBeenCalledWith("/campaign/c1?tab=players")
+  })
+
+  it("never redirects to another site", () => {
+    vi.mocked(useSearchParams).mockReturnValueOnce([{ redirect: "//evil.example" }, vi.fn()])
+    setupAuth({ user: () => createTestUser() })
+    render(() => <Auth />)
+
+    expect(mockNavigate).toHaveBeenCalledWith("/")
+  })
+
   it("stays on the page for a signed-out visitor", () => {
     render(() => <Auth />)
 
@@ -571,6 +634,14 @@ describe("Auth page — accessibility", () => {
   it("has no accessibility violations", async () => {
     setupAuth()
     const { container } = render(() => <Auth />)
+    const results = await axe(container)
+    expect(results.violations).toHaveLength(0)
+  })
+
+  it("has no accessibility violations on the sign-up tab", async () => {
+    setupAuth()
+    const { container } = render(() => <Auth />)
+    fireEvent.click(screen.getByTestId("auth-signup-tab"))
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)
   })

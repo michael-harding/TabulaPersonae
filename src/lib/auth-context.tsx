@@ -1,25 +1,31 @@
 import { createContext, useContext, createSignal, onCleanup, ParentComponent } from 'solid-js'
-import {
-  User,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-} from 'firebase/auth'
 
 import { toast } from '@/hooks/use-toast'
+import { clearFirestoreCache } from '@/network/firebase'
+import {
+  createAccount,
+  sendPasswordReset,
+  signInWithPassword,
+  signOutOfAccount,
+  subscribeToAuthState,
+  type User,
+} from '@/network/firebase-auth'
+import { saveCharacterToFirebase, saveUserProfileToFirebase } from '@/network/firebase-storage'
 
-import { clearFirestoreCache, getFirebaseAuth } from './firebase'
-import { saveCharacterToFirebase } from './firebase-storage'
 import { clearLocalUserData, readLocalCharacters, removeLocalCharacters } from './local-user-data'
+import { normalizeDisplayName } from './user-profile-types'
 
 export interface AuthContextType {
   user: () => User | null
   loading: () => boolean
   skipAuth: () => boolean
   signIn: (email: string, password: string) => Promise<void>
-  signUp: (email: string, password: string) => Promise<void>
+  /**
+   * A blank display name leaves the account without one. Rejects only if the account could not be created.
+   * Once it exists the user is signed in, so a display name that could not be saved is reported in a toast
+   * instead.
+   */
+  signUp: (email: string, password: string, displayName: string) => Promise<void>
   /**
    * The page must be reloaded afterwards, whether this resolves or rejects: Firestore is shut down to clear
    * its cache. It rejects if that cache could not be removed, leaving the user signed in and the rest of
@@ -27,6 +33,8 @@ export interface AuthContextType {
    */
   logout: () => Promise<void>
   resetPassword: (email: string) => Promise<void>
+  /** Leaves guest mode for the sign-in page, which then returns to `redirect`. Loads the page afresh. */
+  leaveGuestMode: (redirect: string) => void
 }
 
 const AuthContext = createContext<AuthContextType>()
@@ -74,14 +82,14 @@ export const AuthProvider: ParentComponent = (props) => {
   const isSkipAuth = localStorage.getItem('dnd-skip-auth') === 'true'
   const [loading, setLoading] = createSignal(!isSkipAuth)
   // Fixed for the life of the page: the flag is only ever changed together with a reload (see
-  // Auth.tsx and sidebar-menu.tsx).
+  // Auth.tsx, sidebar-menu.tsx and leaveGuestMode).
   const skipAuth = () => isSkipAuth
 
   if (!isSkipAuth) {
     try {
       let wasSignedIn = false
       // Nothing here may wait, or a sign-in still waiting would overwrite the sign-out that followed it
-      const unsubscribe = onAuthStateChanged(getFirebaseAuth(), (firebaseUser) => {
+      const unsubscribe = subscribeToAuthState((firebaseUser) => {
         if (firebaseUser) {
           // Not awaited: signing in must complete even if the upload never does (Firestore can
           // be unreachable while the browser reports a connection).
@@ -108,19 +116,30 @@ export const AuthProvider: ParentComponent = (props) => {
 
   const signIn = async (email: string, password: string) => {
     try {
-      await signInWithEmailAndPassword(getFirebaseAuth(), email, password)
+      await signInWithPassword(email, password)
     } catch (error) {
       console.error('Sign in error:', error)
       throw error
     }
   }
 
-  const signUp = async (email: string, password: string) => {
+  const signUp = async (email: string, password: string, displayName: string) => {
+    let userId: string
     try {
-      await createUserWithEmailAndPassword(getFirebaseAuth(), email, password)
+      userId = await createAccount(email, password)
     } catch (error) {
       console.error('Sign up error:', error)
       throw error
+    }
+    const name = normalizeDisplayName(displayName)
+    if (name == null) return
+    const saved = await saveUserProfileToFirebase({ displayName: name }, userId)
+    if (!saved) {
+      toast({
+        title: 'Display name not saved',
+        description: 'Your account was created, but your display name could not be saved. You can set it from the menu.',
+        variant: 'destructive',
+      })
     }
   }
 
@@ -133,7 +152,7 @@ export const AuthProvider: ParentComponent = (props) => {
         await clearFirestoreCache()
         clearLocalUserData()
       }
-      await signOut(getFirebaseAuth())
+      await signOutOfAccount()
     } catch (error) {
       console.error('Sign out error:', error)
       throw error
@@ -142,15 +161,21 @@ export const AuthProvider: ParentComponent = (props) => {
 
   const resetPassword = async (email: string) => {
     try {
-      await sendPasswordResetEmail(getFirebaseAuth(), email)
+      await sendPasswordReset(email)
     } catch (error) {
       console.error('Password reset error:', error)
       throw error
     }
   }
 
+  // A reload, as guest mode is fixed for the life of the page (see skipAuth)
+  const leaveGuestMode = (redirect: string) => {
+    localStorage.removeItem('dnd-skip-auth')
+    window.location.assign(`/auth?redirect=${encodeURIComponent(redirect)}`)
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, skipAuth, signIn, signUp, logout, resetPassword }}>
+    <AuthContext.Provider value={{ user, loading, skipAuth, signIn, signUp, logout, resetPassword, leaveGuestMode }}>
       {props.children}
     </AuthContext.Provider>
   )

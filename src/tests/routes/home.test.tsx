@@ -14,6 +14,12 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: vi.fn(),
 }))
 
+vi.mock("@/network/firebase-storage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/network/firebase-storage")>(),
+  subscribeToHiddenCampaignIds: vi.fn(() => () => {}),
+  setCampaignHidden: vi.fn(() => Promise.resolve(true)),
+}))
+
 import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 
@@ -21,6 +27,7 @@ import { useAuth } from "@/lib/auth-context"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import { sheetColorShades } from "@/lib/sheet-color"
 import Home from "@/routes/Home"
+import { getMyCampaigns } from "@/network/campaign-storage"
 
 import { cleanup, cleanupPortals, render, screen, waitFor, fireEvent, confirmClick, finishDrawerClosing } from "../test-utils"
 import { createMockAuth, createTestUser } from "../mocks/auth"
@@ -349,6 +356,24 @@ describe("Home deleting a character — failure", () => {
     expect(mockToast).not.toHaveBeenCalled()
     expect(mockStorageManager.getCharacters).toHaveBeenCalledOnce()
   })
+
+  it("unlinks a deleted character from the user's campaigns", async () => {
+    await renderAndLoad([{ ...createDefaultCharacter(), id: "char-1", name: "Testy" }])
+
+    confirmClick(screen.getByTestId("delete-character-button-char-1"))
+
+    await waitFor(() => expect(getMyCampaigns).toHaveBeenCalledWith("test-user"))
+  })
+
+  it("leaves the campaigns alone when the character couldn't be deleted", async () => {
+    mockStorageManager.deleteCharacter.mockResolvedValue(false)
+    await renderAndLoad([{ ...createDefaultCharacter(), id: "char-1", name: "Testy" }])
+
+    confirmClick(screen.getByTestId("delete-character-button-char-1"))
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalled())
+    expect(getMyCampaigns).not.toHaveBeenCalled()
+  })
 })
 
 // Where the character sheet's stats bar holds it (the e2e tests compare the two positions)
@@ -356,5 +381,14 @@ describe("Home menu button", () => {
   it("floats at the top left", async () => {
     render(() => <Home />)
     expect(await screen.findByTestId("sidebar-menu-trigger")).toHaveClass("fixed", "left-4", "top-3")
+  })
+})
+
+describe("Home sections", () => {
+  it("puts the campaigns above the characters", async () => {
+    render(() => <Home />)
+
+    const headings = (await screen.findAllByRole("heading", { level: 2 })).map((heading) => heading.textContent)
+    expect(headings).toEqual(["Campaigns", "Characters"])
   })
 })

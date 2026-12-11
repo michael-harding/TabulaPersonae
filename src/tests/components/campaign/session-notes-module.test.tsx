@@ -1,0 +1,374 @@
+import { axe } from "vitest-axe"
+import userEvent from "@testing-library/user-event"
+
+import { SessionNotesModule, today } from "@/components/campaign/session-notes-module"
+import { PublicCampaignProvider } from "@/lib/campaign-context"
+import { SESSION_TITLE_MAX_LENGTH, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
+import { ReadOnlyProvider } from "@/lib/read-only-context"
+import { createSession, deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
+
+import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
+import { renderCampaignModule, testCampaign } from "./render-campaign-module"
+
+const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
+  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
+
+const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "" })
+
+const campaign = testCampaign({
+  npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar") },
+  locations: { phandalin: npc("phandalin", "Phandalin") },
+  groups: { zhentarim: npc("zhentarim", "Zhentarim"), harpers: npc("harpers", "Harpers") },
+})
+
+function renderNotes(sessions: CampaignSession[], options: { readOnly?: boolean } = {}) {
+  let send: (next: CampaignSession[]) => void = () => {}
+  vi.mocked(subscribeToSessions).mockImplementation((_id, callback) => {
+    send = callback
+    callback(sessions)
+    return () => {}
+  })
+  const result = renderCampaignModule(() => <SessionNotesModule />, campaign, options)
+  return { ...result, receive: (next: CampaignSession[]) => send(next) }
+}
+
+const open = (id: string) => fireEvent.click(screen.getByTestId(`session-toggle-${id}`))
+
+describe("SessionNotesModule", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    cleanupPortals()
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("lists the sessions as they arrive, newest first", () => {
+    renderNotes([session("2", { title: "The Cragmaw Hideout" }), session("1", { title: "Goblin Arrows" })])
+
+    expect(screen.getAllByTestId(/^session-title-\d$/).map((el) => el.textContent)).toEqual(["The Cragmaw Hideout", "Goblin Arrows"])
+  })
+
+  it("adds a session dated today, open to write in", () => {
+    renderNotes([session("1")])
+
+    fireEvent.click(screen.getByTestId("session-add"))
+
+    const [[campaignId, { id, ...fields }]] = vi.mocked(createSession).mock.calls
+    expect(campaignId).toBe("camp-1")
+    expect(fields).toEqual({ title: "Session 2", date: today(), body: "", npcIds: [], locationIds: [], groupIds: [] })
+    expect(saveSession).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem("dnd-collapsible-sessions-camp-1") ?? "[]")).toEqual([id])
+  })
+
+  it("keeps a session open across visits", () => {
+    localStorage.setItem("dnd-collapsible-sessions-camp-1", JSON.stringify(["1"]))
+    renderNotes([session("1")])
+
+    expect(screen.getByTestId("session-body-input-1")).toBeVisible()
+  })
+
+  it("saves the notes once typing pauses", async () => {
+    vi.useFakeTimers()
+    renderNotes([session("1")])
+    open("1")
+
+    fireEvent.input(screen.getByTestId("session-body-input-1"), { target: { value: "Met Sildar" } })
+    expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Unsaved changes")
+    expect(saveSession).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { title: "Session 1", date: "2026-12-01", body: "Met Sildar" })
+    expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Saved")
+  })
+
+  it("saves at once when the session loses focus", async () => {
+    renderNotes([session("1")])
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+
+    fireEvent.focusIn(body)
+    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    fireEvent.focusOut(body)
+
+    await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ body: "Met Sildar" })))
+  })
+
+  it("limits the title to what the server accepts", () => {
+    renderNotes([session("1")])
+    open("1")
+
+    expect(screen.getByTestId("session-title-input-1")).toHaveAttribute("maxLength", String(SESSION_TITLE_MAX_LENGTH))
+  })
+
+  it("limits the date to a year the server accepts, and doesn't save a longer one", async () => {
+    vi.useFakeTimers()
+    renderNotes([session("1")])
+    open("1")
+    const date = screen.getByTestId("session-date-input-1")
+    expect(date).toHaveAttribute("max", "9999-12-31")
+
+    fireEvent.input(date, { target: { value: "20255-06-01" } })
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(saveSession).not.toHaveBeenCalled()
+    expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("")
+  })
+
+  it("keeps notes that couldn't be saved when the session changes again", async () => {
+    vi.mocked(saveSession).mockResolvedValueOnce(false)
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    fireEvent.focusOut(body)
+    await waitFor(() => expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Couldn't save these notes"))
+
+    // The player's own tag: the saved notes are still the old ones
+    receive([session("1", { body: "Old", npcIds: ["gundren"] })])
+    expect(body).toHaveValue("Met Sildar")
+    expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
+
+    receive([session("1", { body: "From Bo", npcIds: ["gundren"] })])
+    expect(body).toHaveValue("Met Sildar")
+    expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
+  })
+
+  it("says the notes weren't saved, without blaming the connection, when the save is refused", async () => {
+    vi.mocked(saveSession).mockResolvedValueOnce(false)
+    renderNotes([session("1")])
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+
+    fireEvent.focusIn(body)
+    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    fireEvent.focusOut(body)
+
+    await waitFor(() => expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Couldn't save these notes"))
+    expect(screen.getByTestId("session-save-status-1")).not.toHaveTextContent("connection")
+  })
+
+  it("shows another player's change", () => {
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+
+    receive([session("1", { body: "From Bo" })])
+
+    expect(screen.getByTestId("session-body-input-1")).toHaveValue("From Bo")
+  })
+
+  it("keeps what the player is typing, and says another player changed it too", () => {
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+    fireEvent.input(body, { target: { value: "Mine" } })
+
+    receive([session("1", { body: "From Bo" })])
+
+    expect(screen.getByTestId("session-body-input-1")).toBe(body)
+    expect(body).toHaveValue("Mine")
+    expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
+  })
+
+  it.each([
+    ["title", "Goblin"],
+    ["notes", "wagon"],
+    ["tagged NPC", "gundren"],
+    ["tagged group", "zhentarim"],
+  ])("searches the %s", (_, query) => {
+    renderNotes([
+      session("1", { title: "Goblin Arrows" }),
+      session("2", { body: "Found the wagon" }),
+      session("3", { npcIds: ["gundren"], groupIds: ["zhentarim"] }),
+      session("4"),
+    ])
+
+    fireEvent.input(screen.getByTestId("session-search"), { target: { value: query } })
+
+    expect(screen.getAllByTestId(/^session-toggle-/)).toHaveLength(1)
+  })
+
+  it("keeps the session being edited listed once its saved notes no longer match the search", () => {
+    const { receive } = renderNotes([session("1", { body: "Goblin ambush" }), session("2")])
+    fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+    fireEvent.input(body, { target: { value: "Ambush" } })
+
+    receive([session("1", { body: "Ambush" }), session("2")])
+
+    expect(screen.getByTestId("session-body-input-1")).toBe(body)
+    expect(screen.queryByTestId("session-toggle-2")).not.toBeInTheDocument()
+  })
+
+  it("takes a session that no longer matches out of the search once editing it is done", () => {
+    const { receive } = renderNotes([session("1", { body: "Goblin ambush" })])
+    fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+    receive([session("1", { body: "Ambush" })])
+
+    fireEvent.focusOut(body)
+
+    expect(screen.queryByTestId("session-toggle-1")).not.toBeInTheDocument()
+  })
+
+  it("links each tag to its card on the tab that shows it", () => {
+    renderNotes([session("1", { npcIds: ["gundren"], locationIds: ["phandalin"], groupIds: ["zhentarim"] })])
+    open("1")
+
+    expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#npcs-gundren")
+    expect(screen.getByRole("link", { name: "Phandalin" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#locations-phandalin")
+    expect(screen.getByRole("link", { name: "Zhentarim" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#groups-zhentarim")
+  })
+
+  it("links each tag to its card on the public page when shown there", () => {
+    vi.mocked(subscribeToSessions).mockImplementation((_id, callback) => {
+      callback([session("1", { npcIds: ["gundren"] })])
+      return () => {}
+    })
+    render(() => (
+      <PublicCampaignProvider campaign={campaign}>
+        <ReadOnlyProvider value={() => true}><SessionNotesModule /></ReadOnlyProvider>
+      </PublicCampaignProvider>
+    ))
+    open("1")
+
+    expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/share/campaign/camp-1?tab=campaign#npcs-gundren")
+  })
+
+  it("shows each tagged NPC, location and group as a card with its description", () => {
+    renderNotes([session("1", { npcIds: ["gundren"], locationIds: ["phandalin"], groupIds: ["zhentarim"] })])
+    open("1")
+
+    expect(screen.getByTestId("session-npcs-1-card-gundren")).toHaveTextContent("About Gundren.")
+    expect(screen.getByTestId("session-locations-1-card-phandalin")).toHaveTextContent("About Phandalin.")
+    expect(screen.getByTestId("session-groups-1-card-zhentarim")).toHaveTextContent("About Zhentarim.")
+  })
+
+  // Untagging leaves the NPC itself in place, so it needs no second click
+  it("removes a tag at once, keeping the NPC", () => {
+    renderNotes([session("1", { npcIds: ["gundren", "sildar"] })])
+    open("1")
+
+    fireEvent.click(screen.getByTestId("session-npcs-1-remove-gundren"))
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { npcIds: ["sildar"] })
+    expect(updateCampaign).not.toHaveBeenCalled()
+  })
+
+  it("edits a tagged NPC from the session", () => {
+    renderNotes([session("1", { npcIds: ["gundren"] })])
+    open("1")
+
+    fireEvent.click(screen.getByTestId("session-npcs-1-edit-gundren"))
+    fireEvent.input(screen.getByTestId("entry-title-input"), { target: { value: "Gundren Rockseeker" } })
+    fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+    const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
+    expect(change).toEqual({ path: ["npcs", "gundren"], value: expect.objectContaining({ id: "gundren", title: "Gundren Rockseeker" }) })
+  })
+
+  it("tags an existing NPC", async () => {
+    const user = userEvent.setup()
+    renderNotes([session("1", { npcIds: ["gundren"] })])
+    open("1")
+
+    await user.click(screen.getByTestId("session-npcs-1-add"))
+    await user.click(await screen.findByRole("menuitem", { name: "Sildar" }))
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { npcIds: ["gundren", "sildar"] })
+  })
+
+  it("tags a new NPC, adding its card", async () => {
+    const user = userEvent.setup()
+    renderNotes([session("1")])
+    open("1")
+
+    await user.click(screen.getByTestId("session-npcs-1-add"))
+    await user.click(await screen.findByRole("menuitem", { name: "Custom…" }))
+    await user.type(await screen.findByRole("textbox", { name: "New NPC" }), "Glasstaff{Enter}")
+
+    const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
+    expect(change).toMatchObject({ path: ["npcs", expect.any(String)], value: { title: "Glasstaff" } })
+    const id = (change as { path: string[] }).path[1]
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { npcIds: [id] })
+  })
+
+  it("tags an existing group", async () => {
+    const user = userEvent.setup()
+    renderNotes([session("1", { groupIds: ["zhentarim"] })])
+    open("1")
+
+    await user.click(screen.getByTestId("session-groups-1-add"))
+    await user.click(await screen.findByRole("menuitem", { name: "Harpers" }))
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: ["zhentarim", "harpers"] })
+  })
+
+  it("tags a new group, adding its card", async () => {
+    const user = userEvent.setup()
+    renderNotes([session("1")])
+    open("1")
+
+    await user.click(screen.getByTestId("session-groups-1-add"))
+    await user.click(await screen.findByRole("menuitem", { name: "Custom…" }))
+    await user.type(await screen.findByRole("textbox", { name: "New group" }), "Lords' Alliance{Enter}")
+
+    const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
+    expect(change).toMatchObject({ path: ["groups", expect.any(String)], value: { title: "Lords' Alliance" } })
+    const id = (change as { path: string[] }).path[1]
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: [id] })
+  })
+
+  it("removes a group tag at once, keeping the group", () => {
+    renderNotes([session("1", { groupIds: ["zhentarim", "harpers"] })])
+    open("1")
+
+    fireEvent.click(screen.getByTestId("session-groups-1-remove-zhentarim"))
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: ["harpers"] })
+    expect(updateCampaign).not.toHaveBeenCalled()
+  })
+
+  it("deletes a session on a second click", () => {
+    renderNotes([session("1")])
+    open("1")
+
+    confirmClick(screen.getByTestId("session-delete-1"))
+
+    expect(deleteSession).toHaveBeenCalledWith("camp-1", "1")
+  })
+
+  it("shows the notes as markdown when read-only", () => {
+    renderNotes([session("1", { body: "Met **Sildar**" })], { readOnly: true })
+    open("1")
+
+    expect(screen.queryByTestId("session-body-input-1")).not.toBeInTheDocument()
+    expect(screen.getByTestId("session-1").querySelector("strong")).toHaveTextContent("Sildar")
+    expect(screen.queryByTestId("session-add")).not.toBeInTheDocument()
+  })
+
+  it("shows the tagged NPCs' cards without their buttons when read-only", () => {
+    renderNotes([session("1", { npcIds: ["gundren"] })], { readOnly: true })
+    open("1")
+
+    expect(screen.getByTestId("session-npcs-1-card-gundren")).toHaveTextContent("About Gundren.")
+    expect(screen.queryByTestId("session-npcs-1-edit-gundren")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("session-npcs-1-remove-gundren")).not.toBeInTheDocument()
+  })
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderNotes([session("1", { npcIds: ["gundren"], groupIds: ["zhentarim"] }), session("2")])
+    open("1")
+
+    const results = await axe(container)
+    expect(results.violations).toHaveLength(0)
+  })
+})

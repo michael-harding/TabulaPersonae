@@ -11,9 +11,202 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == resource.data.userId;
     }
 
+    // User profiles - what other players may be shown about an account (never its email). Only the
+    // owner can read theirs: joining a campaign copies the display name into the campaign instead.
+    match /userProfiles/{userId} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      // The display name is optional: clearing it removes the field
+      allow create, update: if request.auth != null && request.auth.uid == userId
+                            && request.resource.data.keys().hasOnly(['displayName'])
+                            && (!('displayName' in request.resource.data)
+                                || (request.resource.data.displayName is string
+                                    && request.resource.data.displayName.trim().size() > 0
+                                    // Must match DISPLAY_NAME_MAX_LENGTH in src/lib/user-profile-types.ts
+                                    && request.resource.data.displayName.size() <= 40));
+    }
+
     // User settings - each user can only access their own settings document
     match /userSettings/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Campaigns - shared by their members, who are the only ones who can read them (publicCampaigns holds a shared
+    // campaign's public copy). The campaign's invite token is the invitation: anyone signed in who has it can join
+    // while it is unexpired and the campaign has room. Each kind of change to the membership has its own rule, so
+    // that no member can add or remove anyone but themselves, except the owner removing others.
+    match /campaigns/{campaignId} {
+      function signedIn() {
+        return request.auth != null;
+      }
+      function isMember(data) {
+        return signedIn() && request.auth.uid in data.memberIds;
+      }
+      function isOwner() {
+        return signedIn() && request.auth.uid == resource.data.ownerId;
+      }
+      // A diff's keys are the same whichever way round it is taken
+      function changedKeys() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+      function membersDiff() {
+        return request.resource.data.members.diff(resource.data.members);
+      }
+      function validDisplayName(name) {
+        // Must match DISPLAY_NAME_MAX_LENGTH in src/lib/user-profile-types.ts
+        return name is string && name.trim().size() > 0 && name.size() <= 40;
+      }
+      // The limits must match src/lib/campaign-types.ts. Keeping members and memberIds the same size, with a
+      // member entry for every id, lets the membership rules check only one of them.
+      function validCampaign(data) {
+        return data.ownerId is string
+          && data.name is string && data.name.size() <= 100
+          && data.memberIds is list && data.memberIds.size() <= 20
+          && data.memberIds.toSet().size() == data.memberIds.size()
+          && data.ownerId in data.memberIds
+          && data.members is map && data.members.size() == data.memberIds.size()
+          && data.members.keys().hasAll(data.memberIds)
+          && data.characters is map && data.characters.size() <= 40
+          && data.invite is map && data.invite.keys().hasOnly(['token', 'createdAt'])
+          && data.invite.token is string && data.invite.token.size() >= 32 && data.invite.token.size() <= 64
+          && data.invite.createdAt is timestamp
+          && (!('isPublic' in data) || data.isPublic is bool);
+      }
+      // Must match CAMPAIGN_INVITE_DAYS in src/lib/campaign-types.ts
+      function inviteUnexpired() {
+        return request.time < resource.data.invite.createdAt + duration.value(14, 'd');
+      }
+      function validNewMember(member) {
+        return member is map && member.keys().hasOnly(['displayName', 'joinedAt'])
+          && validDisplayName(member.displayName)
+          && member.joinedAt == request.time;
+      }
+      // Rules can't read a request's parameters, so the joining member writes the token they were given
+      function validJoiningMember(member) {
+        return member is map && member.keys().hasOnly(['displayName', 'joinedAt', 'inviteToken'])
+          && validDisplayName(member.displayName)
+          && member.joinedAt == request.time
+          && member.inviteToken == resource.data.invite.token
+          && inviteUnexpired();
+      }
+
+      // A member listing their campaigns must query by memberIds for this to allow it
+      allow get, list: if isMember(resource.data);
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && validNewMember(request.resource.data.members[request.auth.uid])
+        && request.resource.data.invite.createdAt == request.time
+        && validCampaign(request.resource.data);
+
+      // Editing the campaign's content. Only the owner can share it publicly or stop.
+      allow update: if isMember(resource.data)
+        && !changedKeys().hasAny(['ownerId', 'createdAt', 'memberIds', 'members', 'invite'])
+        && (isOwner() || !changedKeys().hasAny(['isPublic']))
+        && validCampaign(request.resource.data);
+
+      // Replacing an expired invite. Refused while it is valid, so that of two members replacing it at once only
+      // the first is kept, and nobody can cut short a link the others have shared - except the owner, who can
+      // replace a link that has been shared too widely. The app's automatic renewal checks the server's copy in a
+      // transaction first, so that the owner's never replaces one another member has just made.
+      allow update: if isMember(resource.data)
+        && changedKeys().hasOnly(['invite', 'updatedAt'])
+        && (isOwner() || !inviteUnexpired())
+        && request.resource.data.invite.token != resource.data.invite.token
+        && request.resource.data.invite.createdAt == request.time
+        && validCampaign(request.resource.data);
+
+      // Joining. Written without reading first, since only members can read: the client can't see whether
+      // there is room, such a campaign exists, or the token is current, and each is simply refused.
+      allow update: if signedIn()
+        && !(request.auth.uid in resource.data.memberIds)
+        && changedKeys().hasOnly(['memberIds', 'members', 'updatedAt'])
+        && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+        && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+        && request.auth.uid in request.resource.data.memberIds
+        && membersDiff().affectedKeys().hasOnly([request.auth.uid])
+        && validJoiningMember(request.resource.data.members[request.auth.uid])
+        && validCampaign(request.resource.data);
+
+      // Leaving. The owner can't: the campaign would be left with nobody able to delete it.
+      allow update: if isMember(resource.data)
+        && request.auth.uid != resource.data.ownerId
+        && changedKeys().hasOnly(['memberIds', 'members', 'updatedAt'])
+        && request.resource.data.memberIds.size() == resource.data.memberIds.size() - 1
+        && resource.data.memberIds.hasAll(request.resource.data.memberIds)
+        && !(request.auth.uid in request.resource.data.memberIds)
+        && membersDiff().affectedKeys().hasOnly([request.auth.uid])
+        && validCampaign(request.resource.data);
+
+      // The owner removing other members. validCampaign keeps the owner in.
+      allow update: if isOwner()
+        && changedKeys().hasOnly(['memberIds', 'members', 'updatedAt'])
+        && request.resource.data.memberIds.size() < resource.data.memberIds.size()
+        && resource.data.memberIds.hasAll(request.resource.data.memberIds)
+        && membersDiff().changedKeys().size() == 0
+        && validCampaign(request.resource.data);
+
+      // A member changing the name the others see for them
+      allow update: if isMember(resource.data)
+        && changedKeys().hasOnly(['members', 'updatedAt'])
+        && membersDiff().affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.members[request.auth.uid].diff(resource.data.members[request.auth.uid])
+          .affectedKeys().hasOnly(['displayName'])
+        && validDisplayName(request.resource.data.members[request.auth.uid].displayName)
+        && validCampaign(request.resource.data);
+
+      allow delete: if isOwner();
+
+      // Session notes, in their own documents so the campaign document doesn't grow with every session
+      match /sessions/{sessionId} {
+        function parentCampaign() {
+          return get(/databases/$(database)/documents/campaigns/$(campaignId)).data;
+        }
+        function validSession(data) {
+          return data.keys().hasOnly(['title', 'date', 'body', 'npcIds', 'locationIds', 'groupIds', 'createdAt', 'updatedAt'])
+            // Must match SESSION_TITLE_MAX_LENGTH in src/lib/campaign-types.ts
+            && (!('title' in data) || (data.title is string && data.title.size() <= 200))
+            && (!('date' in data) || (data.date is string && data.date.size() <= 10))
+            && (!('body' in data) || data.body is string)
+            && (!('npcIds' in data) || (data.npcIds is list && data.npcIds.size() <= 200))
+            && (!('locationIds' in data) || (data.locationIds is list && data.locationIds.size() <= 200))
+            && (!('groupIds' in data) || (data.groupIds is list && data.groupIds.size() <= 200));
+        }
+
+        // A shared campaign's notes are public too
+        allow read: if isMember(parentCampaign()) || parentCampaign().get('isPublic', false) == true;
+        allow delete: if isMember(parentCampaign());
+        // createdAt orders sessions on the same date, so it is set once, as they are added
+        allow create: if isMember(parentCampaign()) && validSession(request.resource.data)
+          && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
+        // resource is null for a session already deleted: let that through to fail as not found, which the app
+        // expects of a late save
+        allow update: if isMember(parentCampaign()) && validSession(request.resource.data)
+          && (resource == null || request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null));
+      }
+    }
+
+    // A shared campaign's public copy: its content, without who is in it, whose each character card is, or how to join
+    // it. Anyone can read one by its id, but nobody can list them, so that a campaign is found only through its link.
+    // Members keep it in step with the campaign by writing both in one batch, which is why it is checked against the
+    // campaign as the batch leaves it, and rewrite it from the campaign when they open it.
+    match /publicCampaigns/{campaignId} {
+      function campaignAfter() {
+        return getAfter(/databases/$(database)/documents/campaigns/$(campaignId)).data;
+      }
+
+      allow get: if true;
+
+      allow create, update: if request.auth != null
+        && request.auth.uid in campaignAfter().memberIds
+        && campaignAfter().get('isPublic', false) == true
+        // Must match PUBLIC_CAMPAIGN_FIELDS in src/lib/campaign-types.ts
+        && request.resource.data.keys().hasOnly(['name', 'highlightImageUrl', 'sheetColor', 'sheetBackground', 'setting',
+          'tabConfig', 'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative', 'updatedAt']);
+
+      // The owner stopping sharing, or deleting the campaign
+      allow delete: if request.auth != null
+        && get(/databases/$(database)/documents/campaigns/$(campaignId)).data.ownerId == request.auth.uid;
     }
   }
 }

@@ -178,6 +178,7 @@ interface EquipmentFormProps {
   onCancel: () => void
   editing: boolean
   spells: readonly Spell[]
+  partyMode: boolean
 }
 
 function anyAbilityNonZero(record: Record<keyof AbilityScores, number>): boolean {
@@ -515,7 +516,7 @@ function EquipmentForm(props: EquipmentFormProps) {
             label="Requires Attunement"
             {...LABELLED_CHECKBOX}
           />
-          <Show when={formData.requiresAttunement}>
+          <Show when={formData.requiresAttunement && !props.partyMode}>
             <Checkbox
               id="item-attuned"
               data-test="item-attuned"
@@ -624,6 +625,7 @@ function EquipmentForm(props: EquipmentFormProps) {
               </Show>
             </ModifierGroup>
 
+            <Show when={!props.partyMode}>
             <ModifierGroup label="Granted Spells" data-test="modifier-group-granted-spells" open={openGrantedSpells()} onOpenChange={setOpenGrantedSpells}>
               <ChipListEditor
                 label="Spells"
@@ -659,6 +661,7 @@ function EquipmentForm(props: EquipmentFormProps) {
                 </For>
               </Show>
             </ModifierGroup>
+            </Show>
 
             <ModifierGroup label="Combat Bonuses" data-test="modifier-group-combat-bonuses" open={openCombatBonuses()} onOpenChange={setOpenCombatBonuses}>
               <div class="grid grid-cols-2 gap-3">
@@ -883,14 +886,16 @@ function EquipmentForm(props: EquipmentFormProps) {
         />
       </div>
 
-      <Checkbox
-        id="equipped"
-        data-test="equipped"
-        checked={formData.equipped}
-        onChange={(checked: boolean) => setFormData("equipped", checked)}
-        label="Currently equipped"
-        {...LABELLED_CHECKBOX}
-      />
+      <Show when={!props.partyMode}>
+        <Checkbox
+          id="equipped"
+          data-test="equipped"
+          checked={formData.equipped}
+          onChange={(checked: boolean) => setFormData("equipped", checked)}
+          label="Currently equipped"
+          {...LABELLED_CHECKBOX}
+        />
+      </Show>
 
       <ModalFooter>
         <Button data-test="equipment-modal-cancel" variant="outline" onClick={props.onCancel}>Cancel</Button>
@@ -1065,6 +1070,11 @@ interface EquipmentItemModalProps {
   /** What a new item starts out used as. It then also starts equipped, as a weapon needs to be to have an action card. */
   initialActionKind?: ActionKind
   spells: readonly Spell[]
+  /**
+   * For an inventory the whole party shares: nobody equips or attunes to an item in it, and it has no spells to
+   * grant.
+   */
+  partyMode?: boolean
   onSave: (item: Equipment) => void
   onCancel: () => void
 }
@@ -1102,6 +1112,7 @@ export function EquipmentItemModal(props: EquipmentItemModalProps) {
           onCancel={props.onCancel}
           editing={!!props.editingItem}
           spells={props.spells}
+          partyMode={props.partyMode ?? false}
         />
       </ModalContent>
     </Modal>

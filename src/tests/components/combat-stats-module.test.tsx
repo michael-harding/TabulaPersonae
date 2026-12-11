@@ -596,7 +596,7 @@ describe("CombatStatsModule", () => {
 
     it("shows the level and its effects, without the stepper, when read-only", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <CombatStatsModule character={makeCharacter({ edition: "2024", exhaustionLevel: 2 })} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -741,7 +741,7 @@ describe("CombatStatsModule", () => {
 
     it("shows them read-only, with no add or remove controls, on a read-only sheet", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <CombatStatsModule character={makeCharacter({ combatAdvantages: [{ name: "Help", kind: "advantage", appliesTo: "stealth" }] })} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -1135,7 +1135,7 @@ describe("CombatStatsModule", () => {
 
     it("hides Temp HP stepper in read-only mode", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <CombatStatsModule character={makeCharacter()} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -1549,7 +1549,7 @@ describe("CombatStatsModule", () => {
   describe("readOnly mode", () => {
     function renderReadOnly(overrides: Partial<Character> = {}) {
       return render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <CombatStatsModule character={makeCharacter(overrides)} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))

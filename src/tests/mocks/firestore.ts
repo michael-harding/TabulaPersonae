@@ -10,7 +10,7 @@ interface FakeDoc {
 // and `forEach` hands its callback a `QueryDocumentSnapshot`. A plain object can only stand in for
 // one through an assertion, so that assertion is made exactly once, here, and every test goes
 // through the builders below. Each fake implements exactly the members
-// `src/lib/firebase-storage.ts` reads.
+// `src/network/firebase-storage.ts` reads.
 function asFirestoreObject<T extends DocumentSnapshot | QuerySnapshot | DocumentReference>(fake: object): T {
   return fake as unknown as T
 }
@@ -47,12 +47,12 @@ export function makeListenerSnap(userId: string, hasPendingWrites: boolean, upda
 }
 
 /** A listener snapshot whose existence and raw data the test chooses, e.g. a missing document. */
-export function makeRawListenerSnap(exists: boolean, data: object, hasPendingWrites = false): DocumentSnapshot {
+export function makeRawListenerSnap(exists: boolean, data: object, hasPendingWrites = false, fromCache = false): DocumentSnapshot {
   const fake = {
     exists: () => exists,
     id: "char-1",
     data: () => data,
-    metadata: { hasPendingWrites },
+    metadata: { hasPendingWrites, fromCache },
   }
   return asFirestoreObject<DocumentSnapshot>(fake)
 }

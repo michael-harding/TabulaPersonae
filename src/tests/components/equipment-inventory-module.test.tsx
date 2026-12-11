@@ -830,7 +830,7 @@ describe("EquipmentInventoryModule", () => {
 
     it("does not render an equip checkbox for magic items in readOnly mode", () => {
       render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <EquipmentInventoryModule character={makeCharacter({ equipment: [makeMagicItem({ name: "Ring" })] })} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))
@@ -1667,7 +1667,7 @@ describe("EquipmentInventoryModule", () => {
 
     function renderReadOnly(overrides: Partial<Character> = {}) {
       return render(() => (
-        <ReadOnlyProvider value={true}>
+        <ReadOnlyProvider value={() => true}>
           <EquipmentInventoryModule character={makeCharacter(overrides)} onUpdate={vi.fn()} />
         </ReadOnlyProvider>
       ))

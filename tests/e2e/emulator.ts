@@ -131,6 +131,180 @@ export async function createUser(testInfo: TestInfo, label?: string): Promise<Te
   return { uid: localId, email, password }
 }
 
+/** Signs in through the Auth emulator, for requests that must go through firestore.rules as that user. */
+export async function signInWithPassword(email: string, password: string): Promise<{ uid: string; idToken: string }> {
+  const response = await fetch(`${AUTH_URL}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+  })
+  if (!response.ok) throw new Error(`Signing in ${email} failed: ${response.status} ${await response.text()}`)
+  const { localId, idToken } = await response.json() as { localId: string; idToken: string }
+  return { uid: localId, idToken }
+}
+
+/** Writes a document as the user the token belongs to, so firestore.rules apply. Resolves with the HTTP status. */
+export async function writeDocAs(idToken: string, path: string, data: Record<string, unknown>): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}/${path}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: toFirestoreFields(data) }),
+  })
+  return response.status
+}
+
+// null: signed out
+const authorization = (idToken: string | null): Record<string, string> => (idToken == null ? {} : { Authorization: `Bearer ${idToken}` })
+
+/**
+ * Reads a document as the user the token belongs to, or signed out for null, so firestore.rules apply. Resolves with
+ * the HTTP status.
+ */
+export async function readDocAs(idToken: string | null, path: string): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}/${path}`, { headers: authorization(idToken) })
+  return response.status
+}
+
+/**
+ * Lists every document of a collection, at a path such as `campaigns/{id}/sessions`, as the user the token belongs
+ * to, or signed out for null. Resolves with the HTTP status.
+ */
+export async function listCollectionAs(idToken: string | null, collectionPath: string): Promise<number> {
+  const segments = collectionPath.split("/")
+  const parent = [DOCUMENTS, ...segments.slice(0, -1)].join("/")
+  const response = await fetch(`${parent}:runQuery`, {
+    method: "POST",
+    headers: { ...authorization(idToken), "Content-Type": "application/json" },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: segments.at(-1) }] } }),
+  })
+  return response.status
+}
+
+/**
+ * One change in an `updateDocAs` request, at a path of field names or map keys. `value` sets the field,
+ * `remove` deletes it, `serverTime` sets it to the request time, and `append`/`removeItems` change a list the
+ * way arrayUnion/arrayRemove do.
+ */
+export type FieldChange =
+  | { path: string[]; value: unknown } // unknown: any JSON-like value a test wants to store
+  | { path: string[]; remove: true }
+  | { path: string[]; serverTime: true }
+  | { path: string[]; append: unknown[] } // unknown: see above
+  | { path: string[]; removeItems: unknown[] } // unknown: see above
+
+// A segment that isn't a plain identifier (a uid can start with a digit, an id can hold a hyphen) is quoted
+const fieldPath = (path: string[]) =>
+  path.map((segment) => /^[A-Za-z_][A-Za-z_0-9]*$/.test(segment) ? segment : `\`${segment.replace(/[`\\]/g, "\\$&")}\``).join(".")
+
+function setNested(fields: Record<string, FirestoreValue>, path: string[], value: FirestoreValue) {
+  const [head, ...rest] = path
+  if (rest.length === 0) {
+    fields[head] = value
+    return
+  }
+  const existing = fields[head]
+  const map = existing != null && "mapValue" in existing ? existing : { mapValue: { fields: {} } }
+  fields[head] = map
+  setNested(map.mapValue.fields ??= {}, rest, value)
+}
+
+/**
+ * Changes only the named fields of an existing document as the user the token belongs to, so firestore.rules
+ * apply, as the app's updateDoc does. Resolves with the HTTP status: 404 when there is no such document and
+ * the rules would otherwise have let the change through.
+ */
+export function updateDocAs(idToken: string, path: string, changes: FieldChange[]): Promise<number> {
+  return commitAs(idToken, path, changes, "update")
+}
+
+/** Creates a document from these changes as the user the token belongs to, so firestore.rules apply. */
+export function createDocAs(idToken: string, path: string, changes: FieldChange[]): Promise<number> {
+  return commitAs(idToken, path, changes, "create")
+}
+
+/** One write in a `batchAs` request: changes to a document, as updateDocAs or createDocAs make, or its deletion. */
+export type BatchWrite =
+  | { path: string; changes: FieldChange[]; mode: "update" | "create" }
+  | { path: string; delete: true }
+
+// unknown: Firestore's write JSON
+function toWrite(write: BatchWrite): Record<string, unknown> {
+  const name = `projects/${PROJECT_ID}/databases/(default)/documents/${write.path}`
+  if ("delete" in write) return { delete: name }
+  const fields: Record<string, FirestoreValue> = {}
+  const mask: string[] = []
+  const transforms: Record<string, unknown>[] = [] // unknown: Firestore's transform JSON
+  for (const change of write.changes) {
+    const fieldName = fieldPath(change.path)
+    if ("value" in change) {
+      setNested(fields, change.path, toFirestoreValue(change.value))
+      mask.push(fieldName)
+    } else if ("remove" in change) {
+      mask.push(fieldName)
+    } else if ("serverTime" in change) {
+      transforms.push({ fieldPath: fieldName, setToServerValue: "REQUEST_TIME" })
+    } else if ("append" in change) {
+      transforms.push({ fieldPath: fieldName, appendMissingElements: { values: change.append.map(toFirestoreValue) } })
+    } else {
+      transforms.push({ fieldPath: fieldName, removeAllFromArray: { values: change.removeItems.map(toFirestoreValue) } })
+    }
+  }
+  return {
+    update: { name, fields },
+    ...(write.mode === "update" ? { updateMask: { fieldPaths: mask } } : {}),
+    updateTransforms: transforms,
+    currentDocument: { exists: write.mode === "update" },
+  }
+}
+
+/**
+ * Applies the writes together as the user the token belongs to, so firestore.rules apply, as the app's writeBatch
+ * does: all or none. Resolves with the HTTP status.
+ */
+export async function batchAs(idToken: string, writes: BatchWrite[]): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ writes: writes.map(toWrite) }),
+  })
+  return response.status
+}
+
+function commitAs(idToken: string, path: string, changes: FieldChange[], mode: "update" | "create"): Promise<number> {
+  return batchAs(idToken, [{ path, changes, mode }])
+}
+
+/** Lists the documents of a collection whose list field contains `item`, as the user the token belongs to. */
+export async function queryArrayContainsAs(idToken: string, collectionId: string, field: string, item: string): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}:runQuery`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId }],
+        where: { fieldFilter: { field: { fieldPath: field }, op: "ARRAY_CONTAINS", value: toFirestoreValue(item) } },
+      },
+    }),
+  })
+  return response.status
+}
+
+/** Deletes these documents in one batch as the user the token belongs to, so firestore.rules apply. */
+export async function deleteDocsAs(idToken: string, paths: string[]): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ writes: paths.map((path) => ({ delete: `projects/${PROJECT_ID}/databases/(default)/documents/${path}` })) }),
+  })
+  return response.status
+}
+
+/** Deletes a document as the user the token belongs to, so firestore.rules apply. Resolves with the HTTP status. */
+export async function deleteDocAs(idToken: string, path: string): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}/${path}`, { method: "DELETE", headers: { Authorization: `Bearer ${idToken}` } })
+  return response.status
+}
+
 /**
  * Gives a character, and everything in it that is looked up by id, ids no other test uses.
  * Characters are stored in one shared collection, so two tests seeding the same fixture would

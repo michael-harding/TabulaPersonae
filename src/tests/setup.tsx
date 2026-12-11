@@ -19,10 +19,32 @@ afterAll(trackTimers(globalThis))
 
 // Mock Firebase to prevent initialization errors. vi.fn so a test can make an accessor throw, the
 // way the real ones do when Firebase failed to initialize.
-vi.mock("@/lib/firebase", () => ({
+vi.mock("@/network/firebase", () => ({
   getFirebaseAuth: vi.fn(() => ({})),
   getDb: vi.fn(() => ({})),
   clearFirestoreCache: vi.fn(() => Promise.resolve()),
+}))
+
+// Campaigns are read and written only through this module. A test that checks those calls mocks it itself.
+vi.mock("@/network/campaign-storage", () => ({
+  createCampaign: vi.fn(() => Promise.resolve(true)),
+  subscribeToCampaign: vi.fn(() => () => {}),
+  subscribeToMyCampaigns: vi.fn(() => () => {}),
+  getMyCampaigns: vi.fn(() => Promise.resolve([])),
+  updateCampaign: vi.fn(() => Promise.resolve(true)),
+  joinCampaign: vi.fn(() => Promise.resolve("joined")),
+  renewInvite: vi.fn(() => Promise.resolve(true)),
+  renewExpiredInvite: vi.fn(() => Promise.resolve(true)),
+  removeMember: vi.fn(() => Promise.resolve(true)),
+  renameMember: vi.fn(() => Promise.resolve(true)),
+  deleteCampaign: vi.fn(() => Promise.resolve(true)),
+  setCampaignPublic: vi.fn(() => Promise.resolve(true)),
+  syncPublicCopy: vi.fn(() => Promise.resolve(true)),
+  getPublicCampaign: vi.fn(() => Promise.resolve(null)),
+  subscribeToSessions: vi.fn(() => () => {}),
+  createSession: vi.fn(() => Promise.resolve(true)),
+  saveSession: vi.fn(() => Promise.resolve(true)),
+  deleteSession: vi.fn(() => Promise.resolve(true)),
 }))
 
 // Mock auth-context with signal-compatible values
@@ -35,10 +57,20 @@ vi.mock("@/lib/auth-context", () => ({
     signUp: () => Promise.resolve(),
     logout: () => Promise.resolve(),
     resetPassword: () => Promise.resolve(),
+    leaveGuestMode: () => {},
   }),
   AuthProvider: (props: ParentProps) => <>{props.children}</>,
   AuthContext: {},
 }))
+
+// useUserProfile is a vi.fn() so a test can supply a display name with .mockReturnValue()
+vi.mock("@/lib/user-profile-context", async () => {
+  const { createMockUserProfile } = await import("./mocks/user-profile")
+  return {
+    useUserProfile: vi.fn(() => createMockUserProfile()),
+    UserProfileProvider: (props: ParentProps) => <>{props.children}</>,
+  }
+})
 
 // Stable storage-manager mock shared across tests (see mocks/storage-manager.ts)
 vi.mock("@/lib/storage-manager", async () => {
@@ -67,7 +99,7 @@ vi.mock("@solidjs/router", async () => {
     useNavigate: () => mockNavigate,
     useBeforeLeave: mockUseBeforeLeave,
     useParams: vi.fn(() => ({ id: "test-id" })),
-    useSearchParams: () => [{}, vi.fn()],
+    useSearchParams: vi.fn(() => [{}, vi.fn()]),
     useLocation: () => ({ pathname: "/", search: "", hash: "", state: null, key: "" }),
     // An <a> with the link's own attributes (class, data-test, target, ...), so tests can check
     // them; only the router's own props are left off. Like the router's, it marks the current page,

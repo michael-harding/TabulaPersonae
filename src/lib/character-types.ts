@@ -454,6 +454,12 @@ export interface Character {
   treasure?: string
 
   isPublic?: boolean
+  /**
+   * The campaigns with a card linked to the character, so that its shared sheet can link to those that are shared.
+   * Kept up to date by the owner's client as campaign cards are (useLinkedCharacterRefresh), and never written by
+   * saving the character, so that a save from an older copy can't undo it. May still list a campaign it has left.
+   */
+  campaignIds?: string[]
 }
 
 export function createDefaultCharacter(): Character {

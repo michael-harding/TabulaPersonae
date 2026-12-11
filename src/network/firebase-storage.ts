@@ -1,4 +1,6 @@
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   doc,
   getDocs,
@@ -7,6 +9,7 @@ import {
   getDocFromCache,
   addDoc,
   setDoc,
+  updateDoc,
   deleteDoc,
   deleteField,
   FieldPath,
@@ -18,11 +21,15 @@ import {
   waitForPendingWrites
 } from 'firebase/firestore';
 
+import { parseHiddenCampaignIds } from '@/lib/campaign-types';
+import type { Character } from '@/lib/character-types';
+import { migrateCharacter } from '@/lib/character-migrations';
+import { parseTabConfig } from '@/lib/tab-config-types';
+import type { UserTabConfig } from '@/lib/tab-config-types';
+import { parseUserProfile } from '@/lib/user-profile-types';
+import type { UserProfile } from '@/lib/user-profile-types';
+
 import { getDb } from './firebase';
-import type { Character } from './character-types';
-import { migrateCharacter } from './character-migrations';
-import { parseTabConfig } from './tab-config-types';
-import type { UserTabConfig } from './tab-config-types';
 
 const CHARACTERS_COLLECTION = 'characters';
 
@@ -30,6 +37,9 @@ const CHARACTERS_COLLECTION = 'characters';
 // A save uses it to tell a field the user has cleared since (delete it) from one this client has
 // never seen — set by another device or a newer app version — which must be left alone.
 const knownFields = new Map<string, Set<string>>();
+
+// Written only by setCharacterCampaignLink, never by a save, which would put back what an older copy held
+const SEPARATELY_WRITTEN_FIELDS = ['campaignIds'];
 
 let lastUpdatedAt = 0
 
@@ -46,6 +56,7 @@ export async function saveCharacterToFirebase(character: Character, userId: stri
     // Firestore rejects undefined values, which the JSON round trip drops. updatedAt is set afterwards, as
     // the round trip would turn the Timestamp into a plain object.
     const characterData = JSON.parse(JSON.stringify(rawData));
+    for (const field of SEPARATELY_WRITTEN_FIELDS) delete characterData[field];
     characterData.updatedAt = nextUpdatedAt();
 
     if (character.id) {
@@ -54,7 +65,7 @@ export async function saveCharacterToFirebase(character: Character, userId: stri
       const previous = knownFields.get(character.id) ?? new Set<string>();
       // The JSON round-trip above drops cleared (undefined) fields, so they have to be deleted
       // explicitly or their old values would stay in Firestore.
-      const cleared = [...previous].filter((field) => !(field in characterData));
+      const cleared = [...previous].filter((field) => !(field in characterData) && !SEPARATELY_WRITTEN_FIELDS.includes(field));
       for (const field of cleared) characterData[field] = deleteField();
 
       // Recorded before the write settles: offline it stays pending until the server answers,
@@ -224,6 +235,18 @@ export async function getPublicCharacterFromFirebase(id: string): Promise<Charac
   }
 }
 
+/** Records whether the character has a card linked in the campaign. Only its owner can write it. */
+export async function setCharacterCampaignLink(characterId: string, campaignId: string, linked: boolean): Promise<boolean> {
+  try {
+    const characterRef = doc(getDb(), CHARACTERS_COLLECTION, characterId);
+    await updateDoc(characterRef, new FieldPath('campaignIds'), linked ? arrayUnion(campaignId) : arrayRemove(campaignId));
+    return true;
+  } catch (error) {
+    console.error('Failed to record character campaign link:', characterId, campaignId, error);
+    return false;
+  }
+}
+
 export async function deleteCharacterFromFirebase(id: string): Promise<boolean> {
   try {
     const characterRef = doc(getDb(), CHARACTERS_COLLECTION, id);
@@ -266,6 +289,86 @@ export async function getTabConfigFromFirebase(userId: string): Promise<UserTabC
       console.error('Failed to get tab config from Firebase:', error)
     }
     return null;
+  }
+}
+
+/**
+ * Calls back with the ids of the campaigns the user has hidden, including this device's own changes before the
+ * server has confirmed them. Returns the function that stops listening.
+ */
+export function subscribeToHiddenCampaignIds(userId: string, callback: (campaignIds: string[]) => void): () => void {
+  try {
+    const settingsRef = doc(getDb(), USER_SETTINGS_COLLECTION, userId);
+    return onSnapshot(
+      settingsRef,
+      // An account that has never saved a setting has no document
+      (snap) => callback(parseHiddenCampaignIds(snap.exists() ? snap.data().hiddenCampaignIds : null)),
+      (error) => console.error('Failed to read hidden campaigns from Firebase:', error),
+    );
+  } catch (error) {
+    console.error('Failed to read hidden campaigns from Firebase:', error);
+    return () => {};
+  }
+}
+
+/**
+ * Resolves whether it was saved. Adds or removes only this id, so that a campaign hidden on another device in the
+ * meantime stays hidden.
+ */
+export async function setCampaignHidden(campaignId: string, hidden: boolean, userId: string): Promise<boolean> {
+  try {
+    const settingsRef = doc(getDb(), USER_SETTINGS_COLLECTION, userId);
+    const change = hidden ? arrayUnion(campaignId) : arrayRemove(campaignId);
+    await setDoc(settingsRef, { hiddenCampaignIds: change }, { merge: true });
+    return true;
+  } catch (error) {
+    console.error('Failed to save hidden campaigns to Firebase:', error);
+    return false;
+  }
+}
+
+const USER_PROFILES_COLLECTION = 'userProfiles';
+
+export async function saveUserProfileToFirebase(profile: UserProfile, userId: string): Promise<boolean> {
+  try {
+    const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
+    const data = { displayName: profile.displayName ?? deleteField() };
+    await setDoc(profileRef, data, { merge: true });
+    return true;
+  } catch (error) {
+    console.error('Failed to save user profile to Firebase:', error);
+    return false;
+  }
+}
+
+/**
+ * Calls back with each version of the profile, including this device's own writes before the server has
+ * confirmed them. `settled` is false only while the answer may still change: a cached "no profile" can be
+ * followed by the server's profile. `onError` is called if the profile can't be read at all. Returns the
+ * function that stops listening.
+ */
+export function subscribeToUserProfile(
+  userId: string,
+  callback: (profile: UserProfile, settled: boolean) => void,
+  onError: () => void = () => {},
+): () => void {
+  try {
+    const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
+    return onSnapshot(
+      profileRef,
+      // Otherwise a cached "no profile" that the server confirms brings no second snapshot, so it never settles
+      { includeMetadataChanges: true },
+      // An account that has never saved a profile has no document
+      (snap) => callback(parseUserProfile(snap.exists() ? snap.data() : null), snap.exists() || !snap.metadata.fromCache),
+      (error) => {
+        console.error('Failed to read user profile from Firebase:', error);
+        onError();
+      },
+    );
+  } catch (error) {
+    console.error('Failed to read user profile from Firebase:', error);
+    onError();
+    return () => {};
   }
 }
 

@@ -1282,7 +1282,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                     <Chip variant="secondary">{features().length}</Chip>
                     <CollapsibleChevron class="ml-auto" />
                   </CollapsibleTrigger>
-                  <Show when={!isReadOnly}>
+                  <Show when={!isReadOnly()}>
                     <Button
                       data-test={`add-feature-${section.kind}`}
                       variant="outline"
@@ -1341,7 +1341,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                 <Chip variant="outline" class="text-xs">{RECHARGE_ON_LABELS[feature.rechargeOn!]}</Chip>
                               </Show>
                             </div>
-                            <Show when={!isReadOnly}>
+                            <Show when={!isReadOnly()}>
                               <div class="flex items-center shrink-0">
                                 <Tooltip content={`Edit ${section.singular}`}>
                                   <button
@@ -1411,7 +1411,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                       min={0}
                                       max={maxUses}
                                       onChange={(v) => handleFeatureUsesChange(section.field, feature.id, spentFromRemaining(v, maxUses))}
-                                      readOnly={isReadOnly}
+                                      readOnly={isReadOnly()}
                                       aria-label={`${feature.name} uses remaining`}
                                     />
                                   }
@@ -1425,7 +1425,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                     availableTitle="Charge available (click to use)"
                                     usedLabel="Charge spent"
                                     availableLabel="Charge available"
-                                    readOnly={isReadOnly}
+                                    readOnly={isReadOnly()}
                                   />
                                 </Show>
                               </Show>
@@ -1445,7 +1445,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                         min={0}
                                         max={grant.freeCasts}
                                         onChange={(v) => handleSpellCastsSpentChange(section.field, feature.id, grant.spellId, spentFromRemaining(v, grant.freeCasts))}
-                                        readOnly={isReadOnly}
+                                        readOnly={isReadOnly()}
                                         aria-label={`${spellName()(grant.spellId)} free casts remaining`}
                                       />
                                     }
@@ -1459,7 +1459,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                       availableTitle={`${spellName()(grant.spellId)} free cast available (click to use)`}
                                       usedLabel={`${spellName()(grant.spellId)} free cast spent`}
                                       availableLabel={`${spellName()(grant.spellId)} free cast available`}
-                                      readOnly={isReadOnly}
+                                      readOnly={isReadOnly()}
                                     />
                                   </Show>
                                 </div>
@@ -1477,7 +1477,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                     min={0}
                                     max={props.character.level ?? 1}
                                     onChange={handleSpentHitDiceChange}
-                                    readOnly={isReadOnly}
+                                    readOnly={isReadOnly()}
                                     aria-label="Spent hit dice"
                                   />
                                 }
@@ -1492,7 +1492,7 @@ export function FeaturesModule(props: FeaturesModuleProps) {
                                   availableTitle="Hit die available"
                                   usedLabel="Hit die spent"
                                   availableLabel="Hit die available"
-                                  readOnly={isReadOnly}
+                                  readOnly={isReadOnly()}
                                 />
                               </Show>
                             </div>

@@ -1,0 +1,196 @@
+import { axe } from "vitest-axe"
+
+import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
+import type { CampaignEntry, CampaignEntryKind } from "@/lib/campaign-types"
+import { updateCampaign } from "@/network/campaign-storage"
+
+import { screen, fireEvent, within, cleanupPortals, confirmClick } from "../../test-utils"
+import { renderCampaignModule, testCampaign } from "./render-campaign-module"
+
+const entry = (id: string, order: number, overrides: Partial<CampaignEntry> = {}): CampaignEntry =>
+  ({ id, order, title: `NPC ${id}`, description: "", url: "", ...overrides })
+
+const renderKind = (kind: CampaignEntryKind, entries: CampaignEntry[], options: { readOnly?: boolean } = {}) =>
+  renderCampaignModule(
+    () => <EntryCardsModule kind={kind} />,
+    testCampaign({ [kind]: Object.fromEntries(entries.map((e) => [e.id, e])) }),
+    options,
+  )
+
+const renderNpcs = (npcs: CampaignEntry[], options: { readOnly?: boolean } = {}) => renderKind("npcs", npcs, options)
+
+describe("EntryCardsModule", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    cleanupPortals()
+  })
+
+  it("lists the entries in their order", () => {
+    renderNpcs([entry("b", 1, { title: "Sildar" }), entry("a", 0, { title: "Gundren" })])
+
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Gundren", "Sildar"])
+  })
+
+  it("gives each card an anchor for links to it", () => {
+    renderNpcs([entry("a", 0)])
+
+    expect(screen.getByTestId("npcs-card-a")).toHaveAttribute("id", "npcs-a")
+  })
+
+  it("shows the description as markdown and the link opening in a new tab", () => {
+    renderNpcs([entry("a", 0, { description: "A *dwarf*", url: "https://example.com/gundren" })])
+
+    const card = screen.getByTestId("npcs-card-a")
+    expect(card.querySelector("em")).toHaveTextContent("dwarf")
+    expect(screen.getByTestId("npcs-link-a")).toHaveAttribute("target", "_blank")
+    expect(screen.getByTestId("npcs-link-a")).toHaveAttribute("href", "https://example.com/gundren")
+  })
+
+  it("hides empty fields", () => {
+    renderNpcs([entry("a", 0)])
+
+    expect(screen.queryByTestId("npcs-link-a")).not.toBeInTheDocument()
+    expect(within(screen.getByTestId("npcs-card-a")).queryByRole("paragraph")).not.toBeInTheDocument()
+  })
+
+  it("shows a link that isn't https as text", () => {
+    renderNpcs([entry("a", 0, { url: "javascript:alert(1)" })])
+
+    expect(screen.getByTestId("npcs-link-a").tagName).toBe("SPAN")
+  })
+
+  it.each(["npcs", "locations", "groups"] as const)("shows %s' URL as the card's thumbnail", (kind) => {
+    renderKind(kind, [entry("a", 0, { url: "https://example.com/a.png" })])
+
+    expect(screen.getByTestId(`${kind}-image-a`)).toHaveAttribute("src", "https://example.com/a.png")
+    expect(screen.getByTestId(`${kind}-image-a`)).toHaveAttribute("alt", "")
+  })
+
+  it("shows no thumbnail for a link", () => {
+    renderKind("links", [entry("a", 0, { url: "https://example.com/a.png" })])
+
+    expect(screen.queryByTestId("links-image-a")).not.toBeInTheDocument()
+  })
+
+  it("shows no thumbnail without an https URL", () => {
+    renderNpcs([entry("a", 0), entry("b", 1, { url: "http://example.com/b.png" })])
+
+    expect(screen.queryByTestId("npcs-image-a")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("npcs-image-b")).not.toBeInTheDocument()
+  })
+
+  it("drops a thumbnail that fails to load, keeping the link", () => {
+    renderNpcs([entry("a", 0, { url: "https://example.com/gundren" })])
+
+    fireEvent.error(screen.getByTestId("npcs-image-a"))
+
+    expect(screen.queryByTestId("npcs-image-a")).not.toBeInTheDocument()
+    expect(screen.getByTestId("npcs-link-a")).toBeInTheDocument()
+  })
+
+  it("shows the URL full width in the edit form, following what is typed", () => {
+    renderNpcs([entry("a", 0, { url: "https://example.com/a.png" })])
+
+    fireEvent.click(screen.getByTestId("npcs-edit-a"))
+    expect(screen.getByTestId("entry-image")).toHaveAttribute("src", "https://example.com/a.png")
+    expect(screen.getByTestId("entry-image")).toHaveClass("w-full")
+
+    fireEvent.input(screen.getByTestId("entry-url-input"), { target: { value: "https://example.com/b.png" } })
+    expect(screen.getByTestId("entry-image")).toHaveAttribute("src", "https://example.com/b.png")
+
+    fireEvent.input(screen.getByTestId("entry-url-input"), { target: { value: "" } })
+    expect(screen.queryByTestId("entry-image")).not.toBeInTheDocument()
+  })
+
+  it("shows no image in a link's edit form", () => {
+    renderKind("links", [entry("a", 0, { url: "https://example.com/a.png" })])
+
+    fireEvent.click(screen.getByTestId("links-edit-a"))
+
+    expect(screen.queryByTestId("entry-image")).not.toBeInTheDocument()
+  })
+
+  it("adds a group", () => {
+    renderKind("groups", [])
+
+    expect(screen.getByTestId("groups-module")).toHaveTextContent("No groups added yet.")
+    fireEvent.click(screen.getByTestId("groups-add"))
+    expect(screen.getByRole("heading", { name: "Add Group" })).toBeInTheDocument()
+    fireEvent.input(screen.getByTestId("entry-title-input"), { target: { value: "Zhentarim" } })
+    fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+    const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
+    expect(change).toMatchObject({ path: ["groups", expect.any(String)], value: { title: "Zhentarim", order: 0 } })
+  })
+
+  it("adds an entry after the others", () => {
+    renderNpcs([entry("a", 4)])
+
+    fireEvent.click(screen.getByTestId("npcs-add"))
+    fireEvent.input(screen.getByTestId("entry-title-input"), { target: { value: " Sildar " } })
+    fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+    const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
+    expect(change).toMatchObject({ path: ["npcs", expect.any(String)], value: { title: "Sildar", order: 5, description: "", url: "" } })
+  })
+
+  it("edits an entry, writing only that entry", () => {
+    renderNpcs([entry("a", 0, { title: "Gundren" }), entry("b", 1)])
+
+    fireEvent.click(screen.getByTestId("npcs-edit-a"))
+    expect(screen.getByTestId("entry-title-input")).toHaveValue("Gundren")
+    fireEvent.input(screen.getByTestId("entry-description-input"), { target: { value: "Missing" } })
+    fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0, { title: "Gundren" }), description: "Missing" } }], { isPublic: false })
+  })
+
+  it("needs a title and an https link", () => {
+    renderNpcs([])
+
+    fireEvent.click(screen.getByTestId("npcs-add"))
+    fireEvent.input(screen.getByTestId("entry-url-input"), { target: { value: "example.com" } })
+    fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+    expect(screen.getByTestId("entry-title-input")).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByTestId("entry-url-input")).toHaveAttribute("aria-invalid", "true")
+    expect(updateCampaign).not.toHaveBeenCalled()
+  })
+
+  it("deletes an entry on a second click", () => {
+    renderNpcs([entry("a", 0)])
+
+    confirmClick(screen.getByTestId("npcs-delete-a"))
+
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], remove: true }], { isPublic: false })
+  })
+
+  it("can't be changed when read-only", () => {
+    renderNpcs([entry("a", 0)], { readOnly: true })
+
+    expect(screen.queryByTestId("npcs-add")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("npcs-edit-a")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("npcs-delete-a")).not.toBeInTheDocument()
+  })
+
+  it("says when there are none", () => {
+    renderNpcs([])
+
+    expect(screen.getByTestId("npcs-module")).toHaveTextContent("No NPCs added yet.")
+  })
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderNpcs([entry("a", 0, { description: "Text", url: "https://example.com/a.png" })])
+
+    const results = await axe(container)
+    expect(results.violations).toHaveLength(0)
+  })
+
+  it("has no accessibility violations in the edit form", async () => {
+    renderNpcs([entry("a", 0, { url: "https://example.com/a.png" })])
+    fireEvent.click(screen.getByTestId("npcs-edit-a"))
+
+    const results = await axe(screen.getByTestId("entry-edit-dialog"))
+    expect(results.violations).toHaveLength(0)
+  })
+})

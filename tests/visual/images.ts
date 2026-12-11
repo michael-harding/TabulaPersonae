@@ -4,6 +4,8 @@ import { expect, type Page } from "@playwright/test"
 const HOST = "https://images.example.test"
 export const HIGHLIGHT_URL = `${HOST}/highlight.svg`
 export const PORTRAIT_URL = `${HOST}/portrait.svg`
+/** A location's map, shown as its card's thumbnail. Answered with the portrait. */
+export const MAP_URL = `${HOST}/map.svg`
 
 // Taller than wide, with a band at the top and bottom, so a baseline shows that the portrait is
 // cropped to its shape rather than squeezed into it.

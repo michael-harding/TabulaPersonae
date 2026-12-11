@@ -168,7 +168,7 @@ export function ActionCard(props: ActionCardProps) {
 
   const isTempHp = () => props.gainType === TEMP_HP_GAIN_TYPE
 
-  const hasCastButton = () => !!props.onCast && !isReadOnly
+  const hasCastButton = () => !!props.onCast && !isReadOnly()
   const hasEndButton = () => hasCastButton() && !!props.inEffect && !!props.onEnd && !justCast()
   // A spell's uses are its slots and free casts, which the cast choices show
   const hasUsesTracker = () => (props.maxUses ?? 0) > 0 && (!props.onCast || activation() === "use")
@@ -377,7 +377,7 @@ export function ActionCard(props: ActionCardProps) {
               min={0}
               max={props.maxUses}
               onChange={(v) => props.onUsesChange!(spentFromRemaining(v, props.maxUses))}
-              readOnly={isReadOnly}
+              readOnly={isReadOnly()}
               aria-label={`${props.name} uses remaining`}
             />
           }
@@ -392,7 +392,7 @@ export function ActionCard(props: ActionCardProps) {
             availableTitle="Charge available (click to use)"
             usedLabel="Charge spent"
             availableLabel="Charge available"
-            readOnly={isReadOnly}
+            readOnly={isReadOnly()}
           />
         </Show>
       </Show>
@@ -645,9 +645,9 @@ export function ActionCard(props: ActionCardProps) {
             </div>
           </Show>
 
-          <Show when={hasControls() || (props.onEdit && !isReadOnly)}>
+          <Show when={hasControls() || (props.onEdit && !isReadOnly())}>
             <div class="flex flex-wrap items-center gap-2 border-t pt-3">
-              <Show when={props.onEdit && !isReadOnly}>
+              <Show when={props.onEdit && !isReadOnly()}>
                 <Button variant="outline" size="sm" class="h-11 px-4" data-test={hook("edit-button", true)} aria-label={`Edit ${props.name}`} onClick={openEdit}>
                   Edit
                 </Button>

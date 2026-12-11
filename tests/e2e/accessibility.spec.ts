@@ -1,7 +1,8 @@
 import { type Locator, type Page } from "@playwright/test"
 
 import { publicCharacter, testCharacter, secondCharacter } from "../visual/fixtures"
-import { byName, FEATURE_TYPES, MODALS, OVERLAYS, PHONE_MODALS, type ModalCase } from "../popup-cases"
+import { byName, CAMPAIGN_POPUPS, FEATURE_TYPES, MODALS, OVERLAYS, PHONE_MODALS, type ModalCase } from "../popup-cases"
+import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
 import { openSheet, seedGuest } from "./helpers"
 import { axeBuilder, contrastScan, finishAnimations, test, expect } from "./test"
 
@@ -198,6 +199,39 @@ test.describe("Popups", () => {
       await expect(await overlay.open(page)).toBeVisible()
       await page.mouse.move(0, 0)
       await expectNoViolations(page)
+    })
+  }
+})
+
+// Signed in to an account on the emulators, as only members can see a campaign
+test.describe("Campaigns", () => {
+  test("Home with a campaign has no accessibility violations", async ({ page }, testInfo) => {
+    const id = await seedFullCampaign(page, testInfo)
+    await expect(page.locator(`[data-test="campaign-card-${id}"]`)).toBeVisible()
+    await expectNoViolations(page)
+  })
+
+  for (const tab of CAMPAIGN_TABS) {
+    test(`${tab} tab has no accessibility violations`, async ({ page }, testInfo) => {
+      await openCampaign(page, await seedFullCampaign(page, testInfo), tab)
+      await expectNoViolations(page)
+    })
+  }
+
+  test("settings page has no accessibility violations", async ({ page }, testInfo) => {
+    const id = await seedFullCampaign(page, testInfo)
+    await openPage(page, `/campaign/${id}/settings`, "Campaign Settings")
+    await expectNoViolations(page)
+  })
+
+  for (const popup of CAMPAIGN_POPUPS) {
+    test(`${popup.name} has no accessibility violations`, async ({ page }, testInfo) => {
+      const id = await seedFullCampaign(page, testInfo)
+      if (popup.tab != null) await openCampaign(page, id, popup.tab)
+      await expect(await popup.open(page)).toBeVisible()
+      await page.mouse.move(0, 0)
+      if (await page.getByRole("dialog").count() > 0) await expectDialogClean(page)
+      else await expectNoViolations(page)
     })
   }
 })

@@ -10,7 +10,8 @@
   --card-foreground: oklch(0.35 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.35 0 0);
-  --primary: oklch(39.418% 0.00004 271.152);
+  /* The Blue sheet colour preset's shade for this theme (src/lib/sheet-color.ts) */
+  --primary: oklch(52.605% 0.1890 259.905);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.45 0.2 260);
   --secondary-foreground: oklch(1 0 0);
@@ -57,7 +58,7 @@
   --card-foreground: oklch(0.95 0 0);
   --popover: oklch(0.1 0 0);
   --popover-foreground: oklch(0.95 0 0);
-  --primary: oklch(68.622% 0.00008 271.152);
+  --primary: oklch(65.839% 0.1823 259.580);
   --primary-foreground: oklch(0.1 0 0);
   --secondary: oklch(0.55 0.2 260);
   --secondary-foreground: oklch(1 0 0);
