@@ -5,6 +5,28 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.19.0] - 2026-12-11
+
+### Added
+- **Campaigns** — signed-in players can create a campaign from the home page, where campaigns are listed above the characters, and invite others with a link and QR code. Anyone signed in with the link can join until it expires after 14 days; a member's visit then replaces it, and the owner can refresh it sooner. A campaign has up to 20 members and 40 character cards. Its settings page has the invite link, the members (the owner can remove players), the campaign's colors, a shared tab layout, and leaving or deleting the campaign. Each player can also hide a campaign from their own list
+- **Campaign modules** — Setting, Links, NPCs, Locations and Groups, each card saved on its own so players editing different cards don't overwrite each other. A card whose link is an image shows it as a thumbnail, and links open in a new tab
+- **Characters in a campaign** — a card is typed in or linked to one of the player's own characters. A linked card shows a copy of the character, refreshed whenever its owner opens the campaign, and links to the sheet and backstory while the character is shared. Deleting a character leaves its cards as typed-in ones. Player names come from members' display names
+- **Initiative tracker** — rows sort by the number entered or move by dragging or the move buttons, are removed with a single click, and keep a number being typed while another player changes the tracker. Names added are kept to pick again, and Reset starts over with each player's character
+- **Session notes** — collapsible notes that save as you type, tagged with NPCs, locations and groups, which are shown as cards in the session and can be added there. Notes can be searched by title, text and tags. Another player's change shows unless you're mid-edit, when the last save wins and the note says so
+- **Party inventory** — a shared item list and coins, each item, field and coin saved on its own
+- **Public campaign sharing** — a campaign's owner can turn on public sharing in its settings, which gives a read-only link and QR code that work without an account. The shared page shows the campaign's tabs and session notes, but not the Players module, players' names or the invite link. Turning sharing off or deleting the campaign takes the page down
+- **Campaigns module on character sheets** — lists the campaigns the character plays in, with a link to each, and brings the character's cards in them up to date. On a shared character sheet it lists the shared campaigns the character plays in, linking to their public pages. New tab layouts have it beside the notes; existing ones can add it in Tab Settings
+- **Display name** — an optional name other players see instead of your email, set at sign-up or changed from the sidebar menu's account header. A campaign link asks for one when joining without it
+- Campaigns lock for editing while offline, and a module form left open shows "Reconnect to save" in place of Save
+- A page that can't be shown, such as one never downloaded before going offline, says so with buttons to go back or reload, instead of staying blank
+- Signing in from a campaign link, or any other page that asked for it, returns to that page
+
+### Changed
+- The app's default accent color is now the Blue sheet color preset rather than gray
+- The sidebar's All Characters link is now Characters/Campaigns
+- Shared character sheets and campaigns ask search engines not to index them
+- The sign-up form marks its required fields, and the consent dialog no longer says the agreement is saved to the browser
+
 ## [v1.18.0] - 2026-12-06
 
 ### Added
