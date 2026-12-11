@@ -216,7 +216,7 @@ function CampaignCard(props: CampaignCardProps) {
           />
         </div>
         <div class={cn("min-w-0 flex-1 space-y-1 p-4", isOwner() ? "pr-24" : "pr-12")}>
-          <h3 class="truncate text-lg font-semibold text-primary">{props.campaign.name || "Unnamed Campaign"}</h3>
+          <h3 class="truncate text-lg font-semibold text-primary group-hover/link:text-accent-foreground">{props.campaign.name || "Unnamed Campaign"}</h3>
           <p class="text-sm text-muted-foreground group-hover/link:text-accent-foreground">
             {playerCount() === 1 ? "1 player" : `${playerCount()} players`} · {isOwner() ? "Owner" : "Player"}
           </p>
