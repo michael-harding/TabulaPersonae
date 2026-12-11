@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom"
 import { configure } from "@testing-library/dom"
 import { vi } from "vitest"
-import { splitProps, type JSX, type ParentProps } from "solid-js"
+import { type ParentProps } from "solid-js"
 
 import { trackTimers } from "./pending-timers"
 
@@ -92,22 +92,16 @@ vi.mock("@/lib/tab-config-context", async () => {
   }
 })
 
-// Mock @solidjs/router for tests. useNavigate returns a stable mock (see mocks/router.ts)
+// Mock @solidjs/router for tests. useNavigate returns a stable mock (see mocks/router.tsx)
 vi.mock("@solidjs/router", async () => {
-  const { mockNavigate, mockUseBeforeLeave } = await import("./mocks/router")
+  const { mockNavigate, mockUseBeforeLeave, MockA } = await import("./mocks/router")
   return {
     useNavigate: () => mockNavigate,
     useBeforeLeave: mockUseBeforeLeave,
     useParams: vi.fn(() => ({ id: "test-id" })),
     useSearchParams: vi.fn(() => [{}, vi.fn()]),
     useLocation: () => ({ pathname: "/", search: "", hash: "", state: null, key: "" }),
-    // An <a> with the link's own attributes (class, data-test, target, ...), so tests can check
-    // them; only the router's own props are left off. Like the router's, it marks the current page,
-    // which is always "/" here (see useLocation above).
-    A: (props: Record<string, unknown>) => {
-      const [, attributes] = splitProps(props, ["end", "activeClass", "inactiveClass", "noScroll", "replace", "state"])
-      return <a {...(attributes as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)} aria-current={props.href === "/" ? "page" : undefined} />
-    },
+    A: MockA,
     Router: (props: ParentProps) => <>{props.children}</>,
     Route: () => null,
   }

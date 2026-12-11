@@ -40,6 +40,11 @@ describe("PrivacyPolicy page", () => {
     expect(screen.getByText(/may use automated tools, including AI-based moderation services/i)).toBeInTheDocument()
   })
 
+  it("discloses that illegal content may be shared with authorities", () => {
+    render(() => <PrivacyPolicy />)
+    expect(screen.getByText(/may be shared with law enforcement or other appropriate authorities/i)).toBeInTheDocument()
+  })
+
   it("sends questions to the repository's GitHub issues in a new tab", () => {
     render(() => <PrivacyPolicy />)
     const link = screen.getByRole("link", { name: /opening an issue on github/i })

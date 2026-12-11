@@ -10,8 +10,9 @@ import { render, screen, fireEvent, within, cleanupPortals } from "../test-utils
 // The shared router mock in setup.tsx returns a fixed location; route-change focus needs one
 // that can change, so this file backs `pathname` with a signal the tests drive.
 const [pathname, setPathname] = createSignal("/")
-vi.mock("@solidjs/router", () => ({
+vi.mock("@solidjs/router", async () => ({
   useLocation: () => ({ get pathname() { return pathname() } }),
+  A: (await import("../mocks/router")).MockA,
 }))
 
 function SyncConsumer() {
@@ -76,6 +77,13 @@ describe("Layout", () => {
     expect(link).toHaveAttribute("target", "_blank")
     expect(link).toHaveAttribute("rel", "noopener noreferrer")
     expect(link).toHaveTextContent("GitHub")
+  })
+
+  it("links to the Terms of Use and Privacy Policy from the footer", () => {
+    render(() => <Layout>{null}</Layout>)
+    const footer = within(screen.getByRole("contentinfo"))
+    expect(footer.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms")
+    expect(footer.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy")
   })
 
   it("opens the Attribution dialog from the footer", () => {

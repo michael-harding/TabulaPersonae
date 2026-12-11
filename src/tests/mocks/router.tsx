@@ -1,10 +1,20 @@
-import { onCleanup } from "solid-js"
+import { onCleanup, splitProps, type JSX } from "solid-js"
 import { vi } from "vitest"
 import type { BeforeLeaveEventArgs, NavigateOptions } from "@solidjs/router"
 
 // Stable navigate mock shared across tests. `setup.tsx` installs it as the return value of
 // `useNavigate`; tests import it from here to assert on where a component navigated.
 export const mockNavigate = vi.fn()
+
+/**
+ * Installed as `A`: an <a> with the link's own attributes (class, data-test, target, ...), so tests can
+ * check them; only the router's own props are left off. Like the router's, it marks the current page,
+ * which is always "/" here (see useLocation in setup.tsx).
+ */
+export function MockA(props: Record<string, unknown>) {
+  const [, attributes] = splitProps(props, ["end", "activeClass", "inactiveClass", "noScroll", "replace", "state"])
+  return <a {...(attributes as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)} aria-current={props.href === "/" ? "page" : undefined} />
+}
 
 const beforeLeaveListeners = new Set<(event: BeforeLeaveEventArgs) => void>()
 

@@ -51,6 +51,11 @@ describe("TermsOfUse page", () => {
     expect(screen.getByText(/anyone under the age of\s+majority where they live/i)).toBeInTheDocument()
   })
 
+  it("warns that illegal content may be reported to authorities", () => {
+    render(() => <TermsOfUse />)
+    expect(screen.getByText(/may be reported to law enforcement or other appropriate authorities/i)).toBeInTheDocument()
+  })
+
   it("limits shared content to what the user has the right to share", () => {
     render(() => <TermsOfUse />)
     expect(screen.getByText(/only use and share content that you own or have the right to use and share/i)).toBeInTheDocument()
