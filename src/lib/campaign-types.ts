@@ -41,6 +41,36 @@ export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
   ],
 }
 
+/**
+ * Whether a shared campaign's public page shows each module. The Players module shows who is in the campaign and
+ * its invite link, neither of which the public copy holds.
+ */
+export const CAMPAIGN_MODULE_PUBLIC_SAFE: Record<CampaignModuleId, boolean> = {
+  'campaign-setting': true,
+  links: true,
+  locations: true,
+  npcs: true,
+  groups: true,
+  players: false,
+  characters: true,
+  initiative: true,
+  'session-notes': true,
+  'party-inventory': true,
+}
+
+/** The tabs of a shared campaign's public page: the campaign's own, with only the modules safe to show anyone. */
+export function publicCampaignTabs(config: CampaignTabConfig): CampaignTabConfig['tabs'] {
+  return config.tabs
+    .map((tab) => ({ ...tab, modules: tab.modules.filter((id) => CAMPAIGN_MODULE_PUBLIC_SAFE[id]) }))
+    .filter((tab) => tab.modules.length > 0)
+}
+
+/** The address of a shared campaign's public page, open at a tab when one is given. */
+export function publicCampaignPath(campaignId: string, tabId?: string): string {
+  const path = `/share/campaign/${campaignId}`
+  return tabId == null ? path : `${path}?tab=${encodeURIComponent(tabId)}`
+}
+
 export interface CampaignMember {
   displayName: string
   // null: the join has not reached the server yet, so it has no server time
@@ -110,6 +140,8 @@ export interface Campaign {
   memberIds: string[]
   members: Record<string, CampaignMember>
   invite: CampaignInvite
+  /** Only the owner can change it. While on, a copy without the membership is kept for anyone to read. */
+  isPublic: boolean
   name: string
   highlightImageUrl: string
   /** Hex, as a character's sheetColor. Empty: the theme's own. */
@@ -148,6 +180,7 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     memberIds: [ownerId],
     members: { [ownerId]: { displayName, joinedAt: null } },
     invite: createInvite(),
+    isPublic: false,
     name: 'New Campaign',
     highlightImageUrl: '',
     sheetColor: '',
@@ -361,19 +394,11 @@ function parseCoins(value: unknown): Coins {
   return { cp: coin('cp'), sp: coin('sp'), ep: coin('ep'), gp: coin('gp'), pp: coin('pp') }
 }
 
-/** Null if the data is not a campaign. Missing collections are filled in empty. */
-export function parseCampaign(id: string, data: unknown): Campaign | null {
-  const raw = asRecord(data)
-  if (raw == null || typeof raw.ownerId !== 'string' || !Array.isArray(raw.memberIds)) return null
+/** The fields a public copy holds too. */
+function parseContent(raw: Raw): Omit<Campaign, 'id' | 'ownerId' | 'memberIds' | 'members' | 'invite' | 'isPublic'> {
   const inventory = asRecord(raw.inventory) ?? {}
   const initiative = asRecord(raw.initiative) ?? {}
-  const invite = asRecord(raw.invite) ?? {}
   return {
-    id,
-    ownerId: raw.ownerId,
-    memberIds: stringList(raw.memberIds),
-    members: parseMap(raw.members, (_id, member) => ({ displayName: text(member.displayName), joinedAt: millis(member.joinedAt) })),
-    invite: { token: text(invite.token), createdAt: millis(invite.createdAt) },
     name: text(raw.name),
     highlightImageUrl: text(raw.highlightImageUrl),
     sheetColor: text(raw.sheetColor),
@@ -387,6 +412,63 @@ export function parseCampaign(id: string, data: unknown): Campaign | null {
     groups: parseMap(raw.groups, parseEntry),
     inventory: { equipment: parseMap(inventory.equipment, parsePartyItem), coins: parseCoins(inventory.coins) },
     initiative: { entries: parseMap(initiative.entries, parseInitiativeEntry), savedNames: stringList(initiative.savedNames) },
+  }
+}
+
+/** Null if the data is not a campaign. Missing collections are filled in empty. */
+export function parseCampaign(id: string, data: unknown): Campaign | null {
+  const raw = asRecord(data)
+  if (raw == null || typeof raw.ownerId !== 'string' || !Array.isArray(raw.memberIds)) return null
+  const invite = asRecord(raw.invite) ?? {}
+  return {
+    id,
+    ownerId: raw.ownerId,
+    memberIds: stringList(raw.memberIds),
+    members: parseMap(raw.members, (_id, member) => ({ displayName: text(member.displayName), joinedAt: millis(member.joinedAt) })),
+    invite: { token: text(invite.token), createdAt: millis(invite.createdAt) },
+    isPublic: raw.isPublic === true,
+    ...parseContent(raw),
+  }
+}
+
+// These must match the fields firestore.rules allow in publicCampaigns/{id}
+/** What a public copy holds of the campaign: everything but who is in it and how to join it. */
+export const PUBLIC_CAMPAIGN_FIELDS = [
+  'name', 'highlightImageUrl', 'sheetColor', 'sheetBackground', 'setting', 'tabConfig',
+  'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative',
+] as const satisfies readonly (keyof Campaign)[]
+
+/** A card in a public copy: without the account of the member who added it. */
+export type PublicCampaignCharacter = Omit<CampaignCharacter, 'userId'>
+
+export type PublicCampaignData = Omit<Pick<Campaign, (typeof PUBLIC_CAMPAIGN_FIELDS)[number]>, 'characters'> & {
+  characters: Record<string, PublicCampaignCharacter>
+}
+
+export function publicCampaignCharacter(card: CampaignCharacter): PublicCampaignCharacter {
+  return Object.fromEntries(Object.entries(card).filter(([field]) => field !== 'userId')) as PublicCampaignCharacter
+}
+
+export function publicCampaignData(campaign: Campaign): PublicCampaignData {
+  const characters = Object.fromEntries(Object.entries(campaign.characters).map(([id, card]) => [id, publicCampaignCharacter(card)]))
+  return { ...Object.fromEntries(PUBLIC_CAMPAIGN_FIELDS.map((field) => [field, campaign[field]])) as Omit<PublicCampaignData, 'characters'>, characters }
+}
+
+/**
+ * A public copy, as a campaign with nobody in it, so that the campaign modules can show it. Null if the data is not
+ * an object.
+ */
+export function parsePublicCampaign(id: string, data: unknown): Campaign | null {
+  const raw = asRecord(data)
+  if (raw == null) return null
+  return {
+    id,
+    ownerId: '',
+    memberIds: [],
+    members: {},
+    invite: { token: '', createdAt: null },
+    isPublic: true,
+    ...parseContent(raw),
   }
 }
 

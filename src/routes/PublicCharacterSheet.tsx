@@ -126,7 +126,10 @@ export default function PublicCharacterSheet() {
                       <TabsContent value={tab.id}>
                         <div class="space-y-6">
                           <For each={tab.modules}>
-                            {(moduleId) => MODULE_REGISTRY[moduleId]?.render({ character: getChar(), onUpdate: () => {} })}
+                            {(moduleId) => {
+                              const definition = MODULE_REGISTRY[moduleId]
+                              return (definition?.renderPublic ?? definition?.render)?.({ character: getChar(), onUpdate: () => {} })
+                            }}
                           </For>
                         </div>
                       </TabsContent>

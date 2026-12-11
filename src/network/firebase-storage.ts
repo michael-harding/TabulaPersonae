@@ -9,6 +9,7 @@ import {
   getDocFromCache,
   addDoc,
   setDoc,
+  updateDoc,
   deleteDoc,
   deleteField,
   FieldPath,
@@ -37,6 +38,9 @@ const CHARACTERS_COLLECTION = 'characters';
 // never seen — set by another device or a newer app version — which must be left alone.
 const knownFields = new Map<string, Set<string>>();
 
+// Written only by setCharacterCampaignLink, never by a save, which would put back what an older copy held
+const SEPARATELY_WRITTEN_FIELDS = ['campaignIds'];
+
 let lastUpdatedAt = 0
 
 // Characters saved together (an import, a sign-in's upload) can share a millisecond, which would leave their
@@ -52,6 +56,7 @@ export async function saveCharacterToFirebase(character: Character, userId: stri
     // Firestore rejects undefined values, which the JSON round trip drops. updatedAt is set afterwards, as
     // the round trip would turn the Timestamp into a plain object.
     const characterData = JSON.parse(JSON.stringify(rawData));
+    for (const field of SEPARATELY_WRITTEN_FIELDS) delete characterData[field];
     characterData.updatedAt = nextUpdatedAt();
 
     if (character.id) {
@@ -60,7 +65,7 @@ export async function saveCharacterToFirebase(character: Character, userId: stri
       const previous = knownFields.get(character.id) ?? new Set<string>();
       // The JSON round-trip above drops cleared (undefined) fields, so they have to be deleted
       // explicitly or their old values would stay in Firestore.
-      const cleared = [...previous].filter((field) => !(field in characterData));
+      const cleared = [...previous].filter((field) => !(field in characterData) && !SEPARATELY_WRITTEN_FIELDS.includes(field));
       for (const field of cleared) characterData[field] = deleteField();
 
       // Recorded before the write settles: offline it stays pending until the server answers,
@@ -227,6 +232,18 @@ export async function getPublicCharacterFromFirebase(id: string): Promise<Charac
   } catch (error) {
     console.error('Failed to get public character:', error)
     return null
+  }
+}
+
+/** Records whether the character has a card linked in the campaign. Only its owner can write it. */
+export async function setCharacterCampaignLink(characterId: string, campaignId: string, linked: boolean): Promise<boolean> {
+  try {
+    const characterRef = doc(getDb(), CHARACTERS_COLLECTION, characterId);
+    await updateDoc(characterRef, new FieldPath('campaignIds'), linked ? arrayUnion(campaignId) : arrayRemove(campaignId));
+    return true;
+  } catch (error) {
+    console.error('Failed to record character campaign link:', characterId, campaignId, error);
+    return false;
   }
 }
 

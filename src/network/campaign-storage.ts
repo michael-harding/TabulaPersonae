@@ -6,6 +6,8 @@ import {
   deleteField,
   doc,
   FieldPath,
+  getDoc,
+  getDocFromCache,
   getDocs,
   onSnapshot,
   query,
@@ -22,7 +24,12 @@ import {
   inviteExpired,
   parseCampaign,
   parseCampaignSession,
+  parsePublicCampaign,
+  PUBLIC_CAMPAIGN_FIELDS,
+  publicCampaignCharacter,
+  publicCampaignData,
   type Campaign,
+  type CampaignCharacter,
   type CampaignInvite,
   type CampaignSession,
 } from '@/lib/campaign-types'
@@ -31,6 +38,7 @@ import { getDb } from './firebase'
 
 const CAMPAIGNS_COLLECTION = 'campaigns'
 const SESSIONS_COLLECTION = 'sessions'
+const PUBLIC_CAMPAIGNS_COLLECTION = 'publicCampaigns'
 
 /** A value stored in a campaign document. Never `undefined`, which Firestore refuses. */
 export type CampaignValue = string | number | boolean | null | object
@@ -58,6 +66,7 @@ export type JoinResult = 'joined' | 'refused' | 'failed'
 
 const campaignRef = (id: string) => doc(getDb(), CAMPAIGNS_COLLECTION, id)
 const sessionsRef = (campaignId: string) => collection(getDb(), CAMPAIGNS_COLLECTION, campaignId, SESSIONS_COLLECTION)
+const publicCampaignRef = (id: string) => doc(getDb(), PUBLIC_CAMPAIGNS_COLLECTION, id)
 
 /**
  * Firestore refuses `undefined` anywhere in a value, and forms can leave optional fields undefined (the item
@@ -208,15 +217,88 @@ export async function getMyCampaigns(userId: string): Promise<Campaign[]> {
   }
 }
 
-/** Applies every change at once, so that none is saved without the others. */
-export async function updateCampaign(id: string, changes: CampaignChange[]): Promise<boolean> {
+const PUBLIC_FIELDS: ReadonlySet<string> = new Set(PUBLIC_CAMPAIGN_FIELDS)
+
+const publicCard = (value: CampaignValue) => publicCampaignCharacter(value as CampaignCharacter)
+
+/** The same change to the public copy, which holds neither the membership nor whose each character card is. */
+export function publicCopyChanges(change: CampaignChange): CampaignChange[] {
+  const [field, cardId, cardField] = change.path
+  if (!PUBLIC_FIELDS.has(field)) return []
+  if (field !== 'characters') return [change]
+  if (cardField === 'userId') return []
+  if (cardField != null || !('value' in change) || change.value == null || typeof change.value !== 'object') return [change]
+  const value = cardId == null
+    ? Object.fromEntries(Object.entries(change.value).map(([id, card]) => [id, publicCard(card as CampaignValue)]))
+    : publicCard(change.value)
+  return [{ path: change.path, value }]
+}
+
+export interface UpdateOptions {
+  /** As the caller last saw it. While on, the public copy gets the same changes. */
+  isPublic: boolean
+}
+
+/**
+ * Applies every change at once, so that none is saved without the others, to the public copy too while the
+ * campaign is shared.
+ */
+export async function updateCampaign(id: string, changes: CampaignChange[], options: UpdateOptions): Promise<boolean> {
+  const fields = changes.flatMap(toFieldUpdate)
+  const updateCampaignOnly = () => updateDoc(campaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...fields)
   try {
-    const fields = changes.flatMap(toFieldUpdate)
-    await updateDoc(campaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...fields)
+    const copyFields = options.isPublic ? changes.flatMap(publicCopyChanges).flatMap(toFieldUpdate) : []
+    if (copyFields.length === 0) {
+      await updateCampaignOnly()
+      return true
+    }
+    const batch = writeBatch(getDb())
+    batch.update(campaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...fields)
+    batch.update(publicCampaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...copyFields)
+    try {
+      await batch.commit()
+    } catch (error) {
+      // The owner may have stopped sharing since this device heard: the copy is gone, and writing it is refused
+      if (!isRefusal(error)) throw error
+      await updateCampaignOnly()
+    }
     return true
   } catch (error) {
     console.error('Failed to update campaign:', id, changes, error)
     return false
+  }
+}
+
+/**
+ * The owner sharing the campaign, which writes a public copy of it as this device has it, or stopping, which
+ * deletes the copy. Resolves only once the server has answered.
+ */
+export async function setCampaignPublic(campaign: Campaign, isPublic: boolean): Promise<boolean> {
+  try {
+    const batch = writeBatch(getDb())
+    batch.update(campaignRef(campaign.id), new FieldPath('isPublic'), isPublic, new FieldPath('updatedAt'), serverTimestamp())
+    if (isPublic) {
+      batch.set(publicCampaignRef(campaign.id), { ...storable(publicCampaignData(campaign)) as object, updatedAt: serverTimestamp() })
+    } else {
+      batch.delete(publicCampaignRef(campaign.id))
+    }
+    await batch.commit()
+    return true
+  } catch (error) {
+    console.error('Failed to change campaign sharing:', campaign.id, error)
+    return false
+  }
+}
+
+/** A shared campaign's public copy, for anyone. Null when it isn't shared, or couldn't be read. */
+export async function getPublicCampaign(id: string): Promise<Campaign | null> {
+  try {
+    const ref = publicCampaignRef(id)
+    const snap = navigator.onLine ? await getDoc(ref) : await getDocFromCache(ref)
+    return snap.exists() ? parsePublicCampaign(snap.id, snap.data()) : null
+  } catch (error) {
+    console.error('Failed to read public campaign:', id, error)
+    return null
   }
 }
 
@@ -305,21 +387,22 @@ export async function removeMember(id: string, userId: string): Promise<boolean>
 
 /** Only a member's own name, copied from their display name: the rules refuse a change to anyone else's. */
 export async function renameMember(id: string, userId: string, displayName: string): Promise<boolean> {
-  return updateCampaign(id, [{ path: ['members', userId, 'displayName'], value: displayName }])
+  // The public copy has no members
+  return updateCampaign(id, [{ path: ['members', userId, 'displayName'], value: displayName }], { isPublic: false })
 }
 
 /** Firestore refuses a batch of more writes than this. */
 const BATCH_LIMIT = 500
 
 /**
- * Deletes the sessions with the campaign, the campaign last: once it is gone, the rules let nobody delete the sessions
- * left. Fewer than a batch's worth go in one batch with the campaign, so that a failure leaves everything in place.
+ * Deletes the sessions and any public copy with the campaign, the campaign last: once it is gone, the rules let nobody
+ * delete what is left. Fewer than a batch's worth go in one batch with the campaign, so that a failure leaves everything in place.
  * More go in batches before it, and a failure part way leaves the campaign, so that deleting it again finishes the job.
  */
 export async function deleteCampaign(id: string): Promise<boolean> {
   try {
     const sessions = (await getDocs(sessionsRef(id))).docs.map((session) => session.ref)
-    const refs = [...sessions, campaignRef(id)]
+    const refs = [...sessions, publicCampaignRef(id), campaignRef(id)]
     for (let start = 0; start < refs.length; start += BATCH_LIMIT) {
       const batch = writeBatch(getDb())
       refs.slice(start, start + BATCH_LIMIT).forEach((ref) => batch.delete(ref))

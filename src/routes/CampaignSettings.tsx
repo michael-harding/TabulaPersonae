@@ -4,6 +4,7 @@ import ChevronLeft from "lucide-solid/icons/chevron-left"
 import LayoutPanelTop from "lucide-solid/icons/layout-panel-top"
 import LogOut from "lucide-solid/icons/log-out"
 import Palette from "lucide-solid/icons/palette"
+import Share2 from "lucide-solid/icons/share-2"
 import Trash2 from "lucide-solid/icons/trash-2"
 
 import { useAutosave } from "@/hooks/use-autosave"
@@ -17,15 +18,19 @@ import { useAuth } from "@/lib/auth-context"
 import { CampaignProvider, useCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULES } from "@/lib/campaign-module-registry"
 import { leaveCampaign } from "@/lib/campaign-membership"
+import { publicCampaignPath } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
-import { deleteCampaign } from "@/network/campaign-storage"
+import { deleteCampaign, setCampaignPublic } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { SheetColorFields } from "@/components/sheet-color-fields"
+import { ShareLink } from "@/components/share-link"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 import { TabLayoutEditor } from "@/components/tab-layout-editor"
 import { ConfirmButton } from "@/components/ui/confirm-button"
+import { Label } from "@/components/ui/label"
+import { SwitchButton } from "@/components/ui/switch-button"
 
 const SECTION = "space-y-3 rounded-lg border bg-card p-4"
 const HEADING = "flex items-center gap-2 text-lg font-semibold"
@@ -95,6 +100,15 @@ function CampaignSettings() {
     if (left) navigate("/")
   }
 
+  const share = (isPublic: boolean) => {
+    const c = campaign()
+    if (c == null) return
+    void notifyIfFailed(setCampaignPublic(c, isPublic), {
+      title: "Sharing not changed",
+      description: "The campaign's sharing could not be changed. Check your connection and try again.",
+    })
+  }
+
   const remove = async () => {
     setLeaving(true)
     const deleted = await notifyIfFailed(deleteCampaign(campaignId()), {
@@ -151,6 +165,35 @@ function CampaignSettings() {
                   surface="card"
                   onColorChange={sheetColor.set}
                   onBackgroundChange={sheetBackground.set}
+                />
+              </Show>
+            </Section>
+
+            <Section data-test="campaign-sharing-section" title="Public Sharing" icon={<Share2 class="h-5 w-5 text-primary" aria-hidden="true" />}>
+              <p class="text-sm text-muted-foreground">
+                Anyone with the link can read the campaign without an account, session notes included. The Players module, with the players' names and the invite link, is left out.
+              </p>
+              <Show when={isOwner()} fallback={<p class="text-sm text-muted-foreground">Only the campaign's owner can change this.</p>}>
+                <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to change sharing.</p>}>
+                  <div class="flex items-center gap-3">
+                    <Label class="text-sm whitespace-nowrap">Share publicly</Label>
+                    <SwitchButton
+                      optionA="Off"
+                      optionB="On"
+                      value={c().isPublic ? "On" : "Off"}
+                      onChange={(v) => share(v === "On")}
+                      id="campaign-share-switch"
+                    />
+                  </div>
+                </Show>
+              </Show>
+              <Show when={c().isPublic}>
+                <ShareLink
+                  data-test="campaign-share-url"
+                  url={`${window.location.origin}${publicCampaignPath(campaignId())}`}
+                  label="Public campaign URL"
+                  copyLabel="Copy public campaign link"
+                  qrAlt="QR code for the public campaign link"
                 />
               </Show>
             </Section>

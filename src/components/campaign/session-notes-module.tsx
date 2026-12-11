@@ -69,14 +69,14 @@ function useSessions(campaignId: () => string) {
 }
 
 /** The address of an entry's card on this page: its tab, then the card itself. Null when no tab shows the kind. */
-function entryHref(campaign: Campaign, kind: TagKind, id: string): string | null {
+function entryHref(pagePath: string, campaign: Campaign, kind: TagKind, id: string): string | null {
   const tab = campaign.tabConfig.tabs.find((t) => t.modules.includes(kind))
-  return tab == null ? null : `/campaign/${campaign.id}?tab=${encodeURIComponent(tab.id)}#${entryAnchor(kind, id)}`
+  return tab == null ? null : `${pagePath}?tab=${encodeURIComponent(tab.id)}#${entryAnchor(kind, id)}`
 }
 
 /** A session's NPCs, locations or groups, as their cards. */
 function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
-  const { campaignId, update } = useCampaign()
+  const { campaignId, update, pagePath } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
   const editor = useEntryEditor(() => props.kind)
@@ -105,7 +105,7 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
           kind={props.kind}
           entry={entry()}
           hook={hook()}
-          titleHref={entryHref(campaign(), props.kind, id)}
+          titleHref={entryHref(pagePath(), campaign(), props.kind, id)}
           actions={remove == null ? null : (
             <>
               <Tooltip content={`Edit ${label().singular}`}>

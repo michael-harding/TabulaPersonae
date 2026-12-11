@@ -11,7 +11,7 @@ import { FeaturesModule } from '@/components/features-module'
 import { EquipmentInventoryModule } from '@/components/equipment-inventory-module'
 import { CharacterBasicInfoModule } from '@/components/character-basic-info-module'
 import { CharacterNotesModule } from '@/components/character-notes-module'
-import { CharacterCampaignsModule } from '@/components/character-campaigns-module'
+import { CharacterCampaignsModule, PublicCharacterCampaignsModule } from '@/components/character-campaigns-module'
 
 export interface ModuleProps {
   character: Character
@@ -23,6 +23,8 @@ export interface ModuleDefinition {
   description: string
   publicSafe: boolean
   render: (props: ModuleProps) => JSXElement
+  /** What a shared sheet shows instead, when it differs from the owner's read-only view. */
+  renderPublic?: (props: ModuleProps) => JSXElement
 }
 
 export const MODULE_REGISTRY: Record<ModuleId, ModuleDefinition> = {
@@ -83,9 +85,10 @@ export const MODULE_REGISTRY: Record<ModuleId, ModuleDefinition> = {
   'campaigns': {
     label: 'Campaigns',
     description: 'Links to the campaigns this character plays in',
-    // Only members can open a campaign
-    publicSafe: false,
+    publicSafe: true,
     render: (props) => <CharacterCampaignsModule {...props} />,
+    // The owner's view lists the viewer's own campaigns, which only members can open
+    renderPublic: (props) => <PublicCharacterCampaignsModule {...props} />,
   },
 }
 

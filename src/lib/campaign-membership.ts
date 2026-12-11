@@ -14,7 +14,7 @@ function cardRemovals(campaign: Campaign, userId: string): CampaignChange[] {
  */
 export async function leaveCampaign(campaign: Campaign, userId: string): Promise<boolean> {
   const removals = cardRemovals(campaign, userId)
-  if (removals.length > 0 && !(await updateCampaign(campaign.id, removals))) return false
+  if (removals.length > 0 && !(await updateCampaign(campaign.id, removals, { isPublic: campaign.isPublic }))) return false
   return removeMember(campaign.id, userId)
 }
 
@@ -26,7 +26,7 @@ export async function removeMemberAsOwner(campaign: Campaign, userId: string): P
   if (!(await removeMember(campaign.id, userId))) return false
   const removals = cardRemovals(campaign, userId)
   if (removals.length > 0) {
-    void notifyIfFailed(updateCampaign(campaign.id, removals), {
+    void notifyIfFailed(updateCampaign(campaign.id, removals, { isPublic: campaign.isPublic }), {
       title: "Character cards not removed",
       description: "The player was removed, but their character cards are still in the campaign.",
     })

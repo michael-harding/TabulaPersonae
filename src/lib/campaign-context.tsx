@@ -6,7 +6,7 @@ import { useMemberNameSync } from "@/hooks/use-member-name-sync"
 import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
 import { notifyIfFailed } from "@/lib/save-feedback"
-import type { Campaign } from "@/lib/campaign-types"
+import { publicCampaignPath, type Campaign } from "@/lib/campaign-types"
 import { subscribeToCampaign, updateCampaign, type CampaignChange } from "@/network/campaign-storage"
 
 /**
@@ -30,6 +30,8 @@ export interface CampaignContextValue {
   update: (changes: CampaignChange[]) => Promise<boolean>
   /** Listens again: Firestore stops a listener for good once it is refused, as before joining. */
   resubscribe: () => void
+  /** The page showing the campaign, for links to its own tabs and cards: the members' page or the public one. */
+  pagePath: Accessor<string>
 }
 
 const CampaignContext = createContext<CampaignContextValue>()
@@ -109,7 +111,7 @@ export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
   }
 
   const update = (changes: CampaignChange[]) =>
-    notifyIfFailed(updateCampaign(props.campaignId, changes), {
+    notifyIfFailed(updateCampaign(props.campaignId, changes, { isPublic: campaign()?.isPublic ?? false }), {
       title: "Campaign not saved",
       description: "Your latest change to the campaign could not be saved.",
     })
@@ -122,7 +124,23 @@ export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
     canEdit: () => online() && campaign() != null,
     update,
     resubscribe: () => setSubscription((n) => n + 1),
+    pagePath: () => `/campaign/${props.campaignId}`,
   }
 
+  return <CampaignContext.Provider value={value}>{props.children}</CampaignContext.Provider>
+}
+
+/** A shared campaign's public copy, as read once by anyone: loaded from the start, and never editable. */
+export function PublicCampaignProvider(props: ParentProps<{ campaign: Campaign }>) {
+  const value: CampaignContextValue = {
+    campaignId: () => props.campaign.id,
+    campaign: () => props.campaign,
+    status: () => "loaded",
+    isOwner: () => false,
+    canEdit: () => false,
+    update: () => Promise.resolve(false),
+    resubscribe: () => {},
+    pagePath: () => publicCampaignPath(props.campaign.id),
+  }
   return <CampaignContext.Provider value={value}>{props.children}</CampaignContext.Provider>
 }

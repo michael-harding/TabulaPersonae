@@ -19,7 +19,7 @@ export async function unlinkCharacterFromCampaigns(userId: string, characterId: 
   const campaigns = await getMyCampaigns(userId)
   const results = await Promise.all(campaigns.map((campaign) => {
     const changes = unlinkChanges(campaign, userId, characterId)
-    return changes.length > 0 ? updateCampaign(campaign.id, changes) : Promise.resolve(true)
+    return changes.length > 0 ? updateCampaign(campaign.id, changes, { isPublic: campaign.isPublic }) : Promise.resolve(true)
   }))
   return results.every(Boolean)
 }

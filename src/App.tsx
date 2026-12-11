@@ -15,6 +15,7 @@ const TabSettings = lazy(() => import('./routes/TabSettings'))
 const NotFound = lazy(() => import('./routes/NotFound'))
 const Teapot = lazy(() => import('./routes/Teapot'))
 const PublicCharacterSheet = lazy(() => import('./routes/PublicCharacterSheet'))
+const PublicCampaignSheet = lazy(() => import('./routes/PublicCampaignSheet'))
 const CampaignSheet = lazy(() => import('./routes/CampaignSheet'))
 const CampaignSettings = lazy(() => import('./routes/CampaignSettings'))
 const TermsOfUse = lazy(() => import('./routes/TermsOfUse'))
@@ -31,6 +32,7 @@ export default function App() {
             <Route path="/character/:id" component={CharacterSheet} />
             <Route path="/settings/tabs" component={TabSettings} />
             <Route path="/share/:id" component={PublicCharacterSheet} />
+            <Route path="/share/campaign/:id" component={PublicCampaignSheet} />
             <Route path="/campaign/:id" component={CampaignSheet} />
             <Route path="/campaign/:id/settings" component={CampaignSettings} />
             <Route path="/418" component={Teapot} />
