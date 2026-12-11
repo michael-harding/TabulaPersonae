@@ -103,7 +103,7 @@ describe("PlayersModule", () => {
 
       confirmClick(screen.getByTestId("campaign-member-remove-u2"))
 
-      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "card-bo"], remove: true }]))
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "card-bo"], remove: true }], { isPublic: false }))
       expect(removeMember).toHaveBeenCalledWith("camp-1", "u2")
       expect(vi.mocked(removeMember).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(updateCampaign).mock.invocationCallOrder[0])
     })

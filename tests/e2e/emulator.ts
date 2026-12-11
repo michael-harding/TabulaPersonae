@@ -153,9 +153,30 @@ export async function writeDocAs(idToken: string, path: string, data: Record<str
   return response.status
 }
 
-/** Reads a document as the user the token belongs to, so firestore.rules apply. Resolves with the HTTP status. */
-export async function readDocAs(idToken: string, path: string): Promise<number> {
-  const response = await fetch(`${DOCUMENTS}/${path}`, { headers: { Authorization: `Bearer ${idToken}` } })
+// null: signed out
+const authorization = (idToken: string | null): Record<string, string> => (idToken == null ? {} : { Authorization: `Bearer ${idToken}` })
+
+/**
+ * Reads a document as the user the token belongs to, or signed out for null, so firestore.rules apply. Resolves with
+ * the HTTP status.
+ */
+export async function readDocAs(idToken: string | null, path: string): Promise<number> {
+  const response = await fetch(`${DOCUMENTS}/${path}`, { headers: authorization(idToken) })
+  return response.status
+}
+
+/**
+ * Lists every document of a collection, at a path such as `campaigns/{id}/sessions`, as the user the token belongs
+ * to, or signed out for null. Resolves with the HTTP status.
+ */
+export async function listCollectionAs(idToken: string | null, collectionPath: string): Promise<number> {
+  const segments = collectionPath.split("/")
+  const parent = [DOCUMENTS, ...segments.slice(0, -1)].join("/")
+  const response = await fetch(`${parent}:runQuery`, {
+    method: "POST",
+    headers: { ...authorization(idToken), "Content-Type": "application/json" },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: segments.at(-1) }] } }),
+  })
   return response.status
 }
 
@@ -201,38 +222,56 @@ export function createDocAs(idToken: string, path: string, changes: FieldChange[
   return commitAs(idToken, path, changes, "create")
 }
 
-async function commitAs(idToken: string, path: string, changes: FieldChange[], mode: "update" | "create"): Promise<number> {
+/** One write in a `batchAs` request: changes to a document, as updateDocAs or createDocAs make, or its deletion. */
+export type BatchWrite =
+  | { path: string; changes: FieldChange[]; mode: "update" | "create" }
+  | { path: string; delete: true }
+
+// unknown: Firestore's write JSON
+function toWrite(write: BatchWrite): Record<string, unknown> {
+  const name = `projects/${PROJECT_ID}/databases/(default)/documents/${write.path}`
+  if ("delete" in write) return { delete: name }
   const fields: Record<string, FirestoreValue> = {}
   const mask: string[] = []
   const transforms: Record<string, unknown>[] = [] // unknown: Firestore's transform JSON
-  for (const change of changes) {
-    const name = fieldPath(change.path)
+  for (const change of write.changes) {
+    const fieldName = fieldPath(change.path)
     if ("value" in change) {
       setNested(fields, change.path, toFirestoreValue(change.value))
-      mask.push(name)
+      mask.push(fieldName)
     } else if ("remove" in change) {
-      mask.push(name)
+      mask.push(fieldName)
     } else if ("serverTime" in change) {
-      transforms.push({ fieldPath: name, setToServerValue: "REQUEST_TIME" })
+      transforms.push({ fieldPath: fieldName, setToServerValue: "REQUEST_TIME" })
     } else if ("append" in change) {
-      transforms.push({ fieldPath: name, appendMissingElements: { values: change.append.map(toFirestoreValue) } })
+      transforms.push({ fieldPath: fieldName, appendMissingElements: { values: change.append.map(toFirestoreValue) } })
     } else {
-      transforms.push({ fieldPath: name, removeAllFromArray: { values: change.removeItems.map(toFirestoreValue) } })
+      transforms.push({ fieldPath: fieldName, removeAllFromArray: { values: change.removeItems.map(toFirestoreValue) } })
     }
   }
+  return {
+    update: { name, fields },
+    ...(write.mode === "update" ? { updateMask: { fieldPaths: mask } } : {}),
+    updateTransforms: transforms,
+    currentDocument: { exists: write.mode === "update" },
+  }
+}
+
+/**
+ * Applies the writes together as the user the token belongs to, so firestore.rules apply, as the app's writeBatch
+ * does: all or none. Resolves with the HTTP status.
+ */
+export async function batchAs(idToken: string, writes: BatchWrite[]): Promise<number> {
   const response = await fetch(`${DOCUMENTS}:commit`, {
     method: "POST",
     headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      writes: [{
-        update: { name: `projects/${PROJECT_ID}/databases/(default)/documents/${path}`, fields },
-        ...(mode === "update" ? { updateMask: { fieldPaths: mask } } : {}),
-        updateTransforms: transforms,
-        currentDocument: { exists: mode === "update" },
-      }],
-    }),
+    body: JSON.stringify({ writes: writes.map(toWrite) }),
   })
   return response.status
+}
+
+function commitAs(idToken: string, path: string, changes: FieldChange[], mode: "update" | "create"): Promise<number> {
+  return batchAs(idToken, [{ path, changes, mode }])
 }
 
 /** Lists the documents of a collection whose list field contains `item`, as the user the token belongs to. */

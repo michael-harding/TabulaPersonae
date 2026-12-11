@@ -8,7 +8,7 @@ import { axe } from "vitest-axe"
 
 import CampaignSettingsRoute from "@/routes/CampaignSettings"
 import { createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
-import { deleteCampaign, removeMember, subscribeToCampaign, updateCampaign } from "@/network/campaign-storage"
+import { deleteCampaign, removeMember, setCampaignPublic, subscribeToCampaign, updateCampaign } from "@/network/campaign-storage"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../test-utils"
 import { mockNavigate } from "../mocks/router"
@@ -78,7 +78,7 @@ describe("CampaignSettings", () => {
       confirmClick(screen.getByTestId("leave-campaign-button"))
 
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"))
-      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["characters", "card-ann"], remove: true }])
+      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["characters", "card-ann"], remove: true }], { isPublic: false })
       expect(removeMember).toHaveBeenCalledWith("test-id", "test-user")
     })
 
@@ -110,7 +110,7 @@ describe("CampaignSettings", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Blue theme color" }))
 
-      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "#3b82f6" }]))
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "#3b82f6" }], { isPublic: false }))
     })
 
     it("saves a preset background for everyone", async () => {
@@ -118,7 +118,7 @@ describe("CampaignSettings", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Parchment background color" }))
 
-      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "#f8f1e3" }]))
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "#f8f1e3" }], { isPublic: false }))
     })
 
     it("shows a color dragged in the picker at once, and saves only where it settles", async () => {
@@ -130,7 +130,7 @@ describe("CampaignSettings", () => {
       expect(screen.getByLabelText("Custom theme color, selected")).toBeInTheDocument()
       expect(document.body).toHaveAttribute("data-sheet-color")
       expect(updateCampaign).not.toHaveBeenCalled()
-      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "#300000" }]))
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "#300000" }], { isPublic: false }))
       expect(updateCampaign).toHaveBeenCalledOnce()
     })
 
@@ -148,8 +148,8 @@ describe("CampaignSettings", () => {
       fireEvent.click(screen.getByRole("button", { name: "Reset background color" }))
 
       await waitFor(() => {
-        expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "" }])
-        expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "" }])
+        expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetColor"], value: "" }], { isPublic: false })
+        expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["sheetBackground"], value: "" }], { isPublic: false })
       })
     })
 
@@ -167,6 +167,38 @@ describe("CampaignSettings", () => {
     })
   })
 
+  describe("public sharing", () => {
+    const shareSwitch = () => screen.queryByTestId("switch-button-campaign-share-switch")
+    const shareUrl = () => screen.queryByTestId("campaign-share-url-input")
+
+    it("lets the owner share the campaign", () => {
+      const campaign = campaignWith()
+      renderSettings(campaign)
+
+      expect(shareUrl()).not.toBeInTheDocument()
+      fireEvent.click(shareSwitch()!)
+
+      expect(setCampaignPublic).toHaveBeenCalledWith(expect.objectContaining({ id: "test-id", isPublic: false }), true)
+    })
+
+    it("shows a shared campaign's public link, and lets the owner stop sharing", () => {
+      renderSettings(campaignWith({ isPublic: true }))
+
+      expect(shareUrl()).toHaveValue(`${window.location.origin}/share/campaign/test-id`)
+      fireEvent.click(shareSwitch()!)
+
+      expect(setCampaignPublic).toHaveBeenCalledWith(expect.objectContaining({ id: "test-id" }), false)
+    })
+
+    it("shows a player the public link, but not the switch", () => {
+      renderSettings({ ...asPlayer(), isPublic: true })
+
+      expect(shareSwitch()).not.toBeInTheDocument()
+      expect(screen.getByTestId("campaign-sharing-section")).toHaveTextContent("Only the campaign's owner can change this.")
+      expect(shareUrl()).toHaveValue(`${window.location.origin}/share/campaign/test-id`)
+    })
+  })
+
   describe("offline", () => {
     beforeEach(() => {
       online.value = () => false
@@ -179,6 +211,7 @@ describe("CampaignSettings", () => {
       expect(screen.getByTestId("delete-campaign-button")).toBeDisabled()
       expect(screen.queryByTestId("add-tab-button")).not.toBeInTheDocument()
       expect(screen.queryByTestId("sheet-color-swatches")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("switch-button-campaign-share-switch")).not.toBeInTheDocument()
     })
   })
 

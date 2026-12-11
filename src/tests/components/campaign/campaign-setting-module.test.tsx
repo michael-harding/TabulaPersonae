@@ -39,7 +39,7 @@ describe("CampaignSettingModule", () => {
     fireEvent.input(screen.getByTestId("campaign-setting-input"), { target: { value: "New" } })
     fireEvent.click(screen.getByTestId("campaign-setting-module-save"))
 
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["setting"], value: "New" }]))
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["setting"], value: "New" }], { isPublic: false }))
   })
 
   it("keeps another player's change to a field this form didn't change", async () => {
@@ -50,7 +50,7 @@ describe("CampaignSettingModule", () => {
     fireEvent.input(screen.getByTestId("campaign-setting-input"), { target: { value: "New" } })
     fireEvent.click(screen.getByTestId("campaign-setting-module-save"))
 
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["setting"], value: "New" }]))
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["setting"], value: "New" }], { isPublic: false }))
   })
 
   it("needs a campaign name", () => {

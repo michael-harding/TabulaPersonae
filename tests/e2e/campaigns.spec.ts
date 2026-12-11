@@ -2,7 +2,7 @@ import { type Browser, type Page, type TestInfo } from "@playwright/test"
 
 import { testCharacter } from "../visual/fixtures"
 import { blankCharacter, inviteToken, openCampaign, seedCampaign } from "./campaign-fixtures"
-import { createUser, readDoc, seedCharacter, signIn, Timestamp, withUniqueId, type TestUser } from "./emulator"
+import { createUser, readCharacter, readDoc, seedCharacter, seedDoc, signIn, Timestamp, withUniqueId, type TestUser } from "./emulator"
 import { confirmClick, openSheet, openSidebar, reload } from "./helpers"
 import { axeBuilder, finishAnimations, guardAgainstFirebase, test, expect } from "./test"
 
@@ -272,5 +272,71 @@ test.describe("Campaigns", () => {
 
     await page.goto(`/share/${character.id}`)
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow")
+  })
+
+  test("the owner shares a campaign, anyone can read it without its players, and a shared sheet links to it", async ({ page, browser }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const player = await createUser(testInfo, "player")
+    const character = withUniqueId({ ...testCharacter, isPublic: true })
+    await seedCharacter(owner.uid, character)
+    const id = await seedCampaign([{ user: owner, name: "Ann" }, { user: player, name: "Bo" }], {
+      characters: {
+        p1: {
+          ...blankCharacter, id: "p1", order: 0, userId: owner.uid, characterId: character.id,
+          characterName: character.name, className: character.class, subclass: character.subclass ?? "", level: character.level,
+          background: character.background, characterIsPublic: true,
+        },
+      },
+    })
+    await seedDoc(`campaigns/${id}/sessions/s1`, { title: "Goblin Arrows", date: "2026-12-01", body: "", updatedAt: new Timestamp(new Date()) })
+    await signIn(page, owner)
+
+    // Opening the sheet records the campaign on the character, for its shared sheet
+    await openSheet(page, character.id, "Character")
+    await expect.poll(async () => (await readCharacter(character.id))?.campaignIds).toEqual([id])
+
+    await page.goto(`/campaign/${id}/settings`)
+    const sharing = page.locator('[data-test="campaign-sharing-section"]')
+    await sharing.locator("label", { hasText: "On" }).click()
+    await expect(page.locator('[data-test="campaign-share-url-input"]')).toHaveValue(new RegExp(`/share/campaign/${id}$`))
+    await expect.poll(async () => (await readDoc(`publicCampaigns/${id}`))?.name).toBe("Lost Mine")
+    const copy = (await readDoc(`publicCampaigns/${id}`))!
+    for (const field of ["ownerId", "memberIds", "members", "invite"]) expect(copy).not.toHaveProperty(field)
+    expect((copy.characters as Record<string, object>).p1).not.toHaveProperty("userId")
+
+    // A member's edit reaches the copy too
+    await openCampaign(page, id)
+    await page.locator('[data-test="npcs-add"]').click()
+    await page.locator('[data-test="entry-title-input"]').fill("Sildar")
+    await page.locator('[data-test="entry-form-submit"]').click()
+    await expect.poll(async () => Object.values((await readDoc(`publicCampaigns/${id}`))?.npcs as Record<string, { title: string }>).map((n) => n.title))
+      .toEqual(["Sildar"])
+
+    // Signed out, in a browser of its own
+    const visitorContext = await browser.newContext({ ...testInfo.project.use, baseURL: testInfo.project.use.baseURL })
+    const reached = await guardAgainstFirebase(visitorContext)
+    const visitor = await visitorContext.newPage()
+    await visitor.goto(`/share/${character.id}?tab=default-character`)
+    const link = visitor.locator(`[data-test="character-campaign-tab-${id}-players"]`)
+    await expect(link).toHaveAttribute("href", `/share/campaign/${id}?tab=players`)
+
+    await visitor.goto(`/share/campaign/${id}?tab=players`)
+    await expect(visitor.getByRole("heading", { level: 1, name: "Lost Mine" })).toBeVisible()
+    await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow")
+    await expect(visitor.locator('[data-test="characters-module"]')).toContainText(character.name)
+    await expect(visitor.locator('[data-test="players-module"]')).toHaveCount(0)
+    await expect(visitor.locator('[data-test="characters-add"]')).toHaveCount(0)
+    await expectNoViolations(visitor)
+    await visitor.getByRole("tab", { name: "Session Notes" }).click()
+    await expect(visitor.locator('[data-test="session-notes-module"]')).toContainText("Goblin Arrows")
+
+    // Stopping sharing takes the copy away
+    await page.goto(`/campaign/${id}/settings`)
+    await sharing.locator("label", { hasText: "Off" }).click()
+    await expect.poll(async () => readDoc(`publicCampaigns/${id}`)).toBeNull()
+    await visitor.reload()
+    await expect(visitor.getByRole("heading", { name: "Campaign not found or not shared publicly." })).toBeVisible()
+    expect(reached).toEqual([])
+    await visitorContext.close()
   })
 })

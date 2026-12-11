@@ -8,7 +8,7 @@ vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value?.() ?
 
 import { createEffect, createSignal, Show } from "solid-js"
 
-import { CampaignProvider, useCampaign, useLoadedCampaign, type CampaignContextValue } from "@/lib/campaign-context"
+import { CampaignProvider, PublicCampaignProvider, useCampaign, useLoadedCampaign, type CampaignContextValue } from "@/lib/campaign-context"
 import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
 import { subscribeToCampaign, updateCampaign, type CampaignSnapshot } from "@/network/campaign-storage"
 
@@ -137,7 +137,58 @@ describe("CampaignProvider", () => {
 
     await ctx().update(changes)
 
-    expect(updateCampaign).toHaveBeenCalledWith("camp-1", changes)
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", changes, { isPublic: false })
+  })
+
+  it("saves changes to the public copy too while the campaign is shared", async () => {
+    const { ctx, send } = renderProvider()
+    send({ status: "loaded", campaign: campaignWith({ isPublic: true }), fromCache: false })
+    const changes = [{ path: ["name"], value: "Dragons" }]
+
+    await ctx().update(changes)
+
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", changes, { isPublic: true })
+  })
+
+  it("is shown on the members' page", () => {
+    expect(renderProvider().ctx().pagePath()).toBe("/campaign/camp-1")
+  })
+})
+
+describe("PublicCampaignProvider", () => {
+  function renderPublic() {
+    let ctx!: CampaignContextValue
+    function Probe() {
+      ctx = useCampaign()
+      return null
+    }
+    render(() => <PublicCampaignProvider campaign={campaignWith({ isPublic: true })}><Probe /></PublicCampaignProvider>)
+    return ctx
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it("has the campaign loaded from the start, without listening to it", () => {
+    const ctx = renderPublic()
+
+    expect(ctx.status()).toBe("loaded")
+    expect(ctx.campaign()?.id).toBe("camp-1")
+    expect(subscribeToCampaign).not.toHaveBeenCalled()
+  })
+
+  it("can't be edited, and saves nothing", async () => {
+    const ctx = renderPublic()
+
+    expect(ctx.canEdit()).toBe(false)
+    expect(ctx.isOwner()).toBe(false)
+    await expect(ctx.update([{ path: ["name"], value: "Dragons" }])).resolves.toBe(false)
+    expect(updateCampaign).not.toHaveBeenCalled()
+  })
+
+  it("is shown on the public page", () => {
+    expect(renderPublic().pagePath()).toBe("/share/campaign/camp-1")
   })
 })
 

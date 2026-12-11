@@ -173,7 +173,7 @@ describe("CharactersModule", () => {
 
     confirmClick(screen.getByTestId("campaign-character-delete-p1"))
 
-    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "p1"], remove: true }])
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["characters", "p1"], remove: true }], { isPublic: false })
   })
 
   it.each([

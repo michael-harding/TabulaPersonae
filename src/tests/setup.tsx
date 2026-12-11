@@ -38,6 +38,8 @@ vi.mock("@/network/campaign-storage", () => ({
   removeMember: vi.fn(() => Promise.resolve(true)),
   renameMember: vi.fn(() => Promise.resolve(true)),
   deleteCampaign: vi.fn(() => Promise.resolve(true)),
+  setCampaignPublic: vi.fn(() => Promise.resolve(true)),
+  getPublicCampaign: vi.fn(() => Promise.resolve(null)),
   subscribeToSessions: vi.fn(() => () => {}),
   saveSession: vi.fn(() => Promise.resolve(true)),
   deleteSession: vi.fn(() => Promise.resolve(true)),

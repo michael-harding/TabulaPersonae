@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto"
 import type { TestInfo } from "@playwright/test"
 
 import {
+  batchAs,
   createDocAs,
   createUser,
   deleteDocAs,
   deleteDocsAs,
+  listCollectionAs,
   queryArrayContainsAs,
   readDoc,
   readDocAs,
@@ -325,5 +327,108 @@ test.describe("Campaign storage rules", () => {
     expect(await writeDocAs(player.idToken, session, { groupIds: Array.from({ length: 201 }, (_, i) => `g${i}`) })).toBe(403)
     expect(await deleteDocAs(stranger.idToken, session)).toBe(403)
     expect(await deleteDocAs(player.idToken, session)).toBe(200)
+  })
+})
+
+test.describe("Shared campaign rules", () => {
+  test.use({ axeAfterEach: false })
+
+  const copyOf = (name = "Lost Mine"): FieldChange[] => [
+    { path: ["name"], value: name },
+    { path: ["characters"], value: {} },
+    { path: ["updatedAt"], serverTime: true },
+  ]
+
+  test("let only the owner share a campaign or stop", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const id = await seedCampaign([owner, player])
+    const path = `campaigns/${id}`
+
+    expect(await updateDocAs(player.idToken, path, [{ path: ["isPublic"], value: true }])).toBe(403)
+    expect(await updateDocAs(owner.idToken, path, [{ path: ["isPublic"], value: "yes" }])).toBe(403)
+    expect(await updateDocAs(owner.idToken, path, [{ path: ["isPublic"], value: true }])).toBe(200)
+    // Editing the content of a shared campaign is unchanged
+    expect(await updateDocAs(player.idToken, path, [{ path: ["name"], value: "Renamed" }])).toBe(200)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["isPublic"], value: false }])).toBe(403)
+  })
+
+  test("let the owner share with a public copy, and members keep the copy in step", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const stranger = await member(testInfo, "stranger")
+    const id = await seedCampaign([owner, player])
+    const campaign = `campaigns/${id}`
+    const copy = `publicCampaigns/${id}`
+
+    // A copy of a campaign that isn't shared
+    expect(await batchAs(player.idToken, [{ path: copy, changes: copyOf(), mode: "create" }])).toBe(403)
+    expect(await batchAs(owner.idToken, [
+      { path: campaign, changes: [{ path: ["isPublic"], value: true }, { path: ["updatedAt"], serverTime: true }], mode: "update" },
+      { path: copy, changes: copyOf(), mode: "create" },
+    ])).toBe(200)
+
+    expect(await batchAs(player.idToken, [
+      { path: campaign, changes: [{ path: ["name"], value: "Phandelver" }], mode: "update" },
+      { path: copy, changes: [{ path: ["name"], value: "Phandelver" }], mode: "update" },
+    ])).toBe(200)
+    expect(await readDoc(copy)).toMatchObject({ name: "Phandelver" })
+    expect(await updateDocAs(stranger.idToken, copy, [{ path: ["name"], value: "Defaced" }])).toBe(403)
+    // Who is in the campaign, and how to join it, stay with the members
+    expect(await updateDocAs(player.idToken, copy, [{ path: ["members"], value: { [player.uid]: { displayName: "Bo" } } }])).toBe(403)
+    expect(await updateDocAs(player.idToken, copy, [{ path: ["memberIds"], value: [player.uid] }])).toBe(403)
+    expect(await updateDocAs(player.idToken, copy, [{ path: ["invite"], value: { token: TOKEN } }])).toBe(403)
+
+    // Only the owner stops sharing
+    expect(await deleteDocAs(player.idToken, copy)).toBe(403)
+    expect(await batchAs(owner.idToken, [
+      { path: campaign, changes: [{ path: ["isPublic"], value: false }, { path: ["updatedAt"], serverTime: true }], mode: "update" },
+      { path: copy, delete: true },
+    ])).toBe(200)
+    expect(await readDoc(copy)).toBeNull()
+    // A member who hadn't heard yet
+    expect(await updateDocAs(player.idToken, copy, [{ path: ["name"], value: "Late" }])).not.toBe(200)
+  })
+
+  test("let anyone read a public copy by its id, but nobody list them or read the campaign", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const stranger = await member(testInfo, "stranger")
+    const id = await seedCampaign([owner], { isPublic: true })
+    await seedDoc(`publicCampaigns/${id}`, { name: "Lost Mine", characters: {} })
+
+    expect(await readDocAs(null, `publicCampaigns/${id}`)).toBe(200)
+    expect(await readDocAs(stranger.idToken, `publicCampaigns/${id}`)).toBe(200)
+    expect(await listCollectionAs(null, "publicCampaigns")).toBe(403)
+    expect(await listCollectionAs(stranger.idToken, "publicCampaigns")).toBe(403)
+    expect(await readDocAs(null, `campaigns/${id}`)).toBe(403)
+    expect(await readDocAs(stranger.idToken, `campaigns/${id}`)).toBe(403)
+  })
+
+  test("let anyone read a shared campaign's session notes, and only members write them", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const stranger = await member(testInfo, "stranger")
+    const shared = await seedCampaign([owner], { isPublic: true })
+    const unshared = await seedCampaign([owner])
+    await seedDoc(`campaigns/${shared}/sessions/s1`, { title: "Session 1" })
+    await seedDoc(`campaigns/${unshared}/sessions/s1`, { title: "Session 1" })
+
+    expect(await readDocAs(null, `campaigns/${shared}/sessions/s1`)).toBe(200)
+    expect(await listCollectionAs(null, `campaigns/${shared}/sessions`)).toBe(200)
+    expect(await writeDocAs(stranger.idToken, `campaigns/${shared}/sessions/s1`, { title: "Defaced" })).toBe(403)
+    expect(await deleteDocAs(stranger.idToken, `campaigns/${shared}/sessions/s1`)).toBe(403)
+    expect(await readDocAs(null, `campaigns/${unshared}/sessions/s1`)).toBe(403)
+    expect(await listCollectionAs(stranger.idToken, `campaigns/${unshared}/sessions`)).toBe(403)
+  })
+
+  test("let the owner delete a shared campaign with its public copy", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const id = await seedCampaign([owner, player], { isPublic: true })
+    await seedDoc(`publicCampaigns/${id}`, { name: "Lost Mine" })
+
+    expect(await deleteDocsAs(player.idToken, [`publicCampaigns/${id}`, `campaigns/${id}`])).toBe(403)
+    expect(await deleteDocsAs(owner.idToken, [`publicCampaigns/${id}`, `campaigns/${id}`])).toBe(200)
+    expect(await readDoc(`publicCampaigns/${id}`)).toBeNull()
+    expect(await readDoc(`campaigns/${id}`)).toBeNull()
   })
 })

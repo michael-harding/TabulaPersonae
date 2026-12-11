@@ -7,6 +7,8 @@ vi.mock("firebase/firestore", () => ({
   collection: vi.fn((...segments: unknown[]) => ({ path: segments.slice(1).join("/") })),
   deleteDoc: vi.fn(),
   deleteField: () => "__delete__",
+  getDoc: vi.fn(),
+  getDocFromCache: vi.fn(),
   doc: vi.fn((parent: { path?: string }, ...segments: string[]) => ({ path: [parent.path, ...segments].filter(Boolean).join("/") })),
   FieldPath: class MockFieldPath {
     segments: string[]
@@ -25,6 +27,8 @@ vi.mock("firebase/firestore", () => ({
 
 import {
   deleteDoc,
+  getDoc,
+  getDocFromCache,
   getDocs,
   onSnapshot,
   runTransaction,
@@ -37,11 +41,12 @@ import {
   type WriteBatch,
 } from "firebase/firestore"
 
-import { createDefaultCampaign } from "@/lib/campaign-types"
+import { createCampaignCharacter, createDefaultCampaign } from "@/lib/campaign-types"
 import {
   createCampaign,
   deleteCampaign,
   deleteSession,
+  getPublicCampaign,
   joinCampaign,
   renewExpiredInvite,
   renewInvite,
@@ -51,6 +56,8 @@ import {
   subscribeToCampaign,
   subscribeToMyCampaigns,
   getMyCampaigns,
+  publicCopyChanges,
+  setCampaignPublic,
   subscribeToSessions,
   updateCampaign,
   type CampaignSnapshot,
@@ -125,11 +132,13 @@ describe("createCampaign", () => {
 })
 
 describe("updateCampaign", () => {
+  const PRIVATE = { isPublic: false }
+
   it("writes each change at its own field path, with the update time", async () => {
     await expect(updateCampaign("c1", [
       { path: ["npcs", "n1"], value: { id: "n1", order: 0, title: "Sildar", description: "", url: "" } },
       { path: ["name"], value: "Phandelver" },
-    ])).resolves.toBe(true)
+    ], PRIVATE)).resolves.toBe(true)
 
     const [path0, value0, path1, value1, path2, value2] = fieldUpdates()
     expect(segmentsOf(path0)).toEqual(["updatedAt"])
@@ -141,13 +150,13 @@ describe("updateCampaign", () => {
   })
 
   it("drops undefined fields, which Firestore refuses", async () => {
-    await updateCampaign("c1", [{ path: ["inventory", "equipment", "i1"], value: { name: "Rope", attuned: undefined } }])
+    await updateCampaign("c1", [{ path: ["inventory", "equipment", "i1"], value: { name: "Rope", attuned: undefined } }], PRIVATE)
 
     expect(fieldUpdates()[3]).toEqual({ name: "Rope" })
   })
 
   it("removes a field", async () => {
-    await updateCampaign("c1", [{ path: ["links", "l1"], remove: true }])
+    await updateCampaign("c1", [{ path: ["links", "l1"], remove: true }], PRIVATE)
 
     expect(fieldUpdates()[3]).toBe("__delete__")
   })
@@ -156,7 +165,7 @@ describe("updateCampaign", () => {
     await updateCampaign("c1", [
       { path: ["initiative", "savedNames"], addToList: ["Goblin"] },
       { path: ["initiative", "savedNames"], removeFromList: ["Orc"] },
-    ])
+    ], PRIVATE)
 
     expect(fieldUpdates()[3]).toEqual({ arrayUnion: ["Goblin"] })
     expect(fieldUpdates()[5]).toEqual({ arrayRemove: ["Orc"] })
@@ -165,7 +174,168 @@ describe("updateCampaign", () => {
   it("reports a failure", async () => {
     mockUpdateDoc.mockRejectedValue(new Error("denied"))
 
-    await expect(updateCampaign("c1", [{ path: ["name"], value: "X" }])).resolves.toBe(false)
+    await expect(updateCampaign("c1", [{ path: ["name"], value: "X" }], PRIVATE)).resolves.toBe(false)
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("publicCopyChanges", () => {
+  it("leaves out the membership and the invite", () => {
+    expect(publicCopyChanges({ path: ["members", "u1", "displayName"], value: "Ann" })).toEqual([])
+    expect(publicCopyChanges({ path: ["invite"], value: { token: "t" } })).toEqual([])
+    expect(publicCopyChanges({ path: ["isPublic"], value: true })).toEqual([])
+  })
+
+  it("passes on the content as it is", () => {
+    const change = { path: ["npcs", "n1", "title"], value: "Sildar" }
+    expect(publicCopyChanges(change)).toEqual([change])
+    expect(publicCopyChanges({ path: ["characters", "p1"], remove: true })).toEqual([{ path: ["characters", "p1"], remove: true }])
+  })
+
+  it("leaves out whose each character card is", () => {
+    const card = createCampaignCharacter(0, "u1", { characterName: "Mira" })
+    const [changed] = publicCopyChanges({ path: ["characters", card.id], value: card })
+    expect(changed).toEqual({ path: ["characters", card.id], value: expect.objectContaining({ characterName: "Mira" }) })
+    expect((changed as { value: object }).value).not.toHaveProperty("userId")
+    expect(publicCopyChanges({ path: ["characters", card.id, "userId"], value: "u2" })).toEqual([])
+    expect(publicCopyChanges({ path: ["characters", card.id, "level"], value: 3 })).toEqual([{ path: ["characters", card.id, "level"], value: 3 }])
+  })
+
+  it("leaves it out of a whole map of cards", () => {
+    const card = createCampaignCharacter(0, "u1")
+    const [changed] = publicCopyChanges({ path: ["characters"], value: { [card.id]: card } })
+    expect((changed as { value: Record<string, object> }).value[card.id]).not.toHaveProperty("userId")
+  })
+})
+
+describe("updateCampaign while shared", () => {
+  const batch = { update: vi.fn(), commit: vi.fn() }
+  const SHARED = { isPublic: true }
+
+  beforeEach(() => {
+    batch.update.mockReset()
+    batch.commit.mockReset().mockResolvedValue(undefined)
+    vi.mocked(writeBatch).mockReturnValue(batch as unknown as WriteBatch) // unknown: a stand-in for the SDK class
+  })
+
+  it("writes the same changes to the public copy in the same batch", async () => {
+    const card = createCampaignCharacter(0, "u1", { characterName: "Mira" })
+    await expect(updateCampaign("c1", [
+      { path: ["name"], value: "Phandelver" },
+      { path: ["characters", card.id], value: card },
+    ], SHARED)).resolves.toBe(true)
+
+    expect(batch.update.mock.calls.map(([ref]) => ref)).toEqual([{ path: "campaigns/c1" }, { path: "publicCampaigns/c1" }])
+    const copy = batch.update.mock.calls[1].slice(1)
+    expect(segmentsOf(copy[2])).toEqual(["name"])
+    expect(segmentsOf(copy[4])).toEqual(["characters", card.id])
+    expect(copy[5]).not.toHaveProperty("userId")
+    expect(batch.update.mock.calls[0][6]).toHaveProperty("userId", "u1")
+    expect(mockUpdateDoc).not.toHaveBeenCalled()
+  })
+
+  it("writes only the campaign when nothing changed is in the copy", async () => {
+    await updateCampaign("c1", [{ path: ["members", "u1", "displayName"], value: "Ann" }], SHARED)
+
+    expect(writeBatch).not.toHaveBeenCalled()
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1)
+  })
+
+  it("still saves the campaign when the copy is refused, as once the owner has stopped sharing", async () => {
+    batch.commit.mockRejectedValue({ code: "not-found" })
+
+    await expect(updateCampaign("c1", [{ path: ["name"], value: "X" }], SHARED)).resolves.toBe(true)
+
+    expect(mockUpdateDoc.mock.calls[0][0]).toEqual({ path: "campaigns/c1" })
+  })
+
+  it("reports any other failure", async () => {
+    batch.commit.mockRejectedValue(new Error("unavailable"))
+
+    await expect(updateCampaign("c1", [{ path: ["name"], value: "X" }], SHARED)).resolves.toBe(false)
+    expect(mockUpdateDoc).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("setCampaignPublic", () => {
+  const batch = { update: vi.fn(), set: vi.fn(), delete: vi.fn(), commit: vi.fn() }
+
+  beforeEach(() => {
+    for (const fn of Object.values(batch)) fn.mockReset()
+    batch.commit.mockResolvedValue(undefined)
+    vi.mocked(writeBatch).mockReturnValue(batch as unknown as WriteBatch) // unknown: a stand-in for the SDK class
+  })
+
+  it("shares the campaign with a copy holding neither its members, its invite nor whose each card is", async () => {
+    const card = createCampaignCharacter(0, "owner", { characterName: "Mira" })
+    const campaign = { ...createDefaultCampaign("owner", "Ann"), id: "c1", characters: { [card.id]: card } }
+
+    await expect(setCampaignPublic(campaign, true)).resolves.toBe(true)
+
+    const [ref, field, value] = batch.update.mock.calls[0]
+    expect(ref).toEqual({ path: "campaigns/c1" })
+    expect(segmentsOf(field)).toEqual(["isPublic"])
+    expect(value).toBe(true)
+    const [copyRef, copy] = batch.set.mock.calls[0] as [object, Record<string, unknown>]
+    expect(copyRef).toEqual({ path: "publicCampaigns/c1" })
+    expect(Object.keys(copy).sort()).toEqual([
+      "characters", "groups", "highlightImageUrl", "initiative", "inventory", "links", "locations", "name", "npcs",
+      "setting", "sheetBackground", "sheetColor", "tabConfig", "updatedAt",
+    ])
+    expect((copy.characters as Record<string, object>)[card.id]).not.toHaveProperty("userId")
+    expect(batch.commit).toHaveBeenCalledTimes(1)
+  })
+
+  it("stops sharing by deleting the copy", async () => {
+    await setCampaignPublic({ ...createDefaultCampaign("owner", "Ann"), id: "c1", isPublic: true }, false)
+
+    expect(batch.update.mock.calls[0][2]).toBe(false)
+    expect(batch.delete).toHaveBeenCalledWith({ path: "publicCampaigns/c1" })
+    expect(batch.set).not.toHaveBeenCalled()
+  })
+
+  it("reports a failure", async () => {
+    batch.commit.mockRejectedValue(new Error("denied"))
+
+    await expect(setCampaignPublic(createDefaultCampaign("owner", "Ann"), true)).resolves.toBe(false)
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("getPublicCampaign", () => {
+  const snap = (exists: boolean, data: object = {}) =>
+    ({ exists: () => exists, id: "c1", data: () => data }) as unknown as Awaited<ReturnType<typeof getDoc>> // unknown: a stand-in for the SDK class
+
+  it("reads the copy as a campaign with nobody in it", async () => {
+    vi.mocked(getDoc).mockResolvedValue(snap(true, { name: "Lost Mine", npcs: { n1: { title: "Sildar", order: 0 } } }))
+
+    const campaign = await getPublicCampaign("c1")
+
+    expect(vi.mocked(getDoc).mock.calls[0][0]).toEqual({ path: "publicCampaigns/c1" })
+    expect(campaign).toMatchObject({ id: "c1", name: "Lost Mine", isPublic: true, memberIds: [], members: {}, ownerId: "" })
+    expect(campaign?.npcs.n1.title).toBe("Sildar")
+  })
+
+  it("is null when the campaign isn't shared", async () => {
+    vi.mocked(getDoc).mockResolvedValue(snap(false))
+
+    await expect(getPublicCampaign("c1")).resolves.toBeNull()
+  })
+
+  it("reads from the cache offline", async () => {
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+    vi.mocked(getDocFromCache).mockResolvedValue(snap(true, { name: "Lost Mine" }))
+
+    await expect(getPublicCampaign("c1")).resolves.toMatchObject({ name: "Lost Mine" })
+    expect(getDoc).not.toHaveBeenCalled()
+    onLine.mockRestore()
+  })
+
+  it("is null when it can't be read", async () => {
+    vi.mocked(getDoc).mockRejectedValue(new Error("unavailable"))
+
+    await expect(getPublicCampaign("c1")).resolves.toBeNull()
     expect(console.error).toHaveBeenCalled()
   })
 })
@@ -522,12 +692,12 @@ describe("deleteCampaign", () => {
     vi.mocked(writeBatch).mockReturnValue(batch as unknown as WriteBatch) // unknown: a stand-in for the SDK class
   })
 
-  it("deletes the sessions and the campaign together", async () => {
+  it("deletes the sessions, any public copy and the campaign together", async () => {
     vi.mocked(getDocs).mockResolvedValue(querySnap([{ id: "s1", data: {} }, { id: "s2", data: {} }]) as unknown as Awaited<ReturnType<typeof getDocs>>) // unknown: see above
 
     await expect(deleteCampaign("c1")).resolves.toBe(true)
 
-    expect(batch.delete.mock.calls.map(([ref]) => ref)).toEqual([{ path: "s1" }, { path: "s2" }, { path: "campaigns/c1" }])
+    expect(batch.delete.mock.calls.map(([ref]) => ref)).toEqual([{ path: "s1" }, { path: "s2" }, { path: "publicCampaigns/c1" }, { path: "campaigns/c1" }])
     expect(batch.commit).toHaveBeenCalledTimes(1)
   })
 
@@ -542,7 +712,7 @@ describe("deleteCampaign", () => {
 
     await expect(deleteCampaign("c1")).resolves.toBe(true)
 
-    expect(committed).toEqual([500, 521])
+    expect(committed).toEqual([500, 522])
     expect(batch.delete.mock.calls.at(-1)?.[0]).toEqual({ path: "campaigns/c1" })
   })
 

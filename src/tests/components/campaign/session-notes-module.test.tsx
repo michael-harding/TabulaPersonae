@@ -2,10 +2,12 @@ import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 
 import { SessionNotesModule, today } from "@/components/campaign/session-notes-module"
+import { PublicCampaignProvider } from "@/lib/campaign-context"
 import { SESSION_TITLE_MAX_LENGTH, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
+import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
 
-import { screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
+import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
@@ -188,6 +190,21 @@ describe("SessionNotesModule", () => {
     expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#npcs-gundren")
     expect(screen.getByRole("link", { name: "Phandalin" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#locations-phandalin")
     expect(screen.getByRole("link", { name: "Zhentarim" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#groups-zhentarim")
+  })
+
+  it("links each tag to its card on the public page when shown there", () => {
+    vi.mocked(subscribeToSessions).mockImplementation((_id, callback) => {
+      callback([session("1", { npcIds: ["gundren"] })])
+      return () => {}
+    })
+    render(() => (
+      <PublicCampaignProvider campaign={campaign}>
+        <ReadOnlyProvider value={() => true}><SessionNotesModule /></ReadOnlyProvider>
+      </PublicCampaignProvider>
+    ))
+    open("1")
+
+    expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/share/campaign/camp-1?tab=campaign#npcs-gundren")
   })
 
   it("shows each tagged NPC, location and group as a card with its description", () => {

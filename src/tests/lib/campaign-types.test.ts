@@ -14,6 +14,11 @@ import {
   nextOrder,
   parseCampaign,
   parseCampaignSession,
+  parsePublicCampaign,
+  PUBLIC_CAMPAIGN_FIELDS,
+  publicCampaignData,
+  publicCampaignPath,
+  publicCampaignTabs,
   sortedEntries,
 } from "@/lib/campaign-types"
 
@@ -26,6 +31,10 @@ const stored = (overrides: Record<string, unknown> = {}) => ({
 })
 
 describe("createDefaultCampaign", () => {
+  it("starts unshared", () => {
+    expect(createDefaultCampaign("owner", "Ann").isPublic).toBe(false)
+  })
+
   it("makes the creator its owner and only member", () => {
     const campaign = createDefaultCampaign("owner", "Ann")
 
@@ -312,6 +321,74 @@ describe("parseCampaign", () => {
 
   it("keeps only string member ids", () => {
     expect(parseCampaign("c1", stored({ memberIds: ["owner", 3] }))?.memberIds).toEqual(["owner"])
+  })
+})
+
+describe("parseCampaign sharing", () => {
+  it("reads whether the campaign is shared", () => {
+    expect(parseCampaign("c1", stored({ isPublic: true }))?.isPublic).toBe(true)
+  })
+
+  it("reads a campaign from before sharing as unshared", () => {
+    expect(parseCampaign("c1", stored())?.isPublic).toBe(false)
+  })
+})
+
+describe("publicCampaignData", () => {
+  const card = createCampaignCharacter(0, "owner", { characterName: "Mira" })
+  const campaign = { ...createDefaultCampaign("owner", "Ann"), name: "Lost Mine", isPublic: true, characters: { [card.id]: card } }
+
+  it("holds only the shareable fields", () => {
+    expect(Object.keys(publicCampaignData(campaign)).sort()).toEqual([...PUBLIC_CAMPAIGN_FIELDS].sort())
+  })
+
+  it("leaves out whose each character card is", () => {
+    const data = publicCampaignData(campaign)
+
+    expect(data.characters[card.id]).toMatchObject({ characterName: "Mira" })
+    expect(data.characters[card.id]).not.toHaveProperty("userId")
+  })
+
+  it("reads back as the campaign's content, with nobody in it", () => {
+    const parsed = parsePublicCampaign("c1", JSON.parse(JSON.stringify(publicCampaignData(campaign))))
+
+    expect(parsed).toMatchObject({ id: "c1", name: "Lost Mine", ownerId: "", memberIds: [], members: {}, isPublic: true })
+    expect(parsed?.invite.token).toBe("")
+    expect(parsed?.characters[card.id]).toMatchObject({ characterName: "Mira", userId: "" })
+  })
+})
+
+describe("parsePublicCampaign", () => {
+  it("returns null for data that isn't an object", () => {
+    expect(parsePublicCampaign("c1", null)).toBeNull()
+  })
+
+  it("ignores membership written into the copy", () => {
+    const parsed = parsePublicCampaign("c1", { memberIds: ["u1"], members: { u1: { displayName: "Ann" } }, invite: { token: "t" } })
+
+    expect(parsed).toMatchObject({ memberIds: [], members: {}, invite: { token: "" } })
+  })
+})
+
+describe("publicCampaignTabs", () => {
+  it("leaves out the Players module", () => {
+    expect(publicCampaignTabs(DEFAULT_CAMPAIGN_TAB_CONFIG).find((tab) => tab.id === "players")?.modules).toEqual(["characters", "initiative"])
+  })
+
+  it("leaves out a tab left empty", () => {
+    const tabs = publicCampaignTabs({ tabs: [
+      { id: "a", label: "A", modules: ["players"] },
+      { id: "b", label: "B", modules: ["session-notes"] },
+    ] })
+
+    expect(tabs.map((tab) => tab.id)).toEqual(["b"])
+  })
+})
+
+describe("publicCampaignPath", () => {
+  it("is the public page, open at a tab when one is given", () => {
+    expect(publicCampaignPath("c1")).toBe("/share/campaign/c1")
+    expect(publicCampaignPath("c1", "session notes")).toBe("/share/campaign/c1?tab=session%20notes")
   })
 })
 

@@ -142,7 +142,7 @@ describe("EntryCardsModule", () => {
     fireEvent.input(screen.getByTestId("entry-description-input"), { target: { value: "Missing" } })
     fireEvent.click(screen.getByTestId("entry-form-submit"))
 
-    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0, { title: "Gundren" }), description: "Missing" } }])
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0, { title: "Gundren" }), description: "Missing" } }], { isPublic: false })
   })
 
   it("needs a title and an https link", () => {
@@ -162,7 +162,7 @@ describe("EntryCardsModule", () => {
 
     confirmClick(screen.getByTestId("npcs-delete-a"))
 
-    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], remove: true }])
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], remove: true }], { isPublic: false })
   })
 
   it("can't be changed when read-only", () => {

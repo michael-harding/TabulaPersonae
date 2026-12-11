@@ -31,7 +31,7 @@ describe("unlinkCharacterFromCampaigns", () => {
 
     expect(getMyCampaigns).toHaveBeenCalledWith("test-user")
     expect(updateCampaign).toHaveBeenCalledOnce()
-    expect(updateCampaign).toHaveBeenCalledWith("a", expect.any(Array))
+    expect(updateCampaign).toHaveBeenCalledWith("a", expect.any(Array), { isPublic: false })
   })
 
   it("says when a campaign couldn't be updated", async () => {

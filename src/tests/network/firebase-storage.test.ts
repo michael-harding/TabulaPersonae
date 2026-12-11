@@ -12,6 +12,7 @@ vi.mock('firebase/firestore', () => ({
   getDocFromCache: vi.fn(),
   addDoc: vi.fn(),
   setDoc: vi.fn(),
+  updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
   deleteField: () => '__delete__',
   FieldPath: class MockFieldPath {
@@ -43,6 +44,7 @@ import {
   onSnapshot,
   setDoc,
   Timestamp,
+  updateDoc,
   waitForPendingWrites,
   type DocumentReference,
   type DocumentSnapshot,
@@ -64,6 +66,7 @@ import {
   subscribeToUserProfile,
   subscribeToHiddenCampaignIds,
   setCampaignHidden,
+  setCharacterCampaignLink,
   hasUnsyncedChanges,
   type CharacterSyncSnapshot,
 } from '@/network/firebase-storage'
@@ -165,6 +168,22 @@ describe('saveCharacterToFirebase', () => {
     const { written, mask } = lastWrite()
     expect(mask).not.toContain('isPublic')
     expect('isPublic' in written).toBe(false)
+  })
+
+  // Written only by setCharacterCampaignLink: a save from an older copy would put back what it held
+  it('never writes the campaigns the character is linked from', async () => {
+    await saveCharacterToFirebase(character('links-1', { campaignIds: ['old'] }), userId)
+    const { written, mask } = lastWrite()
+    expect('campaignIds' in written).toBe(false)
+    expect(mask).not.toContain('campaignIds')
+  })
+
+  it('never deletes them either, though the document held them when loaded', async () => {
+    await load('links-2', { name: 'Thorin', campaignIds: ['camp-1'] })
+    await saveCharacterToFirebase(character('links-2'), userId)
+    const { written, mask } = lastWrite()
+    expect('campaignIds' in written).toBe(false)
+    expect(mask).not.toContain('campaignIds')
   })
 
   it('deletes nothing when the character was never loaded in this session', async () => {
@@ -843,6 +862,38 @@ describe('setCampaignHidden', () => {
 
     expect(await setCampaignHidden('camp-1', true, userId)).toBe(false)
     expect(errorSpy).toHaveBeenCalledWith('Failed to save hidden campaigns to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('setCharacterCampaignLink', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(updateDoc).mockResolvedValue(undefined)
+  })
+
+  const written = () => {
+    const [, field, value] = vi.mocked(updateDoc).mock.calls[0] as unknown as [unknown, { segments: string[] }, unknown] // unknown: the mocked FieldPath overload
+    return { field: field.segments, value }
+  }
+
+  it('adds only this campaign to the character\'s list', async () => {
+    expect(await setCharacterCampaignLink('char-1', 'camp-1', true)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'characters', 'char-1')
+    expect(written()).toEqual({ field: ['campaignIds'], value: { arrayUnion: ['camp-1'] } })
+  })
+
+  it('removes only this campaign from it', async () => {
+    await setCharacterCampaignLink('char-1', 'camp-1', false)
+    expect(written()).toEqual({ field: ['campaignIds'], value: { arrayRemove: ['camp-1'] } })
+  })
+
+  it('reports failure and logs when the write is rejected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(updateDoc).mockRejectedValue(new Error('permission-denied'))
+
+    expect(await setCharacterCampaignLink('char-1', 'camp-1', true)).toBe(false)
+    expect(errorSpy).toHaveBeenCalled()
     errorSpy.mockRestore()
   })
 })
