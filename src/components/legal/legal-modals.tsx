@@ -1,0 +1,39 @@
+import { Modal, ModalContent, ModalHeader, ModalTitle, ModalTrigger } from "@/components/ui/modal"
+
+import { PrivacyPolicyContent } from "./privacy-policy-content"
+import { TermsOfUseContent } from "./terms-of-use-content"
+
+const TRIGGER_CLASS = "underline-offset-4 hover:underline"
+const BODY_CLASS = "space-y-6 text-sm text-foreground"
+
+export function TermsOfUseModal() {
+  return (
+    <Modal>
+      <ModalTrigger data-test="terms-link" class={TRIGGER_CLASS}>Terms</ModalTrigger>
+      <ModalContent data-test="terms-dialog" class="max-w-2xl">
+        <ModalHeader>
+          <ModalTitle>Terms of Use</ModalTitle>
+        </ModalHeader>
+        <div class={BODY_CLASS}>
+          <TermsOfUseContent context="modal" />
+        </div>
+      </ModalContent>
+    </Modal>
+  )
+}
+
+export function PrivacyPolicyModal() {
+  return (
+    <Modal>
+      <ModalTrigger data-test="privacy-link" class={TRIGGER_CLASS}>Privacy</ModalTrigger>
+      <ModalContent data-test="privacy-dialog" class="max-w-2xl">
+        <ModalHeader>
+          <ModalTitle>Privacy Policy</ModalTitle>
+        </ModalHeader>
+        <div class={BODY_CLASS}>
+          <PrivacyPolicyContent context="modal" />
+        </div>
+      </ModalContent>
+    </Modal>
+  )
+}

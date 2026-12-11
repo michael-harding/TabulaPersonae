@@ -36,7 +36,7 @@ describe("PrivacyPolicy page", () => {
 
   it("discloses possible automated and AI moderation", () => {
     render(() => <PrivacyPolicy />)
-    expect(screen.getByRole("heading", { name: /content moderation/i })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: /content moderation/i, level: 2 })).toBeInTheDocument()
     expect(screen.getByText(/may use automated tools, including AI-based moderation services/i)).toBeInTheDocument()
   })
 

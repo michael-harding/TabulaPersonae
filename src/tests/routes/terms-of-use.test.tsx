@@ -36,7 +36,7 @@ describe("TermsOfUse page", () => {
 
   it("prohibits illegal, violent, hateful and self-harm content", () => {
     render(() => <TermsOfUse />)
-    expect(screen.getByRole("heading", { name: /content standards/i })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: /content standards/i, level: 2 })).toBeInTheDocument()
     expect(screen.getByText(/is illegal, or depicts or facilitates illegal activity/i)).toBeInTheDocument()
     expect(screen.getByText(/promotes, threatens, or incites real-world violence/i)).toBeInTheDocument()
     expect(screen.getByText(/promotes hatred of, or harassment against/i)).toBeInTheDocument()

@@ -2,10 +2,17 @@ import { createSignal } from "solid-js"
 import { axe } from "vitest-axe"
 
 import Layout from "@/components/layout"
+import { useAuth } from "@/lib/auth-context"
 import { useSyncState } from "@/lib/sync-context"
 
 import pkg from "../../../package.json"
+import { createMockAuth, createTestUser } from "../mocks/auth"
 import { render, screen, fireEvent, within, cleanupPortals } from "../test-utils"
+
+vi.mock("@/lib/auth-context", () => ({
+  useAuth: vi.fn(),
+}))
+const mockUseAuth = vi.mocked(useAuth)
 
 // The shared router mock in setup.tsx returns a fixed location; route-change focus needs one
 // that can change, so this file backs `pathname` with a signal the tests drive.
@@ -25,6 +32,7 @@ describe("Layout", () => {
     vi.clearAllMocks()
     cleanupPortals()
     setPathname("/")
+    mockUseAuth.mockReturnValue(createMockAuth({ user: () => createTestUser() }))
   })
 
   it("renders children inside a main element", () => {
@@ -66,7 +74,7 @@ describe("Layout", () => {
 
   it("renders the footer copyright and license text", () => {
     render(() => <Layout>{null}</Layout>)
-    expect(screen.getByText("© 2026 Michael Harding")).toBeInTheDocument()
+    expect(screen.getByText("© 2025-2026 Michael Harding")).toBeInTheDocument()
     expect(screen.getByText("AGPLv3")).toBeInTheDocument()
   })
 
@@ -79,11 +87,37 @@ describe("Layout", () => {
     expect(link).toHaveTextContent("GitHub")
   })
 
-  it("links to the Terms of Use and Privacy Policy from the footer", () => {
+  it("links to the Terms of Use and Privacy Policy pages from the footer when signed out", () => {
+    mockUseAuth.mockReturnValue(createMockAuth())
     render(() => <Layout>{null}</Layout>)
     const footer = within(screen.getByRole("contentinfo"))
     expect(footer.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms")
     expect(footer.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy")
+  })
+
+  it("opens the Terms of Use in a dialog from the footer when signed in", () => {
+    render(() => <Layout>{null}</Layout>)
+    const footer = within(screen.getByRole("contentinfo"))
+    expect(footer.queryByRole("link", { name: "Terms" })).not.toBeInTheDocument()
+    fireEvent.click(footer.getByRole("button", { name: "Terms" }))
+    const dialog = within(screen.getByRole("dialog", { name: "Terms of Use" }))
+    expect(dialog.getByRole("heading", { name: /content standards/i, level: 3 })).toBeInTheDocument()
+  })
+
+  it("opens the Privacy Policy in a dialog from the footer when signed in", () => {
+    render(() => <Layout>{null}</Layout>)
+    const footer = within(screen.getByRole("contentinfo"))
+    expect(footer.queryByRole("link", { name: "Privacy" })).not.toBeInTheDocument()
+    fireEvent.click(footer.getByRole("button", { name: "Privacy" }))
+    const dialog = within(screen.getByRole("dialog", { name: "Privacy Policy" }))
+    expect(dialog.getByRole("heading", { name: /content moderation/i, level: 3 })).toBeInTheDocument()
+  })
+
+  it("states in the footer that the project is independent of Wizards of the Coast", () => {
+    render(() => <Layout>{null}</Layout>)
+    expect(within(screen.getByRole("contentinfo")).getByText(
+      "TabulaPersonae is an independent project, not affiliated with or endorsed by Wizards of the Coast.",
+    )).toBeInTheDocument()
   })
 
   it("opens the Attribution dialog from the footer", () => {
