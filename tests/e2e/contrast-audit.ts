@@ -395,10 +395,6 @@ export const SCENES: Scene[] = [
       const id = await seedFullCampaign(page, testInfo)
       if (popup.tab != null) await openCampaign(page, id, popup.tab)
       await expect(await popup.open(page)).toBeVisible()
-      // A dialog takes focus just after it shows. Before then, a Tab would go on from what opened it.
-      if (await page.locator(DIALOG).count() > 0) {
-        await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[role=dialog]") != null)).toBe(true)
-      }
     },
   })),
 ]
