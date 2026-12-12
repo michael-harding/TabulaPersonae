@@ -157,6 +157,11 @@ test.describe("Keyboard focus is visible", () => {
   for (const scene of SCENES) {
     test(scene.name, async ({ page }, testInfo) => {
       await scene.open(page, testInfo)
+      // A dialog takes focus a moment after it shows, and its trap has nowhere to send focus back to
+      // until then, so a Tab in between leaves the dialog for whatever follows what opened it
+      if (await page.locator("[role=dialog]").count() > 0) {
+        await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[role=dialog]") != null)).toBe(true)
+      }
       expect(await auditFocus(page)).toEqual([])
     })
   }

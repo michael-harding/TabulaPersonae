@@ -5,6 +5,18 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.20.0] - 2026-12-11
+
+### Added
+- **Terms of Use and Privacy Policy in the footer** — every page's footer now links to both. Once signed in, or using the app without an account, they open in a dialog so you stay on the page you were using; before then they go to the policy pages
+- The footer says that TabulaPersonae is an independent project, not affiliated with or endorsed by Wizards of the Coast
+
+### Changed
+- **Terms of Use** (effective December 11, 2026) — say what "your content" covers and that you may only share content you have the right to share. They list what may not be created, linked to or shared, allow Mature content but not Explicit content, and forbid making Mature content available to minors. Content that breaks the Terms may be removed and the accounts responsible suspended or deleted, and content that appears to be illegal may be reported to the authorities
+- **Privacy Policy** (effective December 11, 2026) — content may be checked by automated moderation tools, which may use AI or be run by a third party, and may be reviewed by a person. Information may be shared with the authorities when content appears to be illegal or the law requires it
+- Questions about either policy, and requests to delete an account, now go through an issue on GitHub rather than an email address the policies didn't give
+- The footer's copyright now reads 2025-2026
+
 ## [v1.19.0] - 2026-12-11
 
 ### Added
