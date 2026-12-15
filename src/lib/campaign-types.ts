@@ -332,6 +332,19 @@ export function millis(value: unknown): number | null {
   return typeof toMillis === 'function' ? (toMillis as () => number).call(value) : null
 }
 
+/**
+ * The `campaignOpenedAt` field of the user's own `userSettings/{uid}` document: when they last opened each campaign,
+ * in milliseconds, by campaign id. Like hiding, it is the user's alone, so it is kept with their settings.
+ */
+export function parseCampaignOpenedTimes(value: unknown): Record<string, number> {
+  const opened: Record<string, number> = {}
+  for (const [id, time] of Object.entries(asRecord(value) ?? {})) {
+    const openedAt = millis(time)
+    if (openedAt != null) opened[id] = openedAt
+  }
+  return opened
+}
+
 /** Parses each value of a map keyed by id, taking the id from the key and dropping values that aren't objects. */
 function parseMap<T>(value: unknown, parse: (id: string, raw: Raw) => T): Record<string, T> {
   const result: Record<string, T> = {}

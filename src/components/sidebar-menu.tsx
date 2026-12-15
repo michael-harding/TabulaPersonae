@@ -11,6 +11,7 @@ import Sun from "lucide-solid/icons/sun"
 import Monitor from "lucide-solid/icons/monitor"
 import LogOut from "lucide-solid/icons/log-out"
 import LogIn from "lucide-solid/icons/log-in"
+import MapIcon from "lucide-solid/icons/map"
 import FileText from "lucide-solid/icons/file-text"
 import ClipboardCopy from "lucide-solid/icons/clipboard-copy"
 import History from "lucide-solid/icons/history"
@@ -27,6 +28,7 @@ import { useAuth } from "@/lib/auth-context"
 import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { hasUnsyncedChanges } from "@/network/firebase-storage"
 import { hasLocalDataAwaitingUpload } from "@/lib/local-user-data"
+import { useRecentCampaigns } from "@/hooks/use-recent-campaigns"
 import { useToast } from "@/hooks/use-toast"
 import { parsePdfCharacterSheet, mergeWithDefault } from "@/lib/pdf-parser"
 import { reconcileImportedCharacter, reconcileImportedCharacters, freshenCalculatedFields } from "@/lib/character-import-reconciliation"
@@ -44,6 +46,7 @@ const CURRENT_PAGE =
 const GROUP = "flex flex-col gap-0.5 border-t p-2"
 
 const RECENT_CHARACTERS_SHOWN = 5
+const RECENT_CAMPAIGNS_SHOWN = 3
 
 function SidebarLink(props: { href: string; "data-test": string; onFollow: () => void; children: JSX.Element }) {
   const handleClick = (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => {
@@ -286,6 +289,8 @@ export function SidebarMenu(props: SidebarMenuProps) {
     // `characters` was loaded with the sheet, so its copy misses a name changed since
     return recent.map((c) => (c.id === current.id ? current : c))
   }
+  const recentCampaignsHeadingId = createUniqueId()
+  const recentCampaigns = useRecentCampaigns(RECENT_CAMPAIGNS_SHOWN)
 
   const exportLabel = () =>
     props.currentCharacter
@@ -344,6 +349,27 @@ export function SidebarMenu(props: SidebarMenuProps) {
                   >
                     <Sword aria-hidden="true" />
                     <span class="truncate">{character.name || "Unnamed Character"}</span>
+                  </SidebarLink>
+                )}
+              </For>
+            </nav>
+          </Show>
+
+          <Show when={recentCampaigns().length > 0}>
+            <nav aria-labelledby={recentCampaignsHeadingId} class={GROUP}>
+              <h3 id={recentCampaignsHeadingId} class={cn(SIDEBAR_HEADING, "px-2 py-2")}>
+                <History class="h-4 w-4 text-primary" aria-hidden="true" />
+                Recent Campaigns
+              </h3>
+              <For each={recentCampaigns()}>
+                {(campaign) => (
+                  <SidebarLink
+                    href={`/campaign/${campaign.id}`}
+                    data-test={`sidebar-recent-campaign-${campaign.id}`}
+                    onFollow={() => setIsOpen(false)}
+                  >
+                    <MapIcon aria-hidden="true" />
+                    <span class="truncate">{campaign.name || "Unnamed Campaign"}</span>
                   </SidebarLink>
                 )}
               </For>
