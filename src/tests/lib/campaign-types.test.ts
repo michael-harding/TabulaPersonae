@@ -4,6 +4,7 @@ import {
   DEFAULT_CAMPAIGN_TAB_CONFIG,
   createDefaultCampaign,
   createCampaignCharacter,
+  createCampaignPlayer,
   CAMPAIGN_INVITE_DAYS,
   inviteExpired,
   inviteExpiresAt,
@@ -41,13 +42,14 @@ describe("createDefaultCampaign", () => {
 
     expect(campaign.ownerId).toBe("owner")
     expect(campaign.memberIds).toEqual(["owner"])
-    expect(campaign.members).toEqual({ owner: { displayName: "Ann", joinedAt: null } })
+    expect(campaign.members).toEqual({ owner: { displayName: "Ann", joinedAt: null, contacts: [] } })
   })
 
   it("starts with every collection empty and the default tabs", () => {
     const campaign = createDefaultCampaign("owner", "Ann")
 
     expect(campaign.characters).toEqual({})
+    expect(campaign.players).toEqual({})
     expect(campaign.npcs).toEqual({})
     expect(campaign.groups).toEqual({})
     expect(campaign.inventory.equipment).toEqual({})
@@ -239,7 +241,34 @@ describe("parseCampaign", () => {
   })
 
   it("reads a member's join time from the server timestamp", () => {
-    expect(parseCampaign("c1", stored())?.members.owner).toEqual({ displayName: "Ann", joinedAt: 1000 })
+    expect(parseCampaign("c1", stored())?.members.owner).toEqual({ displayName: "Ann", joinedAt: 1000, contacts: [] })
+  })
+
+  it("reads a member's contacts, dropping any that aren't objects", () => {
+    const campaign = parseCampaign("c1", stored({
+      members: { owner: { displayName: "Ann", joinedAt: null, contacts: [{ label: "Discord", value: "ann#1" }, "ann@example.com", { label: 3 }] } },
+    }))
+
+    expect(campaign?.members.owner.contacts).toEqual([{ label: "Discord", value: "ann#1" }, { label: "", value: "" }])
+  })
+
+  it("reads a player without an account, with no contacts when the list is missing or not a list", () => {
+    const campaign = parseCampaign("c1", stored({
+      players: {
+        pl1: { id: "stale", order: 2, name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] },
+        pl2: { name: "Dev", contacts: "none" },
+        pl3: "Eve",
+      },
+    }))
+
+    expect(campaign?.players).toEqual({
+      pl1: { id: "pl1", order: 2, name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] },
+      pl2: { id: "pl2", order: 0, name: "Dev", contacts: [] },
+    })
+  })
+
+  it("has no players when the campaign has none stored", () => {
+    expect(parseCampaign("c1", stored())?.players).toEqual({})
   })
 
   it("leaves the join time null before the server has set it", () => {
@@ -347,6 +376,21 @@ describe("publicCampaignData", () => {
 
   it("holds only the shareable fields", () => {
     expect(Object.keys(publicCampaignData(campaign)).sort()).toEqual([...PUBLIC_CAMPAIGN_FIELDS].sort())
+  })
+
+  it("leaves out the players without an account, and everyone's contacts", () => {
+    const player = createCampaignPlayer(0, { name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] })
+    const withContacts = {
+      ...campaign,
+      members: { owner: { displayName: "Ann", joinedAt: 1000, contacts: [{ label: "Email", value: "ann@example.com" }] } },
+      players: { [player.id]: player },
+    }
+
+    const data = JSON.stringify(publicCampaignData(withContacts))
+
+    expect(data).not.toContain("555-0101")
+    expect(data).not.toContain("ann@example.com")
+    expect(parsePublicCampaign("c1", JSON.parse(data))?.players).toEqual({})
   })
 
   it("leaves out whose each character card is", () => {

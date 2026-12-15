@@ -9,10 +9,18 @@ export const CAMPAIGN_MAX_MEMBERS = 20
  * doesn't use the app. Bounds the document's size as much as anything.
  */
 export const CAMPAIGN_MAX_CHARACTERS = 40
+/** Players without an account, typed in by members. */
+export const CAMPAIGN_MAX_PLAYERS = 20
+/** Per member or player. The rules can check only a member's own, as they can't look inside each player. */
+export const PLAYER_MAX_CONTACTS = 10
 export const CAMPAIGN_NAME_MAX_LENGTH = 100
 export const CAMPAIGN_INVITE_DAYS = 14
 export const SESSION_TITLE_MAX_LENGTH = 200
 const DAY_MS = 24 * 60 * 60 * 1000
+// Checked by the form alone: the rules can't look inside a list
+export const PLAYER_NAME_MAX_LENGTH = 40
+export const CONTACT_LABEL_MAX_LENGTH = 40
+export const CONTACT_VALUE_MAX_LENGTH = 200
 
 export type CampaignModuleId =
   | 'campaign-setting'
@@ -42,8 +50,8 @@ export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
 }
 
 /**
- * Whether a shared campaign's public page shows each module. The Players module shows who is in the campaign and
- * its invite link, neither of which the public copy holds.
+ * Whether a shared campaign's public page shows each module. The Players module shows who is in the campaign, their
+ * contacts and its invite link, none of which the public copy holds.
  */
 export const CAMPAIGN_MODULE_PUBLIC_SAFE: Record<CampaignModuleId, boolean> = {
   'campaign-setting': true,
@@ -71,10 +79,18 @@ export function publicCampaignPath(campaignId: string, tabId?: string): string {
   return tabId == null ? path : `${path}?tab=${encodeURIComponent(tabId)}`
 }
 
+/** One way to reach a player, such as Discord or Email, as they or another member typed it in. */
+export interface PlayerContact {
+  label: string
+  value: string
+}
+
 export interface CampaignMember {
   displayName: string
   // null: the join has not reached the server yet, so it has no server time
   joinedAt: number | null
+  /** Only the member can change their own. */
+  contacts: PlayerContact[]
 }
 
 /** Anyone signed in with the token can join until it expires, after which any member's visit replaces it. */
@@ -125,6 +141,12 @@ export interface CampaignCharacter extends Ordered {
   characterIsPublic: boolean
 }
 
+/** A player without an account, typed in by any member so that the others have their details. */
+export interface CampaignPlayer extends Ordered {
+  name: string
+  contacts: PlayerContact[]
+}
+
 export type PartyItem = Equipment & { order: number }
 
 export type Coins = NonNullable<Character['coins']>
@@ -155,6 +177,8 @@ export interface Campaign {
   setting: string
   tabConfig: CampaignTabConfig
   characters: Record<string, CampaignCharacter>
+  /** Never in the public copy: their contacts are for the members alone. */
+  players: Record<string, CampaignPlayer>
   links: Record<string, CampaignEntry>
   npcs: Record<string, CampaignEntry>
   locations: Record<string, CampaignEntry>
@@ -181,7 +205,7 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     id: crypto.randomUUID(),
     ownerId,
     memberIds: [ownerId],
-    members: { [ownerId]: { displayName, joinedAt: null } },
+    members: { [ownerId]: { displayName, joinedAt: null, contacts: [] } },
     invite: createInvite(),
     isPublic: false,
     name: 'New Campaign',
@@ -191,6 +215,7 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     setting: '',
     tabConfig: DEFAULT_CAMPAIGN_TAB_CONFIG,
     characters: {},
+    players: {},
     links: {},
     npcs: {},
     locations: {},
@@ -222,6 +247,10 @@ export function createCampaignCharacter(
     characterIsPublic: false,
     ...fields,
   }
+}
+
+export function createCampaignPlayer(order: number, fields: Partial<Omit<CampaignPlayer, 'id' | 'order'>> = {}): CampaignPlayer {
+  return { id: crypto.randomUUID(), order, name: '', contacts: [], ...fields }
 }
 
 /** A new token, its time set by the server when saved. */
@@ -388,6 +417,18 @@ function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {
   }
 }
 
+function parseContacts(value: unknown): PlayerContact[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .map(asRecord)
+    .filter((raw): raw is Raw => raw != null)
+    .map((raw) => ({ label: text(raw.label), value: text(raw.value) }))
+}
+
+function parseCampaignPlayer(id: string, raw: Raw): CampaignPlayer {
+  return { id, order: numberOrNull(raw.order) ?? 0, name: text(raw.name), contacts: parseContacts(raw.contacts) }
+}
+
 function parseInitiativeEntry(id: string, raw: Raw): InitiativeEntry {
   return {
     id,
@@ -419,7 +460,7 @@ function parseCoins(value: unknown): Coins {
 }
 
 /** The fields a public copy holds too. */
-function parseContent(raw: Raw): Omit<Campaign, 'id' | 'ownerId' | 'memberIds' | 'members' | 'invite' | 'isPublic'> {
+function parseContent(raw: Raw): Omit<Campaign, 'id' | 'ownerId' | 'memberIds' | 'members' | 'invite' | 'isPublic' | 'players'> {
   const inventory = asRecord(raw.inventory) ?? {}
   const initiative = asRecord(raw.initiative) ?? {}
   return {
@@ -448,15 +489,20 @@ export function parseCampaign(id: string, data: unknown): Campaign | null {
     id,
     ownerId: raw.ownerId,
     memberIds: stringList(raw.memberIds),
-    members: parseMap(raw.members, (_id, member) => ({ displayName: text(member.displayName), joinedAt: millis(member.joinedAt) })),
+    members: parseMap(raw.members, (_id, member) => ({
+      displayName: text(member.displayName),
+      joinedAt: millis(member.joinedAt),
+      contacts: parseContacts(member.contacts),
+    })),
     invite: { token: text(invite.token), createdAt: millis(invite.createdAt) },
     isPublic: raw.isPublic === true,
+    players: parseMap(raw.players, parseCampaignPlayer),
     ...parseContent(raw),
   }
 }
 
 // These must match the fields firestore.rules allow in publicCampaigns/{id}
-/** What a public copy holds of the campaign: everything but who is in it and how to join it. */
+/** What a public copy holds of the campaign: everything but who is in it, how to reach them, and how to join it. */
 export const PUBLIC_CAMPAIGN_FIELDS = [
   'name', 'highlightImageUrl', 'sheetColor', 'sheetBackground', 'setting', 'tabConfig',
   'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative',
@@ -492,6 +538,7 @@ export function parsePublicCampaign(id: string, data: unknown): Campaign | null 
     members: {},
     invite: { token: '', createdAt: null },
     isPublic: true,
+    players: {},
     ...parseContent(raw),
   }
 }

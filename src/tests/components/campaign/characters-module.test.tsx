@@ -26,7 +26,7 @@ function renderCharacters(cards: CampaignCharacter[], options: { readOnly?: bool
     () => <CharactersModule />,
     testCampaign({
       memberIds: ["test-user", "u2"],
-      members: { "test-user": { displayName: "Ann", joinedAt: 1000 }, "u2": { displayName: "Bo", joinedAt: 2000 } },
+      members: { "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] }, "u2": { displayName: "Bo", joinedAt: 2000, contacts: [] } },
       characters: Object.fromEntries(cards.map((p, order) => [p.id, { ...p, order }])),
     }),
     options,
@@ -162,7 +162,7 @@ describe("CharactersModule", () => {
     fireEvent.click(screen.getByTestId("campaign-character-edit-p1"))
     receive(testCampaign({
       memberIds: ["test-user", "u2"],
-      members: { "test-user": { displayName: "Ann", joinedAt: 1000 }, "u2": { displayName: "Bo", joinedAt: 2000 } },
+      members: { "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] }, "u2": { displayName: "Bo", joinedAt: 2000, contacts: [] } },
       characters: { p1: { ...typed, level: 5 } },
     }))
     fireEvent.input(screen.getByTestId("campaign-character-className-input"), { target: { value: "Fighter" } })

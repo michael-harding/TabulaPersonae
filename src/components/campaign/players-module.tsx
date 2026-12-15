@@ -1,20 +1,43 @@
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import Crown from "lucide-solid/icons/crown"
+import Pencil from "lucide-solid/icons/pencil"
+import Plus from "lucide-solid/icons/plus"
 import RefreshCw from "lucide-solid/icons/refresh-cw"
+import Trash2 from "lucide-solid/icons/trash-2"
 import UserMinus from "lucide-solid/icons/user-minus"
 import Users from "lucide-solid/icons/users"
 
 import { useAuth } from "@/lib/auth-context"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { removeMemberAsOwner } from "@/lib/campaign-membership"
-import { CAMPAIGN_INVITE_DAYS, CAMPAIGN_MAX_MEMBERS, createInvite, inviteExpired, inviteExpiresAt, invitePath, type Campaign, type CampaignMember } from "@/lib/campaign-types"
+import {
+  CAMPAIGN_INVITE_DAYS,
+  CAMPAIGN_MAX_MEMBERS,
+  CAMPAIGN_MAX_PLAYERS,
+  createCampaignPlayer,
+  createInvite,
+  inviteExpired,
+  inviteExpiresAt,
+  invitePath,
+  nextOrder,
+  sortedEntries,
+  type Campaign,
+  type CampaignMember,
+  type CampaignPlayer,
+  type PlayerContact,
+} from "@/lib/campaign-types"
 import { useReadOnly } from "@/lib/read-only-context"
 import { notifyIfFailed } from "@/lib/save-feedback"
-import { renewInvite } from "@/network/campaign-storage"
+import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
+import { renewInvite, type CampaignChange } from "@/network/campaign-storage"
 import { ShareLink } from "@/components/share-link"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Chip } from "@/components/ui/chip"
 import { ConfirmButton } from "@/components/ui/confirm-button"
+import { Tooltip } from "@/components/ui/tooltip"
+
+import { PlayerEditModal, type PlayerFields } from "./player-edit-modal"
 
 /** The owner first, then the others in the order they joined. */
 export function sortedMembers(campaign: Campaign): [string, CampaignMember][] {
@@ -24,7 +47,40 @@ export function sortedMembers(campaign: Campaign): [string, CampaignMember][] {
       || a.displayName.localeCompare(b.displayName))
 }
 
-function MemberRow(props: { campaign: Campaign; userId: string; member: CampaignMember }) {
+function ContactList(props: { contacts: PlayerContact[]; "data-test": string }) {
+  return (
+    <Show when={props.contacts.length > 0}>
+      <dl data-test={props["data-test"]} class="grid grid-cols-[auto_1fr] gap-x-2 text-sm">
+        <For each={props.contacts}>
+          {(contact) => (
+            <>
+              <dt class="text-muted-foreground">{contact.label}</dt>
+              <dd class="min-w-0 break-words">{contact.value}</dd>
+            </>
+          )}
+        </For>
+      </dl>
+    </Show>
+  )
+}
+
+function EditButton(props: { "data-test": string; label: string; tooltip: string; onClick: () => void }) {
+  return (
+    <Tooltip content={props.tooltip}>
+      <button
+        type="button"
+        data-test={props["data-test"]}
+        aria-label={props.label}
+        onClick={() => props.onClick()}
+        class={cn(TOUCH_TARGET_BOX, "text-muted-foreground hover:text-foreground")}
+      >
+        <Pencil class="h-4 w-4" aria-hidden="true" />
+      </button>
+    </Tooltip>
+  )
+}
+
+function MemberRow(props: { campaign: Campaign; userId: string; member: CampaignMember; onEditContacts: () => void }) {
   const { user } = useAuth()
   const { isOwner } = useCampaign()
   const isReadOnly = useReadOnly()
@@ -42,30 +98,71 @@ function MemberRow(props: { campaign: Campaign; userId: string; member: Campaign
   }
 
   return (
-    <li data-sem="member-row" data-test={`campaign-member-${props.userId}`} class="flex min-h-11 items-center gap-2">
-      <span class="min-w-0 flex-1 truncate">{props.member.displayName}</span>
-      <Show when={isSelf()}>
-        <Chip variant="secondary" class="text-xs">You</Chip>
-      </Show>
-      <Show when={isTheOwner()}>
-        <Chip variant="secondary" class="flex items-center gap-1 text-xs">
-          <Crown class="h-3 w-3" aria-hidden="true" />
-          Owner
-        </Chip>
-      </Show>
-      <Show when={isOwner() && !isSelf() && !isReadOnly()}>
-        <ConfirmButton
-          data-test={`campaign-member-remove-${props.userId}`}
-          variant="ghost"
-          size="sm"
-          verb="Remove"
-          subject={props.member.displayName}
-          disabled={removing()}
-          onConfirm={() => void remove()}
-        >
-          <UserMinus class="h-4 w-4" aria-hidden="true" />
-        </ConfirmButton>
-      </Show>
+    <li data-sem="member-row" data-test={`campaign-member-${props.userId}`} class="space-y-1 py-1">
+      <div class="flex min-h-11 items-center gap-2">
+        <span class="min-w-0 flex-1 truncate">{props.member.displayName}</span>
+        <Show when={isSelf()}>
+          <Chip variant="secondary" class="text-xs">You</Chip>
+        </Show>
+        <Show when={isTheOwner()}>
+          <Chip variant="secondary" class="flex items-center gap-1 text-xs">
+            <Crown class="h-3 w-3" aria-hidden="true" />
+            Owner
+          </Chip>
+        </Show>
+        <Show when={isSelf() && !isReadOnly()}>
+          <EditButton
+            data-test={`campaign-member-edit-${props.userId}`}
+            label="Edit your contacts"
+            tooltip="Edit your contacts"
+            onClick={props.onEditContacts}
+          />
+        </Show>
+        <Show when={isOwner() && !isSelf() && !isReadOnly()}>
+          <ConfirmButton
+            data-test={`campaign-member-remove-${props.userId}`}
+            variant="ghost"
+            size="sm"
+            verb="Remove"
+            subject={props.member.displayName}
+            disabled={removing()}
+            onConfirm={() => void remove()}
+          >
+            <UserMinus class="h-4 w-4" aria-hidden="true" />
+          </ConfirmButton>
+        </Show>
+      </div>
+      <ContactList data-test={`campaign-member-contacts-${props.userId}`} contacts={props.member.contacts} />
+    </li>
+  )
+}
+
+function PlayerRow(props: { player: CampaignPlayer; onEdit: () => void; onDelete: () => void }) {
+  const isReadOnly = useReadOnly()
+  const subject = () => props.player.name || "player"
+
+  return (
+    <li data-sem="player-row" data-test={`campaign-player-${props.player.id}`} class="space-y-1 py-1">
+      <div class="flex min-h-11 items-center gap-2">
+        <span class="min-w-0 flex-1 truncate">{props.player.name}</span>
+        <Chip variant="secondary" class="text-xs">No account</Chip>
+        <Show when={!isReadOnly()}>
+          <EditButton data-test={`campaign-player-edit-${props.player.id}`} label={`Edit ${subject()}`} tooltip="Edit player" onClick={props.onEdit} />
+          <Tooltip content="Delete player">
+            <ConfirmButton
+              data-test={`campaign-player-delete-${props.player.id}`}
+              verb="Delete"
+              subject={subject()}
+              variant="ghostDestructive"
+              size="bareIcon"
+              onConfirm={() => props.onDelete()}
+            >
+              <Trash2 class="h-4 w-4" aria-hidden="true" />
+            </ConfirmButton>
+          </Tooltip>
+        </Show>
+      </div>
+      <ContactList data-test={`campaign-player-contacts-${props.player.id}`} contacts={props.player.contacts} />
     </li>
   )
 }
@@ -132,26 +229,95 @@ function InviteLink(props: { campaign: Campaign }) {
   )
 }
 
-/** The campaign's members, and the link that invites more. */
+const sameContacts = (a: PlayerContact[], b: PlayerContact[]) => JSON.stringify(a) === JSON.stringify(b)
+
+/** The campaign's members and players without an account, and the link that invites more. */
 export function PlayersModule() {
+  const { update } = useCampaign()
   const campaign = useLoadedCampaign()
+  const { user } = useAuth()
+  const isReadOnly = useReadOnly()
+  const players = () => sortedEntries(campaign().players)
+  const full = () => players().length >= CAMPAIGN_MAX_PLAYERS
+  // null: the modal is closed. A player's id is null while adding one.
+  const [editing, setEditing] = createSignal<
+    | { kind: "member"; fields: PlayerFields }
+    | { kind: "player"; id: string | null; fields: PlayerFields }
+    | null
+  >(null)
+
+  const openAdd = () => setEditing({ kind: "player", id: null, fields: { name: "", contacts: [] } })
+  const openEditPlayer = (player: CampaignPlayer) =>
+    setEditing({ kind: "player", id: player.id, fields: { name: player.name, contacts: player.contacts } })
+  const openEditContacts = (member: CampaignMember) =>
+    setEditing({ kind: "member", fields: { name: member.displayName, contacts: member.contacts } })
+
+  const save = (fields: PlayerFields) => {
+    const current = editing()
+    const uid = user()?.uid
+    setEditing(null)
+    if (current == null) return
+    if (current.kind === "member") {
+      if (uid != null && !sameContacts(fields.contacts, current.fields.contacts)) {
+        void update([{ path: ["members", uid, "contacts"], value: fields.contacts }])
+      }
+      return
+    }
+    if (current.id != null && campaign().players[current.id] != null) {
+      // Only what the form changed, so that another member's change to the rest since it opened is kept
+      const id = current.id
+      const changes: CampaignChange[] = [
+        ...(fields.name === current.fields.name ? [] : [{ path: ["players", id, "name"], value: fields.name }]),
+        ...(sameContacts(fields.contacts, current.fields.contacts) ? [] : [{ path: ["players", id, "contacts"], value: fields.contacts }]),
+      ]
+      if (changes.length > 0) void update(changes)
+      return
+    }
+    const player = createCampaignPlayer(nextOrder(campaign().players), fields)
+    void update([{ path: ["players", player.id], value: player }])
+  }
 
   return (
     <Card data-sem="players-module" data-test="players-module">
       <CardHeader>
-        <CardTitle class="flex items-center gap-2">
-          <Users class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-          Players
+        <CardTitle class="flex flex-wrap items-center gap-2">
+          <span class="flex flex-1 items-center gap-2">
+            <Users class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            Players
+          </span>
+          <Show when={!isReadOnly()}>
+            <Button data-test="players-add" variant="outline" size="sm" class="gap-1" disabled={full()} onClick={openAdd}>
+              <Plus class="h-3 w-3" aria-hidden="true" />
+              Add Player
+            </Button>
+          </Show>
         </CardTitle>
       </CardHeader>
       <CardContent class="space-y-4">
+        <Show when={full() && !isReadOnly()}>
+          <p data-test="players-full" class="text-sm text-muted-foreground">
+            A campaign can have up to {CAMPAIGN_MAX_PLAYERS} players without an account.
+          </p>
+        </Show>
         <ul class="divide-y">
           <For each={sortedMembers(campaign())}>
-            {([userId, member]) => <MemberRow campaign={campaign()} userId={userId} member={member} />}
+            {([userId, member]) => (
+              <MemberRow campaign={campaign()} userId={userId} member={member} onEditContacts={() => openEditContacts(member)} />
+            )}
+          </For>
+          <For each={players()}>
+            {(player) => (
+              <PlayerRow
+                player={player}
+                onEdit={() => openEditPlayer(player)}
+                onDelete={() => void update([{ path: ["players", player.id], remove: true }])}
+              />
+            )}
           </For>
         </ul>
         <InviteLink campaign={campaign()} />
       </CardContent>
+      <PlayerEditModal player={editing()} onSave={save} onCancel={() => setEditing(null)} />
     </Card>
   )
 }
