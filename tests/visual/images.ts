@@ -33,5 +33,9 @@ export async function stubImages(page: Page) {
 }
 
 export async function waitForImages(page: Page) {
-  await expect.poll(() => page.evaluate(() => Array.from(document.images).every((image) => image.complete && image.naturalWidth > 0))).toBe(true)
+  // Only images with a source: the Markdown editor's CodeMirror places a src-less <img class="cm-widgetBuffer"> beside
+  // each widget, which never has a natural width
+  await expect.poll(() => page.evaluate(() =>
+    Array.from(document.images).filter((image) => image.hasAttribute("src")).every((image) => image.complete && image.naturalWidth > 0),
+  )).toBe(true)
 }

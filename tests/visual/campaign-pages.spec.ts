@@ -19,7 +19,8 @@ test.describe("Campaign pages", () => {
 
   // Something seedFullCampaign put on each tab
   const seeded: Record<string, string> = {
-    "campaign": "npcs-card-gundren",
+    // The sessions tagging an entry come from a subscription of their own, which can arrive after the cards
+    "campaign": "npcs-sessions-sildar",
     "players": "campaign-character-card-linked",
     "session-notes": "session-notes-view-s1",
     "inventory": "equipment-item-name-tent",
