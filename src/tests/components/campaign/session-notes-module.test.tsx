@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js"
 import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 
@@ -10,6 +11,20 @@ import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick, markdownOf, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
+
+// The shared router mock in setup.tsx returns a fixed location; following a link to a session needs a hash that
+// can change, so this file backs it with a signal the tests drive.
+const [hash, setHash] = createSignal("")
+vi.mock("@solidjs/router", async () => {
+  const { mockNavigate, mockUseBeforeLeave, MockA } = await import("../../mocks/router")
+  return {
+    useNavigate: () => mockNavigate,
+    useBeforeLeave: mockUseBeforeLeave,
+    useSearchParams: () => [{}, vi.fn()],
+    useLocation: () => ({ pathname: "/", search: "", get hash() { return hash() }, state: null, key: "" }),
+    A: MockA,
+  }
+})
 
 beforeAll(() => preloadMarkdownEditor())
 
@@ -42,6 +57,7 @@ describe("SessionNotesModule", () => {
     vi.clearAllMocks()
     cleanupPortals()
     localStorage.clear()
+    setHash("")
   })
 
   afterEach(() => {
@@ -234,6 +250,62 @@ describe("SessionNotesModule", () => {
     fireEvent.focusOut(body)
 
     expect(screen.queryByTestId("session-toggle-1")).not.toBeInTheDocument()
+  })
+
+  it("gives each session an anchor for links to it", () => {
+    renderNotes([session("1")])
+
+    expect(screen.getByTestId("session-1")).toHaveAttribute("id", "session-notes-1")
+  })
+
+  describe("followed from a link to a session", () => {
+    const scrollIntoView = vi.fn()
+
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = scrollIntoView
+    })
+
+    afterEach(() => {
+      // jsdom has none
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+
+    it("opens and scrolls to the session the link names, once the notes arrive", async () => {
+      setHash("#session-notes-1")
+      const { receive } = renderNotes([])
+
+      receive([session("2"), session("1")])
+
+      expect(screen.getByTestId("session-body-input-1")).toBeVisible()
+      expect(screen.queryByTestId("session-body-input-2")).not.toBeInTheDocument()
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" }))
+      expect(scrollIntoView.mock.contexts).toContain(screen.getByTestId("session-1"))
+    })
+
+    it("opens the session another link names", () => {
+      renderNotes([session("1"), session("2")])
+
+      setHash("#session-notes-2")
+
+      expect(screen.getByTestId("session-body-input-2")).toBeVisible()
+    })
+
+    it("clears a search that hides the session", () => {
+      renderNotes([session("1", { body: "Goblin ambush" }), session("2", { body: "Cragmaw" })])
+      fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
+
+      setHash("#session-notes-2")
+
+      expect(screen.getByTestId("session-search")).toHaveValue("")
+      expect(screen.getByTestId("session-body-input-2")).toBeVisible()
+    })
+
+    it("leaves the sessions alone for a link to anything else", () => {
+      setHash("#npcs-1")
+      renderNotes([session("1")])
+
+      expect(screen.queryByTestId("session-body-input-1")).not.toBeInTheDocument()
+    })
   })
 
   it("links each tag to its card on the tab that shows it", () => {

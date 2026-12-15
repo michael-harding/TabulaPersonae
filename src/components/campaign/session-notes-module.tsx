@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, Show, untrack } from "solid-js"
+import { useLocation } from "@solidjs/router"
 import NotebookPen from "lucide-solid/icons/notebook-pen"
 import Pencil from "lucide-solid/icons/pencil"
 import Plus from "lucide-solid/icons/plus"
@@ -6,12 +7,16 @@ import Trash2 from "lucide-solid/icons/trash-2"
 import X from "lucide-solid/icons/x"
 
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave"
+import { useCampaignSessions } from "@/hooks/use-campaign-sessions"
+import { anchorHref, entryAnchor, sessionAnchor } from "@/lib/campaign-anchors"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
-import { nextOrder, SESSION_TITLE_MAX_LENGTH, type Campaign, type CampaignSession } from "@/lib/campaign-types"
+import { nextOrder, SESSION_TITLE_MAX_LENGTH, type CampaignSession } from "@/lib/campaign-types"
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import { useReadOnly } from "@/lib/read-only-context"
+import { SESSION_TAG_FIELD, SESSION_TAG_KINDS, type SessionTagKind } from "@/lib/session-tags"
+import { hashTargetId } from "@/lib/url-utils"
 import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
-import { createSession, deleteSession, saveSession, subscribeToSessions } from "@/network/campaign-storage"
+import { createSession, deleteSession, saveSession } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
@@ -24,14 +29,11 @@ import { SearchInput } from "@/components/ui/search-input"
 import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Tooltip } from "@/components/ui/tooltip"
 
-import { EntryCard, entryAnchor, useEntryEditor } from "./entry-cards-module"
+import { EntryCard, useEntryEditor } from "./entry-cards-module"
 
-type TagKind = "npcs" | "locations" | "groups"
 type SessionText = Pick<CampaignSession, "title" | "date" | "body">
 
-const TAG_KINDS: readonly TagKind[] = ["npcs", "locations", "groups"]
-const TAG_FIELD: Record<TagKind, "npcIds" | "locationIds" | "groupIds"> = { npcs: "npcIds", locations: "locationIds", groups: "groupIds" }
-const TAG_LABEL: Record<TagKind, { plural: string; singular: string }> = {
+const TAG_LABEL: Record<SessionTagKind, { plural: string; singular: string }> = {
   npcs: { plural: "NPCs", singular: "NPC" },
   locations: { plural: "Locations", singular: "location" },
   groups: { plural: "Groups", singular: "group" },
@@ -64,30 +66,17 @@ function formatDate(date: string): string {
 const textOf = (session: CampaignSession): SessionText => ({ title: session.title, date: session.date, body: session.body })
 const sameText = (a: SessionText, b: SessionText) => a.title === b.title && a.date === b.date && a.body === b.body
 
-/** The session notes, newest first. Empty until the first snapshot. */
-function useSessions(campaignId: () => string) {
-  const [sessions, setSessions] = createSignal<CampaignSession[]>([])
-  createEffect(() => onCleanup(subscribeToSessions(campaignId(), setSessions)))
-  return sessions
-}
-
-/** The address of an entry's card on this page: its tab, then the card itself. Null when no tab shows the kind. */
-function entryHref(pagePath: string, campaign: Campaign, kind: TagKind, id: string): string | null {
-  const tab = campaign.tabConfig.tabs.find((t) => t.modules.includes(kind))
-  return tab == null ? null : `${pagePath}?tab=${encodeURIComponent(tab.id)}#${entryAnchor(kind, id)}`
-}
-
 /** A session's NPCs, locations or groups, as their cards. */
-function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
+function SessionTags(props: { session: CampaignSession; kind: SessionTagKind }) {
   const { campaignId, update, pagePath } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
   const editor = useEntryEditor(() => props.kind)
   const hook = () => `session-${props.kind}-${props.session.id}`
   const label = () => TAG_LABEL[props.kind]
-  const ids = () => props.session[TAG_FIELD[props.kind]].filter((id) => campaign()[props.kind][id] != null)
+  const ids = () => props.session[SESSION_TAG_FIELD[props.kind]].filter((id) => campaign()[props.kind][id] != null)
   const options = () => Object.values(campaign()[props.kind]).sort((a, b) => a.title.localeCompare(b.title)).map((e) => e.id)
-  const save = (next: string[]) => void saveSession(campaignId(), props.session.id, { [TAG_FIELD[props.kind]]: next })
+  const save = (next: string[]) => void saveSession(campaignId(), props.session.id, { [SESSION_TAG_FIELD[props.kind]]: next })
 
   // A name that isn't an entry yet becomes one, so that it has a card to link to
   const addNew = (title: string) => {
@@ -109,7 +98,7 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
           entry={entry()}
           hook={hook()}
           horizontal
-          titleHref={entryHref(pagePath(), campaign(), props.kind, id)}
+          titleHref={anchorHref(pagePath(), campaign(), props.kind, entryAnchor(props.kind, id))}
           actions={remove == null ? null : (
             <>
               <Tooltip content={`Edit ${label().singular}`}>
@@ -229,14 +218,15 @@ function SessionItem(props: {
 
   const fieldId = (field: string) => `session-${field}-${props.session.id}`
   // Read-only, a session that tags nothing has no second column, so its notes take the whole width
-  const twoColumns = () => !isReadOnly() || TAG_KINDS.some((kind) => props.session[TAG_FIELD[kind]].some((id) => campaign()[kind][id] != null))
+  const twoColumns = () => !isReadOnly() || SESSION_TAG_KINDS.some((kind) => props.session[SESSION_TAG_FIELD[kind]].some((id) => campaign()[kind][id] != null))
 
   return (
     <Collapsible open={props.open} onOpenChange={props.onOpenChange}>
       <article
         data-sem="session-item"
+        id={sessionAnchor(props.session.id)}
         data-test={`session-${props.session.id}`}
-        class="rounded-lg border"
+        class="scroll-mt-4 rounded-lg border"
         // Notes save themselves, so Ctrl+S saves now instead of opening the browser's Save Page dialog
         onKeyDown={(e) => {
           if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return
@@ -304,7 +294,7 @@ function SessionItem(props: {
               </div>
               <Show when={twoColumns()}>
                 <div class="min-w-0 space-y-4">
-                  <For each={TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} />}</For>
+                  <For each={SESSION_TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} />}</For>
                 </div>
               </Show>
             </div>
@@ -335,7 +325,8 @@ export function SessionNotesModule() {
   const { campaignId } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
-  const sessions = useSessions(campaignId)
+  const sessions = useCampaignSessions(campaignId)
+  const location = useLocation()
   const [search, setSearch] = createSignal("")
   const [openIds, setOpenIds] = createPersistedSetSignal<string>(() => `dnd-collapsible-sessions-${campaignId()}`, [])
   // The session being edited stays listed even once its saved notes no longer match the search, so that it isn't
@@ -343,7 +334,7 @@ export function SessionNotesModule() {
   const [focusedId, setFocusedId] = createSignal<string | null>(null)
 
   const tagTitles = (session: CampaignSession) =>
-    TAG_KINDS.flatMap((kind) => session[TAG_FIELD[kind]].map((id) => campaign()[kind][id]?.title ?? ""))
+    SESSION_TAG_KINDS.flatMap((kind) => session[SESSION_TAG_FIELD[kind]].map((id) => campaign()[kind][id]?.title ?? ""))
   const shown = createMemo(() => {
     const query = search().trim().toLowerCase()
     if (query === "") return sessions()
@@ -359,6 +350,19 @@ export function SessionNotesModule() {
     else next.delete(id)
     return next
   })
+
+  // A link from an NPC's, location's or group's card (#session-notes-<id>) opens the session it names. The notes
+  // arrive after the page has scrolled to the link, so this scrolls again once they have
+  const linkedId = createMemo(() => {
+    const target = hashTargetId(location.hash)
+    return sessions().find((session) => sessionAnchor(session.id) === target)?.id ?? null
+  })
+  createEffect(on(linkedId, (id) => {
+    if (id == null) return
+    if (!shown().some((session) => session.id === id)) setSearch("")
+    setOpen(id, true)
+    requestAnimationFrame(() => document.getElementById(sessionAnchor(id))?.scrollIntoView({ block: "start" }))
+  }))
 
   const addSession = () => {
     const id = crypto.randomUUID()

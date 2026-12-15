@@ -1,8 +1,8 @@
 import { axe } from "vitest-axe"
 
 import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
-import type { CampaignEntry, CampaignEntryKind } from "@/lib/campaign-types"
-import { updateCampaign } from "@/network/campaign-storage"
+import type { CampaignEntry, CampaignEntryKind, CampaignSession } from "@/lib/campaign-types"
+import { subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
 import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { screen, fireEvent, within, cleanupPortals, confirmClick, setMarkdown } from "../../test-utils"
@@ -13,14 +13,26 @@ beforeAll(() => preloadMarkdownEditor())
 const entry = (id: string, order: number, overrides: Partial<CampaignEntry> = {}): CampaignEntry =>
   ({ id, order, title: `NPC ${id}`, description: "", url: "", ally: false, antagonist: false, ...overrides })
 
-const renderKind = (kind: CampaignEntryKind, entries: CampaignEntry[], options: { readOnly?: boolean } = {}) =>
-  renderCampaignModule(
+const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
+  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
+
+const renderKind = (
+  kind: CampaignEntryKind,
+  entries: CampaignEntry[],
+  options: { readOnly?: boolean; sessions?: CampaignSession[]; overrides?: Parameters<typeof testCampaign>[0] } = {},
+) => {
+  vi.mocked(subscribeToSessions).mockImplementation((_id, callback) => {
+    callback(options.sessions ?? [])
+    return () => {}
+  })
+  return renderCampaignModule(
     () => <EntryCardsModule kind={kind} />,
-    testCampaign({ [kind]: Object.fromEntries(entries.map((e) => [e.id, e])) }),
+    testCampaign({ [kind]: Object.fromEntries(entries.map((e) => [e.id, e])), ...options.overrides }),
     options,
   )
+}
 
-const renderNpcs = (npcs: CampaignEntry[], options: { readOnly?: boolean } = {}) => renderKind("npcs", npcs, options)
+const renderNpcs = (npcs: CampaignEntry[], options: Parameters<typeof renderKind>[2] = {}) => renderKind("npcs", npcs, options)
 
 describe("EntryCardsModule", () => {
   beforeEach(() => {
@@ -232,6 +244,52 @@ describe("EntryCardsModule", () => {
     expect(screen.queryByTestId("npcs-delete-a")).not.toBeInTheDocument()
   })
 
+  it.each([
+    ["npcs", "npcIds"],
+    ["locations", "locationIds"],
+    ["groups", "groupIds"],
+  ] as const)("links %s to each session tagged with them, in the notes' order", (kind, field) => {
+    renderKind(kind, [entry("a", 0), entry("b", 1)], {
+      sessions: [session("2", { title: "The Cragmaw Hideout", [field]: ["a"] }), session("1", { title: "Goblin Arrows", [field]: ["a", "b"] })],
+    })
+
+    const links = within(screen.getByTestId(`${kind}-sessions-a`)).getAllByRole("link")
+    expect(links.map((link) => link.textContent)).toEqual(["The Cragmaw Hideout", "Goblin Arrows"])
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/campaign/camp-1?tab=session-notes#session-notes-2",
+      "/campaign/camp-1?tab=session-notes#session-notes-1",
+    ])
+    expect(within(screen.getByTestId(`${kind}-sessions-b`)).getAllByRole("link").map((link) => link.textContent)).toEqual(["Goblin Arrows"])
+  })
+
+  it("lists no sessions on a card tagged in none", () => {
+    renderNpcs([entry("a", 0)], { sessions: [session("1", { locationIds: ["a"] })] })
+
+    expect(screen.queryByTestId("npcs-sessions-a")).not.toBeInTheDocument()
+  })
+
+  it("names an untitled session", () => {
+    renderNpcs([entry("a", 0)], { sessions: [session("1", { title: "", npcIds: ["a"] })] })
+
+    expect(screen.getByRole("link", { name: "Untitled session" })).toBeInTheDocument()
+  })
+
+  it("names the sessions without linking them when no tab shows the notes", () => {
+    renderNpcs([entry("a", 0)], {
+      sessions: [session("1", { npcIds: ["a"] })],
+      overrides: { tabConfig: { tabs: [{ id: "campaign", label: "Campaign", modules: ["npcs"] }] } },
+    })
+
+    expect(screen.getByTestId("npcs-sessions-a")).toHaveTextContent("Session 1")
+    expect(within(screen.getByTestId("npcs-sessions-a")).queryByRole("link")).not.toBeInTheDocument()
+  })
+
+  it("doesn't read the session notes for links, which sessions aren't tagged with", () => {
+    renderKind("links", [entry("a", 0)])
+
+    expect(subscribeToSessions).not.toHaveBeenCalled()
+  })
+
   it("says when there are none", () => {
     renderNpcs([])
 
@@ -239,7 +297,10 @@ describe("EntryCardsModule", () => {
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = renderNpcs([entry("a", 0, { description: "Text", url: "https://example.com/a.png", ally: true, antagonist: true })])
+    const { container } = renderNpcs(
+      [entry("a", 0, { description: "Text", url: "https://example.com/a.png", ally: true, antagonist: true })],
+      { sessions: [session("1", { npcIds: ["a"] }), session("2", { npcIds: ["a"] })] },
+    )
 
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)

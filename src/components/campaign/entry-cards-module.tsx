@@ -8,9 +8,12 @@ import Plus from "lucide-solid/icons/plus"
 import Trash2 from "lucide-solid/icons/trash-2"
 import UsersRound from "lucide-solid/icons/users-round"
 
+import { useCampaignSessions } from "@/hooks/use-campaign-sessions"
+import { anchorHref, entryAnchor, sessionAnchor } from "@/lib/campaign-anchors"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { nextOrder, sortedEntries, type CampaignEntry, type CampaignEntryKind } from "@/lib/campaign-types"
 import { useReadOnly } from "@/lib/read-only-context"
+import { isSessionTagKind, sessionsTagging } from "@/lib/session-tags"
 import { cn, INLINE_LINK_TARGET, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -42,9 +45,6 @@ export const ENTRY_KINDS: Record<CampaignEntryKind, EntryKindConfig> = {
   locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", showsImage: true, marksAllegiance: false, empty: "No locations added yet." },
   groups: { title: "Groups", singular: "Group", icon: Flag, urlLabel: "URL", linkText: "Open link", showsImage: true, marksAllegiance: false, empty: "No groups added yet." },
 }
-
-/** The id of an entry's card, for links to it from elsewhere on the page (session notes' tags). */
-export const entryAnchor = (kind: CampaignEntryKind, id: string) => `${kind}-${id}`
 
 /** Adding and editing a kind's entries, with the form to do it in, which the caller places. */
 export function useEntryEditor(kind: () => CampaignEntryKind) {
@@ -83,10 +83,20 @@ export function useEntryEditor(kind: () => CampaignEntryKind) {
   }
 }
 
+/** A session an entry is tagged in. */
+export interface EntrySessionLink {
+  title: string
+  /** null: no tab shows the session notes */
+  href: string | null
+}
+
 interface EntryCardProps {
   kind: CampaignEntryKind
   entry: CampaignEntry
-  /** Starts the card's hooks: `<hook>-card-<id>`, `<hook>-image-<id>`, `<hook>-link-<id>`, `<hook>-ally-<id>`, `<hook>-antagonist-<id>`. */
+  /**
+   * Starts the card's hooks: `<hook>-card-<id>`, `<hook>-image-<id>`, `<hook>-link-<id>`, `<hook>-ally-<id>`,
+   * `<hook>-antagonist-<id>`, `<hook>-sessions-<id>`.
+   */
   hook: string
   /** For links to the card. Only the kind's own module gives one, so that it is unique on the page. */
   id?: string
@@ -96,6 +106,8 @@ interface EntryCardProps {
   actions?: JSX.Element
   /** The image fills a strip on the left, as on the Home page's campaign cards, rather than spanning the top. */
   horizontal?: boolean
+  /** The sessions it is tagged in, listed at the foot of the card. */
+  sessions?: EntrySessionLink[]
 }
 
 /** A link, NPC, location or group: its image, title, allegiance, description and link. */
@@ -166,6 +178,24 @@ export function EntryCard(props: EntryCardProps) {
             {ENTRY_KINDS[props.kind].linkText}
           </ExternalLink>
         </Show>
+        <Show when={props.sessions != null && props.sessions.length > 0}>
+          {/* Padding, not margin, which the card's space-y would override. The links' hit targets reach up behind
+              the title, so their text sits just under it */}
+          <div data-test={`${props.hook}-sessions-${props.entry.id}`} class="pt-2">
+            <p class="text-xs font-medium">Sessions</p>
+            <ul class="-mt-2 flex flex-wrap gap-x-3 text-sm">
+              <For each={props.sessions}>
+                {(session) => (
+                  <li class={INLINE_LINK_TARGET}>
+                    <Show when={session.href} fallback={session.title}>
+                      {(href) => <A href={href()} class={cn(INLINE_LINK_TARGET, "text-primary underline underline-offset-4 hover:no-underline")}>{session.title}</A>}
+                    </Show>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </div>
+        </Show>
       </div>
     </article>
   )
@@ -173,12 +203,21 @@ export function EntryCard(props: EntryCardProps) {
 
 /** The campaign's links, NPCs, locations or groups, as cards. */
 export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
-  const { update } = useCampaign()
+  const { campaignId, update, pagePath } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
   const config = () => ENTRY_KINDS[props.kind]
   const entries = () => sortedEntries(campaign()[props.kind])
   const editor = useEntryEditor(() => props.kind)
+  const sessions = useCampaignSessions(() => (isSessionTagKind(props.kind) ? campaignId() : null))
+  const sessionLinks = (id: string): EntrySessionLink[] => {
+    const kind = props.kind
+    if (!isSessionTagKind(kind)) return []
+    return sessionsTagging(sessions(), kind, id).map((session) => ({
+      title: session.title || "Untitled session",
+      href: anchorHref(pagePath(), campaign(), "session-notes", sessionAnchor(session.id)),
+    }))
+  }
 
   const remove = (entry: CampaignEntry) => void update([{ path: [props.kind, entry.id], remove: true }])
 
@@ -208,6 +247,7 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
                 entry={entry}
                 hook={props.kind}
                 id={entryAnchor(props.kind, entry.id)}
+                sessions={sessionLinks(entry.id)}
                 actions={
                   <Show when={!isReadOnly()}>
                     <Tooltip content={`Edit ${config().singular}`}>
