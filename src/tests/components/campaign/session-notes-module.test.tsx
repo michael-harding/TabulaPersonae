@@ -51,6 +51,7 @@ function renderNotes(sessions: CampaignSession[], options: { readOnly?: boolean 
 }
 
 const open = (id: string) => fireEvent.click(screen.getByTestId(`session-toggle-${id}`))
+const switchMode = (id: string) => fireEvent.click(screen.getByTestId(`session-mode-toggle-${id}`))
 
 describe("SessionNotesModule", () => {
   beforeEach(() => {
@@ -87,6 +88,58 @@ describe("SessionNotesModule", () => {
     renderNotes([session("1")])
 
     expect(screen.getByTestId("session-body-input-1")).toBeVisible()
+  })
+
+  it("opens notes already written to read, formatted", () => {
+    renderNotes([session("1", { body: "Met **Sildar**" })])
+    open("1")
+
+    expect(screen.getByTestId("session-notes-view-1").querySelector("strong")).toHaveTextContent("Sildar")
+    expect(screen.queryByTestId("session-body-input-1")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("session-title-input-1")).not.toBeInTheDocument()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveAccessibleName("Edit notes")
+  })
+
+  it("opens a session with no notes yet, as a new one is, to write in", () => {
+    renderNotes([session("1")])
+    open("1")
+
+    expect(screen.getByTestId("session-body-input-1")).toBeVisible()
+    expect(screen.queryByTestId("session-notes-view-1")).not.toBeInTheDocument()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveAccessibleName("Read notes")
+  })
+
+  it("puts the switch on the notes label's line", () => {
+    renderNotes([session("1")])
+    open("1")
+
+    expect(screen.getByText("Notes", { selector: "label" }).parentElement).toContainElement(screen.getByTestId("session-mode-toggle-1"))
+  })
+
+  it("switches between reading and editing, showing what was typed and keeping focus on the switch", () => {
+    renderNotes([session("1")])
+    open("1")
+    setMarkdown(screen.getByTestId("session-body-input-1"), "Met **Sildar**")
+
+    switchMode("1")
+
+    expect(screen.queryByTestId("session-body-input-1")).not.toBeInTheDocument()
+    expect(screen.getByTestId("session-notes-view-1").querySelector("strong")).toHaveTextContent("Sildar")
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveFocus()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveAccessibleName("Edit notes")
+
+    switchMode("1")
+
+    expect(markdownOf(screen.getByTestId("session-body-input-1"))).toBe("Met **Sildar**")
+    expect(screen.getByTestId("session-title-input-1")).toBeVisible()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveFocus()
+  })
+
+  it("has no switch when read-only", () => {
+    renderNotes([session("1", { body: "Met Sildar" })], { readOnly: true })
+    open("1")
+
+    expect(screen.queryByTestId("session-mode-toggle-1")).not.toBeInTheDocument()
   })
 
   it("saves the notes once typing pauses", async () => {
@@ -154,6 +207,7 @@ describe("SessionNotesModule", () => {
     vi.mocked(saveSession).mockResolvedValueOnce(false)
     const { receive } = renderNotes([session("1", { body: "Old" })])
     open("1")
+    switchMode("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
     setMarkdown(body, "Met Sildar")
@@ -187,6 +241,9 @@ describe("SessionNotesModule", () => {
   it("shows another player's change", () => {
     const { receive } = renderNotes([session("1", { body: "Old" })])
     open("1")
+    switchMode("1")
+    // Switching leaves focus on the switch, inside the session, where another player's change would wait
+    screen.getByTestId("session-mode-toggle-1").blur()
 
     receive([session("1", { body: "From Bo" })])
 
@@ -196,6 +253,7 @@ describe("SessionNotesModule", () => {
   it("keeps what the player is typing, and says another player changed it too", () => {
     const { receive } = renderNotes([session("1", { body: "Old" })])
     open("1")
+    switchMode("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
     setMarkdown(body, "Mine")
@@ -229,6 +287,7 @@ describe("SessionNotesModule", () => {
     const { receive } = renderNotes([session("1", { body: "Goblin ambush" }), session("2")])
     fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
     open("1")
+    switchMode("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
     setMarkdown(body, "Ambush")
@@ -243,6 +302,7 @@ describe("SessionNotesModule", () => {
     const { receive } = renderNotes([session("1", { body: "Goblin ambush" })])
     fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
     open("1")
+    switchMode("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
     receive([session("1", { body: "Ambush" })])
@@ -297,7 +357,7 @@ describe("SessionNotesModule", () => {
       setHash("#session-notes-2")
 
       expect(screen.getByTestId("session-search")).toHaveValue("")
-      expect(screen.getByTestId("session-body-input-2")).toBeVisible()
+      expect(screen.getByTestId("session-notes-view-2")).toBeVisible()
     })
 
     it("leaves the sessions alone for a link to anything else", () => {
@@ -476,8 +536,12 @@ describe("SessionNotesModule", () => {
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = renderNotes([session("1", { npcIds: ["gundren"], groupIds: ["zhentarim"] }), session("2")])
+    const { container } = renderNotes([
+      session("1", { npcIds: ["gundren"], groupIds: ["zhentarim"] }),
+      session("2", { body: "Met **Sildar**" }),
+    ])
     open("1")
+    open("2")
 
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)

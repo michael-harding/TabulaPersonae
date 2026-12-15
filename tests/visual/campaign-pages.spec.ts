@@ -21,7 +21,7 @@ test.describe("Campaign pages", () => {
   const seeded: Record<string, string> = {
     "campaign": "npcs-card-gundren",
     "players": "campaign-character-card-linked",
-    "session-notes": "session-body-input-s1",
+    "session-notes": "session-notes-view-s1",
     "inventory": "equipment-item-name-tent",
   }
   for (const tab of CAMPAIGN_TABS) {

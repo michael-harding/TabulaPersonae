@@ -1,4 +1,4 @@
-import { For, Suspense, createSignal, lazy, type Component } from "solid-js"
+import { For, Show, Suspense, children, createSignal, lazy, type Component, type JSX } from "solid-js"
 import Bold from "lucide-solid/icons/bold"
 import Heading from "lucide-solid/icons/heading"
 import Image from "lucide-solid/icons/image"
@@ -60,6 +60,8 @@ interface MarkdownEditorProps {
   /** How many lines of text it is tall enough for while empty. */
   rows?: number
   class?: string
+  /** A control for the whole field, such as switching to reading it, shown at the end of the label's line. */
+  labelAction?: JSX.Element
   "data-test": string
 }
 
@@ -86,11 +88,21 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
     buttons[next].focus()
   }
 
+  const labelAction = children(() => props.labelAction)
+  const label = () => (
+    <Label id={labelId()} onClick={() => editor()?.focus()}>
+      {props.label}
+    </Label>
+  )
+
   return (
     <div data-sem="markdown-editor" data-test={props["data-test"]} class={cn("space-y-1", props.class)}>
-      <Label id={labelId()} onClick={() => editor()?.focus()}>
-        {props.label}
-      </Label>
+      <Show when={labelAction()} fallback={label()}>
+        <div class="flex items-center justify-between gap-2">
+          {label()}
+          {labelAction()}
+        </div>
+      </Show>
       <div
         data-test={`${props["data-test"]}-control`}
         class="rounded-md border border-input bg-background text-base ring-offset-background has-[.cm-content:focus-visible]:ring-2 has-[.cm-content:focus-visible]:ring-ring has-[.cm-content:focus-visible]:ring-offset-2 md:text-sm"

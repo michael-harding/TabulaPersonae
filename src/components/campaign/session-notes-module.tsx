@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, Show, untrack } from "solid-js"
 import { useLocation } from "@solidjs/router"
+import BookOpenText from "lucide-solid/icons/book-open-text"
 import NotebookPen from "lucide-solid/icons/notebook-pen"
 import Pencil from "lucide-solid/icons/pencil"
 import Plus from "lucide-solid/icons/plus"
@@ -61,6 +62,27 @@ export function today(): string {
 function formatDate(date: string): string {
   const parsed = new Date(`${date}T00:00`)
   return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+}
+
+/** Switches a session's notes between reading them and editing them. */
+function NotesModeToggle(props: { sessionId: string; editing: boolean; ref: (element: HTMLButtonElement) => void; onClick: () => void }) {
+  const text = () => (props.editing ? "Read notes" : "Edit notes")
+  return (
+    <Tooltip content={text()}>
+      <Button
+        ref={props.ref}
+        data-test={`session-mode-toggle-${props.sessionId}`}
+        variant="ghost"
+        size="bareIcon"
+        aria-label={text()}
+        onClick={() => props.onClick()}
+      >
+        <Show when={props.editing} fallback={<NotebookPen class="h-4 w-4" aria-hidden="true" />}>
+          <BookOpenText class="h-4 w-4" aria-hidden="true" />
+        </Show>
+      </Button>
+    </Tooltip>
+  )
 }
 
 const textOf = (session: CampaignSession): SessionText => ({ title: session.title, date: session.date, body: session.body })
@@ -180,6 +202,17 @@ function SessionItem(props: {
   // What this device last wrote, so that its own writes coming back aren't taken for another player's
   let lastSaved = untrack(draft)
   let focused = false
+  // Notes already written open to read; empty ones, as every new session's are, open to write in
+  const [editing, setEditing] = createSignal(untrack(() => props.session.body) === "")
+  let modeToggle: HTMLButtonElement | undefined
+  const toggleMode = () => {
+    setEditing((prev) => !prev)
+    // Each mode has its own button, so the one clicked is gone and focus would fall back to the page
+    modeToggle?.focus()
+  }
+  const modeToggleButton = () => (
+    <NotesModeToggle sessionId={props.session.id} editing={editing()} ref={(element) => (modeToggle = element)} onClick={toggleMode} />
+  )
 
   const autosave = useAutosave({
     save: async () => {
@@ -215,6 +248,12 @@ function SessionItem(props: {
     setDraft((prev) => ({ ...prev, [field]: value }))
     autosave.schedule()
   }
+
+  const renderedNotes = () => (
+    <Show when={draft().body} fallback={<p class="text-sm text-muted-foreground">No notes yet.</p>}>
+      <MarkdownContent text={draft().body} centered />
+    </Show>
+  )
 
   const fieldId = (field: string) => `session-${field}-${props.session.id}`
   // Read-only, a session that tags nothing has no second column, so its notes take the whole width
@@ -257,14 +296,17 @@ function SessionItem(props: {
           >
             <div class={cn("grid gap-4", twoColumns() && "lg:grid-cols-2 lg:gap-6")}>
               <div class="min-w-0 space-y-4">
-                <Show
-                  when={!isReadOnly()}
-                  fallback={
-                    <Show when={draft().body} fallback={<p class="text-sm text-muted-foreground">No notes yet.</p>}>
-                      <MarkdownContent text={draft().body} centered />
-                    </Show>
-                  }
-                >
+                <Show when={isReadOnly()}>{renderedNotes()}</Show>
+                <Show when={!isReadOnly() && !editing()}>
+                  <div data-test={`session-notes-view-${props.session.id}`} class="space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="text-sm font-medium leading-none">Notes</p>
+                      {modeToggleButton()}
+                    </div>
+                    {renderedNotes()}
+                  </div>
+                </Show>
+                <Show when={!isReadOnly() && editing()}>
                   <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
                     <div class="space-y-1">
                       <Label for={fieldId("title")}>Title</Label>
@@ -283,6 +325,7 @@ function SessionItem(props: {
                     value={draft().body}
                     onValueChange={(value) => edit("body", value)}
                     placeholder="What happened, who the party met, what's next..."
+                    labelAction={modeToggleButton()}
                   />
                 </Show>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
