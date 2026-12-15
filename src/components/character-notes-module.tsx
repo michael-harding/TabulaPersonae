@@ -80,6 +80,7 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
     label: string
     fallback: string
     minHeightClass: "min-h-[60px]" | "min-h-[100px]"
+    twoColumns?: boolean
   }
 
   const PERSONALITY_FIELDS: MarkdownField[] = [
@@ -89,7 +90,7 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
     { field: "flaws", label: "Flaws", fallback: "No flaws defined yet.", minHeightClass: "min-h-[60px]" },
   ]
   const APPEARANCE_FIELD: MarkdownField = { field: "appearance", label: "Appearance", fallback: "No appearance description yet.", minHeightClass: "min-h-[60px]" }
-  const BACKSTORY_FIELD: MarkdownField = { field: "backstory", label: "Backstory", fallback: "No backstory written yet.", minHeightClass: "min-h-[100px]" }
+  const BACKSTORY_FIELD: MarkdownField = { field: "backstory", label: "Backstory", fallback: "No backstory written yet.", minHeightClass: "min-h-[100px]", twoColumns: true }
   const EDITION_2014_FIELDS: MarkdownField[] = [
     { field: "alliesAndOrganizations", label: "Allies & Organizations", fallback: "No allies or organizations listed yet.", minHeightClass: "min-h-[60px]" },
     { field: "treasure", label: "Treasure", fallback: "No treasure listed yet.", minHeightClass: "min-h-[60px]" },
@@ -101,7 +102,7 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
       <h2 class="font-semibold mb-2 text-sm text-muted-foreground">{f.label}</h2>
       <div class={`rounded-lg p-3 ${f.minHeightClass}`}>
         <Show when={current()[f.field]} fallback={<p class="text-sm text-muted-foreground">{f.fallback}</p>}>
-          <MarkdownContent text={current()[f.field] as string} />
+          <MarkdownContent text={current()[f.field] as string} centered twoColumns={f.twoColumns} />
         </Show>
       </div>
     </div>

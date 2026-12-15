@@ -270,7 +270,7 @@ function SessionItem(props: {
                   when={!isReadOnly()}
                   fallback={
                     <Show when={draft().body} fallback={<p class="text-sm text-muted-foreground">No notes yet.</p>}>
-                      <MarkdownContent text={draft().body} />
+                      <MarkdownContent text={draft().body} centered />
                     </Show>
                   }
                 >

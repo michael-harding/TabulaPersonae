@@ -61,7 +61,7 @@ export function CampaignSettingModule() {
         when={edit.isEditing()}
         fallback={
           <Show when={edit.merged().setting} fallback={<p class="text-sm text-muted-foreground">No setting written yet.</p>}>
-            <MarkdownContent text={edit.merged().setting} />
+            <MarkdownContent text={edit.merged().setting} centered />
           </Show>
         }
       >
