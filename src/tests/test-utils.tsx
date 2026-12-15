@@ -107,7 +107,9 @@ export function withSpellSlots(character: Character, slots: Partial<Record<Spell
 
 function editorView(element: HTMLElement): EditorView {
   const view = EditorView.findFromDOM(element)
-  if (view == null) throw new Error("Not a MarkdownEditor, or inside one")
+  if (view == null) {
+    throw new Error("Not a MarkdownEditor, or inside one, or its editable text hasn't loaded: call preloadMarkdownEditor in a beforeAll")
+  }
   return view
 }
 

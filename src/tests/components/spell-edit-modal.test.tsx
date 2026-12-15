@@ -4,8 +4,11 @@ import { axe } from "vitest-axe"
 import { SpellEditModal, spellFromForm, spellToForm, defaultSpellForm, type SpellFormData } from "@/components/spell-edit-modal"
 import type { Spell } from "@/lib/character-types"
 import type { SpellGrantSource } from "@/lib/character-utils"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { render, screen, fireEvent, cleanup, cleanupPortals, waitFor, within, setMarkdown } from "../test-utils"
+
+beforeAll(() => preloadMarkdownEditor())
 
 function makeSpell(overrides: Partial<Spell> = {}): Spell {
   return {

@@ -6,9 +6,12 @@ import { PublicCampaignProvider } from "@/lib/campaign-context"
 import { SESSION_TITLE_MAX_LENGTH, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { createSession, deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick, markdownOf, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
+
+beforeAll(() => preloadMarkdownEditor())
 
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
   ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })

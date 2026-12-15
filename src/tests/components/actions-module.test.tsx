@@ -9,8 +9,11 @@ import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character, Spell, Feature, FeatureEffects, Equipment } from "@/lib/character-types"
 import { getSpellSlots } from "@/lib/character-utils"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { cleanup, render, screen, fireEvent, within, waitFor, cleanupPortals, finishClosing, finishModalClosing, withSpellSlots, markdownOf, setMarkdown } from "../test-utils"
+
+beforeAll(() => preloadMarkdownEditor())
 
 function makeCharacter(overrides: Partial<Character> = {}): Character {
   return { ...createDefaultCharacter(), ...overrides }

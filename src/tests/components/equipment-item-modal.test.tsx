@@ -5,8 +5,11 @@ import { createStore } from "solid-js/store"
 
 import { EquipmentItemModal, hasOtherModifierFields } from "@/components/equipment-item-modal"
 import type { Equipment, ItemModifiers, Spell } from "@/lib/character-types"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { render, screen, fireEvent, waitFor, within, cleanupPortals, markdownOf, setMarkdown } from "../test-utils"
+
+beforeAll(() => preloadMarkdownEditor())
 
 function makeItem(overrides: Partial<Equipment> = {}): Equipment {
   return {

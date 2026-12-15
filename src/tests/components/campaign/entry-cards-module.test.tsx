@@ -3,9 +3,12 @@ import { axe } from "vitest-axe"
 import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
 import type { CampaignEntry, CampaignEntryKind } from "@/lib/campaign-types"
 import { updateCampaign } from "@/network/campaign-storage"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { screen, fireEvent, within, cleanupPortals, confirmClick, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
+
+beforeAll(() => preloadMarkdownEditor())
 
 const entry = (id: string, order: number, overrides: Partial<CampaignEntry> = {}): CampaignEntry =>
   ({ id, order, title: `NPC ${id}`, description: "", url: "", ...overrides })

@@ -1,8 +1,4 @@
-import { For, createEffect, createSignal, on, onCleanup, onMount, type Component } from "solid-js"
-import { Annotation, EditorState, Prec, Transaction, type StateCommand } from "@codemirror/state"
-import { EditorView, keymap, placeholder as placeholderExtension } from "@codemirror/view"
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
-import { markdownKeymap, markdownLanguage, pasteURLAsLink } from "@codemirror/lang-markdown"
+import { For, Suspense, createSignal, lazy, type Component } from "solid-js"
 import Bold from "lucide-solid/icons/bold"
 import Heading from "lucide-solid/icons/heading"
 import Image from "lucide-solid/icons/image"
@@ -16,68 +12,43 @@ import TextQuote from "lucide-solid/icons/text-quote"
 
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import type { FormatName, MarkdownEditorHandle } from "@/components/ui/markdown-editor-surface"
 import { Tooltip } from "@/components/ui/tooltip"
-import {
-  cycleHeading,
-  insertImage,
-  insertLink,
-  insertTable,
-  toggleBold,
-  toggleBulletList,
-  toggleItalic,
-  toggleNumberedList,
-  toggleQuote,
-  toggleStrikethrough,
-} from "@/lib/markdown-formatting"
-import { livePreview } from "@/lib/markdown-live-preview"
 import { cn } from "@/lib/utils"
+
+// CodeMirror and the Markdown parser more than double the size of the bundle that holds the sheet's
+// modules, and are needed only once a field is edited
+const MarkdownEditorSurface = lazy(() => import("@/components/ui/markdown-editor-surface"))
+
+/** Loads the editable part ahead of time; once it has loaded, every MarkdownEditor shows it straight away. */
+export const preloadMarkdownEditor = () => MarkdownEditorSurface.preload()
 
 interface FormatAction {
   name: string
-  hook: string
+  format: FormatName
   icon: Component<{ class?: string; "aria-hidden"?: "true" }>
-  run: StateCommand
   /** The letter that runs it with Ctrl, or Cmd on Apple devices. */
   key?: string
 }
 
 const ACTIONS: FormatAction[] = [
-  { name: "Heading", hook: "heading", icon: Heading, run: cycleHeading },
-  { name: "Bold", hook: "bold", icon: Bold, run: toggleBold, key: "B" },
-  { name: "Italic", hook: "italic", icon: Italic, run: toggleItalic, key: "I" },
-  { name: "Strikethrough", hook: "strikethrough", icon: Strikethrough, run: toggleStrikethrough },
-  { name: "Bulleted list", hook: "bulleted-list", icon: List, run: toggleBulletList },
-  { name: "Numbered list", hook: "numbered-list", icon: ListOrdered, run: toggleNumberedList },
-  { name: "Quote", hook: "quote", icon: TextQuote, run: toggleQuote },
-  { name: "Link", hook: "link", icon: Link, run: insertLink, key: "K" },
-  { name: "Image", hook: "image", icon: Image, run: insertImage },
-  { name: "Table", hook: "table", icon: Table, run: insertTable },
+  { name: "Heading", format: "heading", icon: Heading },
+  { name: "Bold", format: "bold", icon: Bold, key: "B" },
+  { name: "Italic", format: "italic", icon: Italic, key: "I" },
+  { name: "Strikethrough", format: "strikethrough", icon: Strikethrough },
+  { name: "Bulleted list", format: "bulleted-list", icon: List },
+  { name: "Numbered list", format: "numbered-list", icon: ListOrdered },
+  { name: "Quote", format: "quote", icon: TextQuote },
+  { name: "Link", format: "link", icon: Link, key: "K" },
+  { name: "Image", format: "image", icon: Image },
+  { name: "Table", format: "table", icon: Table },
 ]
+
+const SHORTCUTS = ACTIONS.flatMap(({ key, format }) => (key == null ? [] : [{ key, format }]))
 
 const isApple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
 const shortcutText = (key: string) => (isApple ? `⌘${key}` : `Ctrl+${key}`)
 const ariaShortcut = (key: string) => (isApple ? `Meta+${key}` : `Control+${key}`)
-
-// Above the default keymap, which takes Mod-i to select the enclosing syntax
-const shortcuts = Prec.high(
-  keymap.of(ACTIONS.flatMap((action) => (action.key == null ? [] : [{ key: `Mod-${action.key.toLowerCase()}`, run: action.run }])))
-)
-
-const theme = EditorView.theme({
-  // The box around the editor draws the focus ring
-  "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "inherit", lineHeight: "inherit" },
-  ".cm-content": {
-    padding: "0.5rem 0.75rem",
-    minHeight: "calc(var(--markdown-editor-rows) * 1lh + 1rem)",
-    caretColor: "currentColor",
-  },
-  ".cm-line": { padding: "0" },
-  ".cm-placeholder": { color: "var(--muted-foreground)" },
-})
-
-// Marks a change that came in through the value prop, so it isn't reported back as the player's
-const fromProps = Annotation.define<true>()
 
 interface MarkdownEditorProps {
   /** Given to the editable text, which the toolbar controls. */
@@ -99,79 +70,11 @@ interface MarkdownEditorProps {
  */
 export function MarkdownEditor(props: MarkdownEditorProps) {
   const labelId = () => `${props.id}-label`
-  let box!: HTMLDivElement
-  let view!: EditorView
+  const [editor, setEditor] = createSignal<MarkdownEditorHandle>()
+
   const buttons: HTMLButtonElement[] = []
   // The one toolbar button reached by Tab; the arrow keys move between them
   const [focusIndex, setFocusIndex] = createSignal(0)
-  // CodeMirror calls back from outside Solid's tracking, so it is handed the latest handler rather than props
-  let reportChange: (value: string) => void = () => {}
-  createEffect(() => (reportChange = props.onValueChange))
-
-  onMount(() => {
-    const placeholder = (
-      <span data-test={`${props["data-test"]}-placeholder`} class="text-muted-foreground">
-        {props.placeholder}
-      </span>
-    ) as HTMLElement
-    view = new EditorView({
-      parent: box,
-      state: EditorState.create({
-        doc: props.value,
-        extensions: [
-          history(),
-          shortcuts,
-          keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
-          markdownLanguage.extension,
-          livePreview,
-          pasteURLAsLink,
-          EditorView.lineWrapping,
-          props.placeholder == null ? [] : placeholderExtension(placeholder),
-          theme,
-          EditorView.contentAttributes.of({
-            id: props.id,
-            "aria-labelledby": labelId(),
-            // CodeMirror turns these off, being made for code; these fields are prose
-            spellcheck: "true",
-            autocorrect: "on",
-            autocapitalize: "sentences",
-          }),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged && !update.transactions.some((transaction) => transaction.annotation(fromProps))) {
-              reportChange(update.state.doc.toString())
-            }
-          }),
-        ],
-      }),
-    })
-    onCleanup(() => view.destroy())
-  })
-
-  // Only the part that differs is replaced, so the caret stays where it was when another player's change
-  // comes in
-  createEffect(
-    on(
-      () => props.value,
-      (value) => {
-        const current = view.state.doc.toString()
-        if (value === current) return
-        let start = 0
-        while (start < value.length && start < current.length && value[start] === current[start]) start++
-        let end = 0
-        while (end < value.length - start && end < current.length - start && value[value.length - 1 - end] === current[current.length - 1 - end]) end++
-        view.dispatch({
-          changes: { from: start, to: current.length - end, insert: value.slice(start, value.length - end) },
-          annotations: [fromProps.of(true), Transaction.addToHistory.of(false)],
-        })
-      },
-      { defer: true }
-    )
-  )
-
-  const apply = (command: StateCommand) => {
-    command(view)
-    view.focus()
-  }
 
   const moveFocus = (event: KeyboardEvent) => {
     const last = ACTIONS.length - 1
@@ -185,11 +88,10 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
 
   return (
     <div data-sem="markdown-editor" data-test={props["data-test"]} class={cn("space-y-1", props.class)}>
-      <Label id={labelId()} onClick={() => view.focus()}>
+      <Label id={labelId()} onClick={() => editor()?.focus()}>
         {props.label}
       </Label>
       <div
-        ref={box}
         data-test={`${props["data-test"]}-control`}
         class="rounded-md border border-input bg-background text-base ring-offset-background has-[.cm-content:focus-visible]:ring-2 has-[.cm-content:focus-visible]:ring-ring has-[.cm-content:focus-visible]:ring-offset-2 md:text-sm"
         style={{ "--markdown-editor-rows": String(props.rows ?? 3) }}
@@ -206,7 +108,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
               <Tooltip content={action.key == null ? action.name : `${action.name} (${shortcutText(action.key)})`}>
                 <Button
                   ref={(element) => (buttons[index()] = element)}
-                  data-test={`${props["data-test"]}-${action.hook}`}
+                  data-test={`${props["data-test"]}-${action.format}`}
                   variant="ghost"
                   size="bareIcon"
                   aria-label={action.name}
@@ -215,7 +117,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
                   // Keeps the text's selection and focus, so the format applies to what the player selected
                   onMouseDown={(event) => event.preventDefault()}
                   onFocus={() => setFocusIndex(index())}
-                  onClick={() => apply(action.run)}
+                  onClick={() => editor()?.format(action.format)}
                 >
                   <action.icon class="h-4 w-4" aria-hidden="true" />
                 </Button>
@@ -223,6 +125,22 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
             )}
           </For>
         </div>
+        <Suspense
+          fallback={
+            <div class="min-h-[calc(var(--markdown-editor-rows)*1lh+1rem)] whitespace-pre-wrap break-words px-3 py-2">{props.value}</div>
+          }
+        >
+          <MarkdownEditorSurface
+            id={props.id}
+            labelId={labelId()}
+            value={props.value}
+            onValueChange={props.onValueChange}
+            placeholder={props.placeholder}
+            data-test={props["data-test"]}
+            shortcuts={SHORTCUTS}
+            onReady={setEditor}
+          />
+        </Suspense>
       </div>
     </div>
   )

@@ -2,9 +2,20 @@ import { createSignal } from "solid-js"
 import { EditorView } from "@codemirror/view"
 import { axe } from "vitest-axe"
 
-import { MarkdownEditor } from "@/components/ui/markdown-editor"
+import { MarkdownEditor, preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { cleanup, cleanupPortals, fireEvent, markdownOf, render, screen, setMarkdown } from "../../test-utils"
+
+// Holds back the editable part, which loads only once, until the test of its loading state is done
+const surface = vi.hoisted(() => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  return { held, release }
+})
+vi.mock("@/components/ui/markdown-editor-surface", async (importOriginal) => {
+  await surface.held
+  return importOriginal()
+})
 
 function renderEditor(props: { value?: string; placeholder?: string; onValueChange?: (value: string) => void } = {}) {
   const onValueChange = props.onValueChange ?? vi.fn()
@@ -31,7 +42,38 @@ function focusAt(textbox: HTMLElement, position: number) {
   setSelection(textbox, position)
 }
 
+describe("MarkdownEditor while CodeMirror loads", () => {
+  afterEach(() => {
+    cleanup()
+    cleanupPortals()
+  })
+
+  it("shows its label, toolbar and text, then the editable text with the latest value", async () => {
+    const [value, setValue] = createSignal("Raised by **wolves**")
+    render(() => <MarkdownEditor id="backstory" label="Backstory" data-test="backstory" value={value()} onValueChange={vi.fn()} />)
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(screen.getByText("Backstory")).toBeInTheDocument()
+    expect(screen.getByRole("toolbar", { name: "Backstory formatting" })).toBeInTheDocument()
+    expect(screen.getByTestId("backstory-control")).toHaveTextContent("Raised by **wolves**")
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }))
+    setValue("Raised by **bears**")
+    expect(screen.getByTestId("backstory-control")).toHaveTextContent("Raised by **bears**")
+
+    surface.release()
+    const textbox = await screen.findByRole("textbox", { name: "Backstory" })
+
+    expect(markdownOf(textbox)).toBe("Raised by **bears**")
+    expect(screen.getByTestId("backstory-control")).not.toHaveTextContent("Raised by **bears**")
+  })
+})
+
 describe("MarkdownEditor", () => {
+  beforeAll(async () => {
+    surface.release()
+    await preloadMarkdownEditor()
+  })
+
   afterEach(() => {
     cleanup()
     cleanupPortals()

@@ -6,8 +6,11 @@ import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character } from "@/lib/character-types"
 import { createUnsavedChangesGuard, UnsavedChangesProvider, type UnsavedChangesGuard } from "@/lib/unsaved-changes-context"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { cleanup, cleanupPortals, finishModalClosing, render, screen, fireEvent, waitFor, setMarkdown } from "../test-utils"
+
+beforeAll(() => preloadMarkdownEditor())
 
 const emptyCharacter = createDefaultCharacter()
 

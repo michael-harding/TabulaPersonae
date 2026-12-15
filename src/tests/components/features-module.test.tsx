@@ -6,8 +6,11 @@ import { FeaturesModule, featureFromForm, featureToForm, defaultFeatureForm } fr
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character, Feature, Spell } from "@/lib/character-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { render, screen, fireEvent, within, waitFor, cleanupPortals, confirmClick, markdownOf, setMarkdown } from "../test-utils"
+
+beforeAll(() => preloadMarkdownEditor())
 
 // Opens a ChipListEditor's "+ Add" menu and picks one option (the menu renders in a portal).
 async function pickFromAddMenu(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement, option: string) {

@@ -2,9 +2,12 @@ import { axe } from "vitest-axe"
 
 import { CampaignSettingModule } from "@/components/campaign/campaign-setting-module"
 import { updateCampaign } from "@/network/campaign-storage"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { screen, fireEvent, waitFor, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
+
+beforeAll(() => preloadMarkdownEditor())
 
 const renderModule = (overrides: Parameters<typeof testCampaign>[0] = {}, options: { readOnly?: boolean } = {}) =>
   renderCampaignModule(() => <CampaignSettingModule />, testCampaign(overrides), options)
