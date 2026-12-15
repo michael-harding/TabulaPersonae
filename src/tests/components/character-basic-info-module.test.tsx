@@ -13,6 +13,7 @@ const emptyCharacter = createDefaultCharacter()
 const populatedCharacter = {
   ...emptyCharacter,
   name: "Aragorn",
+  pronouns: "he/him",
   level: 10,
   race: "Human",
   class: "Ranger",
@@ -38,6 +39,7 @@ describe("CharacterBasicInfoModule", () => {
     it("shows populated character values", () => {
       render(() => <CharacterBasicInfoModule character={populatedCharacter} onUpdate={vi.fn()} />)
       expect(screen.getByText("Aragorn")).toBeInTheDocument()
+      expect(screen.getByTestId("pronouns-value")).toHaveTextContent("he/him")
       expect(screen.getByText("Human")).toBeInTheDocument()
       expect(screen.getByText("Ranger")).toBeInTheDocument()
       expect(screen.getByText("Outlander")).toBeInTheDocument()
@@ -53,6 +55,11 @@ describe("CharacterBasicInfoModule", () => {
     it("shows 'Not specified' for unset optional fields", () => {
       render(() => <CharacterBasicInfoModule character={emptyCharacter} onUpdate={vi.fn()} />)
       expect(screen.getAllByText("Not specified").length).toBeGreaterThan(0)
+    })
+
+    it("shows 'Not specified' for a character saved before pronouns existed", () => {
+      render(() => <CharacterBasicInfoModule character={{ ...populatedCharacter, pronouns: undefined }} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("pronouns-value")).toHaveTextContent("Not specified")
     })
 
   })
@@ -88,6 +95,15 @@ describe("CharacterBasicInfoModule", () => {
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({ name: "Legolas" })
       )
+    })
+
+    it("calls onUpdate with updated pronouns on save", () => {
+      const onUpdate = vi.fn()
+      render(() => <CharacterBasicInfoModule character={emptyCharacter} onUpdate={onUpdate} />)
+      clickEditButton()
+      fireEvent.input(screen.getByLabelText("Pronouns"), { target: { value: "she/her" } })
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ pronouns: "she/her" }))
     })
 
     it("calls onUpdate with updated level on save", () => {

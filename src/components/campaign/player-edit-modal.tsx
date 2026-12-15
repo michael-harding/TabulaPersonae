@@ -3,7 +3,7 @@ import { createStore } from "solid-js/store"
 import Plus from "lucide-solid/icons/plus"
 import X from "lucide-solid/icons/x"
 
-import { requiredText, useFormValidation, type ValidationIssue } from "@/hooks/use-form-validation"
+import { requiredText, tooLong, useFormValidation, type ValidationIssue } from "@/hooks/use-form-validation"
 import {
   CONTACT_LABEL_MAX_LENGTH,
   CONTACT_VALUE_MAX_LENGTH,
@@ -37,10 +37,6 @@ interface ContactRow extends PlayerContact {
 const labelFieldId = (row: ContactRow) => `campaign-player-contact-${row.key}-label`
 const valueFieldId = (row: ContactRow) => `campaign-player-contact-${row.key}-value`
 const blank = (row: PlayerContact) => row.label.trim() === "" && row.value.trim() === ""
-
-function tooLong(fieldId: string, label: string, value: string, max: number): ValidationIssue | undefined {
-  return value.trim().length > max ? { fieldId, message: `${label} must be ${max} characters or fewer` } : undefined
-}
 
 function contactIssues(row: ContactRow, index: number): (ValidationIssue | undefined)[] {
   if (blank(row)) return []

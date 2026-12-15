@@ -331,6 +331,7 @@ export type PortraitShape = "round" | "square"
 export interface Character {
   id: string
   name: string
+  pronouns?: string
   race: string
   class: string
   level: number

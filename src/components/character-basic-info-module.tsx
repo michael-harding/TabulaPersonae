@@ -43,6 +43,7 @@ const ALIGNMENTS = [
 
 const toDraft = (c: Character) => ({
   name: c.name || "",
+  pronouns: c.pronouns || "",
   level: c.level,
   race: c.race || "",
   class: c.class || "",
@@ -109,6 +110,10 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
                 <Input id="name" value={edit.draft().name} onInput={(e) => updateField("name", e.currentTarget.value)} placeholder="Enter character name" />
               </div>
               <div>
+                <Label for="pronouns">Pronouns</Label>
+                <Input id="pronouns" data-test="pronouns-input" value={edit.draft().pronouns} onInput={(e) => updateField("pronouns", e.currentTarget.value)} placeholder="Enter pronouns" />
+              </div>
+              <div>
                 <Label for="level">Level</Label>
                 <NumericInput id="level" min={1} max={MAX_CHARACTER_LEVEL} value={edit.draft().level || 1} onChange={(v) => updateField("level", v)} />
               </div>
@@ -147,6 +152,7 @@ export function CharacterBasicInfoModule(props: CharacterBasicInfoModuleProps) {
           <>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div><Label class="text-sm font-medium text-muted-foreground">Name</Label><p class="text-lg font-semibold">{props.character.name || "Unnamed Character"}</p></div>
+              <div><Label class="text-sm font-medium text-muted-foreground">Pronouns</Label><p data-test="pronouns-value" class="text-lg">{props.character.pronouns || "Not specified"}</p></div>
               <div><Label class="text-sm font-medium text-muted-foreground">Level</Label><p class="text-lg font-semibold">{props.character.level}</p></div>
               <div><Label class="text-sm font-medium text-muted-foreground">{raceLabel()}</Label><p class="text-lg">{props.character.race || "Not specified"}</p></div>
               <div>

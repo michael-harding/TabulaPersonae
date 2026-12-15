@@ -8,7 +8,7 @@ import Swords from "lucide-solid/icons/swords"
 import { useMyCharacters } from "@/hooks/use-my-characters"
 import { useAuth } from "@/lib/auth-context"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
-import { CAMPAIGN_MAX_CHARACTERS, createCampaignCharacter, nextOrder, sortedEntries, type CampaignCharacter } from "@/lib/campaign-types"
+import { CAMPAIGN_MAX_CHARACTERS, createCampaignCharacter, nextOrder, sortedEntries, type Campaign, type CampaignCharacter } from "@/lib/campaign-types"
 import { publicSheetPath } from "@/lib/module-registry"
 import { useReadOnly } from "@/lib/read-only-context"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
@@ -30,8 +30,13 @@ function sheetLinks(card: CampaignCharacter): { sheet: string; backstory: string
 }
 
 function classLine(card: CampaignCharacter): string {
-  const className = [card.className, card.subclass && `(${card.subclass})`].filter(Boolean).join(" ")
+  const className = [card.species, card.className, card.subclass && `(${card.subclass})`].filter(Boolean).join(" ")
   return [className, card.level != null && `Level ${card.level}`, card.background].filter(Boolean).join(" · ")
+}
+
+/** A linked card is played by the member who added it; one typed in by hand names its own player. */
+function playerName(card: CampaignCharacter, members: Campaign["members"]): string {
+  return card.characterId == null ? card.playerName : members[card.userId]?.displayName ?? ""
 }
 
 function CharacterCard(props: { card: CampaignCharacter; playerName: string; onEdit: () => void; onDelete: () => void }) {
@@ -53,8 +58,15 @@ function CharacterCard(props: { card: CampaignCharacter; playerName: string; onE
       <div class="min-w-0 flex-1 space-y-1">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <Show when={props.card.characterName}>
-              <h2 data-test={`campaign-character-name-${props.card.id}`} class="font-semibold">{props.card.characterName}</h2>
+            <Show when={props.card.characterName || props.card.pronouns}>
+              <div class="flex flex-wrap items-baseline gap-x-2">
+                <Show when={props.card.characterName}>
+                  <h2 data-test={`campaign-character-name-${props.card.id}`} class="font-semibold">{props.card.characterName}</h2>
+                </Show>
+                <Show when={props.card.pronouns}>
+                  <span data-test={`campaign-character-pronouns-${props.card.id}`} class="text-sm text-muted-foreground">({props.card.pronouns})</span>
+                </Show>
+              </div>
             </Show>
             <Show when={props.playerName}>
               {/* A smaller heading than the character's, under it */}
@@ -170,7 +182,7 @@ export function CharactersModule() {
             {(card) => (
               <CharacterCard
                 card={card}
-                playerName={campaign().members[card.userId]?.displayName ?? ""}
+                playerName={playerName(card, campaign().members)}
                 onEdit={() => openEdit(card)}
                 onDelete={() => void update([{ path: ["characters", card.id], remove: true }])}
               />

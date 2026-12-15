@@ -135,18 +135,21 @@ describe("invite expiry", () => {
 
 describe("characterSnapshot", () => {
   it("copies what a card shows of the character", () => {
-    const character = { ...createDefaultCharacter(), name: "Tordek", class: "Fighter", subclass: "Champion", level: 5, background: "Soldier", portraitUrl: "https://images.example.com/t.png", isPublic: true }
+    const character = {
+      ...createDefaultCharacter(), name: "Tordek", pronouns: "he/him", race: "Dwarf", class: "Fighter", subclass: "Champion", level: 5,
+      background: "Soldier", portraitUrl: "https://images.example.com/t.png", isPublic: true,
+    }
 
     expect(characterSnapshot(character)).toEqual({
-      characterName: "Tordek", className: "Fighter", subclass: "Champion", level: 5, background: "Soldier",
-      portraitUrl: "https://images.example.com/t.png", characterIsPublic: true,
+      characterName: "Tordek", pronouns: "he/him", species: "Dwarf", className: "Fighter", subclass: "Champion", level: 5,
+      background: "Soldier", portraitUrl: "https://images.example.com/t.png", characterIsPublic: true,
     })
   })
 
   it("fills in fields an older character lacks", () => {
-    const older = { ...createDefaultCharacter(), subclass: undefined, portraitUrl: undefined, isPublic: undefined }
+    const older = { ...createDefaultCharacter(), pronouns: undefined, subclass: undefined, portraitUrl: undefined, isPublic: undefined }
 
-    expect(characterSnapshot(older)).toMatchObject({ subclass: "", portraitUrl: "", characterIsPublic: false })
+    expect(characterSnapshot(older)).toMatchObject({ pronouns: "", subclass: "", portraitUrl: "", characterIsPublic: false })
   })
 })
 
@@ -156,6 +159,13 @@ describe("staleSnapshotFields", () => {
     const card = createCampaignCharacter(0, "u1", { ...characterSnapshot({ ...character, level: 5 }), characterId: character.id })
 
     expect(staleSnapshotFields(card, character)).toEqual({ level: 6 })
+  })
+
+  it("brings the species and pronouns up to date", () => {
+    const character = { ...createDefaultCharacter(), race: "Elf", pronouns: "they/them" }
+    const card = createCampaignCharacter(0, "u1", { ...characterSnapshot({ ...character, race: "", pronouns: undefined }), characterId: character.id })
+
+    expect(staleSnapshotFields(card, character)).toEqual({ species: "Elf", pronouns: "they/them" })
   })
 })
 
@@ -311,10 +321,21 @@ describe("parseCampaign", () => {
       userId: "u1",
       characterId: "ch1",
       characterName: "Tordek",
+      playerName: "",
+      pronouns: "",
+      species: "",
       className: "",
       level: null,
       characterIsPublic: true,
     })
+  })
+
+  it("reads a typed-in card's player, pronouns and species", () => {
+    const campaign = parseCampaign("c1", stored({
+      characters: { p1: { userId: "u1", playerName: "Dee", characterName: "Cy", pronouns: "she/her", species: "Elf" } },
+    }))
+
+    expect(campaign?.characters.p1).toMatchObject({ playerName: "Dee", pronouns: "she/her", species: "Elf" })
   })
 
   it("reads a card with no character as unlinked", () => {
@@ -393,11 +414,12 @@ describe("publicCampaignData", () => {
     expect(parsePublicCampaign("c1", JSON.parse(data))?.players).toEqual({})
   })
 
-  it("leaves out whose each character card is", () => {
-    const data = publicCampaignData(campaign)
+  it("leaves out whose each character card is, and who plays it", () => {
+    const data = publicCampaignData({ ...campaign, characters: { [card.id]: { ...card, playerName: "Dee" } } })
 
     expect(data.characters[card.id]).toMatchObject({ characterName: "Mira" })
     expect(data.characters[card.id]).not.toHaveProperty("userId")
+    expect(data.characters[card.id]).not.toHaveProperty("playerName")
   })
 
   it("reads back as the campaign's content, with nobody in it", () => {

@@ -120,15 +120,20 @@ export interface CampaignEntry extends Ordered {
 export type CampaignEntryKind = 'links' | 'npcs' | 'locations' | 'groups'
 
 /**
- * A character card, belonging to the member who added it, whose name in the campaign it shows as the player's. One
- * linked to a character shows a copy of that character's details, refreshed by the character's owner: other members
- * can't read a private character.
+ * A character card, belonging to the member who added it. One linked to a character shows that member's name in the
+ * campaign as the player's, and a copy of the character's details, refreshed by the character's owner: other members
+ * can't read a private character. One typed in by hand shows its own player name, since its player may have no
+ * account.
  */
 export interface CampaignCharacter extends Ordered {
   userId: string
   // null: the card isn't linked to a character
   characterId: string | null
+  /** Only for a card typed in by hand. Never in the public copy, which names no players. */
+  playerName: string
   characterName: string
+  pronouns: string
+  species: string
   className: string
   subclass: string
   // null: no level given
@@ -236,7 +241,10 @@ export function createCampaignCharacter(
     order,
     userId,
     characterId: null,
+    playerName: '',
     characterName: '',
+    pronouns: '',
+    species: '',
     className: '',
     subclass: '',
     level: null,
@@ -293,16 +301,18 @@ export function parseInviteLink(raw: string): { campaignId: string; token: strin
 /** What a card linked to a character shows of it. */
 export type CharacterSnapshot = Pick<
   CampaignCharacter,
-  'characterName' | 'className' | 'subclass' | 'level' | 'background' | 'portraitUrl' | 'characterIsPublic'
+  'characterName' | 'pronouns' | 'species' | 'className' | 'subclass' | 'level' | 'background' | 'portraitUrl' | 'characterIsPublic'
 >
 
 export const CHARACTER_SNAPSHOT_FIELDS = [
-  'characterName', 'className', 'subclass', 'level', 'background', 'portraitUrl', 'characterIsPublic',
+  'characterName', 'pronouns', 'species', 'className', 'subclass', 'level', 'background', 'portraitUrl', 'characterIsPublic',
 ] as const satisfies readonly (keyof CharacterSnapshot)[]
 
 export function characterSnapshot(character: Character): CharacterSnapshot {
   return {
     characterName: character.name,
+    pronouns: character.pronouns ?? '',
+    species: character.race,
     className: character.class,
     subclass: character.subclass ?? '',
     level: character.level,
@@ -405,7 +415,10 @@ function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {
     order: numberOrNull(raw.order) ?? 0,
     userId: text(raw.userId),
     characterId: typeof raw.characterId === 'string' ? raw.characterId : null,
+    playerName: text(raw.playerName),
     characterName: text(raw.characterName),
+    pronouns: text(raw.pronouns),
+    species: text(raw.species),
     className: text(raw.className),
     subclass: text(raw.subclass),
     level: numberOrNull(raw.level),
@@ -508,15 +521,24 @@ export const PUBLIC_CAMPAIGN_FIELDS = [
   'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative',
 ] as const satisfies readonly (keyof Campaign)[]
 
-/** A card in a public copy: without the account of the member who added it. */
-export type PublicCampaignCharacter = Omit<CampaignCharacter, 'userId'>
+/** The fields of a card left out of the public copy: whose it is, and who plays it. */
+export const PRIVATE_CARD_FIELDS = ['userId', 'playerName'] as const satisfies readonly (keyof CampaignCharacter)[]
+
+const PRIVATE_CARD_FIELD_SET: ReadonlySet<string> = new Set(PRIVATE_CARD_FIELDS)
+
+export function isPrivateCardField(field: string): boolean {
+  return PRIVATE_CARD_FIELD_SET.has(field)
+}
+
+/** A card in a public copy. */
+export type PublicCampaignCharacter = Omit<CampaignCharacter, (typeof PRIVATE_CARD_FIELDS)[number]>
 
 export type PublicCampaignData = Omit<Pick<Campaign, (typeof PUBLIC_CAMPAIGN_FIELDS)[number]>, 'characters'> & {
   characters: Record<string, PublicCampaignCharacter>
 }
 
 export function publicCampaignCharacter(card: CampaignCharacter): PublicCampaignCharacter {
-  return Object.fromEntries(Object.entries(card).filter(([field]) => field !== 'userId')) as PublicCampaignCharacter
+  return Object.fromEntries(Object.entries(card).filter(([field]) => !isPrivateCardField(field))) as PublicCampaignCharacter
 }
 
 export function publicCampaignData(campaign: Campaign): PublicCampaignData {

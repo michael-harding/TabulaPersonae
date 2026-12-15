@@ -22,6 +22,7 @@ import {
 
 import {
   inviteExpired,
+  isPrivateCardField,
   millis,
   parseCampaign,
   parseCampaignSession,
@@ -222,12 +223,12 @@ const PUBLIC_FIELDS: ReadonlySet<string> = new Set(PUBLIC_CAMPAIGN_FIELDS)
 
 const publicCard = (value: CampaignValue) => publicCampaignCharacter(value as CampaignCharacter)
 
-/** The same change to the public copy, which holds neither the membership nor whose each character card is. */
+/** The same change to the public copy, which holds neither the membership nor who each character card belongs to or is played by. */
 export function publicCopyChanges(change: CampaignChange): CampaignChange[] {
   const [field, cardId, cardField] = change.path
   if (!PUBLIC_FIELDS.has(field)) return []
   if (field !== 'characters') return [change]
-  if (cardField === 'userId') return []
+  if (cardField != null && isPrivateCardField(cardField)) return []
   if (cardField != null || !('value' in change) || change.value == null || typeof change.value !== 'object') return [change]
   const value = cardId == null
     ? Object.fromEntries(Object.entries(change.value).map(([id, card]) => [id, publicCard(card as CampaignValue)]))
