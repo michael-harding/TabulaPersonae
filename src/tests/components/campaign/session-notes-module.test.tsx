@@ -7,7 +7,7 @@ import { SESSION_TITLE_MAX_LENGTH, type CampaignEntry, type CampaignSession } fr
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { createSession, deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
 
-import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
+import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick, markdownOf, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
@@ -75,7 +75,7 @@ describe("SessionNotesModule", () => {
     renderNotes([session("1")])
     open("1")
 
-    fireEvent.input(screen.getByTestId("session-body-input-1"), { target: { value: "Met Sildar" } })
+    setMarkdown(screen.getByTestId("session-body-input-1"), "Met Sildar")
     expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Unsaved changes")
     expect(saveSession).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1500)
@@ -90,7 +90,7 @@ describe("SessionNotesModule", () => {
     const body = screen.getByTestId("session-body-input-1")
 
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    setMarkdown(body, "Met Sildar")
     fireEvent.focusOut(body)
 
     await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ body: "Met Sildar" })))
@@ -123,17 +123,17 @@ describe("SessionNotesModule", () => {
     open("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    setMarkdown(body, "Met Sildar")
     fireEvent.focusOut(body)
     await waitFor(() => expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Couldn't save these notes"))
 
     // The player's own tag: the saved notes are still the old ones
     receive([session("1", { body: "Old", npcIds: ["gundren"] })])
-    expect(body).toHaveValue("Met Sildar")
+    expect(markdownOf(body)).toBe("Met Sildar")
     expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
 
     receive([session("1", { body: "From Bo", npcIds: ["gundren"] })])
-    expect(body).toHaveValue("Met Sildar")
+    expect(markdownOf(body)).toBe("Met Sildar")
     expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
   })
 
@@ -144,7 +144,7 @@ describe("SessionNotesModule", () => {
     const body = screen.getByTestId("session-body-input-1")
 
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    setMarkdown(body, "Met Sildar")
     fireEvent.focusOut(body)
 
     await waitFor(() => expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Couldn't save these notes"))
@@ -157,7 +157,7 @@ describe("SessionNotesModule", () => {
 
     receive([session("1", { body: "From Bo" })])
 
-    expect(screen.getByTestId("session-body-input-1")).toHaveValue("From Bo")
+    expect(markdownOf(screen.getByTestId("session-body-input-1"))).toBe("From Bo")
   })
 
   it("keeps what the player is typing, and says another player changed it too", () => {
@@ -165,12 +165,12 @@ describe("SessionNotesModule", () => {
     open("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Mine" } })
+    setMarkdown(body, "Mine")
 
     receive([session("1", { body: "From Bo" })])
 
     expect(screen.getByTestId("session-body-input-1")).toBe(body)
-    expect(body).toHaveValue("Mine")
+    expect(markdownOf(body)).toBe("Mine")
     expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
   })
 
@@ -198,7 +198,7 @@ describe("SessionNotesModule", () => {
     open("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Ambush" } })
+    setMarkdown(body, "Ambush")
 
     receive([session("1", { body: "Ambush" }), session("2")])
 

@@ -4,7 +4,7 @@ import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
 import type { CampaignEntry, CampaignEntryKind } from "@/lib/campaign-types"
 import { updateCampaign } from "@/network/campaign-storage"
 
-import { screen, fireEvent, within, cleanupPortals, confirmClick } from "../../test-utils"
+import { screen, fireEvent, within, cleanupPortals, confirmClick, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 const entry = (id: string, order: number, overrides: Partial<CampaignEntry> = {}): CampaignEntry =>
@@ -139,7 +139,7 @@ describe("EntryCardsModule", () => {
 
     fireEvent.click(screen.getByTestId("npcs-edit-a"))
     expect(screen.getByTestId("entry-title-input")).toHaveValue("Gundren")
-    fireEvent.input(screen.getByTestId("entry-description-input"), { target: { value: "Missing" } })
+    setMarkdown(screen.getByTestId("entry-description-input"), "Missing")
     fireEvent.click(screen.getByTestId("entry-form-submit"))
 
     expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0, { title: "Gundren" }), description: "Missing" } }], { isPublic: false })

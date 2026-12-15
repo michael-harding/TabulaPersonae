@@ -21,7 +21,7 @@ import { finishAnimations, test, expect } from "./test"
 // element or a group), while a real control inside a tooltip is still audited.
 
 const INTERACTIVE = [
-  "button", "a[href]", "input:not([type=hidden])", "select", "textarea", "summary",
+  "button", "a[href]", "input:not([type=hidden])", "select", "textarea", "[role=textbox]", "summary",
   "[role=button]", "[role=tab]", "[role=checkbox]", "[role=switch]", "[role=combobox]",
   "[role=menuitem]", "[role=menuitemcheckbox]", "[role=menuitemradio]", "[role=option]", "[role=radio]", "[role=link]",
   // Kobalte's Checkbox keeps its real <input> visually hidden; the clickable thing is the root,

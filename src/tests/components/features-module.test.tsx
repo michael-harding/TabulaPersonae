@@ -7,7 +7,7 @@ import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character, Feature, Spell } from "@/lib/character-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 
-import { render, screen, fireEvent, within, waitFor, cleanupPortals, confirmClick } from "../test-utils"
+import { render, screen, fireEvent, within, waitFor, cleanupPortals, confirmClick, markdownOf, setMarkdown } from "../test-utils"
 
 // Opens a ChipListEditor's "+ Add" menu and picks one option (the menu renders in a portal).
 async function pickFromAddMenu(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement, option: string) {
@@ -272,8 +272,8 @@ describe("FeaturesModule", () => {
       fireEvent.click(screen.getByRole("button", { name: /add feat/i }))
       const modal = screen.getByRole("dialog")
       fireEvent.input(within(modal).getByLabelText(/^name$/i), { target: { value: "Lucky" } })
-      fireEvent.input(within(modal).getByLabelText(/^highlights$/i), { target: { value: "**3** luck points" } })
-      fireEvent.input(within(modal).getByLabelText(/^description$/i), { target: { value: "Reroll a d20." } })
+      setMarkdown(within(modal).getByLabelText(/^highlights$/i), "**3** luck points")
+      setMarkdown(within(modal).getByLabelText(/^description$/i), "Reroll a d20.")
       fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
       const saved = onUpdate.mock.calls[0][0].feats.at(-1)
       expect(saved).toEqual(expect.objectContaining({
@@ -354,7 +354,7 @@ describe("FeaturesModule", () => {
       fireEvent.click(within(modal).getByRole("combobox", { name: /feature type/i }))
       fireEvent.click(within(modal).getByRole("option", { name: "Other Proficiency" }))
       fireEvent.input(within(modal).getByLabelText(/^name$/i), { target: { value: "Action Surge" } })
-      fireEvent.input(within(modal).getByLabelText(/^description$/i), { target: { value: "Extra action." } })
+      setMarkdown(within(modal).getByLabelText(/^description$/i), "Extra action.")
       fireEvent.click(within(modal).getByRole("button", { name: /save/i }))
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -501,7 +501,7 @@ describe("FeaturesModule", () => {
       fireEvent.click(screen.getByRole("button", { name: /edit backstory note/i }))
       expect(screen.getByRole("combobox", { name: /feature type/i })).toHaveTextContent("Custom")
       expect(screen.getByLabelText(/^name$/i)).toHaveValue("Backstory Note")
-      expect(screen.getByLabelText(/^description$/i)).toHaveValue("A bit of flavor text.")
+      expect(markdownOf(screen.getByLabelText(/^description$/i))).toBe("A bit of flavor text.")
     })
 
     it("pre-fills the form with existing feature name", () => {
@@ -523,7 +523,7 @@ describe("FeaturesModule", () => {
         />
       ))
       fireEvent.click(screen.getByRole("button", { name: /edit action surge/i }))
-      expect(screen.getByLabelText(/^description$/i)).toHaveValue("Extra action.")
+      expect(markdownOf(screen.getByLabelText(/^description$/i))).toBe("Extra action.")
     })
 
     it("calls onUpdate with updated name on save", () => {
@@ -840,7 +840,7 @@ describe("FeaturesModule", () => {
       const onUpdate = vi.fn()
       render(() => <FeaturesModule character={makeCharacter()} onUpdate={onUpdate} />)
       const modal = openActionForm()
-      fireEvent.input(within(modal).getByLabelText("Highlights"), { target: { value: "Cone of *fire*" } })
+      setMarkdown(within(modal).getByLabelText("Highlights"), "Cone of *fire*")
       fireEvent.input(within(modal).getByLabelText("Damage"), { target: { value: "2d6" } })
       fireEvent.input(within(modal).getByLabelText("Gain"), { target: { value: "1d10" } })
       fireEvent.click(within(modal).getByRole("checkbox", { name: "Gain recurs each turn" }))
@@ -956,7 +956,7 @@ describe("FeaturesModule", () => {
       })] })} onUpdate={vi.fn()} />)
       fireEvent.click(screen.getByRole("button", { name: /edit action surge/i }))
       const modal = screen.getByRole("dialog")
-      expect(within(modal).getByLabelText("Highlights")).toHaveValue("Short")
+      expect(markdownOf(within(modal).getByLabelText("Highlights"))).toBe("Short")
       expect(within(modal).getByLabelText("Attack Bonus")).toHaveValue(5)
       expect(within(modal).getByLabelText("Damage")).toHaveValue("1d6")
       expect(within(modal).getByLabelText("Damage Type")).toHaveValue("Fire")

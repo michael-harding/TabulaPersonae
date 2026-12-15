@@ -5,7 +5,7 @@ import { SpellEditModal, spellFromForm, spellToForm, defaultSpellForm, type Spel
 import type { Spell } from "@/lib/character-types"
 import type { SpellGrantSource } from "@/lib/character-utils"
 
-import { render, screen, fireEvent, cleanup, cleanupPortals, waitFor, within } from "../test-utils"
+import { render, screen, fireEvent, cleanup, cleanupPortals, waitFor, within, setMarkdown } from "../test-utils"
 
 function makeSpell(overrides: Partial<Spell> = {}): Spell {
   return {
@@ -156,7 +156,7 @@ describe("SpellEditModal", () => {
     const onSave = vi.fn()
     render(() => <SpellEditModal open spell={makeSpell({ id: "s1" })} grantSources={[]} onSave={onSave} onCancel={vi.fn()} />)
     expect(screen.getByRole("heading", { name: "Edit Spell" })).toBeInTheDocument()
-    fireEvent.input(screen.getByLabelText("Highlights"), { target: { value: "Ranged spell attack" } })
+    setMarkdown(screen.getByLabelText("Highlights"), "Ranged spell attack")
     fireEvent.input(screen.getByLabelText("Damage"), { target: { value: "1d10" } })
     fireEvent.click(screen.getByRole("checkbox", { name: "Damage recurs each turn" }))
     fireEvent.click(screen.getByTestId("spell-form-submit"))

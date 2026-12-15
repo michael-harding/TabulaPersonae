@@ -10,7 +10,7 @@ import type { Character, Spell, Feature, FeatureEffects, Equipment } from "@/lib
 import { getSpellSlots } from "@/lib/character-utils"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 
-import { cleanup, render, screen, fireEvent, within, waitFor, cleanupPortals, finishClosing, finishModalClosing, withSpellSlots } from "../test-utils"
+import { cleanup, render, screen, fireEvent, within, waitFor, cleanupPortals, finishClosing, finishModalClosing, withSpellSlots, markdownOf, setMarkdown } from "../test-utils"
 
 function makeCharacter(overrides: Partial<Character> = {}): Character {
   return { ...createDefaultCharacter(), ...overrides }
@@ -1555,8 +1555,8 @@ describe("ActionsModule", () => {
       const spell = makeSpell({ name: "Fire Bolt", highlights: "Old" })
       render(() => <ActionsModule character={makeCharacter({ spells: [spell] })} onUpdate={onUpdate} />)
       const modal = await openEditFor("Fire Bolt", "Edit Spell")
-      expect(within(modal).getByLabelText("Highlights")).toHaveValue("Old")
-      fireEvent.input(within(modal).getByLabelText("Highlights"), { target: { value: "New" } })
+      expect(markdownOf(within(modal).getByLabelText("Highlights"))).toBe("Old")
+      setMarkdown(within(modal).getByLabelText("Highlights"), "New")
       fireEvent.click(within(modal).getByTestId("spell-form-submit"))
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ spells: [expect.objectContaining({ id: "sp-1", highlights: "New" })] }))
     })

@@ -176,12 +176,12 @@ test.describe("Campaigns", () => {
     await openCampaign(page, id, "session-notes")
 
     await page.locator('[data-test="session-add"]').click()
-    const body = page.locator('[data-test^="session-body-input-"]')
+    const body = page.locator('[data-test^="session-body-input-"]').getByRole("textbox")
     await body.fill("The party met Sildar on the road.")
     await expect(page.locator('[data-test^="session-save-status-"]')).toHaveText("Saved")
 
     await reload(page)
-    await expect(page.locator('[data-test^="session-body-input-"]')).toHaveValue("The party met Sildar on the road.")
+    await expect(page.locator('[data-test^="session-body-input-"]').getByRole("textbox")).toHaveText("The party met Sildar on the road.")
   })
 
   test("offline, the campaign can't be edited until the connection is back", async ({ page, context }, testInfo) => {
