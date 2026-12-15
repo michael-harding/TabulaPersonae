@@ -1,5 +1,5 @@
 > **Document Authority**: This document is the authoritative accessibility standard for this repository. It supplements `CONSTITUTION.md` §9; where the two conflict, `CONSTITUTION.md` rules.
-> **Last updated:** 2026-11-12
+> **Last updated:** 2026-12-15
 
 ---
 
@@ -140,6 +140,7 @@ This document governs all accessibility requirements for this repository. It exp
 - Appropriate `autocomplete` attribute values must be used on personal data fields (name, email, address, telephone, etc.).
 - When a form is submitted with validation errors, an error summary must appear at the top of the form, announced via `role="alert"`, and receive focus.
 - Forms must meet the required-field and error rules above through the shared form validation components, not per-form code: `useFormValidation` (`src/hooks/use-form-validation.ts`) for the checks and their state, and `RequiredLegend`, `FormErrorSummary` and `FieldError` (`src/components/ui/form-validation.tsx`) with a `required` `Label` for the UI. The submit button stays enabled; a failed submit shows the errors rather than doing nothing.
+- Exception: the Delete Account modal (`src/components/delete-account-section.tsx`) keeps its submit button disabled until DELETE is typed, because deleting an account cannot be undone. A visible hint beside the field, linked to the button with `aria-describedby`, says what turns the button on. Its password field still uses the shared validation. (Decided 2026-12-15.)
 
 ---
 

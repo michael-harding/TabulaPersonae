@@ -137,6 +137,20 @@ What other users may be shown about an account is kept in a Firestore `userProfi
 - **Saving needs a connection.** Profile Settings refuses to save while offline rather than queueing the write, so the user is never left waiting on a save that cannot finish. A save writes only the fields that changed.
 - **The theme is not part of the profile.** Light, Dark or System is chosen on Profile Settings too, but kept in `localStorage` on each device (`src/lib/theme.ts`), so that it works for guests and while signed out.
 
+### Deleting an account
+
+A signed-in user deletes their own account from the last section of Profile Settings (`DeleteAccountSection`). Its modal names the campaigns that will be deleted for every player, and asks for the password and for DELETE to be typed: the Delete Account button stays disabled until it is (an exception recorded in `ACCESSIBILITY.md` §11). `deleteAccount` (`src/lib/account-deletion.ts`) then:
+
+1. **Confirms the password** (`reauthenticateWithPassword`), so that a wrong one deletes nothing, and because Firebase deletes only an account that signed in moments before.
+2. **Deletes the account's data.** The campaigns are listed from the server, not the cache, so that none is missed. Those it owns are deleted for every member, with their sessions and public copies (`deleteOwnCampaign`); it leaves the others, removing its character cards (`leaveCampaign`). Then its characters go, and its profile and settings last, after the writes to the settings that leaving a campaign queues.
+3. **Clears this device**, as signing out does: the Firestore cache, then the app's `localStorage`.
+4. **Deletes the Firebase Auth account**, which signs it out and reloads the page.
+
+- **Owned campaigns go with the account.** The rules let no owner leave their campaign, and nothing hands one to another member.
+- **A failure stops it part way.** Each step reads afresh what is left, so deleting again finishes the job. Once the cache has been cleared Firestore is shut down, so after a failure the modal offers only to reload.
+- **Needs a connection.** It is refused offline rather than queued, as membership changes are.
+- **The rules needed no change.** The owner could already delete every one of these documents.
+
 ---
 
 ## 7. Testing Strategy
