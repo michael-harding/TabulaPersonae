@@ -108,6 +108,7 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
           kind={props.kind}
           entry={entry()}
           hook={hook()}
+          horizontal
           titleHref={entryHref(pagePath(), campaign(), props.kind, id)}
           actions={remove == null ? null : (
             <>

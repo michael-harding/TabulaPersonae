@@ -62,27 +62,43 @@ describe("EntryCardsModule", () => {
     expect(screen.getByTestId("npcs-link-a").tagName).toBe("SPAN")
   })
 
-  it.each(["npcs", "locations", "groups"] as const)("shows %s' URL as the card's thumbnail", (kind) => {
+  it.each(["npcs", "locations", "groups"] as const)("shows %s' URL as the card's image, full width above the title and cut off past 300px", (kind) => {
     renderKind(kind, [entry("a", 0, { url: "https://example.com/a.png" })])
 
-    expect(screen.getByTestId(`${kind}-image-a`)).toHaveAttribute("src", "https://example.com/a.png")
-    expect(screen.getByTestId(`${kind}-image-a`)).toHaveAttribute("alt", "")
+    const image = screen.getByTestId(`${kind}-image-a`)
+    expect(image).toHaveAttribute("src", "https://example.com/a.png")
+    expect(image).toHaveAttribute("alt", "")
+    expect(image).toHaveClass("w-full", "max-h-[300px]", "object-cover", "object-top")
+    expect(screen.getByTestId(`${kind}-card-a`).firstElementChild).toBe(image)
   })
 
-  it("shows no thumbnail for a link", () => {
+  it.each(["npcs", "locations", "groups"] as const)("lays %s out in up to three columns", (kind) => {
+    renderKind(kind, [entry("a", 0)])
+
+    expect(screen.getByTestId(`${kind}-list`)).toHaveClass("grid", "sm:grid-cols-2", "lg:grid-cols-3")
+  })
+
+  it("lists links in one column", () => {
+    renderKind("links", [entry("a", 0)])
+
+    expect(screen.getByTestId("links-list")).not.toHaveClass("sm:grid-cols-2")
+    expect(screen.getByTestId("links-list")).not.toHaveClass("lg:grid-cols-3")
+  })
+
+  it("shows no image for a link", () => {
     renderKind("links", [entry("a", 0, { url: "https://example.com/a.png" })])
 
     expect(screen.queryByTestId("links-image-a")).not.toBeInTheDocument()
   })
 
-  it("shows no thumbnail without an https URL", () => {
+  it("shows no image without an https URL", () => {
     renderNpcs([entry("a", 0), entry("b", 1, { url: "http://example.com/b.png" })])
 
     expect(screen.queryByTestId("npcs-image-a")).not.toBeInTheDocument()
     expect(screen.queryByTestId("npcs-image-b")).not.toBeInTheDocument()
   })
 
-  it("drops a thumbnail that fails to load, keeping the link", () => {
+  it("drops an image that fails to load, keeping the link", () => {
     renderNpcs([entry("a", 0, { url: "https://example.com/gundren" })])
 
     fireEvent.error(screen.getByTestId("npcs-image-a"))

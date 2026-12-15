@@ -19,7 +19,7 @@ const session = (id: string, overrides: Partial<CampaignSession> = {}): Campaign
 const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "", ally: false, antagonist: false })
 
 const campaign = testCampaign({
-  npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar") },
+  npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar"), halia: { ...npc("halia", "Halia"), url: "https://example.com/halia.png" } },
   locations: { phandalin: npc("phandalin", "Phandalin") },
   groups: { zhentarim: npc("zhentarim", "Zhentarim"), harpers: npc("harpers", "Harpers") },
 })
@@ -267,6 +267,28 @@ describe("SessionNotesModule", () => {
     expect(screen.getByTestId("session-npcs-1-card-gundren")).toHaveTextContent("About Gundren.")
     expect(screen.getByTestId("session-locations-1-card-phandalin")).toHaveTextContent("About Phandalin.")
     expect(screen.getByTestId("session-groups-1-card-zhentarim")).toHaveTextContent("About Zhentarim.")
+  })
+
+  it("shows a tagged card's image as a strip on its left", () => {
+    renderNotes([session("1", { npcIds: ["halia"] })])
+    open("1")
+
+    const card = screen.getByTestId("session-npcs-1-card-halia")
+    const image = screen.getByTestId("session-npcs-1-image-halia")
+    expect(card).toHaveClass("flex")
+    expect(image).toHaveAttribute("src", "https://example.com/halia.png")
+    expect(card.firstElementChild).toContainElement(image)
+    expect(card.firstElementChild).toHaveClass("w-1/4")
+  })
+
+  it("keeps the strip for a tagged card without an image, so the titles line up", () => {
+    renderNotes([session("1", { npcIds: ["gundren"] })])
+    open("1")
+
+    const card = screen.getByTestId("session-npcs-1-card-gundren")
+    expect(screen.queryByTestId("session-npcs-1-image-gundren")).not.toBeInTheDocument()
+    expect(card.firstElementChild).toHaveClass("w-1/4")
+    expect(card.firstElementChild?.querySelector("svg")).not.toBeNull()
   })
 
   // Untagging leaves the NPC itself in place, so it needs no second click

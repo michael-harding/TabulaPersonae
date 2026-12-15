@@ -94,22 +94,50 @@ interface EntryCardProps {
   titleHref?: string | null
   /** Buttons for the card, beside its title. */
   actions?: JSX.Element
+  /** The image fills a strip on the left, as on the Home page's campaign cards, rather than spanning the top. */
+  horizontal?: boolean
 }
 
 /** A link, NPC, location or group: its image, title, allegiance, description and link. */
 export function EntryCard(props: EntryCardProps) {
   return (
-    <article data-sem="entry-card" id={props.id} data-test={`${props.hook}-card-${props.entry.id}`} class="flex scroll-mt-4 gap-3 rounded-lg border p-3">
+    <article
+      data-sem="entry-card"
+      id={props.id}
+      data-test={`${props.hook}-card-${props.entry.id}`}
+      class={cn("scroll-mt-4 rounded-lg border", props.horizontal && "flex min-h-24")}
+    >
       <Show when={ENTRY_KINDS[props.kind].showsImage}>
-        <ExternalImage
-          data-test={`${props.hook}-image-${props.entry.id}`}
-          src={props.entry.url}
-          alt=""
-          class="h-16 w-16 shrink-0 rounded-md object-cover"
-          loading="lazy"
-        />
+        <Show
+          when={props.horizontal}
+          fallback={
+            <ExternalImage
+              data-test={`${props.hook}-image-${props.entry.id}`}
+              src={props.entry.url}
+              alt=""
+              class="block max-h-[300px] w-full rounded-t-[calc(var(--radius)-1px)] object-cover object-top"
+              loading="lazy"
+            />
+          }
+        >
+          {/* The placeholder keeps the titles of cards with and without images in line */}
+          <div class="w-1/4 shrink-0 self-stretch overflow-hidden rounded-l-[calc(var(--radius)-1px)] bg-muted">
+            <ExternalImage
+              data-test={`${props.hook}-image-${props.entry.id}`}
+              src={props.entry.url}
+              alt=""
+              class="h-full w-full object-cover"
+              loading="lazy"
+              fallback={
+                <div class="flex h-full w-full items-center justify-center">
+                  {ENTRY_KINDS[props.kind].icon({ class: "h-8 w-8 text-primary", "aria-hidden": "true" })}
+                </div>
+              }
+            />
+          </div>
+        </Show>
       </Show>
-      <div class="min-w-0 flex-1 space-y-1">
+      <div class={cn("min-w-0 space-y-1 p-3", props.horizontal && "flex-1")}>
         <div class="flex items-start justify-between gap-2">
           <h2 class="font-medium">
             <Show when={props.titleHref} fallback={props.entry.title}>
@@ -170,8 +198,9 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
           </Show>
         </CardTitle>
       </CardHeader>
-      <CardContent class="space-y-2">
+      <CardContent>
         <Show when={entries().length > 0} fallback={<p class="text-sm text-muted-foreground">{config().empty}</p>}>
+          <div data-test={`${props.kind}-list`} class={cn("grid gap-2", config().showsImage && "gap-3 sm:grid-cols-2 lg:grid-cols-3")}>
           <For each={entries()}>
             {(entry) => (
               <EntryCard
@@ -209,6 +238,7 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
               />
             )}
           </For>
+          </div>
         </Show>
       </CardContent>
       {editor.modal}
