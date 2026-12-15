@@ -14,15 +14,20 @@ service cloud.firestore {
     // User profiles - what other players may be shown about an account (never its email). Only the
     // owner can read theirs: joining a campaign copies the display name into the campaign instead.
     match /userProfiles/{userId} {
+      // Every field is optional: clearing one removes it
+      function validOptionalText(data, field, maxLength) {
+        return !(field in data)
+          || (data[field] is string && data[field].trim().size() > 0 && data[field].size() <= maxLength);
+      }
+
       allow read, delete: if request.auth != null && request.auth.uid == userId;
-      // The display name is optional: clearing it removes the field
+      // The limits must match DISPLAY_NAME_MAX_LENGTH, PRONOUNS_MAX_LENGTH and DISCORD_NAME_MAX_LENGTH in
+      // src/lib/user-profile-types.ts
       allow create, update: if request.auth != null && request.auth.uid == userId
-                            && request.resource.data.keys().hasOnly(['displayName'])
-                            && (!('displayName' in request.resource.data)
-                                || (request.resource.data.displayName is string
-                                    && request.resource.data.displayName.trim().size() > 0
-                                    // Must match DISPLAY_NAME_MAX_LENGTH in src/lib/user-profile-types.ts
-                                    && request.resource.data.displayName.size() <= 40));
+                            && request.resource.data.keys().hasOnly(['displayName', 'pronouns', 'discordName'])
+                            && validOptionalText(request.resource.data, 'displayName', 40)
+                            && validOptionalText(request.resource.data, 'pronouns', 40)
+                            && validOptionalText(request.resource.data, 'discordName', 40);
     }
 
     // User settings - each user can only access their own settings document
@@ -71,6 +76,11 @@ service cloud.firestore {
           && data.invite.token is string && data.invite.token.size() >= 32 && data.invite.token.size() <= 64
           && data.invite.createdAt is timestamp
           && (!('isPublic' in data) || data.isPublic is bool);
+      }
+      // Copied from the member's profile: must match PRONOUNS_MAX_LENGTH in src/lib/user-profile-types.ts
+      function validPronouns(member) {
+        return !('pronouns' in member)
+          || (member.pronouns is string && member.pronouns.trim().size() > 0 && member.pronouns.size() <= 40);
       }
       // Must match PLAYER_MAX_CONTACTS in src/lib/campaign-types.ts
       function validContacts(member) {
@@ -151,13 +161,14 @@ service cloud.firestore {
         && membersDiff().changedKeys().size() == 0
         && validCampaign(request.resource.data);
 
-      // A member changing the name the others see for them, or how the others can reach them
+      // A member changing the name or pronouns the others see for them, or how the others can reach them
       allow update: if isMember(resource.data)
         && changedKeys().hasOnly(['members', 'updatedAt'])
         && membersDiff().affectedKeys().hasOnly([request.auth.uid])
         && request.resource.data.members[request.auth.uid].diff(resource.data.members[request.auth.uid])
-          .affectedKeys().hasOnly(['displayName', 'contacts'])
+          .affectedKeys().hasOnly(['displayName', 'pronouns', 'contacts'])
         && validDisplayName(request.resource.data.members[request.auth.uid].displayName)
+        && validPronouns(request.resource.data.members[request.auth.uid])
         && validContacts(request.resource.data.members[request.auth.uid])
         && validCampaign(request.resource.data);
 
