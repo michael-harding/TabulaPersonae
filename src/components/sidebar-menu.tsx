@@ -334,27 +334,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
             </Show>
           </nav>
 
-          <Show when={recentCharacters().length > 0}>
-            <nav aria-labelledby={recentHeadingId} class={GROUP}>
-              <h3 id={recentHeadingId} class={cn(SIDEBAR_HEADING, "px-2 py-2")}>
-                <History class="h-4 w-4 text-primary" aria-hidden="true" />
-                Recent Characters
-              </h3>
-              <For each={recentCharacters()}>
-                {(character) => (
-                  <SidebarLink
-                    href={`/character/${character.id}`}
-                    data-test={`sidebar-recent-character-${character.id}`}
-                    onFollow={() => setIsOpen(false)}
-                  >
-                    <Sword aria-hidden="true" />
-                    <span class="truncate">{character.name || "Unnamed Character"}</span>
-                  </SidebarLink>
-                )}
-              </For>
-            </nav>
-          </Show>
-
           <Show when={recentCampaigns().length > 0}>
             <nav aria-labelledby={recentCampaignsHeadingId} class={GROUP}>
               <h3 id={recentCampaignsHeadingId} class={cn(SIDEBAR_HEADING, "px-2 py-2")}>
@@ -370,6 +349,27 @@ export function SidebarMenu(props: SidebarMenuProps) {
                   >
                     <MapIcon aria-hidden="true" />
                     <span class="truncate">{campaign.name || "Unnamed Campaign"}</span>
+                  </SidebarLink>
+                )}
+              </For>
+            </nav>
+          </Show>
+
+          <Show when={recentCharacters().length > 0}>
+            <nav aria-labelledby={recentHeadingId} class={GROUP}>
+              <h3 id={recentHeadingId} class={cn(SIDEBAR_HEADING, "px-2 py-2")}>
+                <History class="h-4 w-4 text-primary" aria-hidden="true" />
+                Recent Characters
+              </h3>
+              <For each={recentCharacters()}>
+                {(character) => (
+                  <SidebarLink
+                    href={`/character/${character.id}`}
+                    data-test={`sidebar-recent-character-${character.id}`}
+                    onFollow={() => setIsOpen(false)}
+                  >
+                    <Sword aria-hidden="true" />
+                    <span class="truncate">{character.name || "Unnamed Character"}</span>
                   </SidebarLink>
                 )}
               </For>
