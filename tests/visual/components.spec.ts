@@ -18,6 +18,7 @@ test.describe("CombatStatsModule component", () => {
     await openSheet(page, testCharacter)
     const card = page.locator('[data-test="combat-stats-module"]')
     await card.getByRole("button", { name: "Edit", exact: true }).click()
+    await parkPointer(page)
     await expect(card).toHaveScreenshot("combat-stats-edit.png")
   })
 })

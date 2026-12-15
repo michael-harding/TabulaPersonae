@@ -4,6 +4,7 @@ vi.mock('firebase/firestore', () => ({
   collection: vi.fn(() => ({})),
   doc: vi.fn(() => ({})),
   query: vi.fn(() => ({})),
+  serverTimestamp: () => '__serverTimestamp__',
   where: vi.fn(() => ({})),
   orderBy: vi.fn(() => ({})),
   getDocs: vi.fn(),
@@ -66,6 +67,9 @@ import {
   subscribeToUserProfile,
   subscribeToHiddenCampaignIds,
   setCampaignHidden,
+  subscribeToCampaignOpenedTimes,
+  recordCampaignOpened,
+  forgetCampaignOpened,
   setCharacterCampaignLink,
   hasUnsyncedChanges,
   type CharacterSyncSnapshot,
@@ -862,6 +866,108 @@ describe('setCampaignHidden', () => {
 
     expect(await setCampaignHidden('camp-1', true, userId)).toBe(false)
     expect(errorSpy).toHaveBeenCalledWith('Failed to save hidden campaigns to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('subscribeToCampaignOpenedTimes', () => {
+  let deliverSnapshot: (snap: DocumentSnapshot) => void = () => {}
+  let deliverError: (error: FirestoreError) => void = () => {}
+  const unsubscribe = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOnSnapshotNoOptions.mockImplementation((_ref, onNext, onError) => {
+      deliverSnapshot = onNext
+      deliverError = onError
+      return unsubscribe
+    })
+  })
+
+  it('listens to the user\'s settings document and returns the function that stops listening', () => {
+    const stop = subscribeToCampaignOpenedTimes(userId, vi.fn())
+
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(stop).toBe(unsubscribe)
+  })
+
+  it('passes each version of the times on as it arrives, keeping only timestamps', () => {
+    const received: Record<string, number>[] = []
+    subscribeToCampaignOpenedTimes(userId, (times) => received.push(times))
+
+    deliverSnapshot(makeRawListenerSnap(true, { campaignOpenedAt: { a: Timestamp.fromMillis(5000), b: 'soon' }, tabConfig: {} }))
+    deliverSnapshot(makeRawListenerSnap(true, { tabConfig: {} }))
+    deliverSnapshot(makeRawListenerSnap(false, {}))
+
+    expect(received).toEqual([{ a: 5000 }, {}, {}])
+  })
+
+  // Until the server has answered, a server timestamp reads as null unless estimated
+  it('reads an unconfirmed time as estimated, so a campaign just opened counts at once', () => {
+    const snap = makeRawListenerSnap(true, {})
+    const data = vi.spyOn(snap, 'data')
+    subscribeToCampaignOpenedTimes(userId, vi.fn())
+
+    deliverSnapshot(snap)
+
+    expect(data).toHaveBeenCalledWith({ serverTimestamps: 'estimate' })
+  })
+
+  it('logs a failed listen', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    subscribeToCampaignOpenedTimes(userId, vi.fn())
+    // A plain object: FirestoreError's constructor is SDK-internal
+    const failure = { code: 'permission-denied', message: 'denied', name: 'FirebaseError' } as FirestoreError
+
+    deliverError(failure)
+
+    expect(errorSpy).toHaveBeenCalledWith('Failed to read opened campaigns from Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('recordCampaignOpened', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSetDoc.mockResolvedValue(undefined)
+  })
+
+  it('sets only this campaign\'s time, from the server, leaving other campaigns and settings in place', async () => {
+    expect(await recordCampaignOpened('camp-1', userId)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { campaignOpenedAt: { 'camp-1': '__serverTimestamp__' } }, { merge: true })
+  })
+
+  it('reports failure and logs when the write is rejected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('permission-denied')
+    mockSetDoc.mockRejectedValue(failure)
+
+    expect(await recordCampaignOpened('camp-1', userId)).toBe(false)
+    expect(errorSpy).toHaveBeenCalledWith('Failed to save opened campaign to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('forgetCampaignOpened', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSetDoc.mockResolvedValue(undefined)
+  })
+
+  it('removes only this campaign\'s time, leaving other campaigns and settings in place', async () => {
+    expect(await forgetCampaignOpened('camp-1', userId)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { campaignOpenedAt: { 'camp-1': '__delete__' } }, { merge: true })
+  })
+
+  it('reports failure and logs when the write is rejected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('permission-denied')
+    mockSetDoc.mockRejectedValue(failure)
+
+    expect(await forgetCampaignOpened('camp-1', userId)).toBe(false)
+    expect(errorSpy).toHaveBeenCalledWith('Failed to forget opened campaign in Firebase:', failure)
     errorSpy.mockRestore()
   })
 })

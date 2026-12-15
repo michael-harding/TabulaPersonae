@@ -6,8 +6,11 @@ import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character } from "@/lib/character-types"
 import { createUnsavedChangesGuard, UnsavedChangesProvider, type UnsavedChangesGuard } from "@/lib/unsaved-changes-context"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
-import { cleanup, cleanupPortals, finishModalClosing, render, screen, fireEvent, waitFor } from "../test-utils"
+import { cleanup, cleanupPortals, finishModalClosing, render, screen, fireEvent, waitFor, setMarkdown } from "../test-utils"
+
+beforeAll(() => preloadMarkdownEditor())
 
 const emptyCharacter = createDefaultCharacter()
 
@@ -62,21 +65,19 @@ describe("CharacterNotesModule", () => {
     it("enters edit mode when edit button is clicked", () => {
       render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
       enterEditMode()
-      expect(screen.getByLabelText(/personality traits/i)).toBeInTheDocument()
+      expect(screen.getByLabelText(/^personality traits$/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/^ideals$/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/^bonds$/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/^flaws$/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/backstory/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/additional notes/i)).toBeInTheDocument()
+      expect(screen.getByLabelText(/^backstory$/i)).toBeInTheDocument()
+      expect(screen.getByLabelText(/^additional notes$/i)).toBeInTheDocument()
     })
 
     it("calls onUpdate with updated personalityTraits on save", () => {
       const onUpdate = vi.fn()
       render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
       enterEditMode()
-      fireEvent.input(screen.getByLabelText(/personality traits/i), {
-        target: { value: "Curious and bold" },
-      })
+      setMarkdown(screen.getByLabelText(/^personality traits$/i), "Curious and bold")
       fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({ personalityTraits: "Curious and bold" })
@@ -87,15 +88,13 @@ describe("CharacterNotesModule", () => {
       ["^ideals$", "Protect the innocent"],
       ["^bonds$", "My mentor"],
       ["^flaws$", "Greedy"],
-      ["backstory", "Born in the mountains"],
-      ["additional notes", "Seek the sword"],
+      ["^backstory$", "Born in the mountains"],
+      ["^additional notes$", "Seek the sword"],
     ] as const)("saves updated field matching /%s/i", (labelPattern, value) => {
       const onUpdate = vi.fn()
       render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
       enterEditMode()
-      fireEvent.input(screen.getByLabelText(new RegExp(labelPattern, "i")), {
-        target: { value },
-      })
+      setMarkdown(screen.getByLabelText(new RegExp(labelPattern, "i")), value)
       fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
       expect(onUpdate).toHaveBeenCalledTimes(1)
     })
@@ -104,8 +103,8 @@ describe("CharacterNotesModule", () => {
       const onUpdate = vi.fn()
       render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
       enterEditMode()
-      const traitsField = screen.getByLabelText(/personality traits/i)
-      fireEvent.input(traitsField, { target: { value: "Curious and bold" } })
+      const traitsField = screen.getByLabelText(/^personality traits$/i)
+      setMarkdown(traitsField, "Curious and bold")
       fireEvent.keyDown(traitsField, { key: "s", ctrlKey: true })
       expect(onUpdate).toHaveBeenCalledWith(
         expect.objectContaining({ personalityTraits: "Curious and bold" })
@@ -117,9 +116,7 @@ describe("CharacterNotesModule", () => {
       const onUpdate = vi.fn()
       render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
       enterEditMode()
-      fireEvent.input(screen.getByLabelText(/personality traits/i), {
-        target: { value: "Sneaky" },
-      })
+      setMarkdown(screen.getByLabelText(/^personality traits$/i), "Sneaky")
       fireEvent.click(screen.getByRole("button", { name: /cancel/i }))
       expect(onUpdate).not.toHaveBeenCalled()
     })
@@ -127,9 +124,7 @@ describe("CharacterNotesModule", () => {
     it("reverts to original content after cancel", () => {
       render(() => <CharacterNotesModule character={populatedCharacter} onUpdate={vi.fn()} />)
       enterEditMode()
-      fireEvent.input(screen.getByLabelText(/personality traits/i), {
-        target: { value: "Changed text" },
-      })
+      setMarkdown(screen.getByLabelText(/^personality traits$/i), "Changed text")
       fireEvent.click(screen.getByRole("button", { name: /cancel/i }))
       expect(screen.getByText("Brave and curious")).toBeInTheDocument()
     })
@@ -186,14 +181,14 @@ describe("CharacterNotesModule", () => {
     it("shows appearance textarea in edit mode", () => {
       render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={vi.fn()} />)
       enterEditMode()
-      expect(screen.getByLabelText(/appearance/i)).toBeInTheDocument()
+      expect(screen.getByLabelText(/^appearance$/i)).toBeInTheDocument()
     })
 
     it("saves updated appearance on save", () => {
       const onUpdate = vi.fn()
       render(() => <CharacterNotesModule character={emptyCharacter} onUpdate={onUpdate} />)
       enterEditMode()
-      fireEvent.input(screen.getByLabelText(/appearance/i), { target: { value: "Short with a scar" } })
+      setMarkdown(screen.getByLabelText(/^appearance$/i), "Short with a scar")
       fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ appearance: "Short with a scar" }))
     })
@@ -275,7 +270,7 @@ describe("CharacterNotesModule", () => {
       render(() => <CharacterNotesModule character={character} onUpdate={onUpdate} />)
       enterEditMode()
       setCharacter("portraitShape", "square")
-      fireEvent.input(screen.getByLabelText(/^backstory$/i), { target: { value: "Raised by wolves" } })
+      setMarkdown(screen.getByLabelText(/^backstory$/i), "Raised by wolves")
       fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
       expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
         backstory: "Raised by wolves",
@@ -414,7 +409,7 @@ describe("CharacterNotesModule", () => {
       const onUpdate = vi.fn()
       render(() => <CharacterNotesModule character={char2014} onUpdate={onUpdate} />)
       enterEditMode()
-      fireEvent.input(screen.getByLabelText(/allies & organizations/i), { target: { value: "The Harpers" } })
+      setMarkdown(screen.getByLabelText(/^allies & organizations$/i), "The Harpers")
       fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ alliesAndOrganizations: "The Harpers" }))
     })
@@ -435,7 +430,7 @@ describe("CharacterNotesModule — changes saved elsewhere while editing", () =>
     const onUpdate = vi.fn()
     render(() => <CharacterNotesModule character={character} onUpdate={onUpdate} />)
     enterEditMode()
-    fireEvent.input(screen.getByLabelText(/^bonds$/i), { target: { value: "My mentor" } })
+    setMarkdown(screen.getByLabelText(/^bonds$/i), "My mentor")
     setCharacter("hitPoints", "current", 3)
     setCharacter("conditions", ["Prone"])
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }))

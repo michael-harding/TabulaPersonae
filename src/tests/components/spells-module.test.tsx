@@ -6,8 +6,11 @@ import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character, Spell, Equipment, Feature } from "@/lib/character-types"
 import { makeSpellcastingFeature } from "@/lib/character-utils"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { render, screen, fireEvent, within, cleanupPortals, confirmClick, expectTapTooltip, withSpellSlots } from "../test-utils"
+
+beforeAll(() => preloadMarkdownEditor())
 
 function makeSpell(overrides: Partial<Spell> = {}): Spell {
   return {

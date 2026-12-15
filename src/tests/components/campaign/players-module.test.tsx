@@ -3,11 +3,11 @@ vi.mock("@/hooks/use-toast", async () => (await import("../../mocks/toast")).toa
 import { axe } from "vitest-axe"
 
 import { PlayersModule } from "@/components/campaign/players-module"
-import { CAMPAIGN_INVITE_DAYS, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
+import { CAMPAIGN_INVITE_DAYS, CAMPAIGN_MAX_PLAYERS, PLAYER_MAX_CONTACTS, createCampaignCharacter, createCampaignPlayer, type Campaign } from "@/lib/campaign-types"
 import { removeMember, renewInvite, updateCampaign } from "@/network/campaign-storage"
 
 import { mockToast } from "../../mocks/toast"
-import { screen, within, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
+import { screen, fireEvent, within, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 const DAY = 24 * 60 * 60 * 1000
@@ -17,7 +17,7 @@ const bosCard = { ...createCampaignCharacter(0, "u2"), id: "card-bo" }
 function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
   return testCampaign({
     memberIds: ["test-user", "u2"],
-    members: { "u2": { displayName: "Bo", joinedAt: 2000 }, "test-user": { displayName: "Ann", joinedAt: 1000 } },
+    members: { "u2": { displayName: "Bo", joinedAt: 2000, contacts: [] }, "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] } },
     invite: { token: "token-1", createdAt: Date.now() - 60 * 60 * 1000 },
     characters: { [bosCard.id]: bosCard },
     ...overrides,
@@ -25,10 +25,21 @@ function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
 }
 
 /** Bo's view: the owner is u2. */
-const asPlayer = () => campaignWith({ ownerId: "u2", members: { "u2": { displayName: "Bo", joinedAt: 1000 }, "test-user": { displayName: "Ann", joinedAt: 2000 } } })
+const asPlayer = () => campaignWith({ ownerId: "u2", members: { "u2": { displayName: "Bo", joinedAt: 1000, contacts: [] }, "test-user": { displayName: "Ann", joinedAt: 2000, contacts: [] } } })
 
 const renderPlayers = (campaign = campaignWith(), options: { readOnly?: boolean } = {}) =>
   renderCampaignModule(() => <PlayersModule />, campaign, options)
+
+const cleo = { ...createCampaignPlayer(0, { name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] }), id: "pl-cleo" }
+
+const lastChanges = () => vi.mocked(updateCampaign).mock.calls.at(-1)?.[1]
+
+function typeContact(index: number, label: string, value: string) {
+  const labelInput = screen.getByTestId(`campaign-player-contact-label-${index}`)
+  fireEvent.input(labelInput, { target: { value: label } })
+  fireEvent.blur(labelInput)
+  fireEvent.input(screen.getByTestId(`campaign-player-contact-value-${index}`), { target: { value } })
+}
 
 describe("PlayersModule", () => {
   beforeEach(() => {
@@ -153,6 +164,155 @@ describe("PlayersModule", () => {
     })
   })
 
+  describe("players without an account", () => {
+    it("are listed after the members, with their contacts", () => {
+      renderPlayers(campaignWith({ players: { [cleo.id]: cleo } }))
+
+      const rows = within(screen.getByTestId("players-module")).getAllByRole("listitem")
+      expect(rows.at(-1)).toBe(screen.getByTestId("campaign-player-pl-cleo"))
+      expect(rows.at(-1)).toHaveTextContent("Cleo")
+      expect(rows.at(-1)).toHaveTextContent("No account")
+      expect(screen.getByTestId("campaign-player-contacts-pl-cleo")).toHaveTextContent("Phone555-0101")
+    })
+
+    it("can be added by any member, with contacts, leaving out blank rows", async () => {
+      renderPlayers(asPlayer())
+
+      fireEvent.click(screen.getByTestId("players-add"))
+      fireEvent.input(screen.getByTestId("campaign-player-name-input"), { target: { value: " Dev " } })
+      fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
+      typeContact(0, "Discord", " dev#42 ")
+      fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
+      fireEvent.click(screen.getByTestId("campaign-player-form-submit"))
+
+      await waitFor(() => expect(lastChanges()).toEqual([{
+        path: ["players", expect.any(String)],
+        value: { id: expect.any(String), order: 0, name: "Dev", contacts: [{ label: "Discord", value: "dev#42" }] },
+      }]))
+    })
+
+    it("neither save nor close on Enter in a field", () => {
+      renderPlayers()
+
+      fireEvent.click(screen.getByTestId("players-add"))
+      fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
+      for (const hook of ["campaign-player-name-input", "campaign-player-contact-value-0"]) {
+        expect(fireEvent.keyDown(screen.getByTestId(hook), { key: "Enter" })).toBe(false)
+      }
+
+      expect(updateCampaign).not.toHaveBeenCalled()
+      expect(screen.getByTestId("campaign-player-form-submit")).toBeInTheDocument()
+    })
+
+    it("need a name, and a label and value for each contact", () => {
+      renderPlayers()
+
+      fireEvent.click(screen.getByTestId("players-add"))
+      fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
+      fireEvent.input(screen.getByTestId("campaign-player-contact-value-0"), { target: { value: "dev#42" } })
+      fireEvent.click(screen.getByTestId("campaign-player-form-submit"))
+
+      expect(screen.getByTestId("campaign-player-name-input")).toHaveAttribute("aria-invalid", "true")
+      expect(screen.getByTestId("campaign-player-contact-label-0")).toHaveAttribute("aria-invalid", "true")
+      expect(screen.getByTestId("campaign-player-contact-value-0")).not.toHaveAttribute("aria-invalid")
+      expect(updateCampaign).not.toHaveBeenCalled()
+    })
+
+    it("are edited writing only what changed", async () => {
+      renderPlayers(campaignWith({ players: { [cleo.id]: cleo } }))
+
+      fireEvent.click(screen.getByTestId("campaign-player-edit-pl-cleo"))
+      expect(screen.getByTestId("campaign-player-contact-value-0")).toHaveValue("555-0101")
+      fireEvent.click(screen.getByTestId("campaign-player-contact-remove-0"))
+      fireEvent.click(screen.getByTestId("campaign-player-form-submit"))
+
+      await waitFor(() => expect(lastChanges()).toEqual([{ path: ["players", "pl-cleo", "contacts"], value: [] }]))
+    })
+
+    it("are deleted on a second click", () => {
+      renderPlayers(campaignWith({ players: { [cleo.id]: cleo } }))
+
+      confirmClick(screen.getByTestId("campaign-player-delete-pl-cleo"))
+
+      expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["players", "pl-cleo"], remove: true }], { isPublic: false })
+    })
+
+    it("can't be added past the limit", () => {
+      const players = Object.fromEntries(Array.from({ length: CAMPAIGN_MAX_PLAYERS }, (_, index) => {
+        const player = createCampaignPlayer(index, { name: `P${index}` })
+        return [player.id, player]
+      }))
+      renderPlayers(campaignWith({ players }))
+
+      expect(screen.getByTestId("players-add")).toBeDisabled()
+      expect(screen.getByTestId("players-full")).toBeInTheDocument()
+    })
+
+    it("have at most the contacts allowed", () => {
+      renderPlayers()
+
+      fireEvent.click(screen.getByTestId("players-add"))
+      for (let i = 0; i < PLAYER_MAX_CONTACTS; i++) fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
+
+      expect(screen.getByTestId("campaign-player-contact-add")).toBeDisabled()
+      expect(screen.getByTestId("campaign-player-contacts-full")).toBeInTheDocument()
+    })
+
+    it("can't be changed when read-only", () => {
+      renderPlayers(campaignWith({ players: { [cleo.id]: cleo } }), { readOnly: true })
+
+      expect(screen.queryByTestId("players-add")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("campaign-player-edit-pl-cleo")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("campaign-player-delete-pl-cleo")).not.toBeInTheDocument()
+    })
+  })
+
+  describe("a member's contacts", () => {
+    it("are shown under their name", () => {
+      renderPlayers(campaignWith({
+        members: {
+          "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] },
+          "u2": { displayName: "Bo", joinedAt: 2000, contacts: [{ label: "Email", value: "bo@example.com" }] },
+        },
+      }))
+
+      expect(screen.getByTestId("campaign-member-contacts-u2")).toHaveTextContent("Emailbo@example.com")
+      expect(screen.queryByTestId("campaign-member-contacts-test-user")).not.toBeInTheDocument()
+    })
+
+    it("are edited by the member alone, without a name to type", async () => {
+      renderPlayers()
+
+      expect(screen.queryByTestId("campaign-member-edit-u2")).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId("campaign-member-edit-test-user"))
+      expect(screen.queryByTestId("campaign-player-name-input")).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
+      typeContact(0, "Email", "ann@example.com")
+      fireEvent.click(screen.getByTestId("campaign-player-form-submit"))
+
+      await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith(
+        "camp-1",
+        [{ path: ["members", "test-user", "contacts"], value: [{ label: "Email", value: "ann@example.com" }] }],
+        { isPublic: false },
+      ))
+    })
+
+    it("aren't saved when unchanged", () => {
+      renderPlayers()
+
+      fireEvent.click(screen.getByTestId("campaign-member-edit-test-user"))
+      fireEvent.click(screen.getByTestId("campaign-player-form-submit"))
+
+      expect(updateCampaign).not.toHaveBeenCalled()
+    })
+
+    it("can't be edited when read-only", () => {
+      renderPlayers(campaignWith(), { readOnly: true })
+
+      expect(screen.queryByTestId("campaign-member-edit-test-user")).not.toBeInTheDocument()
+    })
+  })
+
   it("lets a player remove nobody", () => {
     renderPlayers(asPlayer())
 
@@ -160,9 +320,21 @@ describe("PlayersModule", () => {
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = renderPlayers()
+    const { container } = renderPlayers(campaignWith({ players: { [cleo.id]: cleo } }))
 
     const results = await axe(container)
+    expect(results.violations).toHaveLength(0)
+  })
+
+  it("has no accessibility violations in the player form, with its errors showing", async () => {
+    renderPlayers(campaignWith({ players: { [cleo.id]: cleo } }))
+
+    fireEvent.click(screen.getByTestId("campaign-player-edit-pl-cleo"))
+    fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
+    fireEvent.input(screen.getByTestId("campaign-player-contact-value-1"), { target: { value: "x" } })
+    fireEvent.click(screen.getByTestId("campaign-player-form-submit"))
+
+    const results = await axe(screen.getByTestId("campaign-player-edit-dialog"))
     expect(results.violations).toHaveLength(0)
   })
 })

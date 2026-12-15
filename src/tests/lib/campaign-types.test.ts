@@ -4,6 +4,7 @@ import {
   DEFAULT_CAMPAIGN_TAB_CONFIG,
   createDefaultCampaign,
   createCampaignCharacter,
+  createCampaignPlayer,
   CAMPAIGN_INVITE_DAYS,
   inviteExpired,
   inviteExpiresAt,
@@ -13,6 +14,7 @@ import {
   staleSnapshotFields,
   nextOrder,
   parseCampaign,
+  parseCampaignOpenedTimes,
   parseCampaignSession,
   parsePublicCampaign,
   PUBLIC_CAMPAIGN_FIELDS,
@@ -40,13 +42,14 @@ describe("createDefaultCampaign", () => {
 
     expect(campaign.ownerId).toBe("owner")
     expect(campaign.memberIds).toEqual(["owner"])
-    expect(campaign.members).toEqual({ owner: { displayName: "Ann", joinedAt: null } })
+    expect(campaign.members).toEqual({ owner: { displayName: "Ann", joinedAt: null, contacts: [] } })
   })
 
   it("starts with every collection empty and the default tabs", () => {
     const campaign = createDefaultCampaign("owner", "Ann")
 
     expect(campaign.characters).toEqual({})
+    expect(campaign.players).toEqual({})
     expect(campaign.npcs).toEqual({})
     expect(campaign.groups).toEqual({})
     expect(campaign.inventory.equipment).toEqual({})
@@ -132,18 +135,21 @@ describe("invite expiry", () => {
 
 describe("characterSnapshot", () => {
   it("copies what a card shows of the character", () => {
-    const character = { ...createDefaultCharacter(), name: "Tordek", class: "Fighter", subclass: "Champion", level: 5, background: "Soldier", portraitUrl: "https://images.example.com/t.png", isPublic: true }
+    const character = {
+      ...createDefaultCharacter(), name: "Tordek", pronouns: "he/him", race: "Dwarf", class: "Fighter", subclass: "Champion", level: 5,
+      background: "Soldier", portraitUrl: "https://images.example.com/t.png", isPublic: true,
+    }
 
     expect(characterSnapshot(character)).toEqual({
-      characterName: "Tordek", className: "Fighter", subclass: "Champion", level: 5, background: "Soldier",
-      portraitUrl: "https://images.example.com/t.png", characterIsPublic: true,
+      characterName: "Tordek", pronouns: "he/him", species: "Dwarf", className: "Fighter", subclass: "Champion", level: 5,
+      background: "Soldier", portraitUrl: "https://images.example.com/t.png", characterIsPublic: true,
     })
   })
 
   it("fills in fields an older character lacks", () => {
-    const older = { ...createDefaultCharacter(), subclass: undefined, portraitUrl: undefined, isPublic: undefined }
+    const older = { ...createDefaultCharacter(), pronouns: undefined, subclass: undefined, portraitUrl: undefined, isPublic: undefined }
 
-    expect(characterSnapshot(older)).toMatchObject({ subclass: "", portraitUrl: "", characterIsPublic: false })
+    expect(characterSnapshot(older)).toMatchObject({ pronouns: "", subclass: "", portraitUrl: "", characterIsPublic: false })
   })
 })
 
@@ -153,6 +159,13 @@ describe("staleSnapshotFields", () => {
     const card = createCampaignCharacter(0, "u1", { ...characterSnapshot({ ...character, level: 5 }), characterId: character.id })
 
     expect(staleSnapshotFields(card, character)).toEqual({ level: 6 })
+  })
+
+  it("brings the species and pronouns up to date", () => {
+    const character = { ...createDefaultCharacter(), race: "Elf", pronouns: "they/them" }
+    const card = createCampaignCharacter(0, "u1", { ...characterSnapshot({ ...character, race: "", pronouns: undefined }), characterId: character.id })
+
+    expect(staleSnapshotFields(card, character)).toEqual({ species: "Elf", pronouns: "they/them" })
   })
 })
 
@@ -238,7 +251,34 @@ describe("parseCampaign", () => {
   })
 
   it("reads a member's join time from the server timestamp", () => {
-    expect(parseCampaign("c1", stored())?.members.owner).toEqual({ displayName: "Ann", joinedAt: 1000 })
+    expect(parseCampaign("c1", stored())?.members.owner).toEqual({ displayName: "Ann", joinedAt: 1000, contacts: [] })
+  })
+
+  it("reads a member's contacts, dropping any that aren't objects", () => {
+    const campaign = parseCampaign("c1", stored({
+      members: { owner: { displayName: "Ann", joinedAt: null, contacts: [{ label: "Discord", value: "ann#1" }, "ann@example.com", { label: 3 }] } },
+    }))
+
+    expect(campaign?.members.owner.contacts).toEqual([{ label: "Discord", value: "ann#1" }, { label: "", value: "" }])
+  })
+
+  it("reads a player without an account, with no contacts when the list is missing or not a list", () => {
+    const campaign = parseCampaign("c1", stored({
+      players: {
+        pl1: { id: "stale", order: 2, name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] },
+        pl2: { name: "Dev", contacts: "none" },
+        pl3: "Eve",
+      },
+    }))
+
+    expect(campaign?.players).toEqual({
+      pl1: { id: "pl1", order: 2, name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] },
+      pl2: { id: "pl2", order: 0, name: "Dev", contacts: [] },
+    })
+  })
+
+  it("has no players when the campaign has none stored", () => {
+    expect(parseCampaign("c1", stored())?.players).toEqual({})
   })
 
   it("leaves the join time null before the server has set it", () => {
@@ -250,13 +290,19 @@ describe("parseCampaign", () => {
   it("takes each item's id from its key", () => {
     const campaign = parseCampaign("c1", stored({ npcs: { n1: { id: "stale", order: 3, title: "Sildar" } } }))
 
-    expect(campaign?.npcs).toEqual({ n1: { id: "n1", order: 3, title: "Sildar", description: "", url: "" } })
+    expect(campaign?.npcs).toEqual({ n1: { id: "n1", order: 3, title: "Sildar", description: "", url: "", ally: false, antagonist: false } })
+  })
+
+  it("reads an NPC's ally and antagonist marks, taking anything but true as unmarked", () => {
+    const campaign = parseCampaign("c1", stored({ npcs: { n1: { title: "Sildar", ally: true, antagonist: "yes" } } }))
+
+    expect(campaign?.npcs.n1).toMatchObject({ ally: true, antagonist: false })
   })
 
   it("reads groups as entries", () => {
     const campaign = parseCampaign("c1", stored({ groups: { g1: { order: 1, title: "Zhentarim", url: "https://example.com/z.png" } } }))
 
-    expect(campaign?.groups).toEqual({ g1: { id: "g1", order: 1, title: "Zhentarim", description: "", url: "https://example.com/z.png" } })
+    expect(campaign?.groups).toEqual({ g1: { id: "g1", order: 1, title: "Zhentarim", description: "", url: "https://example.com/z.png", ally: false, antagonist: false } })
   })
 
   it("drops an item that is not an object", () => {
@@ -275,10 +321,21 @@ describe("parseCampaign", () => {
       userId: "u1",
       characterId: "ch1",
       characterName: "Tordek",
+      playerName: "",
+      pronouns: "",
+      species: "",
       className: "",
       level: null,
       characterIsPublic: true,
     })
+  })
+
+  it("reads a typed-in card's player, pronouns and species", () => {
+    const campaign = parseCampaign("c1", stored({
+      characters: { p1: { userId: "u1", playerName: "Dee", characterName: "Cy", pronouns: "she/her", species: "Elf" } },
+    }))
+
+    expect(campaign?.characters.p1).toMatchObject({ playerName: "Dee", pronouns: "she/her", species: "Elf" })
   })
 
   it("reads a card with no character as unlinked", () => {
@@ -342,11 +399,27 @@ describe("publicCampaignData", () => {
     expect(Object.keys(publicCampaignData(campaign)).sort()).toEqual([...PUBLIC_CAMPAIGN_FIELDS].sort())
   })
 
-  it("leaves out whose each character card is", () => {
-    const data = publicCampaignData(campaign)
+  it("leaves out the players without an account, and everyone's contacts", () => {
+    const player = createCampaignPlayer(0, { name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] })
+    const withContacts = {
+      ...campaign,
+      members: { owner: { displayName: "Ann", joinedAt: 1000, contacts: [{ label: "Email", value: "ann@example.com" }] } },
+      players: { [player.id]: player },
+    }
+
+    const data = JSON.stringify(publicCampaignData(withContacts))
+
+    expect(data).not.toContain("555-0101")
+    expect(data).not.toContain("ann@example.com")
+    expect(parsePublicCampaign("c1", JSON.parse(data))?.players).toEqual({})
+  })
+
+  it("leaves out whose each character card is, and who plays it", () => {
+    const data = publicCampaignData({ ...campaign, characters: { [card.id]: { ...card, playerName: "Dee" } } })
 
     expect(data.characters[card.id]).toMatchObject({ characterName: "Mira" })
     expect(data.characters[card.id]).not.toHaveProperty("userId")
+    expect(data.characters[card.id]).not.toHaveProperty("playerName")
   })
 
   it("reads back as the campaign's content, with nobody in it", () => {
@@ -401,5 +474,22 @@ describe("parseCampaignSession", () => {
   it("leaves every field empty for data that isn't a session", () => {
     expect(parseCampaignSession("s1", null))
       .toEqual({ id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [], groupIds: [] })
+  })
+})
+
+describe("parseCampaignOpenedTimes", () => {
+  it("reads each campaign's time, in milliseconds, by id", () => {
+    expect(parseCampaignOpenedTimes({ a: { toMillis: () => 1000 }, b: { toMillis: () => 2000 } })).toEqual({ a: 1000, b: 2000 })
+  })
+
+  it("drops a time that isn't a timestamp", () => {
+    expect(parseCampaignOpenedTimes({ a: { toMillis: () => 1000 }, b: 42, c: null, d: "yesterday" })).toEqual({ a: 1000 })
+  })
+
+  it("is empty for a missing or malformed field", () => {
+    expect(parseCampaignOpenedTimes(null)).toEqual({})
+    expect(parseCampaignOpenedTimes(undefined)).toEqual({})
+    expect(parseCampaignOpenedTimes(["a"])).toEqual({})
+    expect(parseCampaignOpenedTimes("a")).toEqual({})
   })
 })

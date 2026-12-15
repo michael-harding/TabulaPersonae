@@ -8,12 +8,16 @@ import Plus from "lucide-solid/icons/plus"
 import Trash2 from "lucide-solid/icons/trash-2"
 import UsersRound from "lucide-solid/icons/users-round"
 
+import { useCampaignSessions } from "@/hooks/use-campaign-sessions"
+import { anchorHref, entryAnchor, sessionAnchor } from "@/lib/campaign-anchors"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { nextOrder, sortedEntries, type CampaignEntry, type CampaignEntryKind } from "@/lib/campaign-types"
 import { useReadOnly } from "@/lib/read-only-context"
+import { isSessionTagKind, sessionsTagging } from "@/lib/session-tags"
 import { cn, INLINE_LINK_TARGET, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Chip } from "@/components/ui/chip"
 import { ConfirmButton } from "@/components/ui/confirm-button"
 import { ExternalImage } from "@/components/ui/external-image"
 import { ExternalLink } from "@/components/ui/external-link"
@@ -30,18 +34,17 @@ interface EntryKindConfig {
   linkText: string
   /** Whether the URL is shown as the card's image, when it links to one. */
   showsImage: boolean
+  /** Whether the form offers the Ally and Antagonist marks. */
+  marksAllegiance: boolean
   empty: string
 }
 
 export const ENTRY_KINDS: Record<CampaignEntryKind, EntryKindConfig> = {
-  links: { title: "Links", singular: "Link", icon: Link, urlLabel: "URL", linkText: "Open link", showsImage: false, empty: "No links added yet." },
-  npcs: { title: "NPCs", singular: "NPC", icon: UsersRound, urlLabel: "URL", linkText: "Open link", showsImage: true, empty: "No NPCs added yet." },
-  locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", showsImage: true, empty: "No locations added yet." },
-  groups: { title: "Groups", singular: "Group", icon: Flag, urlLabel: "URL", linkText: "Open link", showsImage: true, empty: "No groups added yet." },
+  links: { title: "Links", singular: "Link", icon: Link, urlLabel: "URL", linkText: "Open link", showsImage: false, marksAllegiance: false, empty: "No links added yet." },
+  npcs: { title: "NPCs", singular: "NPC", icon: UsersRound, urlLabel: "URL", linkText: "Open link", showsImage: true, marksAllegiance: true, empty: "No NPCs added yet." },
+  locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", showsImage: true, marksAllegiance: false, empty: "No locations added yet." },
+  groups: { title: "Groups", singular: "Group", icon: Flag, urlLabel: "URL", linkText: "Open link", showsImage: true, marksAllegiance: false, empty: "No groups added yet." },
 }
-
-/** The id of an entry's card, for links to it from elsewhere on the page (session notes' tags). */
-export const entryAnchor = (kind: CampaignEntryKind, id: string) => `${kind}-${id}`
 
 /** Adding and editing a kind's entries, with the form to do it in, which the caller places. */
 export function useEntryEditor(kind: () => CampaignEntryKind) {
@@ -66,6 +69,7 @@ export function useEntryEditor(kind: () => CampaignEntryKind) {
       singular={ENTRY_KINDS[kind()].singular}
       urlLabel={ENTRY_KINDS[kind()].urlLabel}
       showsImage={ENTRY_KINDS[kind()].showsImage}
+      marksAllegiance={ENTRY_KINDS[kind()].marksAllegiance}
       entry={editing()}
       onSave={save}
       onCancel={() => setOpen(false)}
@@ -79,10 +83,20 @@ export function useEntryEditor(kind: () => CampaignEntryKind) {
   }
 }
 
+/** A session an entry is tagged in. */
+export interface EntrySessionLink {
+  title: string
+  /** null: no tab shows the session notes */
+  href: string | null
+}
+
 interface EntryCardProps {
   kind: CampaignEntryKind
   entry: CampaignEntry
-  /** Starts the card's hooks: `<hook>-card-<id>`, `<hook>-image-<id>`, `<hook>-link-<id>`. */
+  /**
+   * Starts the card's hooks: `<hook>-card-<id>`, `<hook>-image-<id>`, `<hook>-link-<id>`, `<hook>-ally-<id>`,
+   * `<hook>-antagonist-<id>`, `<hook>-sessions-<id>`.
+   */
   hook: string
   /** For links to the card. Only the kind's own module gives one, so that it is unique on the page. */
   id?: string
@@ -90,22 +104,52 @@ interface EntryCardProps {
   titleHref?: string | null
   /** Buttons for the card, beside its title. */
   actions?: JSX.Element
+  /** The image fills a strip on the left, as on the Home page's campaign cards, rather than spanning the top. */
+  horizontal?: boolean
+  /** The sessions it is tagged in, listed at the foot of the card. */
+  sessions?: EntrySessionLink[]
 }
 
-/** A link, NPC, location or group: its image, title, description and link. */
+/** A link, NPC, location or group: its image, title, allegiance, description and link. */
 export function EntryCard(props: EntryCardProps) {
   return (
-    <article data-sem="entry-card" id={props.id} data-test={`${props.hook}-card-${props.entry.id}`} class="flex scroll-mt-4 gap-3 rounded-lg border p-3">
+    <article
+      data-sem="entry-card"
+      id={props.id}
+      data-test={`${props.hook}-card-${props.entry.id}`}
+      class={cn("scroll-mt-4 rounded-lg border", props.horizontal && "flex min-h-24")}
+    >
       <Show when={ENTRY_KINDS[props.kind].showsImage}>
-        <ExternalImage
-          data-test={`${props.hook}-image-${props.entry.id}`}
-          src={props.entry.url}
-          alt=""
-          class="h-16 w-16 shrink-0 rounded-md object-cover"
-          loading="lazy"
-        />
+        <Show
+          when={props.horizontal}
+          fallback={
+            <ExternalImage
+              data-test={`${props.hook}-image-${props.entry.id}`}
+              src={props.entry.url}
+              alt=""
+              class="block max-h-[300px] w-full rounded-t-[calc(var(--radius)-1px)] object-cover object-top"
+              loading="lazy"
+            />
+          }
+        >
+          {/* The placeholder keeps the titles of cards with and without images in line */}
+          <div class="w-1/4 shrink-0 self-stretch overflow-hidden rounded-l-[calc(var(--radius)-1px)] bg-muted">
+            <ExternalImage
+              data-test={`${props.hook}-image-${props.entry.id}`}
+              src={props.entry.url}
+              alt=""
+              class="h-full w-full object-cover"
+              loading="lazy"
+              fallback={
+                <div class="flex h-full w-full items-center justify-center">
+                  {ENTRY_KINDS[props.kind].icon({ class: "h-8 w-8 text-primary", "aria-hidden": "true" })}
+                </div>
+              }
+            />
+          </div>
+        </Show>
       </Show>
-      <div class="min-w-0 flex-1 space-y-1">
+      <div class={cn("min-w-0 space-y-1 p-3", props.horizontal && "flex-1")}>
         <div class="flex items-start justify-between gap-2">
           <h2 class="font-medium">
             <Show when={props.titleHref} fallback={props.entry.title}>
@@ -116,6 +160,16 @@ export function EntryCard(props: EntryCardProps) {
             <div class="flex shrink-0 items-center">{props.actions}</div>
           </Show>
         </div>
+        <Show when={props.entry.ally || props.entry.antagonist}>
+          <div class="flex flex-wrap gap-1">
+            <Show when={props.entry.ally}>
+              <Chip data-test={`${props.hook}-ally-${props.entry.id}`} variant="success">Ally</Chip>
+            </Show>
+            <Show when={props.entry.antagonist}>
+              <Chip data-test={`${props.hook}-antagonist-${props.entry.id}`} variant="destructive">Antagonist</Chip>
+            </Show>
+          </div>
+        </Show>
         <Show when={props.entry.description}>
           <MarkdownContent text={props.entry.description} class="text-muted-foreground" />
         </Show>
@@ -124,6 +178,24 @@ export function EntryCard(props: EntryCardProps) {
             {ENTRY_KINDS[props.kind].linkText}
           </ExternalLink>
         </Show>
+        <Show when={props.sessions != null && props.sessions.length > 0}>
+          {/* Padding, not margin, which the card's space-y would override. The links' hit targets reach up behind
+              the title, so their text sits just under it */}
+          <div data-test={`${props.hook}-sessions-${props.entry.id}`} class="pt-2">
+            <p class="text-xs font-medium">Sessions</p>
+            <ul class="-mt-2 flex flex-wrap gap-x-3 text-sm">
+              <For each={props.sessions}>
+                {(session) => (
+                  <li class={INLINE_LINK_TARGET}>
+                    <Show when={session.href} fallback={session.title}>
+                      {(href) => <A href={href()} class={cn(INLINE_LINK_TARGET, "text-primary underline underline-offset-4 hover:no-underline")}>{session.title}</A>}
+                    </Show>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </div>
+        </Show>
       </div>
     </article>
   )
@@ -131,12 +203,21 @@ export function EntryCard(props: EntryCardProps) {
 
 /** The campaign's links, NPCs, locations or groups, as cards. */
 export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
-  const { update } = useCampaign()
+  const { campaignId, update, pagePath } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
   const config = () => ENTRY_KINDS[props.kind]
   const entries = () => sortedEntries(campaign()[props.kind])
   const editor = useEntryEditor(() => props.kind)
+  const sessions = useCampaignSessions(() => (isSessionTagKind(props.kind) ? campaignId() : null))
+  const sessionLinks = (id: string): EntrySessionLink[] => {
+    const kind = props.kind
+    if (!isSessionTagKind(kind)) return []
+    return sessionsTagging(sessions(), kind, id).map((session) => ({
+      title: session.title || "Untitled session",
+      href: anchorHref(pagePath(), campaign(), "session-notes", sessionAnchor(session.id)),
+    }))
+  }
 
   const remove = (entry: CampaignEntry) => void update([{ path: [props.kind, entry.id], remove: true }])
 
@@ -156,8 +237,9 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
           </Show>
         </CardTitle>
       </CardHeader>
-      <CardContent class="space-y-2">
+      <CardContent>
         <Show when={entries().length > 0} fallback={<p class="text-sm text-muted-foreground">{config().empty}</p>}>
+          <div data-test={`${props.kind}-list`} class={cn("grid gap-2", config().showsImage && "gap-3 sm:grid-cols-2 lg:grid-cols-3")}>
           <For each={entries()}>
             {(entry) => (
               <EntryCard
@@ -165,6 +247,7 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
                 entry={entry}
                 hook={props.kind}
                 id={entryAnchor(props.kind, entry.id)}
+                sessions={sessionLinks(entry.id)}
                 actions={
                   <Show when={!isReadOnly()}>
                     <Tooltip content={`Edit ${config().singular}`}>
@@ -195,6 +278,7 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
               />
             )}
           </For>
+          </div>
         </Show>
       </CardContent>
       {editor.modal}

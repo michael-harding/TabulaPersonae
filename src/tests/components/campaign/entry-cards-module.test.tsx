@@ -1,23 +1,38 @@
 import { axe } from "vitest-axe"
 
 import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
-import type { CampaignEntry, CampaignEntryKind } from "@/lib/campaign-types"
-import { updateCampaign } from "@/network/campaign-storage"
+import type { CampaignEntry, CampaignEntryKind, CampaignSession } from "@/lib/campaign-types"
+import { subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
-import { screen, fireEvent, within, cleanupPortals, confirmClick } from "../../test-utils"
+import { screen, fireEvent, within, cleanupPortals, confirmClick, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
-const entry = (id: string, order: number, overrides: Partial<CampaignEntry> = {}): CampaignEntry =>
-  ({ id, order, title: `NPC ${id}`, description: "", url: "", ...overrides })
+beforeAll(() => preloadMarkdownEditor())
 
-const renderKind = (kind: CampaignEntryKind, entries: CampaignEntry[], options: { readOnly?: boolean } = {}) =>
-  renderCampaignModule(
+const entry = (id: string, order: number, overrides: Partial<CampaignEntry> = {}): CampaignEntry =>
+  ({ id, order, title: `NPC ${id}`, description: "", url: "", ally: false, antagonist: false, ...overrides })
+
+const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
+  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
+
+const renderKind = (
+  kind: CampaignEntryKind,
+  entries: CampaignEntry[],
+  options: { readOnly?: boolean; sessions?: CampaignSession[]; overrides?: Parameters<typeof testCampaign>[0] } = {},
+) => {
+  vi.mocked(subscribeToSessions).mockImplementation((_id, callback) => {
+    callback(options.sessions ?? [])
+    return () => {}
+  })
+  return renderCampaignModule(
     () => <EntryCardsModule kind={kind} />,
-    testCampaign({ [kind]: Object.fromEntries(entries.map((e) => [e.id, e])) }),
+    testCampaign({ [kind]: Object.fromEntries(entries.map((e) => [e.id, e])), ...options.overrides }),
     options,
   )
+}
 
-const renderNpcs = (npcs: CampaignEntry[], options: { readOnly?: boolean } = {}) => renderKind("npcs", npcs, options)
+const renderNpcs = (npcs: CampaignEntry[], options: Parameters<typeof renderKind>[2] = {}) => renderKind("npcs", npcs, options)
 
 describe("EntryCardsModule", () => {
   beforeEach(() => {
@@ -59,27 +74,43 @@ describe("EntryCardsModule", () => {
     expect(screen.getByTestId("npcs-link-a").tagName).toBe("SPAN")
   })
 
-  it.each(["npcs", "locations", "groups"] as const)("shows %s' URL as the card's thumbnail", (kind) => {
+  it.each(["npcs", "locations", "groups"] as const)("shows %s' URL as the card's image, full width above the title and cut off past 300px", (kind) => {
     renderKind(kind, [entry("a", 0, { url: "https://example.com/a.png" })])
 
-    expect(screen.getByTestId(`${kind}-image-a`)).toHaveAttribute("src", "https://example.com/a.png")
-    expect(screen.getByTestId(`${kind}-image-a`)).toHaveAttribute("alt", "")
+    const image = screen.getByTestId(`${kind}-image-a`)
+    expect(image).toHaveAttribute("src", "https://example.com/a.png")
+    expect(image).toHaveAttribute("alt", "")
+    expect(image).toHaveClass("w-full", "max-h-[300px]", "object-cover", "object-top")
+    expect(screen.getByTestId(`${kind}-card-a`).firstElementChild).toBe(image)
   })
 
-  it("shows no thumbnail for a link", () => {
+  it.each(["npcs", "locations", "groups"] as const)("lays %s out in up to three columns", (kind) => {
+    renderKind(kind, [entry("a", 0)])
+
+    expect(screen.getByTestId(`${kind}-list`)).toHaveClass("grid", "sm:grid-cols-2", "lg:grid-cols-3")
+  })
+
+  it("lists links in one column", () => {
+    renderKind("links", [entry("a", 0)])
+
+    expect(screen.getByTestId("links-list")).not.toHaveClass("sm:grid-cols-2")
+    expect(screen.getByTestId("links-list")).not.toHaveClass("lg:grid-cols-3")
+  })
+
+  it("shows no image for a link", () => {
     renderKind("links", [entry("a", 0, { url: "https://example.com/a.png" })])
 
     expect(screen.queryByTestId("links-image-a")).not.toBeInTheDocument()
   })
 
-  it("shows no thumbnail without an https URL", () => {
+  it("shows no image without an https URL", () => {
     renderNpcs([entry("a", 0), entry("b", 1, { url: "http://example.com/b.png" })])
 
     expect(screen.queryByTestId("npcs-image-a")).not.toBeInTheDocument()
     expect(screen.queryByTestId("npcs-image-b")).not.toBeInTheDocument()
   })
 
-  it("drops a thumbnail that fails to load, keeping the link", () => {
+  it("drops an image that fails to load, keeping the link", () => {
     renderNpcs([entry("a", 0, { url: "https://example.com/gundren" })])
 
     fireEvent.error(screen.getByTestId("npcs-image-a"))
@@ -123,6 +154,18 @@ describe("EntryCardsModule", () => {
     expect(change).toMatchObject({ path: ["groups", expect.any(String)], value: { title: "Zhentarim", order: 0 } })
   })
 
+  it("neither saves nor closes on Enter in a field", () => {
+    renderNpcs([])
+
+    fireEvent.click(screen.getByTestId("npcs-add"))
+    for (const hook of ["entry-title-input", "entry-url-input"]) {
+      expect(fireEvent.keyDown(screen.getByTestId(hook), { key: "Enter" })).toBe(false)
+    }
+
+    expect(updateCampaign).not.toHaveBeenCalled()
+    expect(screen.getByTestId("entry-edit-dialog")).toBeInTheDocument()
+  })
+
   it("adds an entry after the others", () => {
     renderNpcs([entry("a", 4)])
 
@@ -131,7 +174,7 @@ describe("EntryCardsModule", () => {
     fireEvent.click(screen.getByTestId("entry-form-submit"))
 
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
-    expect(change).toMatchObject({ path: ["npcs", expect.any(String)], value: { title: "Sildar", order: 5, description: "", url: "" } })
+    expect(change).toMatchObject({ path: ["npcs", expect.any(String)], value: { title: "Sildar", order: 5, description: "", url: "", ally: false, antagonist: false } })
   })
 
   it("edits an entry, writing only that entry", () => {
@@ -139,10 +182,50 @@ describe("EntryCardsModule", () => {
 
     fireEvent.click(screen.getByTestId("npcs-edit-a"))
     expect(screen.getByTestId("entry-title-input")).toHaveValue("Gundren")
-    fireEvent.input(screen.getByTestId("entry-description-input"), { target: { value: "Missing" } })
+    setMarkdown(screen.getByTestId("entry-description-input"), "Missing")
     fireEvent.click(screen.getByTestId("entry-form-submit"))
 
     expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0, { title: "Gundren" }), description: "Missing" } }], { isPublic: false })
+  })
+
+  it("marks an NPC as an ally and an antagonist", () => {
+    renderNpcs([entry("a", 0)])
+
+    fireEvent.click(screen.getByTestId("npcs-edit-a"))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ally" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Antagonist" }))
+    fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0), ally: true, antagonist: true } }], { isPublic: false })
+  })
+
+  it("starts the checkboxes from the NPC's marks", () => {
+    renderNpcs([entry("a", 0, { ally: true })])
+
+    fireEvent.click(screen.getByTestId("npcs-edit-a"))
+
+    expect(screen.getByRole("checkbox", { name: "Ally" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Antagonist" })).not.toBeChecked()
+  })
+
+  it.each(["links", "locations", "groups"] as const)("offers no ally or antagonist checkboxes for %s", (kind) => {
+    renderKind(kind, [])
+
+    fireEvent.click(screen.getByTestId(`${kind}-add`))
+
+    expect(screen.queryByRole("checkbox", { name: "Ally" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("checkbox", { name: "Antagonist" })).not.toBeInTheDocument()
+  })
+
+  it("shows an NPC's marks as chips", () => {
+    renderNpcs([entry("a", 0, { ally: true }), entry("b", 1, { antagonist: true }), entry("c", 2)])
+
+    expect(screen.getByTestId("npcs-ally-a")).toHaveTextContent("Ally")
+    expect(screen.queryByTestId("npcs-antagonist-a")).not.toBeInTheDocument()
+    expect(screen.getByTestId("npcs-antagonist-b")).toHaveTextContent("Antagonist")
+    expect(screen.queryByTestId("npcs-ally-b")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("npcs-ally-c")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("npcs-antagonist-c")).not.toBeInTheDocument()
   })
 
   it("needs a title and an https link", () => {
@@ -173,6 +256,52 @@ describe("EntryCardsModule", () => {
     expect(screen.queryByTestId("npcs-delete-a")).not.toBeInTheDocument()
   })
 
+  it.each([
+    ["npcs", "npcIds"],
+    ["locations", "locationIds"],
+    ["groups", "groupIds"],
+  ] as const)("links %s to each session tagged with them, in the notes' order", (kind, field) => {
+    renderKind(kind, [entry("a", 0), entry("b", 1)], {
+      sessions: [session("2", { title: "The Cragmaw Hideout", [field]: ["a"] }), session("1", { title: "Goblin Arrows", [field]: ["a", "b"] })],
+    })
+
+    const links = within(screen.getByTestId(`${kind}-sessions-a`)).getAllByRole("link")
+    expect(links.map((link) => link.textContent)).toEqual(["The Cragmaw Hideout", "Goblin Arrows"])
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/campaign/camp-1?tab=session-notes#session-notes-2",
+      "/campaign/camp-1?tab=session-notes#session-notes-1",
+    ])
+    expect(within(screen.getByTestId(`${kind}-sessions-b`)).getAllByRole("link").map((link) => link.textContent)).toEqual(["Goblin Arrows"])
+  })
+
+  it("lists no sessions on a card tagged in none", () => {
+    renderNpcs([entry("a", 0)], { sessions: [session("1", { locationIds: ["a"] })] })
+
+    expect(screen.queryByTestId("npcs-sessions-a")).not.toBeInTheDocument()
+  })
+
+  it("names an untitled session", () => {
+    renderNpcs([entry("a", 0)], { sessions: [session("1", { title: "", npcIds: ["a"] })] })
+
+    expect(screen.getByRole("link", { name: "Untitled session" })).toBeInTheDocument()
+  })
+
+  it("names the sessions without linking them when no tab shows the notes", () => {
+    renderNpcs([entry("a", 0)], {
+      sessions: [session("1", { npcIds: ["a"] })],
+      overrides: { tabConfig: { tabs: [{ id: "campaign", label: "Campaign", modules: ["npcs"] }] } },
+    })
+
+    expect(screen.getByTestId("npcs-sessions-a")).toHaveTextContent("Session 1")
+    expect(within(screen.getByTestId("npcs-sessions-a")).queryByRole("link")).not.toBeInTheDocument()
+  })
+
+  it("doesn't read the session notes for links, which sessions aren't tagged with", () => {
+    renderKind("links", [entry("a", 0)])
+
+    expect(subscribeToSessions).not.toHaveBeenCalled()
+  })
+
   it("says when there are none", () => {
     renderNpcs([])
 
@@ -180,7 +309,10 @@ describe("EntryCardsModule", () => {
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = renderNpcs([entry("a", 0, { description: "Text", url: "https://example.com/a.png" })])
+    const { container } = renderNpcs(
+      [entry("a", 0, { description: "Text", url: "https://example.com/a.png", ally: true, antagonist: true })],
+      { sessions: [session("1", { npcIds: ["a"] }), session("2", { npcIds: ["a"] })] },
+    )
 
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)

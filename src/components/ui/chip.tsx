@@ -14,6 +14,8 @@ const chipVariants = cva(
         default: "border-transparent bg-primary text-primary-foreground",
         secondary: "border-transparent bg-secondary text-secondary-foreground",
         destructive: "border-transparent bg-destructive text-destructive-foreground",
+        // green-700 in both themes: lighter greens fall below 4.5:1 against white text
+        success: "border-transparent bg-green-700 text-white",
         outline: "text-foreground",
         removableSecondary: "border-transparent bg-secondary text-secondary-foreground",
         removableOutline: "text-foreground",
@@ -27,6 +29,7 @@ const chipVariants = cva(
       { variant: "default", interactive: true, class: "group-hover:border-primary" },
       { variant: "secondary", interactive: true, class: "group-hover:border-secondary-foreground" },
       { variant: "destructive", interactive: true, class: "group-hover:border-destructive" },
+      { variant: "success", interactive: true, class: "group-hover:border-green-700" },
       { variant: "removableSecondary", interactive: true, class: "group-hover:border-destructive" },
       { variant: "removableOutline", interactive: true, class: "group-hover:border-destructive group-hover:bg-accent group-hover:text-accent-foreground" },
       { variant: "outline", interactive: true, class: "group-hover:border-accent-foreground group-hover:bg-accent group-hover:text-accent-foreground" },

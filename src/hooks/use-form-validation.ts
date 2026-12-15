@@ -20,6 +20,10 @@ export function requiredText(
   return filled ? undefined : { fieldId, message: `${label} is required` }
 }
 
+export function tooLong(fieldId: string, label: string, value: string, max: number): ValidationIssue | undefined {
+  return value.trim().length > max ? { fieldId, message: `${label} must be ${max} characters or fewer` } : undefined
+}
+
 /** For an optional link: blank is fine. */
 // undefined: the link is missing on data saved before the field existed
 export function httpsUrl(fieldId: string, label: string, value: string | undefined): ValidationIssue | undefined {

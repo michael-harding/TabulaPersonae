@@ -23,7 +23,7 @@ function sharedCampaign(overrides: Partial<Campaign> = {}): Campaign {
     isPublic: true,
     name: "Lost Mine",
     characters: { [card.id]: card },
-    npcs: { n1: { id: "n1", order: 0, title: "Sildar", description: "", url: "" } },
+    npcs: { n1: { id: "n1", order: 0, title: "Sildar", description: "", url: "", ally: false, antagonist: false } },
     ...overrides,
   }
 }

@@ -1,3 +1,7 @@
+vi.mock("@/network/firebase-storage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/network/firebase-storage")>(),
+  ...(await import("../mocks/campaign-user-settings")).campaignUserSettingsMock,
+}))
 vi.mock("@/lib/theme", () => ({ theme: () => "system", setTheme: vi.fn(), setSheetTone: vi.fn() }))
 vi.mock("@/hooks/use-toast", async () => (await import("../mocks/toast")).toastModuleMock)
 
@@ -9,6 +13,7 @@ import { axe } from "vitest-axe"
 import CampaignSettingsRoute from "@/routes/CampaignSettings"
 import { createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
 import { deleteCampaign, removeMember, setCampaignPublic, subscribeToCampaign, updateCampaign } from "@/network/campaign-storage"
+import { forgetCampaignOpened } from "@/network/firebase-storage"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../test-utils"
 import { mockNavigate } from "../mocks/router"
@@ -22,14 +27,14 @@ function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
     id: "test-id",
     name: "Lost Mine",
     memberIds: ["test-user", "u2"],
-    members: { "u2": { displayName: "Bo", joinedAt: 2000 }, "test-user": { displayName: "Ann", joinedAt: 1000 } },
+    members: { "u2": { displayName: "Bo", joinedAt: 2000, contacts: [] }, "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] } },
     characters: { [bosCard.id]: bosCard },
     ...overrides,
   }
 }
 
 /** Bo's view: the owner is u2. */
-const asPlayer = () => campaignWith({ ownerId: "u2", members: { "u2": { displayName: "Bo", joinedAt: 1000 }, "test-user": { displayName: "Ann", joinedAt: 2000 } } })
+const asPlayer = () => campaignWith({ ownerId: "u2", members: { "u2": { displayName: "Bo", joinedAt: 1000, contacts: [] }, "test-user": { displayName: "Ann", joinedAt: 2000, contacts: [] } } })
 
 function renderSettings(campaign: Campaign = campaignWith()) {
   vi.mocked(subscribeToCampaign).mockImplementation((_id, callback) => {
@@ -60,6 +65,7 @@ describe("CampaignSettings", () => {
 
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"))
       expect(deleteCampaign).toHaveBeenCalledWith("test-id")
+      expect(forgetCampaignOpened).toHaveBeenCalledWith("test-id", "test-user")
       expect(screen.queryByTestId("leave-campaign-button")).not.toBeInTheDocument()
     })
   })
@@ -80,6 +86,7 @@ describe("CampaignSettings", () => {
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"))
       expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["characters", "card-ann"], remove: true }], { isPublic: false })
       expect(removeMember).toHaveBeenCalledWith("test-id", "test-user")
+      expect(forgetCampaignOpened).toHaveBeenCalledWith("test-id", "test-user")
     })
 
     it("stays when leaving fails", async () => {
@@ -90,6 +97,57 @@ describe("CampaignSettings", () => {
 
       await waitFor(() => expect(removeMember).toHaveBeenCalled())
       expect(mockNavigate).not.toHaveBeenCalled()
+      expect(forgetCampaignOpened).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("name", () => {
+    const nameInput = () => screen.getByTestId("campaign-settings-name-input")
+    const renameButton = () => screen.getByTestId("campaign-settings-rename-button")
+
+    it("shows the campaign's name, with nothing to save until it is changed", () => {
+      renderSettings()
+
+      expect(nameInput()).toHaveValue("Lost Mine")
+      expect(renameButton()).toBeDisabled()
+    })
+
+    it("renames the campaign for everyone, without the spaces around the name", () => {
+      renderSettings()
+
+      fireEvent.input(nameInput(), { target: { value: "  Curse of Strahd " } })
+      fireEvent.click(renameButton())
+
+      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["name"], value: "Curse of Strahd" }], { isPublic: false })
+    })
+
+    it("lets a player rename it too", () => {
+      renderSettings(asPlayer())
+
+      fireEvent.input(nameInput(), { target: { value: "Curse of Strahd" } })
+      fireEvent.submit(nameInput())
+
+      expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["name"], value: "Curse of Strahd" }], { isPublic: false })
+    })
+
+    it("refuses a blank name and says why", () => {
+      renderSettings()
+
+      fireEvent.input(nameInput(), { target: { value: "   " } })
+      fireEvent.click(renameButton())
+
+      expect(updateCampaign).not.toHaveBeenCalled()
+      expect(nameInput()).toHaveAttribute("aria-invalid", "true")
+      expect(screen.getByTestId("campaign-name-section")).toHaveTextContent("Campaign Name is required")
+    })
+
+    it("saves nothing when only spaces were added around the name", () => {
+      renderSettings()
+
+      fireEvent.input(nameInput(), { target: { value: " Lost Mine " } })
+      fireEvent.submit(nameInput())
+
+      expect(updateCampaign).not.toHaveBeenCalled()
     })
   })
 
@@ -209,6 +267,7 @@ describe("CampaignSettings", () => {
 
       expect(screen.getByTestId("campaign-settings-offline")).toBeInTheDocument()
       expect(screen.getByTestId("delete-campaign-button")).toBeDisabled()
+      expect(screen.queryByTestId("campaign-settings-name-input")).not.toBeInTheDocument()
       expect(screen.queryByTestId("add-tab-button")).not.toBeInTheDocument()
       expect(screen.queryByTestId("sheet-color-swatches")).not.toBeInTheDocument()
       expect(screen.queryByTestId("switch-button-campaign-share-switch")).not.toBeInTheDocument()

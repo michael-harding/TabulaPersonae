@@ -1,5 +1,6 @@
 import { render, fireEvent, screen, waitFor } from "@solidjs/testing-library"
 import type { JSX } from "solid-js"
+import { EditorView } from "@codemirror/view"
 
 import { CONFIRM_GUARD_MS } from "@/components/ui/confirm-button"
 import type { Character, SpellSlotLevel } from "@/lib/character-types"
@@ -102,6 +103,25 @@ export function withSpellSlots(character: Character, slots: Partial<Record<Spell
     classFeatures: [...(character.classFeatures ?? []), makeSpellcastingFeature({ spellSlots: totals }, 1, "")],
     spentSpellSlots: { ...character.spentSpellSlots, ...spent },
   }
+}
+
+function editorView(element: HTMLElement): EditorView {
+  const view = EditorView.findFromDOM(element)
+  if (view == null) {
+    throw new Error("Not a MarkdownEditor, or inside one, or its editable text hasn't loaded: call preloadMarkdownEditor in a beforeAll")
+  }
+  return view
+}
+
+/** The text of a MarkdownEditor: its root, its editable text, or anything in it. */
+export function markdownOf(element: HTMLElement): string {
+  return editorView(element).state.doc.toString()
+}
+
+/** Replaces a MarkdownEditor's text as the player typing or pasting would. jsdom has no text input. */
+export function setMarkdown(element: HTMLElement, text: string) {
+  const view = editorView(element)
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: text.length }, userEvent: "input.type" })
 }
 
 export * from "@solidjs/testing-library"

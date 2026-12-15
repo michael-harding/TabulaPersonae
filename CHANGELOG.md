@@ -5,6 +5,29 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.21.0] - 2026-12-15
+
+### Added
+- **Markdown editor** — every multi-line field (character notes, the campaign setting, NPCs, locations, groups and links, session notes, and the equipment, feature and spell forms) is now an editor that formats Markdown as it's written, hiding its markers on every line but the one being edited. A toolbar adds headings, bold, italic, strikethrough, lists, quotes, links, images and tables, with Ctrl/⌘+B, I and K as shortcuts
+- **Session notes open for reading** — a session with notes shows them formatted, with a button on the notes' label line to switch to editing and back; an empty session still opens in the editor. On wide screens the notes sit beside the session's tags, and Ctrl/⌘+S saves straight away instead of opening the browser's Save Page dialog
+- **Players without an account** — any member can add, edit and delete players who don't use the app (up to 20) in the Players module, each with a name and ways to reach them
+- **Member contacts** — each member can list up to 10 ways to reach them, such as Discord or Email, in the Players module. Contacts and players without an account are never on a campaign's public page
+- **Pronouns** — a character's basic info has a Pronouns field. Campaign character cards show the character's species and pronouns, copied from a linked character and kept up to date
+- A character card typed in by hand has its own player name, for a player without an account. It isn't shown on the public page
+- **Ally and Antagonist** — an NPC can be marked as either or both, shown as chips on its card
+- **Sessions on entry cards** — NPC, location and group cards list the sessions that tag them, each linking to its notes
+- **Recent Campaigns** — the sidebar menu lists the three campaigns you opened most recently, above Recent Characters. A campaign you leave, delete or can no longer open is dropped from it
+- **Renaming a campaign** — a campaign's settings page has a Name section
+
+### Changed
+- NPC, location and group cards show their image across the top and lay out in up to three columns. Cards tagged in a session show the image as a strip on the left, or an icon when there is none
+- Formatted Markdown is capped at a comfortable line length, and on wide screens a character's backstory flows into two columns, keeping headings with what follows them
+- The "+ Add" chip for a session's tags reads "New…"
+
+### Fixed
+- Pressing Enter in a text field of a campaign's character, entry or player form no longer saves and closes the form before the rest is filled in
+- Another player's change to a session now shows while you're reading it or changing its tags. It waits only while you're in the session's title, date or notes, and shows once you leave them
+
 ## [v1.20.0] - 2026-12-11
 
 ### Added

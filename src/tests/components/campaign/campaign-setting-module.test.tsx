@@ -2,9 +2,12 @@ import { axe } from "vitest-axe"
 
 import { CampaignSettingModule } from "@/components/campaign/campaign-setting-module"
 import { updateCampaign } from "@/network/campaign-storage"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
-import { screen, fireEvent, waitFor } from "../../test-utils"
+import { screen, fireEvent, waitFor, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
+
+beforeAll(() => preloadMarkdownEditor())
 
 const renderModule = (overrides: Parameters<typeof testCampaign>[0] = {}, options: { readOnly?: boolean } = {}) =>
   renderCampaignModule(() => <CampaignSettingModule />, testCampaign(overrides), options)
@@ -36,7 +39,7 @@ describe("CampaignSettingModule", () => {
     renderModule({ setting: "Old" })
 
     fireEvent.click(screen.getByTestId("campaign-setting-module-edit"))
-    fireEvent.input(screen.getByTestId("campaign-setting-input"), { target: { value: "New" } })
+    setMarkdown(screen.getByTestId("campaign-setting-input"), "New")
     fireEvent.click(screen.getByTestId("campaign-setting-module-save"))
 
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["setting"], value: "New" }], { isPublic: false }))
@@ -47,7 +50,7 @@ describe("CampaignSettingModule", () => {
 
     fireEvent.click(screen.getByTestId("campaign-setting-module-edit"))
     receive(testCampaign({ setting: "Old", name: "Renamed elsewhere" }))
-    fireEvent.input(screen.getByTestId("campaign-setting-input"), { target: { value: "New" } })
+    setMarkdown(screen.getByTestId("campaign-setting-input"), "New")
     fireEvent.click(screen.getByTestId("campaign-setting-module-save"))
 
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["setting"], value: "New" }], { isPublic: false }))

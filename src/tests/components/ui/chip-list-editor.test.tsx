@@ -11,7 +11,7 @@ import { render, screen, fireEvent, waitFor, cleanup, cleanupPortals, expectTapT
 
 const DAMAGE_TYPES = ["Acid", "Cold", "Fire"]
 
-function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: boolean; addOpensInput?: boolean; editing?: boolean; grantedValues?: string[]; emptyText?: string; variant?: "secondary" | "outline" | "destructive" }) {
+function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: boolean; customLabel?: string; addOpensInput?: boolean; editing?: boolean; grantedValues?: string[]; emptyText?: string; variant?: "secondary" | "outline" | "destructive" }) {
   const [values, setValues] = createSignal(props.initial ?? [])
   return (
     <ChipListEditor
@@ -21,6 +21,7 @@ function Harness(props: { initial?: string[]; options?: string[]; allowCustom?: 
       placeholder="e.g. Fire"
       options={props.options}
       allowCustom={props.allowCustom}
+      customLabel={props.customLabel}
       addOpensInput={props.addOpensInput}
       editing={props.editing}
       variant={props.variant}
@@ -285,6 +286,16 @@ describe("ChipListEditor", () => {
       await user.click(screen.getByRole("button", { name: "Add resistance" }))
       await waitFor(() => expect(screen.getByRole("menuitem", { name: "Fire" })).toBeInTheDocument())
       expect(screen.queryByRole("menuitem", { name: "Custom…" })).not.toBeInTheDocument()
+    })
+
+    it("names the Custom… entry as given", async () => {
+      const user = userEvent.setup()
+      render(() => <Harness options={DAMAGE_TYPES} allowCustom customLabel="New…" />)
+      await user.click(screen.getByRole("button", { name: "Add resistance" }))
+      const entry = await screen.findByRole("menuitem", { name: "New…" })
+      expect(screen.queryByRole("menuitem", { name: "Custom…" })).not.toBeInTheDocument()
+      await user.click(entry)
+      expect(await screen.findByRole("textbox", { name: "New resistance" })).toBeInTheDocument()
     })
 
     it("swaps the menu's + Add chip for a focused text input, keeping a single + Add chip", async () => {

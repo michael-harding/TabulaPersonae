@@ -1,7 +1,7 @@
 import { axe } from "vitest-axe"
 
 import { CharactersModule } from "@/components/campaign/characters-module"
-import { CAMPAIGN_MAX_CHARACTERS, characterSnapshot, createCampaignCharacter, type CampaignCharacter } from "@/lib/campaign-types"
+import { CAMPAIGN_MAX_CHARACTERS, characterSnapshot, createCampaignCharacter, PLAYER_NAME_MAX_LENGTH, type CampaignCharacter } from "@/lib/campaign-types"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import { useUserProfile } from "@/lib/user-profile-context"
 import { updateCampaign } from "@/network/campaign-storage"
@@ -12,8 +12,8 @@ import { mockStorageManager } from "../../mocks/storage-manager"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 const tordek: Character = {
-  ...createDefaultCharacter(), id: "char-1", name: "Tordek", class: "Fighter", subclass: "Champion", level: 5,
-  background: "Soldier", isPublic: true,
+  ...createDefaultCharacter(), id: "char-1", name: "Tordek", pronouns: "he/him", race: "Dwarf", class: "Fighter", subclass: "Champion",
+  level: 5, background: "Soldier", isPublic: true,
 }
 
 /** The test user's, Ann's, unless another member's id is given. */
@@ -26,7 +26,7 @@ function renderCharacters(cards: CampaignCharacter[], options: { readOnly?: bool
     () => <CharactersModule />,
     testCampaign({
       memberIds: ["test-user", "u2"],
-      members: { "test-user": { displayName: "Ann", joinedAt: 1000 }, "u2": { displayName: "Bo", joinedAt: 2000 } },
+      members: { "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] }, "u2": { displayName: "Bo", joinedAt: 2000, contacts: [] } },
       characters: Object.fromEntries(cards.map((p, order) => [p.id, { ...p, order }])),
     }),
     options,
@@ -44,30 +44,42 @@ describe("CharactersModule", () => {
   })
 
   describe("a card", () => {
-    it("shows the name in the campaign of the member who added it, as a smaller heading under the character's", () => {
-      renderCharacters([card("p1", { userId: "u2", characterName: "Tordek" })])
+    it("shows a linked card's player as the name in the campaign of the member who added it, as a smaller heading under the character's", () => {
+      renderCharacters([card("p1", { userId: "u2", characterId: "char-9", characterName: "Tordek", playerName: "Old" })])
 
       expect(screen.getByTestId("campaign-character-name-p1").tagName).toBe("H2")
       expect(screen.getByTestId("campaign-character-player-name-p1")).toHaveTextContent("Bo")
       expect(screen.getByTestId("campaign-character-player-name-p1").tagName).toBe("H3")
     })
 
+    it("shows a typed-in card's own player name rather than the member's", () => {
+      renderCharacters([card("p1", { userId: "u2", characterName: "Tordek", playerName: "Dee" })])
+
+      expect(screen.getByTestId("campaign-character-player-name-p1")).toHaveTextContent("Dee")
+    })
+
     it("makes the player's name the heading when there is no character name", () => {
-      renderCharacters([card("p1")])
+      renderCharacters([card("p1", { playerName: "Dee" })])
 
       expect(screen.getByTestId("campaign-character-player-name-p1").tagName).toBe("H2")
     })
 
-    it("shows the class, subclass, level and background", () => {
-      renderCharacters([card("p1", { className: "Fighter", subclass: "Champion", level: 5, background: "Soldier" })])
+    it("shows the character's pronouns beside its name", () => {
+      renderCharacters([card("p1", { characterName: "Tordek", pronouns: "he/him" })])
 
-      expect(screen.getByTestId("campaign-character-class-p1")).toHaveTextContent("Fighter (Champion) · Level 5 · Soldier")
+      expect(screen.getByTestId("campaign-character-pronouns-p1")).toHaveTextContent("(he/him)")
+    })
+
+    it("shows the species, class, subclass, level and background", () => {
+      renderCharacters([card("p1", { species: "Dwarf", className: "Fighter", subclass: "Champion", level: 5, background: "Soldier" })])
+
+      expect(screen.getByTestId("campaign-character-class-p1")).toHaveTextContent("Dwarf Fighter (Champion) · Level 5 · Soldier")
     })
 
     it("hides empty fields", () => {
       renderCharacters([card("p1")])
 
-      for (const hook of ["campaign-character-name-p1", "campaign-character-class-p1", "campaign-character-portrait-p1", "campaign-character-sheet-link-p1", "campaign-character-backstory-link-p1"]) {
+      for (const hook of ["campaign-character-name-p1", "campaign-character-player-name-p1", "campaign-character-pronouns-p1", "campaign-character-class-p1", "campaign-character-portrait-p1", "campaign-character-sheet-link-p1", "campaign-character-backstory-link-p1"]) {
         expect(screen.queryByTestId(hook)).not.toBeInTheDocument()
       }
     })
@@ -105,20 +117,62 @@ describe("CharactersModule", () => {
     renderCharacters([])
 
     fireEvent.click(screen.getByTestId("characters-add"))
+    fireEvent.input(screen.getByTestId("campaign-character-playerName-input"), { target: { value: " Dee " } })
     fireEvent.input(screen.getByTestId("campaign-character-characterName-input"), { target: { value: " Sildar " } })
+    fireEvent.input(screen.getByTestId("campaign-character-pronouns-input"), { target: { value: "he/him" } })
+    fireEvent.input(screen.getByTestId("campaign-character-species-input"), { target: { value: "Human" } })
     fireEvent.input(screen.getByTestId("campaign-character-level-input"), { target: { value: "3" } })
     fireEvent.click(screen.getByTestId("campaign-character-form-submit"))
 
-    await waitFor(() => expect(lastWrite()).toMatchObject({ path: ["characters", expect.any(String)], value: { characterName: "Sildar", level: 3, userId: "test-user" } }))
+    await waitFor(() => expect(lastWrite()).toMatchObject({
+      path: ["characters", expect.any(String)],
+      value: { playerName: "Dee", characterName: "Sildar", pronouns: "he/him", species: "Human", level: 3, userId: "test-user" },
+    }))
   })
 
-  it("has no player name or Discord name to type", () => {
+  it("neither saves nor closes on Enter in a field", () => {
+    renderCharacters([])
+
+    fireEvent.click(screen.getByTestId("characters-add"))
+    const dialog = screen.getByTestId("campaign-character-edit-dialog")
+    const fields = within(dialog).getAllByRole("textbox")
+    expect(fields.length).toBeGreaterThan(0)
+    for (const field of fields) {
+      expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false)
+    }
+
+    expect(updateCampaign).not.toHaveBeenCalled()
+    expect(dialog).toBeInTheDocument()
+  })
+
+  it("starts a typed-in card with no player name, since its player may not be the member adding it", () => {
     renderCharacters([])
 
     fireEvent.click(screen.getByTestId("characters-add"))
 
-    expect(screen.queryByTestId("campaign-character-player-name-input")).not.toBeInTheDocument()
-    expect(screen.queryByTestId("campaign-character-discord-input")).not.toBeInTheDocument()
+    expect(screen.getByTestId("campaign-character-playerName-input")).toHaveValue("")
+  })
+
+  it("checks the length of a typed-in card's player name", () => {
+    renderCharacters([])
+
+    fireEvent.click(screen.getByTestId("characters-add"))
+    fireEvent.input(screen.getByTestId("campaign-character-playerName-input"), { target: { value: "x".repeat(PLAYER_NAME_MAX_LENGTH + 1) } })
+    fireEvent.click(screen.getByTestId("campaign-character-form-submit"))
+
+    expect(screen.getByTestId("campaign-character-playerName-input")).toHaveAttribute("aria-invalid", "true")
+    expect(updateCampaign).not.toHaveBeenCalled()
+  })
+
+  it("has no player name to type on a linked card", async () => {
+    renderCharacters([])
+
+    fireEvent.click(screen.getByTestId("characters-add"))
+    const modal = screen.getByRole("dialog")
+    fireEvent.click(await within(modal).findByRole("combobox", { name: "Your Character" }))
+    fireEvent.click(within(modal).getByRole("option", { name: /Tordek/ }))
+
+    expect(within(modal).queryByTestId("campaign-character-playerName-input")).not.toBeInTheDocument()
   })
 
   it("adds the user's own card linked to their character", async () => {
@@ -128,7 +182,8 @@ describe("CharactersModule", () => {
     const modal = screen.getByRole("dialog")
     fireEvent.click(await within(modal).findByRole("combobox", { name: "Your Character" }))
     fireEvent.click(within(modal).getByRole("option", { name: /Tordek/ }))
-    expect(within(modal).getByTestId("campaign-character-linked-summary")).toHaveTextContent("Tordek")
+    expect(within(modal).getByTestId("campaign-character-linked-summary")).toHaveTextContent("Tordek (he/him)")
+    expect(within(modal).getByTestId("campaign-character-linked-summary")).toHaveTextContent("Level 5 · Dwarf Fighter (Champion) · Soldier")
     fireEvent.click(within(modal).getByTestId("campaign-character-form-submit"))
 
     await waitFor(() => expect(lastWrite()).toMatchObject({
@@ -162,7 +217,7 @@ describe("CharactersModule", () => {
     fireEvent.click(screen.getByTestId("campaign-character-edit-p1"))
     receive(testCampaign({
       memberIds: ["test-user", "u2"],
-      members: { "test-user": { displayName: "Ann", joinedAt: 1000 }, "u2": { displayName: "Bo", joinedAt: 2000 } },
+      members: { "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] }, "u2": { displayName: "Bo", joinedAt: 2000, contacts: [] } },
       characters: { p1: { ...typed, level: 5 } },
     }))
     fireEvent.input(screen.getByTestId("campaign-character-className-input"), { target: { value: "Fighter" } })
@@ -193,7 +248,7 @@ describe("CharactersModule", () => {
   })
 
   it.each([
-    ["typed-in", {}, "Delete Ann", "Confirm Delete Ann"],
+    ["typed-in", { playerName: "Ann" }, "Delete Ann", "Confirm Delete Ann"],
     ["linked", { characterId: "char-1" }, "Remove Ann", "Confirm Remove Ann"],
   ])("names removing a %s card", (_, fields, name, confirmName) => {
     renderCharacters([card("p1", fields)])
@@ -221,7 +276,7 @@ describe("CharactersModule", () => {
 
   it("has no accessibility violations", async () => {
     const { container } = renderCharacters([
-      card("p1", { characterName: "Tordek", className: "Fighter", characterSheetUrl: "https://x.example" }),
+      card("p1", { characterName: "Tordek", pronouns: "he/him", species: "Dwarf", className: "Fighter", playerName: "Dee", characterSheetUrl: "https://x.example" }),
       card("p2", { userId: "u2" }),
     ])
 

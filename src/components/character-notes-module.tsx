@@ -14,7 +14,7 @@ import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
 import { SwitchButton } from "@/components/ui/switch-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Separator } from "@/components/ui/separator"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 
@@ -80,6 +80,7 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
     label: string
     fallback: string
     minHeightClass: "min-h-[60px]" | "min-h-[100px]"
+    twoColumns?: boolean
   }
 
   const PERSONALITY_FIELDS: MarkdownField[] = [
@@ -89,7 +90,7 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
     { field: "flaws", label: "Flaws", fallback: "No flaws defined yet.", minHeightClass: "min-h-[60px]" },
   ]
   const APPEARANCE_FIELD: MarkdownField = { field: "appearance", label: "Appearance", fallback: "No appearance description yet.", minHeightClass: "min-h-[60px]" }
-  const BACKSTORY_FIELD: MarkdownField = { field: "backstory", label: "Backstory", fallback: "No backstory written yet.", minHeightClass: "min-h-[100px]" }
+  const BACKSTORY_FIELD: MarkdownField = { field: "backstory", label: "Backstory", fallback: "No backstory written yet.", minHeightClass: "min-h-[100px]", twoColumns: true }
   const EDITION_2014_FIELDS: MarkdownField[] = [
     { field: "alliesAndOrganizations", label: "Allies & Organizations", fallback: "No allies or organizations listed yet.", minHeightClass: "min-h-[60px]" },
     { field: "treasure", label: "Treasure", fallback: "No treasure listed yet.", minHeightClass: "min-h-[60px]" },
@@ -101,7 +102,7 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
       <h2 class="font-semibold mb-2 text-sm text-muted-foreground">{f.label}</h2>
       <div class={`rounded-lg p-3 ${f.minHeightClass}`}>
         <Show when={current()[f.field]} fallback={<p class="text-sm text-muted-foreground">{f.fallback}</p>}>
-          <MarkdownContent text={current()[f.field] as string} />
+          <MarkdownContent text={current()[f.field] as string} centered twoColumns={f.twoColumns} />
         </Show>
       </div>
     </div>
@@ -169,17 +170,15 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
             <div class={PORTRAIT_BESIDE}>
               {portrait()}
               <div class="w-full min-w-0 flex-1 space-y-4">
-                <div>
-                  <Label for="appearance">Appearance</Label>
-                  <Textarea
-                    id="appearance"
-                    value={edit.merged().appearance || ""}
-                    onInput={(e) => updateField("appearance", e.currentTarget.value)}
-                    placeholder="Describe your character's appearance..."
-                    rows={3}
-                    class="mt-1"
-                  />
-                </div>
+                <MarkdownEditor
+                  id="appearance"
+                  label="Appearance"
+                  data-test="appearance-input"
+                  value={edit.merged().appearance || ""}
+                  onValueChange={(value) => updateField("appearance", value)}
+                  placeholder="Describe your character's appearance..."
+                  rows={3}
+                />
 
                 <div>
                   <Label for="portrait-url">Portrait URL</Label>
@@ -214,109 +213,93 @@ export function CharacterNotesModule(props: CharacterNotesModuleProps) {
 
             <Separator />
 
-            <div>
-              <Label for="personality-traits">Personality Traits</Label>
-              <Textarea
-                id="personality-traits"
-                value={edit.merged().personalityTraits}
-                onInput={(e) => updateField("personalityTraits", e.currentTarget.value)}
-                placeholder="Describe your character's personality traits, quirks, and mannerisms..."
-                rows={3}
-                class="mt-1"
-              />
-            </div>
+            <MarkdownEditor
+              id="personality-traits"
+              label="Personality Traits"
+              data-test="personality-traits-input"
+              value={edit.merged().personalityTraits}
+              onValueChange={(value) => updateField("personalityTraits", value)}
+              placeholder="Describe your character's personality traits, quirks, and mannerisms..."
+              rows={3}
+            />
 
-            <div>
-              <Label for="ideals">Ideals</Label>
-              <Textarea
-                id="ideals"
-                value={edit.merged().ideals}
-                onInput={(e) => updateField("ideals", e.currentTarget.value)}
-                placeholder="What principles and values drive your character..."
-                rows={3}
-                class="mt-1"
-              />
-            </div>
+            <MarkdownEditor
+              id="ideals"
+              label="Ideals"
+              data-test="ideals-input"
+              value={edit.merged().ideals}
+              onValueChange={(value) => updateField("ideals", value)}
+              placeholder="What principles and values drive your character..."
+              rows={3}
+            />
 
-            <div>
-              <Label for="bonds">Bonds</Label>
-              <Textarea
-                id="bonds"
-                value={edit.merged().bonds}
-                onInput={(e) => updateField("bonds", e.currentTarget.value)}
-                placeholder="Important people, places, or things your character cares about..."
-                rows={3}
-                class="mt-1"
-              />
-            </div>
+            <MarkdownEditor
+              id="bonds"
+              label="Bonds"
+              data-test="bonds-input"
+              value={edit.merged().bonds}
+              onValueChange={(value) => updateField("bonds", value)}
+              placeholder="Important people, places, or things your character cares about..."
+              rows={3}
+            />
 
-            <div>
-              <Label for="flaws">Flaws</Label>
-              <Textarea
-                id="flaws"
-                value={edit.merged().flaws}
-                onInput={(e) => updateField("flaws", e.currentTarget.value)}
-                placeholder="Your character's weaknesses, vices, or fears..."
-                rows={3}
-                class="mt-1"
-              />
-            </div>
+            <MarkdownEditor
+              id="flaws"
+              label="Flaws"
+              data-test="flaws-input"
+              value={edit.merged().flaws}
+              onValueChange={(value) => updateField("flaws", value)}
+              placeholder="Your character's weaknesses, vices, or fears..."
+              rows={3}
+            />
 
             <Separator />
 
-            <div>
-              <Label for="backstory">Backstory</Label>
-              <Textarea
-                id="backstory"
-                value={edit.merged().backstory}
-                onInput={(e) => updateField("backstory", e.currentTarget.value)}
-                placeholder="Tell your character's story..."
-                rows={6}
-                class="mt-1"
-              />
-            </div>
+            <MarkdownEditor
+              id="backstory"
+              label="Backstory"
+              data-test="backstory-input"
+              value={edit.merged().backstory}
+              onValueChange={(value) => updateField("backstory", value)}
+              placeholder="Tell your character's story..."
+              rows={6}
+            />
 
             <Separator />
 
             <Show when={edition() === "2014"}>
-              <div>
-                <Label for="allies-organizations">Allies & Organizations</Label>
-                <Textarea
-                  id="allies-organizations"
-                  value={edit.merged().alliesAndOrganizations || ""}
-                  onInput={(e) => updateField("alliesAndOrganizations", e.currentTarget.value)}
-                  placeholder="Allies, contacts, and organizations your character belongs to..."
-                  rows={4}
-                  class="mt-1"
-                />
-              </div>
+              <MarkdownEditor
+                id="allies-organizations"
+                label="Allies & Organizations"
+                data-test="allies-organizations-input"
+                value={edit.merged().alliesAndOrganizations || ""}
+                onValueChange={(value) => updateField("alliesAndOrganizations", value)}
+                placeholder="Allies, contacts, and organizations your character belongs to..."
+                rows={4}
+              />
 
-              <div>
-                <Label for="treasure">Treasure</Label>
-                <Textarea
-                  id="treasure"
-                  value={edit.merged().treasure || ""}
-                  onInput={(e) => updateField("treasure", e.currentTarget.value)}
-                  placeholder="Valuables, gems, art objects, and other treasures..."
-                  rows={3}
-                  class="mt-1"
-                />
-              </div>
+              <MarkdownEditor
+                id="treasure"
+                label="Treasure"
+                data-test="treasure-input"
+                value={edit.merged().treasure || ""}
+                onValueChange={(value) => updateField("treasure", value)}
+                placeholder="Valuables, gems, art objects, and other treasures..."
+                rows={3}
+              />
 
               <Separator />
             </Show>
 
-            <div>
-              <Label for="notes">Additional Notes</Label>
-              <Textarea
-                id="notes"
-                value={edit.merged().notes}
-                onInput={(e) => updateField("notes", e.currentTarget.value)}
-                placeholder="Campaign notes, character goals, relationships..."
-                rows={4}
-                class="mt-1"
-              />
-            </div>
+            <MarkdownEditor
+              id="notes"
+              label="Additional Notes"
+              data-test="notes-input"
+              value={edit.merged().notes}
+              onValueChange={(value) => updateField("notes", value)}
+              placeholder="Campaign notes, character goals, relationships..."
+              rows={4}
+            />
           </>
         ) : (
           <>

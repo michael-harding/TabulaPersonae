@@ -359,7 +359,7 @@ test.describe("Character tab", () => {
   test("notes", async ({ page }) => {
     await open(page, "Character")
     await edit(page, "character-notes-module")
-    await page.getByLabel("Additional Notes").fill("Owes the ferryman two silver.")
+    await page.getByLabel("Additional Notes", { exact: true }).fill("Owes the ferryman two silver.")
     await save(page, "character-notes-module")
 
     await reload(page, "Character")
@@ -460,7 +460,7 @@ test.describe("Unsaved changes on leaving a tab or the sheet", () => {
   test("Discard leaves the tab with nothing saved", async ({ page }) => {
     await open(page, "Character")
     await edit(page, "character-notes-module")
-    await page.getByLabel("Additional Notes").fill("Owes the ferryman two silver.")
+    await page.getByLabel("Additional Notes", { exact: true }).fill("Owes the ferryman two silver.")
     await page.getByRole("tab", { name: "Combat" }).click()
 
     await unsavedDialog(page).getByRole("button", { name: "Discard Changes" }).click()
@@ -473,19 +473,19 @@ test.describe("Unsaved changes on leaving a tab or the sheet", () => {
   test("Cancel stays on the tab with the changes still in the form", async ({ page }) => {
     await open(page, "Character")
     await edit(page, "character-notes-module")
-    await page.getByLabel("Additional Notes").fill("Owes the ferryman two silver.")
+    await page.getByLabel("Additional Notes", { exact: true }).fill("Owes the ferryman two silver.")
     await page.getByRole("tab", { name: "Combat" }).click()
 
     await unsavedDialog(page).getByRole("button", { name: "Cancel" }).click()
     await expect(unsavedDialog(page)).toBeHidden()
     await expect(page.getByRole("tab", { name: "Character" })).toHaveAttribute("aria-selected", "true")
-    await expect(page.getByLabel("Additional Notes")).toHaveValue("Owes the ferryman two silver.")
+    await expect(page.getByLabel("Additional Notes", { exact: true })).toHaveText("Owes the ferryman two silver.")
   })
 
   test("leaving the sheet by a link asks first, and goes once the changes are discarded", async ({ page }) => {
     await open(page, "Character")
     await edit(page, "character-notes-module")
-    await page.getByLabel("Additional Notes").fill("Owes the ferryman two silver.")
+    await page.getByLabel("Additional Notes", { exact: true }).fill("Owes the ferryman two silver.")
     const sidebar = await openSidebar(page)
     await sidebar.locator('[data-test="sidebar-all-characters-link"]').click()
     await expect(unsavedDialog(page)).toBeVisible()
@@ -500,12 +500,12 @@ test.describe("Unsaved changes on leaving a tab or the sheet", () => {
     await seedGuest(page, [testCharacter, secondCharacter])
     await openSheet(page, id, "Character")
     await edit(page, "character-notes-module")
-    await page.getByLabel("Additional Notes").fill("Owes the ferryman two silver.")
+    await page.getByLabel("Additional Notes", { exact: true }).fill("Owes the ferryman two silver.")
 
     await (await openSidebar(page)).locator(`[data-test="sidebar-recent-character-${id}"]`).click()
     await expect(page.locator('[data-test="sidebar-menu"]')).toHaveCount(0)
     await expect(unsavedDialog(page)).toHaveCount(0)
-    await expect(page.getByLabel("Additional Notes")).toHaveValue("Owes the ferryman two silver.")
+    await expect(page.getByLabel("Additional Notes", { exact: true })).toHaveText("Owes the ferryman two silver.")
 
     await (await openSidebar(page)).locator(`[data-test="sidebar-recent-character-${secondCharacter.id}"]`).click()
     await unsavedDialog(page).getByRole("button", { name: "Save Changes" }).click()

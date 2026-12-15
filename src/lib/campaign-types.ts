@@ -9,10 +9,18 @@ export const CAMPAIGN_MAX_MEMBERS = 20
  * doesn't use the app. Bounds the document's size as much as anything.
  */
 export const CAMPAIGN_MAX_CHARACTERS = 40
+/** Players without an account, typed in by members. */
+export const CAMPAIGN_MAX_PLAYERS = 20
+/** Per member or player. The rules can check only a member's own, as they can't look inside each player. */
+export const PLAYER_MAX_CONTACTS = 10
 export const CAMPAIGN_NAME_MAX_LENGTH = 100
 export const CAMPAIGN_INVITE_DAYS = 14
 export const SESSION_TITLE_MAX_LENGTH = 200
 const DAY_MS = 24 * 60 * 60 * 1000
+// Checked by the form alone: the rules can't look inside a list
+export const PLAYER_NAME_MAX_LENGTH = 40
+export const CONTACT_LABEL_MAX_LENGTH = 40
+export const CONTACT_VALUE_MAX_LENGTH = 200
 
 export type CampaignModuleId =
   | 'campaign-setting'
@@ -42,8 +50,8 @@ export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
 }
 
 /**
- * Whether a shared campaign's public page shows each module. The Players module shows who is in the campaign and
- * its invite link, neither of which the public copy holds.
+ * Whether a shared campaign's public page shows each module. The Players module shows who is in the campaign, their
+ * contacts and its invite link, none of which the public copy holds.
  */
 export const CAMPAIGN_MODULE_PUBLIC_SAFE: Record<CampaignModuleId, boolean> = {
   'campaign-setting': true,
@@ -71,10 +79,18 @@ export function publicCampaignPath(campaignId: string, tabId?: string): string {
   return tabId == null ? path : `${path}?tab=${encodeURIComponent(tabId)}`
 }
 
+/** One way to reach a player, such as Discord or Email, as they or another member typed it in. */
+export interface PlayerContact {
+  label: string
+  value: string
+}
+
 export interface CampaignMember {
   displayName: string
   // null: the join has not reached the server yet, so it has no server time
   joinedAt: number | null
+  /** Only the member can change their own. */
+  contacts: PlayerContact[]
 }
 
 /** Anyone signed in with the token can join until it expires, after which any member's visit replaces it. */
@@ -96,20 +112,28 @@ export interface CampaignEntry extends Ordered {
   /** Markdown. */
   description: string
   url: string
+  /** Only the NPC form exposes these two; an NPC can be both. */
+  ally: boolean
+  antagonist: boolean
 }
 
 export type CampaignEntryKind = 'links' | 'npcs' | 'locations' | 'groups'
 
 /**
- * A character card, belonging to the member who added it, whose name in the campaign it shows as the player's. One
- * linked to a character shows a copy of that character's details, refreshed by the character's owner: other members
- * can't read a private character.
+ * A character card, belonging to the member who added it. One linked to a character shows that member's name in the
+ * campaign as the player's, and a copy of the character's details, refreshed by the character's owner: other members
+ * can't read a private character. One typed in by hand shows its own player name, since its player may have no
+ * account.
  */
 export interface CampaignCharacter extends Ordered {
   userId: string
   // null: the card isn't linked to a character
   characterId: string | null
+  /** Only for a card typed in by hand. Never in the public copy, which names no players. */
+  playerName: string
   characterName: string
+  pronouns: string
+  species: string
   className: string
   subclass: string
   // null: no level given
@@ -120,6 +144,12 @@ export interface CampaignCharacter extends Ordered {
   portraitUrl: string
   /** Only for a linked character: links to its sheet and backstory are shown only when it is shared. */
   characterIsPublic: boolean
+}
+
+/** A player without an account, typed in by any member so that the others have their details. */
+export interface CampaignPlayer extends Ordered {
+  name: string
+  contacts: PlayerContact[]
 }
 
 export type PartyItem = Equipment & { order: number }
@@ -152,6 +182,8 @@ export interface Campaign {
   setting: string
   tabConfig: CampaignTabConfig
   characters: Record<string, CampaignCharacter>
+  /** Never in the public copy: their contacts are for the members alone. */
+  players: Record<string, CampaignPlayer>
   links: Record<string, CampaignEntry>
   npcs: Record<string, CampaignEntry>
   locations: Record<string, CampaignEntry>
@@ -178,7 +210,7 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     id: crypto.randomUUID(),
     ownerId,
     memberIds: [ownerId],
-    members: { [ownerId]: { displayName, joinedAt: null } },
+    members: { [ownerId]: { displayName, joinedAt: null, contacts: [] } },
     invite: createInvite(),
     isPublic: false,
     name: 'New Campaign',
@@ -188,6 +220,7 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     setting: '',
     tabConfig: DEFAULT_CAMPAIGN_TAB_CONFIG,
     characters: {},
+    players: {},
     links: {},
     npcs: {},
     locations: {},
@@ -208,7 +241,10 @@ export function createCampaignCharacter(
     order,
     userId,
     characterId: null,
+    playerName: '',
     characterName: '',
+    pronouns: '',
+    species: '',
     className: '',
     subclass: '',
     level: null,
@@ -219,6 +255,10 @@ export function createCampaignCharacter(
     characterIsPublic: false,
     ...fields,
   }
+}
+
+export function createCampaignPlayer(order: number, fields: Partial<Omit<CampaignPlayer, 'id' | 'order'>> = {}): CampaignPlayer {
+  return { id: crypto.randomUUID(), order, name: '', contacts: [], ...fields }
 }
 
 /** A new token, its time set by the server when saved. */
@@ -261,16 +301,18 @@ export function parseInviteLink(raw: string): { campaignId: string; token: strin
 /** What a card linked to a character shows of it. */
 export type CharacterSnapshot = Pick<
   CampaignCharacter,
-  'characterName' | 'className' | 'subclass' | 'level' | 'background' | 'portraitUrl' | 'characterIsPublic'
+  'characterName' | 'pronouns' | 'species' | 'className' | 'subclass' | 'level' | 'background' | 'portraitUrl' | 'characterIsPublic'
 >
 
 export const CHARACTER_SNAPSHOT_FIELDS = [
-  'characterName', 'className', 'subclass', 'level', 'background', 'portraitUrl', 'characterIsPublic',
+  'characterName', 'pronouns', 'species', 'className', 'subclass', 'level', 'background', 'portraitUrl', 'characterIsPublic',
 ] as const satisfies readonly (keyof CharacterSnapshot)[]
 
 export function characterSnapshot(character: Character): CharacterSnapshot {
   return {
     characterName: character.name,
+    pronouns: character.pronouns ?? '',
+    species: character.race,
     className: character.class,
     subclass: character.subclass ?? '',
     level: character.level,
@@ -332,6 +374,19 @@ export function millis(value: unknown): number | null {
   return typeof toMillis === 'function' ? (toMillis as () => number).call(value) : null
 }
 
+/**
+ * The `campaignOpenedAt` field of the user's own `userSettings/{uid}` document: when they last opened each campaign,
+ * in milliseconds, by campaign id. Like hiding, it is the user's alone, so it is kept with their settings.
+ */
+export function parseCampaignOpenedTimes(value: unknown): Record<string, number> {
+  const opened: Record<string, number> = {}
+  for (const [id, time] of Object.entries(asRecord(value) ?? {})) {
+    const openedAt = millis(time)
+    if (openedAt != null) opened[id] = openedAt
+  }
+  return opened
+}
+
 /** Parses each value of a map keyed by id, taking the id from the key and dropping values that aren't objects. */
 function parseMap<T>(value: unknown, parse: (id: string, raw: Raw) => T): Record<string, T> {
   const result: Record<string, T> = {}
@@ -343,7 +398,15 @@ function parseMap<T>(value: unknown, parse: (id: string, raw: Raw) => T): Record
 }
 
 function parseEntry(id: string, raw: Raw): CampaignEntry {
-  return { id, order: numberOrNull(raw.order) ?? 0, title: text(raw.title), description: text(raw.description), url: text(raw.url) }
+  return {
+    id,
+    order: numberOrNull(raw.order) ?? 0,
+    title: text(raw.title),
+    description: text(raw.description),
+    url: text(raw.url),
+    ally: raw.ally === true,
+    antagonist: raw.antagonist === true,
+  }
 }
 
 function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {
@@ -352,7 +415,10 @@ function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {
     order: numberOrNull(raw.order) ?? 0,
     userId: text(raw.userId),
     characterId: typeof raw.characterId === 'string' ? raw.characterId : null,
+    playerName: text(raw.playerName),
     characterName: text(raw.characterName),
+    pronouns: text(raw.pronouns),
+    species: text(raw.species),
     className: text(raw.className),
     subclass: text(raw.subclass),
     level: numberOrNull(raw.level),
@@ -362,6 +428,18 @@ function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {
     portraitUrl: text(raw.portraitUrl),
     characterIsPublic: raw.characterIsPublic === true,
   }
+}
+
+function parseContacts(value: unknown): PlayerContact[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .map(asRecord)
+    .filter((raw): raw is Raw => raw != null)
+    .map((raw) => ({ label: text(raw.label), value: text(raw.value) }))
+}
+
+function parseCampaignPlayer(id: string, raw: Raw): CampaignPlayer {
+  return { id, order: numberOrNull(raw.order) ?? 0, name: text(raw.name), contacts: parseContacts(raw.contacts) }
 }
 
 function parseInitiativeEntry(id: string, raw: Raw): InitiativeEntry {
@@ -395,7 +473,7 @@ function parseCoins(value: unknown): Coins {
 }
 
 /** The fields a public copy holds too. */
-function parseContent(raw: Raw): Omit<Campaign, 'id' | 'ownerId' | 'memberIds' | 'members' | 'invite' | 'isPublic'> {
+function parseContent(raw: Raw): Omit<Campaign, 'id' | 'ownerId' | 'memberIds' | 'members' | 'invite' | 'isPublic' | 'players'> {
   const inventory = asRecord(raw.inventory) ?? {}
   const initiative = asRecord(raw.initiative) ?? {}
   return {
@@ -424,29 +502,43 @@ export function parseCampaign(id: string, data: unknown): Campaign | null {
     id,
     ownerId: raw.ownerId,
     memberIds: stringList(raw.memberIds),
-    members: parseMap(raw.members, (_id, member) => ({ displayName: text(member.displayName), joinedAt: millis(member.joinedAt) })),
+    members: parseMap(raw.members, (_id, member) => ({
+      displayName: text(member.displayName),
+      joinedAt: millis(member.joinedAt),
+      contacts: parseContacts(member.contacts),
+    })),
     invite: { token: text(invite.token), createdAt: millis(invite.createdAt) },
     isPublic: raw.isPublic === true,
+    players: parseMap(raw.players, parseCampaignPlayer),
     ...parseContent(raw),
   }
 }
 
 // These must match the fields firestore.rules allow in publicCampaigns/{id}
-/** What a public copy holds of the campaign: everything but who is in it and how to join it. */
+/** What a public copy holds of the campaign: everything but who is in it, how to reach them, and how to join it. */
 export const PUBLIC_CAMPAIGN_FIELDS = [
   'name', 'highlightImageUrl', 'sheetColor', 'sheetBackground', 'setting', 'tabConfig',
   'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative',
 ] as const satisfies readonly (keyof Campaign)[]
 
-/** A card in a public copy: without the account of the member who added it. */
-export type PublicCampaignCharacter = Omit<CampaignCharacter, 'userId'>
+/** The fields of a card left out of the public copy: whose it is, and who plays it. */
+export const PRIVATE_CARD_FIELDS = ['userId', 'playerName'] as const satisfies readonly (keyof CampaignCharacter)[]
+
+const PRIVATE_CARD_FIELD_SET: ReadonlySet<string> = new Set(PRIVATE_CARD_FIELDS)
+
+export function isPrivateCardField(field: string): boolean {
+  return PRIVATE_CARD_FIELD_SET.has(field)
+}
+
+/** A card in a public copy. */
+export type PublicCampaignCharacter = Omit<CampaignCharacter, (typeof PRIVATE_CARD_FIELDS)[number]>
 
 export type PublicCampaignData = Omit<Pick<Campaign, (typeof PUBLIC_CAMPAIGN_FIELDS)[number]>, 'characters'> & {
   characters: Record<string, PublicCampaignCharacter>
 }
 
 export function publicCampaignCharacter(card: CampaignCharacter): PublicCampaignCharacter {
-  return Object.fromEntries(Object.entries(card).filter(([field]) => field !== 'userId')) as PublicCampaignCharacter
+  return Object.fromEntries(Object.entries(card).filter(([field]) => !isPrivateCardField(field))) as PublicCampaignCharacter
 }
 
 export function publicCampaignData(campaign: Campaign): PublicCampaignData {
@@ -468,6 +560,7 @@ export function parsePublicCampaign(id: string, data: unknown): Campaign | null 
     members: {},
     invite: { token: '', createdAt: null },
     isPublic: true,
+    players: {},
     ...parseContent(raw),
   }
 }

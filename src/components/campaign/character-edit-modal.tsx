@@ -1,13 +1,13 @@
 import { createSignal, For, Show } from "solid-js"
 
-import { httpsUrl, imageUrl, useFormValidation, type ValidationIssue } from "@/hooks/use-form-validation"
-import { characterSnapshot, type CampaignCharacter } from "@/lib/campaign-types"
+import { httpsUrl, imageUrl, tooLong, useFormValidation, type ValidationIssue } from "@/hooks/use-form-validation"
+import { characterSnapshot, PLAYER_NAME_MAX_LENGTH, type CampaignCharacter } from "@/lib/campaign-types"
 import type { Character } from "@/lib/character-types"
 import { Button } from "@/components/ui/button"
 import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
+import { Modal, ModalContent, ModalFooter, ModalForm, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 /** The fields the form edits: everything but where the card sits. */
@@ -23,17 +23,26 @@ export function characterFields(card: CampaignCharacter): CharacterFields {
 const NO_CHARACTER = ""
 const MAX_LEVEL = 30
 
-type TextField = "characterName" | "className" | "subclass" | "background" | "portraitUrl" | "characterSheetUrl" | "backstoryUrl"
+type TextField =
+  | "playerName" | "characterName" | "pronouns" | "species" | "className" | "subclass" | "background"
+  | "portraitUrl" | "characterSheetUrl" | "backstoryUrl"
 
-// The fields of a card typed in by hand; a linked card takes them from its character
-const MANUAL_FIELDS: { field: TextField; label: string; type?: "url" }[] = [
+// The fields of a card typed in by hand, before its level; a linked card takes them from its member and character
+const MANUAL_FIELDS: { field: TextField; label: string }[] = [
+  { field: "playerName", label: "Player Name" },
   { field: "characterName", label: "Character Name" },
+  { field: "pronouns", label: "Pronouns" },
+  { field: "species", label: "Species" },
   { field: "className", label: "Class" },
   { field: "subclass", label: "Subclass" },
   { field: "background", label: "Background" },
-  { field: "portraitUrl", label: "Portrait URL", type: "url" },
-  { field: "characterSheetUrl", label: "Character Sheet URL", type: "url" },
-  { field: "backstoryUrl", label: "Backstory URL", type: "url" },
+]
+
+// After its level
+const MANUAL_URL_FIELDS: { field: TextField; label: string }[] = [
+  { field: "portraitUrl", label: "Portrait URL" },
+  { field: "characterSheetUrl", label: "Character Sheet URL" },
+  { field: "backstoryUrl", label: "Backstory URL" },
 ]
 
 const fieldId = (field: string) => `campaign-character-${field}`
@@ -59,6 +68,7 @@ function CharacterForm(props: CharacterFormProps) {
   const [level, setLevel] = createSignal(props.initial.level == null ? "" : String(props.initial.level))
   const linked = () => fields().characterId != null
   const validation = useFormValidation(() => linked() ? [] : [
+    tooLong(fieldId("playerName"), "Player Name", fields().playerName, PLAYER_NAME_MAX_LENGTH),
     levelIssue(level()),
     imageUrl(fieldId("portraitUrl"), "Portrait URL", fields().portraitUrl),
     httpsUrl(fieldId("characterSheetUrl"), "Character Sheet URL", fields().characterSheetUrl),
@@ -82,8 +92,7 @@ function CharacterForm(props: CharacterFormProps) {
     setLevel(String(character.level))
   }
 
-  const save = (event: Event) => {
-    event.preventDefault()
+  const save = () => {
     if (!validation.validate()) return
     const current = fields()
     const trimmed = Object.fromEntries(
@@ -94,12 +103,12 @@ function CharacterForm(props: CharacterFormProps) {
 
   const summary = () => {
     const f = fields()
-    const classLine = [f.className, f.subclass && `(${f.subclass})`].filter(Boolean).join(" ")
+    const classLine = [f.species, f.className, f.subclass && `(${f.subclass})`].filter(Boolean).join(" ")
     return [f.level != null && `Level ${f.level}`, classLine, f.background].filter(Boolean).join(" · ")
   }
 
   return (
-    <form data-sem="character-form" class="space-y-4" onSubmit={save} noValidate>
+    <ModalForm data-sem="character-form" class="space-y-4" onSubmit={save}>
       <FormErrorSummary validation={validation} />
       <Show when={props.characters.length > 0}>
         <div class="space-y-1">
@@ -114,7 +123,12 @@ function CharacterForm(props: CharacterFormProps) {
         when={!linked()}
         fallback={
           <div data-test="campaign-character-linked-summary" class="rounded-md border p-3 text-sm">
-            <p class="font-medium">{fields().characterName || "Unnamed Character"}</p>
+            <p class="font-medium">
+              {fields().characterName || "Unnamed Character"}
+              <Show when={fields().pronouns}>
+                {(pronouns) => <span class="font-normal text-muted-foreground"> ({pronouns()})</span>}
+              </Show>
+            </p>
             <p class="text-muted-foreground">{summary()}</p>
             <p class="mt-2 text-xs text-muted-foreground">
               Copied from the character, and kept up to date whenever its owner opens the campaign.
@@ -122,11 +136,18 @@ function CharacterForm(props: CharacterFormProps) {
           </div>
         }
       >
-        <For each={MANUAL_FIELDS.slice(0, 4)}>
+        <For each={MANUAL_FIELDS}>
           {({ field, label }) => (
             <div class="space-y-1">
               <Label for={fieldId(field)}>{label}</Label>
-              <Input id={fieldId(field)} data-test={`campaign-character-${field}-input`} value={fields()[field]} onInput={(e) => set(field, e.currentTarget.value)} />
+              <Input
+                id={fieldId(field)}
+                data-test={`campaign-character-${field}-input`}
+                value={fields()[field]}
+                onInput={(e) => set(field, e.currentTarget.value)}
+                {...validation.controlProps(fieldId(field))}
+              />
+              <FieldError validation={validation} fieldId={fieldId(field)} />
             </div>
           )}
         </For>
@@ -142,7 +163,7 @@ function CharacterForm(props: CharacterFormProps) {
           />
           <FieldError validation={validation} fieldId={fieldId("level")} />
         </div>
-        <For each={MANUAL_FIELDS.slice(4)}>
+        <For each={MANUAL_URL_FIELDS}>
           {({ field, label }) => (
             <div class="space-y-1">
               <Label for={fieldId(field)}>{label}</Label>
@@ -164,7 +185,7 @@ function CharacterForm(props: CharacterFormProps) {
         <Button data-test="campaign-character-form-cancel" type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
         <Button data-test="campaign-character-form-submit" type="submit">Save</Button>
       </ModalFooter>
-    </form>
+    </ModalForm>
   )
 }
 

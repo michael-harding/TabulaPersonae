@@ -20,10 +20,11 @@ import {
   parseInviteLink,
   type Campaign,
 } from "@/lib/campaign-types"
+import { deleteOwnCampaign } from "@/lib/campaign-membership"
 import { notifyIfFailed } from "@/lib/save-feedback"
 import { sheetColorAttributes } from "@/lib/sheet-color"
 import { cn, HOVER_ACCENT } from "@/lib/utils"
-import { createCampaign, deleteCampaign } from "@/network/campaign-storage"
+import { createCampaign } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -191,7 +192,7 @@ function CampaignCard(props: CampaignCardProps) {
             verb="Delete"
             subject={subject()}
             disabled={!online()}
-            onConfirm={() => void notifyIfFailed(deleteCampaign(props.campaign.id), {
+            onConfirm={() => void notifyIfFailed(deleteOwnCampaign(props.campaign.id, user()!.uid), {
               title: "Campaign not deleted",
               description: `${props.campaign.name || "The campaign"} could not be deleted.`,
             })}

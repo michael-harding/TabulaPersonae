@@ -1,3 +1,7 @@
+vi.mock("@/network/firebase-storage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/network/firebase-storage")>(),
+  ...(await import("../mocks/campaign-user-settings")).campaignUserSettingsMock,
+}))
 vi.mock("@/lib/theme", () => ({ theme: () => "system", setTheme: vi.fn(), setSheetTone: vi.fn() }))
 
 const online = vi.hoisted(() => ({ value: null as null | (() => boolean) }))
@@ -12,6 +16,7 @@ import { sheetBackground } from "@/lib/sheet-background"
 import { sheetColorShades } from "@/lib/sheet-color"
 import { setSheetTone } from "@/lib/theme"
 import { subscribeToCampaign } from "@/network/campaign-storage"
+import { forgetCampaignOpened, recordCampaignOpened } from "@/network/firebase-storage"
 
 import { render, screen, fireEvent, cleanup, cleanupPortals } from "../test-utils"
 
@@ -82,6 +87,35 @@ describe("CampaignSheet", () => {
 
     expect(screen.getByTestId("initiative-new-name")).toBe(input)
     expect(input).toHaveValue("Goblin")
+  })
+
+  it("records that the user opened it, for the sidebar's recent campaigns", () => {
+    renderSheet()
+
+    expect(recordCampaignOpened).toHaveBeenCalledExactlyOnceWith("test-id", "test-user")
+    expect(forgetCampaignOpened).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["the server refuses it, as for one deleted or that they were never in", { status: "denied" as const }],
+    ["the user is no longer in it", { status: "loaded" as const, campaign: campaignWith({ memberIds: ["u2"] }), fromCache: true }],
+  ])("forgets when the user opened it, instead of recording it, when %s", (_, snapshot) => {
+    vi.mocked(subscribeToCampaign).mockImplementation((_id, callback) => {
+      callback(snapshot)
+      return () => {}
+    })
+    render(() => <CampaignSheetRoute />)
+
+    expect(forgetCampaignOpened).toHaveBeenCalledExactlyOnceWith("test-id", "test-user")
+    expect(recordCampaignOpened).not.toHaveBeenCalled()
+  })
+
+  it("records nothing while the campaign is loading", () => {
+    vi.mocked(subscribeToCampaign).mockImplementation(() => () => {})
+    render(() => <CampaignSheetRoute />)
+
+    expect(recordCampaignOpened).not.toHaveBeenCalled()
+    expect(forgetCampaignOpened).not.toHaveBeenCalled()
   })
 
   it("links to its settings", () => {

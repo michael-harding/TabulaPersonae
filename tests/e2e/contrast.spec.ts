@@ -69,6 +69,12 @@ function auditNonText(page: Page, within?: string): Promise<Finding[]> {
           require(control, "placeholder", ratio(over(rgba(getComputedStyle(control, "::placeholder").color), fill), fill), TEXT)
         }
       }
+      // A MarkdownEditor's placeholder is an element, which axe passes over as it is hidden from screen readers
+      const placeholder = control.querySelector("[data-test$='-placeholder']")
+      if (placeholder != null && isSeen(placeholder)) {
+        const fill = backdrop(placeholder)
+        require(control, "placeholder", ratio(over(rgba(getComputedStyle(placeholder).color), fill), fill), TEXT)
+      }
     }
 
     // Icon-only controls

@@ -33,6 +33,8 @@ type ChipListEditorProps<T extends string> = {
   options?: T[]
   /** Only with `options`. */
   allowCustom?: boolean
+  /** The menu entry that opens the input, when `allowCustom`. "Custom…" when not given. */
+  customLabel?: string
   /**
    * Only without `options`, for a list that is always editable and would otherwise always show an empty
    * input.
@@ -173,7 +175,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
                 <Show when={props.allowCustom}>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem data-test={`${props["data-test"]}-custom`} onSelect={() => setCustomOpen(true)}>
-                    Custom…
+                    {props.customLabel ?? "Custom…"}
                   </DropdownMenuItem>
                 </Show>
               </DropdownMenuContent>

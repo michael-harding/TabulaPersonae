@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js"
 import { axe } from "vitest-axe"
 import userEvent from "@testing-library/user-event"
 
@@ -6,17 +7,34 @@ import { PublicCampaignProvider } from "@/lib/campaign-context"
 import { SESSION_TITLE_MAX_LENGTH, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { createSession, deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
-import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
+import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick, markdownOf, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
+
+// The shared router mock in setup.tsx returns a fixed location; following a link to a session needs a hash that
+// can change, so this file backs it with a signal the tests drive.
+const [hash, setHash] = createSignal("")
+vi.mock("@solidjs/router", async () => {
+  const { mockNavigate, mockUseBeforeLeave, MockA } = await import("../../mocks/router")
+  return {
+    useNavigate: () => mockNavigate,
+    useBeforeLeave: mockUseBeforeLeave,
+    useSearchParams: () => [{}, vi.fn()],
+    useLocation: () => ({ pathname: "/", search: "", get hash() { return hash() }, state: null, key: "" }),
+    A: MockA,
+  }
+})
+
+beforeAll(() => preloadMarkdownEditor())
 
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
   ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
 
-const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "" })
+const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "", ally: false, antagonist: false })
 
 const campaign = testCampaign({
-  npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar") },
+  npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar"), halia: { ...npc("halia", "Halia"), url: "https://example.com/halia.png" } },
   locations: { phandalin: npc("phandalin", "Phandalin") },
   groups: { zhentarim: npc("zhentarim", "Zhentarim"), harpers: npc("harpers", "Harpers") },
 })
@@ -33,12 +51,14 @@ function renderNotes(sessions: CampaignSession[], options: { readOnly?: boolean 
 }
 
 const open = (id: string) => fireEvent.click(screen.getByTestId(`session-toggle-${id}`))
+const switchMode = (id: string) => fireEvent.click(screen.getByTestId(`session-mode-toggle-${id}`))
 
 describe("SessionNotesModule", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     cleanupPortals()
     localStorage.clear()
+    setHash("")
   })
 
   afterEach(() => {
@@ -70,12 +90,64 @@ describe("SessionNotesModule", () => {
     expect(screen.getByTestId("session-body-input-1")).toBeVisible()
   })
 
+  it("opens notes already written to read, formatted", () => {
+    renderNotes([session("1", { body: "Met **Sildar**" })])
+    open("1")
+
+    expect(screen.getByTestId("session-notes-view-1").querySelector("strong")).toHaveTextContent("Sildar")
+    expect(screen.queryByTestId("session-body-input-1")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("session-title-input-1")).not.toBeInTheDocument()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveAccessibleName("Edit notes")
+  })
+
+  it("opens a session with no notes yet, as a new one is, to write in", () => {
+    renderNotes([session("1")])
+    open("1")
+
+    expect(screen.getByTestId("session-body-input-1")).toBeVisible()
+    expect(screen.queryByTestId("session-notes-view-1")).not.toBeInTheDocument()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveAccessibleName("Read notes")
+  })
+
+  it("puts the switch on the notes label's line", () => {
+    renderNotes([session("1")])
+    open("1")
+
+    expect(screen.getByText("Notes", { selector: "label" }).parentElement).toContainElement(screen.getByTestId("session-mode-toggle-1"))
+  })
+
+  it("switches between reading and editing, showing what was typed and keeping focus on the switch", () => {
+    renderNotes([session("1")])
+    open("1")
+    setMarkdown(screen.getByTestId("session-body-input-1"), "Met **Sildar**")
+
+    switchMode("1")
+
+    expect(screen.queryByTestId("session-body-input-1")).not.toBeInTheDocument()
+    expect(screen.getByTestId("session-notes-view-1").querySelector("strong")).toHaveTextContent("Sildar")
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveFocus()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveAccessibleName("Edit notes")
+
+    switchMode("1")
+
+    expect(markdownOf(screen.getByTestId("session-body-input-1"))).toBe("Met **Sildar**")
+    expect(screen.getByTestId("session-title-input-1")).toBeVisible()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveFocus()
+  })
+
+  it("has no switch when read-only", () => {
+    renderNotes([session("1", { body: "Met Sildar" })], { readOnly: true })
+    open("1")
+
+    expect(screen.queryByTestId("session-mode-toggle-1")).not.toBeInTheDocument()
+  })
+
   it("saves the notes once typing pauses", async () => {
     vi.useFakeTimers()
     renderNotes([session("1")])
     open("1")
 
-    fireEvent.input(screen.getByTestId("session-body-input-1"), { target: { value: "Met Sildar" } })
+    setMarkdown(screen.getByTestId("session-body-input-1"), "Met Sildar")
     expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Unsaved changes")
     expect(saveSession).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1500)
@@ -90,10 +162,45 @@ describe("SessionNotesModule", () => {
     const body = screen.getByTestId("session-body-input-1")
 
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    setMarkdown(body, "Met Sildar")
     fireEvent.focusOut(body)
 
     await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ body: "Met Sildar" })))
+  })
+
+  it("saves at once on Ctrl+S, instead of opening the browser's Save dialog", async () => {
+    vi.useFakeTimers()
+    renderNotes([session("1")])
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+
+    setMarkdown(body, "Met Sildar")
+    const notCancelled = fireEvent.keyDown(body.querySelector(".cm-content")!, { key: "s", ctrlKey: true })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(notCancelled).toBe(false)
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ body: "Met Sildar" }))
+  })
+
+  it.each([
+    ["Ctrl+Shift+S", { ctrlKey: true, shiftKey: true }],
+    ["Ctrl+Alt+S", { ctrlKey: true, altKey: true }],
+  ])("leaves %s to the browser", (_, modifiers) => {
+    renderNotes([session("1")])
+    open("1")
+
+    const notCancelled = fireEvent.keyDown(screen.getByTestId("session-body-input-1").querySelector(".cm-content")!, { key: "S", ...modifiers })
+
+    expect(notCancelled).toBe(true)
+  })
+
+  it("leaves Ctrl+S to the browser when read-only, where there is nothing to save", () => {
+    renderNotes([session("1", { body: "Met Sildar" })], { readOnly: true })
+    open("1")
+
+    const notCancelled = fireEvent.keyDown(screen.getByTestId("session-1").querySelector("p")!, { key: "s", ctrlKey: true })
+
+    expect(notCancelled).toBe(true)
   })
 
   it("limits the title to what the server accepts", () => {
@@ -121,19 +228,20 @@ describe("SessionNotesModule", () => {
     vi.mocked(saveSession).mockResolvedValueOnce(false)
     const { receive } = renderNotes([session("1", { body: "Old" })])
     open("1")
+    switchMode("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    setMarkdown(body, "Met Sildar")
     fireEvent.focusOut(body)
     await waitFor(() => expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Couldn't save these notes"))
 
     // The player's own tag: the saved notes are still the old ones
     receive([session("1", { body: "Old", npcIds: ["gundren"] })])
-    expect(body).toHaveValue("Met Sildar")
+    expect(markdownOf(body)).toBe("Met Sildar")
     expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
 
     receive([session("1", { body: "From Bo", npcIds: ["gundren"] })])
-    expect(body).toHaveValue("Met Sildar")
+    expect(markdownOf(body)).toBe("Met Sildar")
     expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
   })
 
@@ -144,33 +252,82 @@ describe("SessionNotesModule", () => {
     const body = screen.getByTestId("session-body-input-1")
 
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Met Sildar" } })
+    setMarkdown(body, "Met Sildar")
     fireEvent.focusOut(body)
 
     await waitFor(() => expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("Couldn't save these notes"))
     expect(screen.getByTestId("session-save-status-1")).not.toHaveTextContent("connection")
   })
 
-  it("shows another player's change", () => {
+  it("shows another player's change while focus is on the switch", () => {
     const { receive } = renderNotes([session("1", { body: "Old" })])
     open("1")
+    switchMode("1")
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveFocus()
 
     receive([session("1", { body: "From Bo" })])
 
-    expect(screen.getByTestId("session-body-input-1")).toHaveValue("From Bo")
+    expect(markdownOf(screen.getByTestId("session-body-input-1"))).toBe("From Bo")
+    expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
+  })
+
+  it("shows another player's change while the notes are being read, and saves it as the base of the next edit", async () => {
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    screen.getByTestId("session-mode-toggle-1").focus()
+
+    receive([session("1", { body: "From Bo" })])
+
+    expect(screen.getByTestId("session-notes-view-1")).toHaveTextContent("From Bo")
+    expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
+
+    switchMode("1")
+    const title = screen.getByTestId("session-title-input-1")
+    fireEvent.focusIn(title)
+    fireEvent.input(title, { target: { value: "Renamed" } })
+    fireEvent.focusOut(title)
+
+    await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ title: "Renamed", body: "From Bo" })))
+  })
+
+  it("shows another player's change once the player leaves the notes without changing them", () => {
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    switchMode("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+
+    receive([session("1", { body: "From Bo" })])
+    expect(markdownOf(body)).toBe("Old")
+
+    fireEvent.focusOut(body)
+
+    expect(markdownOf(screen.getByTestId("session-body-input-1"))).toBe("From Bo")
+    expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
+  })
+
+  it("shows another player's change while a tag is being added", () => {
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    fireEvent.focusIn(screen.getByTestId("session-npcs-1"))
+
+    receive([session("1", { body: "From Bo" })])
+
+    expect(screen.getByTestId("session-notes-view-1")).toHaveTextContent("From Bo")
   })
 
   it("keeps what the player is typing, and says another player changed it too", () => {
     const { receive } = renderNotes([session("1", { body: "Old" })])
     open("1")
+    switchMode("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Mine" } })
+    setMarkdown(body, "Mine")
 
     receive([session("1", { body: "From Bo" })])
 
     expect(screen.getByTestId("session-body-input-1")).toBe(body)
-    expect(body).toHaveValue("Mine")
+    expect(markdownOf(body)).toBe("Mine")
     expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
   })
 
@@ -196,9 +353,10 @@ describe("SessionNotesModule", () => {
     const { receive } = renderNotes([session("1", { body: "Goblin ambush" }), session("2")])
     fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
     open("1")
+    switchMode("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
-    fireEvent.input(body, { target: { value: "Ambush" } })
+    setMarkdown(body, "Ambush")
 
     receive([session("1", { body: "Ambush" }), session("2")])
 
@@ -210,6 +368,7 @@ describe("SessionNotesModule", () => {
     const { receive } = renderNotes([session("1", { body: "Goblin ambush" })])
     fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
     open("1")
+    switchMode("1")
     const body = screen.getByTestId("session-body-input-1")
     fireEvent.focusIn(body)
     receive([session("1", { body: "Ambush" })])
@@ -217,6 +376,62 @@ describe("SessionNotesModule", () => {
     fireEvent.focusOut(body)
 
     expect(screen.queryByTestId("session-toggle-1")).not.toBeInTheDocument()
+  })
+
+  it("gives each session an anchor for links to it", () => {
+    renderNotes([session("1")])
+
+    expect(screen.getByTestId("session-1")).toHaveAttribute("id", "session-notes-1")
+  })
+
+  describe("followed from a link to a session", () => {
+    const scrollIntoView = vi.fn()
+
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = scrollIntoView
+    })
+
+    afterEach(() => {
+      // jsdom has none
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+
+    it("opens and scrolls to the session the link names, once the notes arrive", async () => {
+      setHash("#session-notes-1")
+      const { receive } = renderNotes([])
+
+      receive([session("2"), session("1")])
+
+      expect(screen.getByTestId("session-body-input-1")).toBeVisible()
+      expect(screen.queryByTestId("session-body-input-2")).not.toBeInTheDocument()
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" }))
+      expect(scrollIntoView.mock.contexts).toContain(screen.getByTestId("session-1"))
+    })
+
+    it("opens the session another link names", () => {
+      renderNotes([session("1"), session("2")])
+
+      setHash("#session-notes-2")
+
+      expect(screen.getByTestId("session-body-input-2")).toBeVisible()
+    })
+
+    it("clears a search that hides the session", () => {
+      renderNotes([session("1", { body: "Goblin ambush" }), session("2", { body: "Cragmaw" })])
+      fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
+
+      setHash("#session-notes-2")
+
+      expect(screen.getByTestId("session-search")).toHaveValue("")
+      expect(screen.getByTestId("session-notes-view-2")).toBeVisible()
+    })
+
+    it("leaves the sessions alone for a link to anything else", () => {
+      setHash("#npcs-1")
+      renderNotes([session("1")])
+
+      expect(screen.queryByTestId("session-body-input-1")).not.toBeInTheDocument()
+    })
   })
 
   it("links each tag to its card on the tab that shows it", () => {
@@ -250,6 +465,28 @@ describe("SessionNotesModule", () => {
     expect(screen.getByTestId("session-npcs-1-card-gundren")).toHaveTextContent("About Gundren.")
     expect(screen.getByTestId("session-locations-1-card-phandalin")).toHaveTextContent("About Phandalin.")
     expect(screen.getByTestId("session-groups-1-card-zhentarim")).toHaveTextContent("About Zhentarim.")
+  })
+
+  it("shows a tagged card's image as a strip on its left", () => {
+    renderNotes([session("1", { npcIds: ["halia"] })])
+    open("1")
+
+    const card = screen.getByTestId("session-npcs-1-card-halia")
+    const image = screen.getByTestId("session-npcs-1-image-halia")
+    expect(card).toHaveClass("flex")
+    expect(image).toHaveAttribute("src", "https://example.com/halia.png")
+    expect(card.firstElementChild).toContainElement(image)
+    expect(card.firstElementChild).toHaveClass("w-1/4")
+  })
+
+  it("keeps the strip for a tagged card without an image, so the titles line up", () => {
+    renderNotes([session("1", { npcIds: ["gundren"] })])
+    open("1")
+
+    const card = screen.getByTestId("session-npcs-1-card-gundren")
+    expect(screen.queryByTestId("session-npcs-1-image-gundren")).not.toBeInTheDocument()
+    expect(card.firstElementChild).toHaveClass("w-1/4")
+    expect(card.firstElementChild?.querySelector("svg")).not.toBeNull()
   })
 
   // Untagging leaves the NPC itself in place, so it needs no second click
@@ -292,7 +529,7 @@ describe("SessionNotesModule", () => {
     open("1")
 
     await user.click(screen.getByTestId("session-npcs-1-add"))
-    await user.click(await screen.findByRole("menuitem", { name: "Custom…" }))
+    await user.click(await screen.findByRole("menuitem", { name: "New…" }))
     await user.type(await screen.findByRole("textbox", { name: "New NPC" }), "Glasstaff{Enter}")
 
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
@@ -318,7 +555,7 @@ describe("SessionNotesModule", () => {
     open("1")
 
     await user.click(screen.getByTestId("session-groups-1-add"))
-    await user.click(await screen.findByRole("menuitem", { name: "Custom…" }))
+    await user.click(await screen.findByRole("menuitem", { name: "New…" }))
     await user.type(await screen.findByRole("textbox", { name: "New group" }), "Lords' Alliance{Enter}")
 
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
@@ -365,8 +602,12 @@ describe("SessionNotesModule", () => {
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = renderNotes([session("1", { npcIds: ["gundren"], groupIds: ["zhentarim"] }), session("2")])
+    const { container } = renderNotes([
+      session("1", { npcIds: ["gundren"], groupIds: ["zhentarim"] }),
+      session("2", { body: "Met **Sildar**" }),
+    ])
     open("1")
+    open("2")
 
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)

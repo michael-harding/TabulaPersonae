@@ -194,19 +194,22 @@ describe("publicCopyChanges", () => {
     expect(publicCopyChanges({ path: ["characters", "p1"], remove: true })).toEqual([{ path: ["characters", "p1"], remove: true }])
   })
 
-  it("leaves out whose each character card is", () => {
-    const card = createCampaignCharacter(0, "u1", { characterName: "Mira" })
+  it("leaves out whose each character card is, and who plays it", () => {
+    const card = createCampaignCharacter(0, "u1", { characterName: "Mira", playerName: "Dee" })
     const [changed] = publicCopyChanges({ path: ["characters", card.id], value: card })
     expect(changed).toEqual({ path: ["characters", card.id], value: expect.objectContaining({ characterName: "Mira" }) })
     expect((changed as { value: object }).value).not.toHaveProperty("userId")
+    expect((changed as { value: object }).value).not.toHaveProperty("playerName")
     expect(publicCopyChanges({ path: ["characters", card.id, "userId"], value: "u2" })).toEqual([])
+    expect(publicCopyChanges({ path: ["characters", card.id, "playerName"], value: "Eve" })).toEqual([])
     expect(publicCopyChanges({ path: ["characters", card.id, "level"], value: 3 })).toEqual([{ path: ["characters", card.id, "level"], value: 3 }])
   })
 
   it("leaves it out of a whole map of cards", () => {
-    const card = createCampaignCharacter(0, "u1")
+    const card = createCampaignCharacter(0, "u1", { playerName: "Dee" })
     const [changed] = publicCopyChanges({ path: ["characters"], value: { [card.id]: card } })
     expect((changed as { value: Record<string, object> }).value[card.id]).not.toHaveProperty("userId")
+    expect((changed as { value: Record<string, object> }).value[card.id]).not.toHaveProperty("playerName")
   })
 })
 

@@ -1,4 +1,6 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, Show, untrack } from "solid-js"
+import { useLocation } from "@solidjs/router"
+import BookOpenText from "lucide-solid/icons/book-open-text"
 import NotebookPen from "lucide-solid/icons/notebook-pen"
 import Pencil from "lucide-solid/icons/pencil"
 import Plus from "lucide-solid/icons/plus"
@@ -6,12 +8,16 @@ import Trash2 from "lucide-solid/icons/trash-2"
 import X from "lucide-solid/icons/x"
 
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave"
+import { useCampaignSessions } from "@/hooks/use-campaign-sessions"
+import { anchorHref, entryAnchor, sessionAnchor } from "@/lib/campaign-anchors"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
-import { nextOrder, SESSION_TITLE_MAX_LENGTH, type Campaign, type CampaignSession } from "@/lib/campaign-types"
+import { nextOrder, SESSION_TITLE_MAX_LENGTH, type CampaignSession } from "@/lib/campaign-types"
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import { useReadOnly } from "@/lib/read-only-context"
+import { SESSION_TAG_FIELD, SESSION_TAG_KINDS, type SessionTagKind } from "@/lib/session-tags"
+import { hashTargetId } from "@/lib/url-utils"
 import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
-import { createSession, deleteSession, saveSession, subscribeToSessions } from "@/network/campaign-storage"
+import { createSession, deleteSession, saveSession } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
@@ -21,17 +27,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { SearchInput } from "@/components/ui/search-input"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Tooltip } from "@/components/ui/tooltip"
 
-import { EntryCard, entryAnchor, useEntryEditor } from "./entry-cards-module"
+import { EntryCard, useEntryEditor } from "./entry-cards-module"
 
-type TagKind = "npcs" | "locations" | "groups"
 type SessionText = Pick<CampaignSession, "title" | "date" | "body">
 
-const TAG_KINDS: readonly TagKind[] = ["npcs", "locations", "groups"]
-const TAG_FIELD: Record<TagKind, "npcIds" | "locationIds" | "groupIds"> = { npcs: "npcIds", locations: "locationIds", groups: "groupIds" }
-const TAG_LABEL: Record<TagKind, { plural: string; singular: string }> = {
+const TAG_LABEL: Record<SessionTagKind, { plural: string; singular: string }> = {
   npcs: { plural: "NPCs", singular: "NPC" },
   locations: { plural: "Locations", singular: "location" },
   groups: { plural: "Groups", singular: "group" },
@@ -61,33 +64,41 @@ function formatDate(date: string): string {
   return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
 }
 
+/** Switches a session's notes between reading them and editing them. */
+function NotesModeToggle(props: { sessionId: string; editing: boolean; ref: (element: HTMLButtonElement) => void; onClick: () => void }) {
+  const text = () => (props.editing ? "Read notes" : "Edit notes")
+  return (
+    <Tooltip content={text()}>
+      <Button
+        ref={props.ref}
+        data-test={`session-mode-toggle-${props.sessionId}`}
+        variant="ghost"
+        size="bareIcon"
+        aria-label={text()}
+        onClick={() => props.onClick()}
+      >
+        <Show when={props.editing} fallback={<NotebookPen class="h-4 w-4" aria-hidden="true" />}>
+          <BookOpenText class="h-4 w-4" aria-hidden="true" />
+        </Show>
+      </Button>
+    </Tooltip>
+  )
+}
+
 const textOf = (session: CampaignSession): SessionText => ({ title: session.title, date: session.date, body: session.body })
 const sameText = (a: SessionText, b: SessionText) => a.title === b.title && a.date === b.date && a.body === b.body
 
-/** The session notes, newest first. Empty until the first snapshot. */
-function useSessions(campaignId: () => string) {
-  const [sessions, setSessions] = createSignal<CampaignSession[]>([])
-  createEffect(() => onCleanup(subscribeToSessions(campaignId(), setSessions)))
-  return sessions
-}
-
-/** The address of an entry's card on this page: its tab, then the card itself. Null when no tab shows the kind. */
-function entryHref(pagePath: string, campaign: Campaign, kind: TagKind, id: string): string | null {
-  const tab = campaign.tabConfig.tabs.find((t) => t.modules.includes(kind))
-  return tab == null ? null : `${pagePath}?tab=${encodeURIComponent(tab.id)}#${entryAnchor(kind, id)}`
-}
-
 /** A session's NPCs, locations or groups, as their cards. */
-function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
+function SessionTags(props: { session: CampaignSession; kind: SessionTagKind }) {
   const { campaignId, update, pagePath } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
   const editor = useEntryEditor(() => props.kind)
   const hook = () => `session-${props.kind}-${props.session.id}`
   const label = () => TAG_LABEL[props.kind]
-  const ids = () => props.session[TAG_FIELD[props.kind]].filter((id) => campaign()[props.kind][id] != null)
+  const ids = () => props.session[SESSION_TAG_FIELD[props.kind]].filter((id) => campaign()[props.kind][id] != null)
   const options = () => Object.values(campaign()[props.kind]).sort((a, b) => a.title.localeCompare(b.title)).map((e) => e.id)
-  const save = (next: string[]) => void saveSession(campaignId(), props.session.id, { [TAG_FIELD[props.kind]]: next })
+  const save = (next: string[]) => void saveSession(campaignId(), props.session.id, { [SESSION_TAG_FIELD[props.kind]]: next })
 
   // A name that isn't an entry yet becomes one, so that it has a card to link to
   const addNew = (title: string) => {
@@ -108,7 +119,8 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
           kind={props.kind}
           entry={entry()}
           hook={hook()}
-          titleHref={entryHref(pagePath(), campaign(), props.kind, id)}
+          horizontal
+          titleHref={anchorHref(pagePath(), campaign(), props.kind, entryAnchor(props.kind, id))}
           actions={remove == null ? null : (
             <>
               <Tooltip content={`Edit ${label().singular}`}>
@@ -163,6 +175,7 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
           values={ids()}
           options={options()}
           allowCustom
+          customLabel="New…"
           onAdd={addNew}
           optionLabel={(id) => campaign()[props.kind][id]?.title ?? ""}
           onChange={save}
@@ -182,12 +195,27 @@ function SessionItem(props: {
   onFocusChange: (focused: boolean) => void
 }) {
   const { campaignId } = useCampaign()
+  const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
   const [draft, setDraft] = createSignal<SessionText>(textOf(untrack(() => props.session)))
   const [conflict, setConflict] = createSignal(false)
   // What this device last wrote, so that its own writes coming back aren't taken for another player's
   let lastSaved = untrack(draft)
+  // In the title, date or notes field. Not the rest of the session: a player reading the notes or tagging an NPC
+  // isn't changing the text, so another player's change to it shows at once
   let focused = false
+  let textFields: HTMLDivElement | undefined
+  // Notes already written open to read; empty ones, as every new session's are, open to write in
+  const [editing, setEditing] = createSignal(untrack(() => props.session.body) === "")
+  let modeToggle: HTMLButtonElement | undefined
+  const toggleMode = () => {
+    setEditing((prev) => !prev)
+    // Each mode has its own button, so the one clicked is gone and focus would fall back to the page
+    modeToggle?.focus()
+  }
+  const modeToggleButton = () => (
+    <NotesModeToggle sessionId={props.session.id} editing={editing()} ref={(element) => (modeToggle = element)} onClick={toggleMode} />
+  )
 
   const autosave = useAutosave({
     save: async () => {
@@ -202,8 +230,11 @@ function SessionItem(props: {
   // After a failed save the draft is the only copy of what was typed, so nothing replaces it
   const busy = () => focused || (autosave.status() !== "idle" && autosave.status() !== "saved")
 
+  const inTextFields = (target: EventTarget | null) =>
+    target instanceof Node && target !== modeToggle && textFields?.contains(target) === true
+
   // Another player's change shows unless this player is in the middle of their own, which then wins when saved
-  createEffect(on(() => props.session, (session) => {
+  const showRemote = (session: CampaignSession) => {
     const remote = textOf(session)
     if (sameText(remote, untrack(draft))) {
       setConflict(false)
@@ -216,7 +247,8 @@ function SessionItem(props: {
     } else if (!sameText(remote, lastSaved)) {
       setConflict(true)
     }
-  }, { defer: true }))
+  }
+  createEffect(on(() => props.session, showRemote, { defer: true }))
 
   const edit = (field: keyof SessionText, value: string) => {
     if (field === "date" && value.length > SESSION_DATE_MAX.length) return
@@ -224,11 +256,30 @@ function SessionItem(props: {
     autosave.schedule()
   }
 
+  const renderedNotes = () => (
+    <Show when={draft().body} fallback={<p class="text-sm text-muted-foreground">No notes yet.</p>}>
+      <MarkdownContent text={draft().body} centered />
+    </Show>
+  )
+
   const fieldId = (field: string) => `session-${field}-${props.session.id}`
+  // Read-only, a session that tags nothing has no second column, so its notes take the whole width
+  const twoColumns = () => !isReadOnly() || SESSION_TAG_KINDS.some((kind) => props.session[SESSION_TAG_FIELD[kind]].some((id) => campaign()[kind][id] != null))
 
   return (
     <Collapsible open={props.open} onOpenChange={props.onOpenChange}>
-      <article data-sem="session-item" data-test={`session-${props.session.id}`} class="rounded-lg border">
+      <article
+        data-sem="session-item"
+        id={sessionAnchor(props.session.id)}
+        data-test={`session-${props.session.id}`}
+        class="scroll-mt-4 rounded-lg border"
+        // Notes save themselves, so Ctrl+S saves now instead of opening the browser's Save Page dialog
+        onKeyDown={(e) => {
+          if (isReadOnly() || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s") return
+          e.preventDefault()
+          void autosave.flush()
+        }}
+      >
         <CollapsibleTrigger data-test={`session-toggle-${props.session.id}`} class={cn("flex w-full items-center gap-3 rounded-lg p-3 text-left", HOVER_ACCENT)}>
           <span class="min-w-0 flex-1">
             <span data-test={`session-title-${props.session.id}`} class="block truncate font-semibold">{draft().title || "Untitled session"}</span>
@@ -239,54 +290,69 @@ function SessionItem(props: {
         <CollapsibleContent>
           <div
             class="space-y-4 border-t p-3"
-            onFocusIn={() => {
-              focused = true
+            onFocusIn={(e) => {
+              if (inTextFields(e.target)) focused = true
               props.onFocusChange(true)
             }}
             onFocusOut={(e) => {
-              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
-              focused = false
-              props.onFocusChange(false)
-              void autosave.flush()
+              if (focused && !inTextFields(e.relatedTarget)) {
+                focused = false
+                // A change that arrived while the player was typing waited for this, unless theirs is still unsaved
+                showRemote(props.session)
+                void autosave.flush()
+              }
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) props.onFocusChange(false)
             }}
           >
-            <Show
-              when={!isReadOnly()}
-              fallback={
-                <Show when={draft().body} fallback={<p class="text-sm text-muted-foreground">No notes yet.</p>}>
-                  <MarkdownContent text={draft().body} />
+            <div class={cn("grid gap-4", twoColumns() && "lg:grid-cols-2 lg:gap-6")}>
+              <div class="min-w-0 space-y-4">
+                <Show when={isReadOnly()}>{renderedNotes()}</Show>
+                <Show when={!isReadOnly() && !editing()}>
+                  <div data-test={`session-notes-view-${props.session.id}`} class="space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="text-sm font-medium leading-none">Notes</p>
+                      {modeToggleButton()}
+                    </div>
+                    {renderedNotes()}
+                  </div>
                 </Show>
-              }
-            >
-              <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <div class="space-y-1">
-                  <Label for={fieldId("title")}>Title</Label>
-                  <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
-                </div>
-                <div class="space-y-1">
-                  <Label for={fieldId("date")}>Date</Label>
-                  <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
+                <Show when={!isReadOnly() && editing()}>
+                  <div ref={textFields} class="space-y-4">
+                    <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
+                      <div class="space-y-1">
+                        <Label for={fieldId("title")}>Title</Label>
+                        <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
+                      </div>
+                      <div class="space-y-1">
+                        <Label for={fieldId("date")}>Date</Label>
+                        <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
+                      </div>
+                    </div>
+                    <MarkdownEditor
+                      id={fieldId("body")}
+                      label="Notes"
+                      data-test={`session-body-input-${props.session.id}`}
+                      rows={8}
+                      value={draft().body}
+                      onValueChange={(value) => edit("body", value)}
+                      placeholder="What happened, who the party met, what's next..."
+                      labelAction={modeToggleButton()}
+                    />
+                  </div>
+                </Show>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span data-test={`session-save-status-${props.session.id}`} aria-live="polite">{STATUS_TEXT[autosave.status()]}</span>
+                  <Show when={conflict()}>
+                    <span data-test={`session-conflict-${props.session.id}`}>Updated by another player: the last save wins.</span>
+                  </Show>
                 </div>
               </div>
-              <div class="space-y-1">
-                <Label for={fieldId("body")}>Notes</Label>
-                <Textarea
-                  id={fieldId("body")}
-                  data-test={`session-body-input-${props.session.id}`}
-                  rows={8}
-                  value={draft().body}
-                  onInput={(e) => edit("body", e.currentTarget.value)}
-                  placeholder="What happened, who the party met, what's next..."
-                />
-              </div>
-            </Show>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span data-test={`session-save-status-${props.session.id}`} aria-live="polite">{STATUS_TEXT[autosave.status()]}</span>
-              <Show when={conflict()}>
-                <span data-test={`session-conflict-${props.session.id}`}>Updated by another player: the last save wins.</span>
+              <Show when={twoColumns()}>
+                <div class="min-w-0 space-y-4">
+                  <For each={SESSION_TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} />}</For>
+                </div>
               </Show>
             </div>
-            <For each={TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} />}</For>
             <Show when={!isReadOnly()}>
               <div class="flex justify-end">
                 <ConfirmButton
@@ -314,7 +380,8 @@ export function SessionNotesModule() {
   const { campaignId } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
-  const sessions = useSessions(campaignId)
+  const sessions = useCampaignSessions(campaignId)
+  const location = useLocation()
   const [search, setSearch] = createSignal("")
   const [openIds, setOpenIds] = createPersistedSetSignal<string>(() => `dnd-collapsible-sessions-${campaignId()}`, [])
   // The session being edited stays listed even once its saved notes no longer match the search, so that it isn't
@@ -322,7 +389,7 @@ export function SessionNotesModule() {
   const [focusedId, setFocusedId] = createSignal<string | null>(null)
 
   const tagTitles = (session: CampaignSession) =>
-    TAG_KINDS.flatMap((kind) => session[TAG_FIELD[kind]].map((id) => campaign()[kind][id]?.title ?? ""))
+    SESSION_TAG_KINDS.flatMap((kind) => session[SESSION_TAG_FIELD[kind]].map((id) => campaign()[kind][id]?.title ?? ""))
   const shown = createMemo(() => {
     const query = search().trim().toLowerCase()
     if (query === "") return sessions()
@@ -338,6 +405,19 @@ export function SessionNotesModule() {
     else next.delete(id)
     return next
   })
+
+  // A link from an NPC's, location's or group's card (#session-notes-<id>) opens the session it names. The notes
+  // arrive after the page has scrolled to the link, so this scrolls again once they have
+  const linkedId = createMemo(() => {
+    const target = hashTargetId(location.hash)
+    return sessions().find((session) => sessionAnchor(session.id) === target)?.id ?? null
+  })
+  createEffect(on(linkedId, (id) => {
+    if (id == null) return
+    if (!shown().some((session) => session.id === id)) setSearch("")
+    setOpen(id, true)
+    requestAnimationFrame(() => document.getElementById(sessionAnchor(id))?.scrollIntoView({ block: "start" }))
+  }))
 
   const addSession = () => {
     const id = crypto.randomUUID()

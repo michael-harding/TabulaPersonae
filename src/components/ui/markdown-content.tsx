@@ -35,6 +35,10 @@ interface MarkdownContentProps {
   class?: string
   /** For a preview that cuts the text short, where a link or table past the cut would be an unseen tab stop. */
   inert?: boolean
+  /** For a view of its own, rather than a card whose title it sits under. */
+  centered?: boolean
+  /** On wide screens, for a long text: it flows into two columns, each as wide as one would be. */
+  twoColumns?: boolean
   "data-test"?: string
 }
 
@@ -63,7 +67,13 @@ export const MarkdownContent: Component<MarkdownContentProps> = (props) => {
       data-sem="markdown-content"
       data-test={props["data-test"]}
       inert={props.inert}
-      class={cn("markdown-content text-sm", props.class)}
+      // Lines any longer than 35rem get hard to follow from one to the next
+      class={cn(
+        "markdown-content max-w-[35rem] text-sm",
+        props.centered && "mx-auto",
+        props.twoColumns && "lg:max-w-[72rem] lg:columns-2 lg:gap-8",
+        props.class
+      )}
       // eslint-disable-next-line solid/no-innerhtml -- sanitized via DOMPurify.sanitize() above; approved exception per CONSTITUTION.md §10.3
       innerHTML={html()}
     />

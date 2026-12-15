@@ -4,11 +4,13 @@ import ChevronLeft from "lucide-solid/icons/chevron-left"
 import LayoutPanelTop from "lucide-solid/icons/layout-panel-top"
 import LogOut from "lucide-solid/icons/log-out"
 import Palette from "lucide-solid/icons/palette"
+import Pencil from "lucide-solid/icons/pencil"
 import Share2 from "lucide-solid/icons/share-2"
 import Trash2 from "lucide-solid/icons/trash-2"
 
 import { useAutosave } from "@/hooks/use-autosave"
 import { useDocumentTitle } from "@/hooks/use-document-title"
+import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
 import { useMyCharacters } from "@/hooks/use-my-characters"
 import { useNoIndex } from "@/hooks/use-no-index"
 import { useOnline } from "@/hooks/use-online"
@@ -17,18 +19,21 @@ import { useSheetColor } from "@/hooks/use-sheet-color"
 import { useAuth } from "@/lib/auth-context"
 import { CampaignProvider, useCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULES } from "@/lib/campaign-module-registry"
-import { leaveCampaign } from "@/lib/campaign-membership"
-import { publicCampaignPath } from "@/lib/campaign-types"
+import { deleteOwnCampaign, leaveCampaign } from "@/lib/campaign-membership"
+import { CAMPAIGN_NAME_MAX_LENGTH, publicCampaignPath } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
-import { deleteCampaign, setCampaignPublic } from "@/network/campaign-storage"
+import { setCampaignPublic } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { SheetColorFields } from "@/components/sheet-color-fields"
 import { ShareLink } from "@/components/share-link"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 import { TabLayoutEditor } from "@/components/tab-layout-editor"
+import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
+import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SwitchButton } from "@/components/ui/switch-button"
 
@@ -75,6 +80,42 @@ function useColorDraft(saved: () => string | undefined, write: (color: string) =
   }
 }
 
+const NAME_FIELD_ID = "campaign-settings-name"
+
+function CampaignNameForm(props: { name: string; onRename: (name: string) => void }) {
+  const [draft, setDraft] = createSignal<string | null>(null) // null: showing the saved name, which can change meanwhile
+  const value = () => draft() ?? props.name
+  const validation = useFormValidation(() => [requiredText(NAME_FIELD_ID, "Campaign Name", value())])
+
+  const rename = (event: Event) => {
+    event.preventDefault()
+    if (!validation.validate()) return
+    const name = value().trim()
+    setDraft(null)
+    if (name !== props.name) props.onRename(name)
+  }
+
+  return (
+    <form data-sem="campaign-name-form" class="space-y-2" onSubmit={rename} noValidate>
+      <FormErrorSummary validation={validation} />
+      <Label for={NAME_FIELD_ID} required>Campaign Name</Label>
+      <div class="flex gap-2">
+        <Input
+          id={NAME_FIELD_ID}
+          data-test="campaign-settings-name-input"
+          required
+          maxLength={CAMPAIGN_NAME_MAX_LENGTH}
+          value={value()}
+          onInput={(e) => setDraft(e.currentTarget.value)}
+          {...validation.controlProps(NAME_FIELD_ID)}
+        />
+        <Button data-test="campaign-settings-rename-button" type="submit" disabled={value().trim() === props.name}>Rename</Button>
+      </div>
+      <FieldError validation={validation} fieldId={NAME_FIELD_ID} />
+    </form>
+  )
+}
+
 function CampaignSettings() {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -110,8 +151,10 @@ function CampaignSettings() {
   }
 
   const remove = async () => {
+    const uid = user()?.uid
+    if (uid == null) return
     setLeaving(true)
-    const deleted = await notifyIfFailed(deleteCampaign(campaignId()), {
+    const deleted = await notifyIfFailed(deleteOwnCampaign(campaignId(), uid), {
       title: "Campaign not deleted",
       description: "The campaign could not be deleted. Check your connection and try again.",
     })
@@ -141,6 +184,13 @@ function CampaignSettings() {
                 Offline: settings can't be changed until you reconnect.
               </p>
             </Show>
+
+            <Section data-test="campaign-name-section" title="Name" icon={<Pencil class="h-5 w-5 text-primary" aria-hidden="true" />}>
+              <p class="text-sm text-muted-foreground">The campaign's name, the same for every player.</p>
+              <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to rename the campaign.</p>}>
+                <CampaignNameForm name={c().name} onRename={(name) => void update([{ path: ["name"], value: name }])} />
+              </Show>
+            </Section>
 
             <Section data-test="campaign-tabs-section" title="Tabs" icon={<LayoutPanelTop class="h-5 w-5 text-primary" aria-hidden="true" />}>
               <p class="text-sm text-muted-foreground">

@@ -66,10 +66,15 @@ service cloud.firestore {
           && data.members is map && data.members.size() == data.memberIds.size()
           && data.members.keys().hasAll(data.memberIds)
           && data.characters is map && data.characters.size() <= 40
+          && (!('players' in data) || (data.players is map && data.players.size() <= 20))
           && data.invite is map && data.invite.keys().hasOnly(['token', 'createdAt'])
           && data.invite.token is string && data.invite.token.size() >= 32 && data.invite.token.size() <= 64
           && data.invite.createdAt is timestamp
           && (!('isPublic' in data) || data.isPublic is bool);
+      }
+      // Must match PLAYER_MAX_CONTACTS in src/lib/campaign-types.ts
+      function validContacts(member) {
+        return !('contacts' in member) || (member.contacts is list && member.contacts.size() <= 10);
       }
       // Must match CAMPAIGN_INVITE_DAYS in src/lib/campaign-types.ts
       function inviteUnexpired() {
@@ -146,13 +151,14 @@ service cloud.firestore {
         && membersDiff().changedKeys().size() == 0
         && validCampaign(request.resource.data);
 
-      // A member changing the name the others see for them
+      // A member changing the name the others see for them, or how the others can reach them
       allow update: if isMember(resource.data)
         && changedKeys().hasOnly(['members', 'updatedAt'])
         && membersDiff().affectedKeys().hasOnly([request.auth.uid])
         && request.resource.data.members[request.auth.uid].diff(resource.data.members[request.auth.uid])
-          .affectedKeys().hasOnly(['displayName'])
+          .affectedKeys().hasOnly(['displayName', 'contacts'])
         && validDisplayName(request.resource.data.members[request.auth.uid].displayName)
+        && validContacts(request.resource.data.members[request.auth.uid])
         && validCampaign(request.resource.data);
 
       allow delete: if isOwner();

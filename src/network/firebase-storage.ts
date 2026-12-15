@@ -15,13 +15,14 @@ import {
   FieldPath,
   onSnapshot,
   query,
+  serverTimestamp,
   where,
   orderBy,
   Timestamp,
   waitForPendingWrites
 } from 'firebase/firestore';
 
-import { parseHiddenCampaignIds } from '@/lib/campaign-types';
+import { parseCampaignOpenedTimes, parseHiddenCampaignIds } from '@/lib/campaign-types';
 import type { Character } from '@/lib/character-types';
 import { migrateCharacter } from '@/lib/character-migrations';
 import { parseTabConfig } from '@/lib/tab-config-types';
@@ -323,6 +324,48 @@ export async function setCampaignHidden(campaignId: string, hidden: boolean, use
     return true;
   } catch (error) {
     console.error('Failed to save hidden campaigns to Firebase:', error);
+    return false;
+  }
+}
+
+/**
+ * Calls back with when the user last opened each campaign, by id. Returns the function that stops listening.
+ */
+export function subscribeToCampaignOpenedTimes(userId: string, callback: (openedAt: Record<string, number>) => void): () => void {
+  try {
+    const settingsRef = doc(getDb(), USER_SETTINGS_COLLECTION, userId);
+    return onSnapshot(
+      settingsRef,
+      // Until the server has set it, this device's own write has no time: the estimate puts it first at once
+      (snap) => callback(parseCampaignOpenedTimes(snap.exists() ? snap.data({ serverTimestamps: 'estimate' }).campaignOpenedAt : null)),
+      (error) => console.error('Failed to read opened campaigns from Firebase:', error),
+    );
+  } catch (error) {
+    console.error('Failed to read opened campaigns from Firebase:', error);
+    return () => {};
+  }
+}
+
+/** Resolves whether it was saved. Sets only this campaign's time, keeping the others. */
+export async function recordCampaignOpened(campaignId: string, userId: string): Promise<boolean> {
+  try {
+    const settingsRef = doc(getDb(), USER_SETTINGS_COLLECTION, userId);
+    await setDoc(settingsRef, { campaignOpenedAt: { [campaignId]: serverTimestamp() } }, { merge: true });
+    return true;
+  } catch (error) {
+    console.error('Failed to save opened campaign to Firebase:', error);
+    return false;
+  }
+}
+
+/** Resolves whether it was saved. Removes only this campaign's time, keeping the others. */
+export async function forgetCampaignOpened(campaignId: string, userId: string): Promise<boolean> {
+  try {
+    const settingsRef = doc(getDb(), USER_SETTINGS_COLLECTION, userId);
+    await setDoc(settingsRef, { campaignOpenedAt: { [campaignId]: deleteField() } }, { merge: true });
+    return true;
+  } catch (error) {
+    console.error('Failed to forget opened campaign in Firebase:', error);
     return false;
   }
 }

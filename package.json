@@ -1,6 +1,6 @@
 {
   "name": "tabulapersonae",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "preinstall": "npx only-allow pnpm",
@@ -25,7 +25,13 @@
     "test:bench": "vitest bench --config=vitest.bench.config.ts"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "@kobalte/core": "^0.13.11",
+    "@lezer/markdown": "^1.8.3",
     "@solidjs/router": "^0.15.4",
     "@thisbeyond/solid-dnd": "^0.7.5",
     "class-variance-authority": "^0.7.1",

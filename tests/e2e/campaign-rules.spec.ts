@@ -279,6 +279,33 @@ test.describe("Campaign storage rules", () => {
     expect(await readDoc(path)).toMatchObject({ members: { [player.uid]: { displayName: "Bobby" } } })
   })
 
+  test("let a member change only their own contacts, up to 10", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const id = await seedCampaign([owner, player])
+    const path = `campaigns/${id}`
+    const contacts = (count: number) => Array.from({ length: count }, (_, index) => ({ label: "Discord", value: `bo#${index}` }))
+
+    expect(await updateDocAs(player.idToken, path, [{ path: ["members", owner.uid, "contacts"], value: contacts(1) }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["members", player.uid, "contacts"], value: contacts(11) }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["members", player.uid, "contacts"], value: "bo#1" }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["members", player.uid, "contacts"], value: contacts(10) }])).toBe(200)
+    expect(await readDoc(path)).toMatchObject({ members: { [player.uid]: { contacts: contacts(10) } } })
+  })
+
+  test("let any member add players without an account, up to 20", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const players = Object.fromEntries(Array.from({ length: 19 }, (_, index) => [`pl${index}`, { name: `P${index}`, contacts: [] }]))
+    const id = await seedCampaign([owner, player], { players })
+    const path = `campaigns/${id}`
+
+    expect(await updateDocAs(player.idToken, path, [{ path: ["players", "pl19"], value: { name: "Cleo", contacts: [] } }])).toBe(200)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["players", "pl20"], value: { name: "One too many", contacts: [] } }])).toBe(403)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["players", "pl0", "name"], value: "Renamed" }])).toBe(200)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["players"], value: "none" }])).toBe(403)
+  })
+
   test("limit a campaign to 40 character cards", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
     const characters = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { userId: owner.uid, characterName: `C${index}` }]))
@@ -374,8 +401,9 @@ test.describe("Shared campaign rules", () => {
     ])).toBe(200)
     expect(await readDoc(copy)).toMatchObject({ name: "Phandelver" })
     expect(await updateDocAs(stranger.idToken, copy, [{ path: ["name"], value: "Defaced" }])).toBe(403)
-    // Who is in the campaign, and how to join it, stay with the members
+    // Who is in the campaign, how to reach them, and how to join it, stay with the members
     expect(await updateDocAs(player.idToken, copy, [{ path: ["members"], value: { [player.uid]: { displayName: "Bo" } } }])).toBe(403)
+    expect(await updateDocAs(player.idToken, copy, [{ path: ["players", "pl1"], value: { name: "Cleo", contacts: [] } }])).toBe(403)
     expect(await updateDocAs(player.idToken, copy, [{ path: ["memberIds"], value: [player.uid] }])).toBe(403)
     expect(await updateDocAs(player.idToken, copy, [{ path: ["invite"], value: { token: TOKEN } }])).toBe(403)
 

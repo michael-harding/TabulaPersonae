@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Combobox } from "@/components/ui/combobox"
@@ -202,15 +202,25 @@ export function SpellForm(props: SpellFormProps) {
         />
       </div>
 
-      <div>
-        <Label for="spell-highlights">Highlights</Label>
-        <Textarea id="spell-highlights" data-test="spell-highlights" value={formData().highlights} onInput={(e) => setFormData((p) => ({ ...p, highlights: e.currentTarget.value }))} placeholder="Shown on the action card (Markdown)" rows={2} />
-      </div>
+      <MarkdownEditor
+        id="spell-highlights"
+        label="Highlights"
+        data-test="spell-highlights"
+        value={formData().highlights}
+        onValueChange={(value) => setFormData((p) => ({ ...p, highlights: value }))}
+        placeholder="Shown on the action card (Markdown)"
+        rows={2}
+      />
 
-      <div>
-        <Label for="description">Description</Label>
-        <Textarea id="description" data-test="spell-description" value={formData().description} onInput={(e) => setFormData((p) => ({ ...p, description: e.currentTarget.value }))} placeholder="Spell description and effects" rows={4} />
-      </div>
+      <MarkdownEditor
+        id="description"
+        label="Description"
+        data-test="spell-description"
+        value={formData().description}
+        onValueChange={(value) => setFormData((p) => ({ ...p, description: value }))}
+        placeholder="Spell description and effects"
+        rows={4}
+      />
 
       <div>
         <Label for="at-higher-level">At Higher Level</Label>

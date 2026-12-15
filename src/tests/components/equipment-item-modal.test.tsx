@@ -5,8 +5,11 @@ import { createStore } from "solid-js/store"
 
 import { EquipmentItemModal, hasOtherModifierFields } from "@/components/equipment-item-modal"
 import type { Equipment, ItemModifiers, Spell } from "@/lib/character-types"
+import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
-import { render, screen, fireEvent, waitFor, within, cleanupPortals } from "../test-utils"
+import { render, screen, fireEvent, waitFor, within, cleanupPortals, markdownOf, setMarkdown } from "../test-utils"
+
+beforeAll(() => preloadMarkdownEditor())
 
 function makeItem(overrides: Partial<Equipment> = {}): Equipment {
   return {
@@ -161,7 +164,7 @@ describe("EquipmentItemModal", () => {
       ))
       expect(screen.getByTestId("item-name")).toHaveValue("Lantern")
       expect(screen.getByTestId("quantity")).toHaveValue(2)
-      expect(screen.getByTestId("description")).toHaveValue("A simple lantern")
+      expect(markdownOf(screen.getByTestId("description"))).toBe("A simple lantern")
     })
 
     it("preserves the original id and merges in the edited fields on save", () => {
@@ -689,8 +692,8 @@ describe("EquipmentItemModal", () => {
     it("saves and pre-fills Highlights", () => {
       const onSave = vi.fn()
       render(() => <EquipmentItemModal spells={[]} open={true} editingItem={makeItem({ highlights: "Old" })} onSave={onSave} onCancel={vi.fn()} />)
-      expect(screen.getByLabelText("Highlights")).toHaveValue("Old")
-      fireEvent.input(screen.getByLabelText("Highlights"), { target: { value: "  Glows *faintly*  " } })
+      expect(markdownOf(screen.getByLabelText("Highlights"))).toBe("Old")
+      setMarkdown(screen.getByLabelText("Highlights"), "  Glows *faintly*  ")
       save()
       expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ highlights: "Glows *faintly*" }))
     })

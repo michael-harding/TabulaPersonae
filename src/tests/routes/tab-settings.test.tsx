@@ -1,3 +1,7 @@
+vi.mock("@/network/firebase-storage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/network/firebase-storage")>(),
+  ...(await import("../mocks/campaign-user-settings")).campaignUserSettingsMock,
+}))
 vi.mock("@/lib/theme", () => ({ theme: () => "system", setTheme: vi.fn() }))
 
 vi.mock("@/hooks/use-toast", async () => (await import("../mocks/toast")).toastModuleMock)
