@@ -27,7 +27,7 @@ import {
 const stored = (overrides: Record<string, unknown> = {}) => ({
   ownerId: "owner",
   memberIds: ["owner"],
-  members: { owner: { displayName: "Ann", joinedAt: { toMillis: () => 1000 } } },
+  members: { owner: { displayName: "Ann", pronouns: "", joinedAt: { toMillis: () => 1000 } } },
   name: "The Lost Mine",
   ...overrides,
 })
@@ -42,7 +42,7 @@ describe("createDefaultCampaign", () => {
 
     expect(campaign.ownerId).toBe("owner")
     expect(campaign.memberIds).toEqual(["owner"])
-    expect(campaign.members).toEqual({ owner: { displayName: "Ann", joinedAt: null, contacts: [] } })
+    expect(campaign.members).toEqual({ owner: { displayName: "Ann", pronouns: "", joinedAt: null, contacts: [] } })
   })
 
   it("starts with every collection empty and the default tabs", () => {
@@ -251,12 +251,19 @@ describe("parseCampaign", () => {
   })
 
   it("reads a member's join time from the server timestamp", () => {
-    expect(parseCampaign("c1", stored())?.members.owner).toEqual({ displayName: "Ann", joinedAt: 1000, contacts: [] })
+    expect(parseCampaign("c1", stored())?.members.owner).toEqual({ displayName: "Ann", pronouns: "", joinedAt: 1000, contacts: [] })
+  })
+
+  it("reads a member's pronouns, copied from their profile", () => {
+    const campaign = parseCampaign("c1", stored({
+      members: { owner: { displayName: "Ann", pronouns: "she/her", joinedAt: null } },
+    }))
+    expect(campaign?.members.owner.pronouns).toBe("she/her")
   })
 
   it("reads a member's contacts, dropping any that aren't objects", () => {
     const campaign = parseCampaign("c1", stored({
-      members: { owner: { displayName: "Ann", joinedAt: null, contacts: [{ label: "Discord", value: "ann#1" }, "ann@example.com", { label: 3 }] } },
+      members: { owner: { displayName: "Ann", pronouns: "", joinedAt: null, contacts: [{ label: "Discord", value: "ann#1" }, "ann@example.com", { label: 3 }] } },
     }))
 
     expect(campaign?.members.owner.contacts).toEqual([{ label: "Discord", value: "ann#1" }, { label: "", value: "" }])
@@ -265,15 +272,15 @@ describe("parseCampaign", () => {
   it("reads a player without an account, with no contacts when the list is missing or not a list", () => {
     const campaign = parseCampaign("c1", stored({
       players: {
-        pl1: { id: "stale", order: 2, name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] },
+        pl1: { id: "stale", order: 2, name: "Cleo", pronouns: "she/her", contacts: [{ label: "Phone", value: "555-0101" }] },
         pl2: { name: "Dev", contacts: "none" },
         pl3: "Eve",
       },
     }))
 
     expect(campaign?.players).toEqual({
-      pl1: { id: "pl1", order: 2, name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] },
-      pl2: { id: "pl2", order: 0, name: "Dev", contacts: [] },
+      pl1: { id: "pl1", order: 2, name: "Cleo", pronouns: "she/her", contacts: [{ label: "Phone", value: "555-0101" }] },
+      pl2: { id: "pl2", order: 0, name: "Dev", pronouns: "", contacts: [] },
     })
   })
 
@@ -282,7 +289,7 @@ describe("parseCampaign", () => {
   })
 
   it("leaves the join time null before the server has set it", () => {
-    const campaign = parseCampaign("c1", stored({ members: { owner: { displayName: "Ann", joinedAt: null } } }))
+    const campaign = parseCampaign("c1", stored({ members: { owner: { displayName: "Ann", pronouns: "", joinedAt: null } } }))
 
     expect(campaign?.members.owner.joinedAt).toBeNull()
   })
@@ -399,11 +406,11 @@ describe("publicCampaignData", () => {
     expect(Object.keys(publicCampaignData(campaign)).sort()).toEqual([...PUBLIC_CAMPAIGN_FIELDS].sort())
   })
 
-  it("leaves out the players without an account, and everyone's contacts", () => {
-    const player = createCampaignPlayer(0, { name: "Cleo", contacts: [{ label: "Phone", value: "555-0101" }] })
+  it("leaves out the players without an account, and everyone's contacts and pronouns", () => {
+    const player = createCampaignPlayer(0, { name: "Cleo", pronouns: "xe/xem", contacts: [{ label: "Phone", value: "555-0101" }] })
     const withContacts = {
       ...campaign,
-      members: { owner: { displayName: "Ann", joinedAt: 1000, contacts: [{ label: "Email", value: "ann@example.com" }] } },
+      members: { owner: { displayName: "Ann", pronouns: "ze/hir", joinedAt: 1000, contacts: [{ label: "Email", value: "ann@example.com" }] } },
       players: { [player.id]: player },
     }
 
@@ -411,6 +418,8 @@ describe("publicCampaignData", () => {
 
     expect(data).not.toContain("555-0101")
     expect(data).not.toContain("ann@example.com")
+    expect(data).not.toContain("xe/xem")
+    expect(data).not.toContain("ze/hir")
     expect(parsePublicCampaign("c1", JSON.parse(data))?.players).toEqual({})
   })
 

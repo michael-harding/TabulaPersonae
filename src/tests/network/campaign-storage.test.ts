@@ -53,6 +53,7 @@ import {
   renewInvite,
   removeMember,
   renameMember,
+  setMemberPronouns,
   saveSession,
   subscribeToCampaign,
   subscribeToMyCampaigns,
@@ -668,6 +669,22 @@ describe("renameMember", () => {
 
     expect(segmentsOf(fieldUpdates()[2])).toEqual(["members", "u2", "displayName"])
     expect(fieldUpdates()[3]).toBe("Bobby")
+  })
+})
+
+describe("setMemberPronouns", () => {
+  it("changes only the member's pronouns", async () => {
+    await setMemberPronouns("c1", "u2", "they/them")
+
+    expect(segmentsOf(fieldUpdates()[2])).toEqual(["members", "u2", "pronouns"])
+    expect(fieldUpdates()[3]).toBe("they/them")
+  })
+
+  it("removes the member's pronouns when given none", async () => {
+    await setMemberPronouns("c1", "u2", null)
+
+    expect(segmentsOf(fieldUpdates()[2])).toEqual(["members", "u2", "pronouns"])
+    expect(fieldUpdates()[3]).toBe("__delete__")
   })
 })
 

@@ -10,23 +10,12 @@ import { hasUnsyncedChanges, subscribeToCampaignOpenedTimes, subscribeToHiddenCa
 import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character } from "@/lib/character-types"
-import { setTheme } from "@/lib/theme"
 
 import { cleanup, render, screen, waitFor, within, cleanupPortals, finishDrawerClosing, finishModalClosing, fireEvent } from "../test-utils"
 import { createMockAuth, createTestUser } from "../mocks/auth"
 
 const mockUseAuth = vi.mocked(useAuth)
 const mockHasUnsyncedChanges = vi.mocked(hasUnsyncedChanges)
-
-// A real signal behind the mocked theme, so a test can change the theme while the menu is open.
-const themeControl = vi.hoisted(() => ({ set: (() => {}) as (theme: "light" | "dark" | "system") => void }))
-
-vi.mock("@/lib/theme", async () => {
-  const { createSignal } = await import("solid-js")
-  const [theme, setThemeSignal] = createSignal<"light" | "dark" | "system">("system")
-  themeControl.set = setThemeSignal
-  return { theme, setTheme: vi.fn() }
-})
 
 // One toast mock for the whole file, so a test can assert on what the menu told the user.
 const toast = vi.hoisted(() => vi.fn())
@@ -57,7 +46,7 @@ const defaultProps = {
   onImport: vi.fn<(characters: Character[]) => Promise<boolean>>(),
 }
 
-async function openMenu(extraProps: Partial<typeof defaultProps & { currentCharacter?: Character; onUpdateCharacter?: (c: Character) => void; hideThemeToggle?: boolean; campaignId?: string }> = {}) {
+async function openMenu(extraProps: Partial<typeof defaultProps & { currentCharacter?: Character; onUpdateCharacter?: (c: Character) => void; campaignId?: string }> = {}) {
   const user = userEvent.setup()
   render(() => <SidebarMenu {...defaultProps} {...extraProps} />)
   await user.click(screen.getByRole("button", { name: "Open menu" }))
@@ -78,7 +67,6 @@ beforeEach(() => {
   mockUseAuth.mockReturnValue(createMockAuth({ user: () => createTestUser({ email: "user@test.com" }) }))
   mockHasUnsyncedChanges.mockResolvedValue(false)
   defaultProps.onImport.mockResolvedValue(true)
-  themeControl.set("system")
   cleanup()
   cleanupPortals()
 })
@@ -105,19 +93,13 @@ describe("SidebarMenu export label", () => {
   })
 })
 
-describe("SidebarMenu theme icon", () => {
-  it.each(["light", "dark", "system"] as const)("shows the matching icon for the %s theme", async (theme) => {
-    themeControl.set(theme)
+describe("SidebarMenu Profile Settings link", () => {
+  it("links to Profile Settings, where the display name and the theme are changed", async () => {
     await openMenu()
-    await waitFor(() => expect(screen.getByTestId(`theme-icon-${theme}`)).toBeInTheDocument())
-  })
 
-  it("follows a theme change while the menu is open", async () => {
-    await openMenu()
-    await waitFor(() => expect(screen.getByTestId("theme-icon-system")).toBeInTheDocument())
-    themeControl.set("dark")
-    expect(screen.getByTestId("theme-icon-dark")).toBeInTheDocument()
-    expect(screen.queryByTestId("theme-icon-system")).not.toBeInTheDocument()
+    const link = await screen.findByRole("link", { name: "Profile Settings" })
+    expect(link).toHaveAttribute("href", "/settings/profile")
+    expect(screen.queryByRole("button", { name: "Toggle Theme" })).not.toBeInTheDocument()
   })
 })
 
@@ -747,28 +729,6 @@ describe("SidebarMenu import confirmation", () => {
   })
 })
 
-describe("SidebarMenu theme toggle", () => {
-  it.each([
-    { from: "dark", to: "light" },
-    { from: "light", to: "dark" },
-    { from: "system", to: "dark" },
-  ] as const)("switches from $from to $to", async ({ from, to }) => {
-    themeControl.set(from)
-    const user = await openMenu()
-    await user.click(await screen.findByRole("button", { name: "Toggle Theme" }))
-
-    expect(setTheme).toHaveBeenCalledExactlyOnceWith(to)
-  })
-
-  it("is left out when asked, as on the character sheet, leaving the rest of the group", async () => {
-    await openMenu({ currentCharacter: char1, hideThemeToggle: true })
-    await waitFor(() => expect(screen.getByText("Export Gandalf")).toBeInTheDocument())
-    expect(screen.queryByRole("button", { name: "Toggle Theme" })).not.toBeInTheDocument()
-    expect(screen.queryByTestId(/^theme-icon-/)).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Import Character" })).toBeInTheDocument()
-  })
-})
-
 describe("SidebarMenu account", () => {
   // window.location.reload is non-configurable in jsdom by default — redefine once.
   const reload = vi.fn()
@@ -804,21 +764,6 @@ describe("SidebarMenu account", () => {
     expect(account.compareDocumentPosition(within(menu).getAllByRole("link")[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(await screen.findByRole("button", { name: "Sign Out" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Back to Login" })).not.toBeInTheDocument()
-  })
-
-  it("cancels editing the display name on Escape without closing the menu, and closes it on a second", async () => {
-    const user = await openMenu()
-    const menu = await screen.findByRole("dialog", { name: "Menu" })
-
-    await user.click(within(menu).getByRole("button", { name: "Set display name" }))
-    expect(within(menu).getByLabelText("Display name")).toHaveFocus()
-    await user.keyboard("{Escape}")
-
-    expect(within(menu).queryByLabelText("Display name")).not.toBeInTheDocument()
-    expect(screen.getByTestId("sidebar-menu")).toHaveAttribute("data-expanded")
-
-    await user.keyboard("{Escape}")
-    expect(screen.getByTestId("sidebar-menu")).toHaveAttribute("data-closed")
   })
 
   it("says Not Logged In for characters kept only on this device", async () => {
@@ -1072,7 +1017,6 @@ describe("SidebarMenu drawer", () => {
     const header = within(dialog).getByText("Menu").parentElement!
     expect(header).toHaveClass("pl-16")
     expect(header).toContainElement(within(dialog).getByTestId("sidebar-menu-account"))
-    expect(header).toContainElement(within(dialog).getByTestId("sidebar-display-name-edit"))
   })
 
   // So the close button, which opens over it, looks the same

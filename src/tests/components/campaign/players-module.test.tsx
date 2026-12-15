@@ -4,6 +4,7 @@ import { axe } from "vitest-axe"
 
 import { PlayersModule } from "@/components/campaign/players-module"
 import { CAMPAIGN_INVITE_DAYS, CAMPAIGN_MAX_PLAYERS, PLAYER_MAX_CONTACTS, createCampaignCharacter, createCampaignPlayer, type Campaign } from "@/lib/campaign-types"
+import { PRONOUNS_MAX_LENGTH } from "@/lib/user-profile-types"
 import { removeMember, renewInvite, updateCampaign } from "@/network/campaign-storage"
 
 import { mockToast } from "../../mocks/toast"
@@ -17,7 +18,7 @@ const bosCard = { ...createCampaignCharacter(0, "u2"), id: "card-bo" }
 function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
   return testCampaign({
     memberIds: ["test-user", "u2"],
-    members: { "u2": { displayName: "Bo", joinedAt: 2000, contacts: [] }, "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] } },
+    members: { "u2": { displayName: "Bo", pronouns: "", joinedAt: 2000, contacts: [] }, "test-user": { displayName: "Ann", pronouns: "", joinedAt: 1000, contacts: [] } },
     invite: { token: "token-1", createdAt: Date.now() - 60 * 60 * 1000 },
     characters: { [bosCard.id]: bosCard },
     ...overrides,
@@ -25,7 +26,7 @@ function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
 }
 
 /** Bo's view: the owner is u2. */
-const asPlayer = () => campaignWith({ ownerId: "u2", members: { "u2": { displayName: "Bo", joinedAt: 1000, contacts: [] }, "test-user": { displayName: "Ann", joinedAt: 2000, contacts: [] } } })
+const asPlayer = () => campaignWith({ ownerId: "u2", members: { "u2": { displayName: "Bo", pronouns: "", joinedAt: 1000, contacts: [] }, "test-user": { displayName: "Ann", pronouns: "", joinedAt: 2000, contacts: [] } } })
 
 const renderPlayers = (campaign = campaignWith(), options: { readOnly?: boolean } = {}) =>
   renderCampaignModule(() => <PlayersModule />, campaign, options)
@@ -180,6 +181,7 @@ describe("PlayersModule", () => {
 
       fireEvent.click(screen.getByTestId("players-add"))
       fireEvent.input(screen.getByTestId("campaign-player-name-input"), { target: { value: " Dev " } })
+      fireEvent.input(screen.getByTestId("campaign-player-pronouns-input"), { target: { value: " they/them " } })
       fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
       typeContact(0, "Discord", " dev#42 ")
       fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
@@ -187,7 +189,7 @@ describe("PlayersModule", () => {
 
       await waitFor(() => expect(lastChanges()).toEqual([{
         path: ["players", expect.any(String)],
-        value: { id: expect.any(String), order: 0, name: "Dev", contacts: [{ label: "Discord", value: "dev#42" }] },
+        value: { id: expect.any(String), order: 0, name: "Dev", pronouns: "they/them", contacts: [{ label: "Discord", value: "dev#42" }] },
       }]))
     })
 
@@ -229,6 +231,37 @@ describe("PlayersModule", () => {
       await waitFor(() => expect(lastChanges()).toEqual([{ path: ["players", "pl-cleo", "contacts"], value: [] }]))
     })
 
+    it("show their pronouns after their name, and none when they have none", () => {
+      const dev = { ...createCampaignPlayer(1, { name: "Dev" }), id: "pl-dev" }
+      renderPlayers(campaignWith({ players: { [cleo.id]: { ...cleo, pronouns: "she/her" }, [dev.id]: dev } }))
+
+      expect(screen.getByTestId("campaign-player-pronouns-pl-cleo")).toHaveTextContent("(she/her)")
+      expect(screen.queryByTestId("campaign-player-pronouns-pl-dev")).not.toBeInTheDocument()
+    })
+
+    it("have their pronouns edited, writing only the pronouns", async () => {
+      renderPlayers(campaignWith({ players: { [cleo.id]: { ...cleo, pronouns: "she/her" } } }))
+
+      fireEvent.click(screen.getByTestId("campaign-player-edit-pl-cleo"))
+      expect(screen.getByTestId("campaign-player-pronouns-input")).toHaveValue("she/her")
+      fireEvent.input(screen.getByTestId("campaign-player-pronouns-input"), { target: { value: "she/they" } })
+      fireEvent.click(screen.getByTestId("campaign-player-form-submit"))
+
+      await waitFor(() => expect(lastChanges()).toEqual([{ path: ["players", "pl-cleo", "pronouns"], value: "she/they" }]))
+    })
+
+    it("can't be given pronouns longer than a profile's", () => {
+      renderPlayers()
+
+      fireEvent.click(screen.getByTestId("players-add"))
+      fireEvent.input(screen.getByTestId("campaign-player-name-input"), { target: { value: "Dev" } })
+      fireEvent.input(screen.getByTestId("campaign-player-pronouns-input"), { target: { value: "x".repeat(PRONOUNS_MAX_LENGTH + 1) } })
+      fireEvent.click(screen.getByTestId("campaign-player-form-submit"))
+
+      expect(screen.getByTestId("campaign-player-pronouns-input")).toHaveAttribute("aria-invalid", "true")
+      expect(updateCampaign).not.toHaveBeenCalled()
+    })
+
     it("are deleted on a second click", () => {
       renderPlayers(campaignWith({ players: { [cleo.id]: cleo } }))
 
@@ -267,12 +300,24 @@ describe("PlayersModule", () => {
     })
   })
 
+  it("shows a member's pronouns after their name", () => {
+    renderPlayers(campaignWith({
+      members: {
+        "test-user": { displayName: "Ann", pronouns: "", joinedAt: 1000, contacts: [] },
+        "u2": { displayName: "Bo", pronouns: "he/him", joinedAt: 2000, contacts: [] },
+      },
+    }))
+
+    expect(screen.getByTestId("campaign-member-pronouns-u2")).toHaveTextContent("(he/him)")
+    expect(screen.queryByTestId("campaign-member-pronouns-test-user")).not.toBeInTheDocument()
+  })
+
   describe("a member's contacts", () => {
     it("are shown under their name", () => {
       renderPlayers(campaignWith({
         members: {
-          "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] },
-          "u2": { displayName: "Bo", joinedAt: 2000, contacts: [{ label: "Email", value: "bo@example.com" }] },
+          "test-user": { displayName: "Ann", pronouns: "", joinedAt: 1000, contacts: [] },
+          "u2": { displayName: "Bo", pronouns: "", joinedAt: 2000, contacts: [{ label: "Email", value: "bo@example.com" }] },
         },
       }))
 
@@ -280,12 +325,14 @@ describe("PlayersModule", () => {
       expect(screen.queryByTestId("campaign-member-contacts-test-user")).not.toBeInTheDocument()
     })
 
-    it("are edited by the member alone, without a name to type", async () => {
+    it("are edited by the member alone, without a name or pronouns to type", async () => {
       renderPlayers()
 
       expect(screen.queryByTestId("campaign-member-edit-u2")).not.toBeInTheDocument()
       fireEvent.click(screen.getByTestId("campaign-member-edit-test-user"))
       expect(screen.queryByTestId("campaign-player-name-input")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("campaign-player-pronouns-input")).not.toBeInTheDocument()
+      expect(screen.getByTestId("campaign-player-profile-hint")).toHaveTextContent("Your name and pronouns come from your Profile Settings.")
       fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
       typeContact(0, "Email", "ann@example.com")
       fireEvent.click(screen.getByTestId("campaign-player-form-submit"))

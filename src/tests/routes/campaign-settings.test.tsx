@@ -27,14 +27,14 @@ function campaignWith(overrides: Partial<Campaign> = {}): Campaign {
     id: "test-id",
     name: "Lost Mine",
     memberIds: ["test-user", "u2"],
-    members: { "u2": { displayName: "Bo", joinedAt: 2000, contacts: [] }, "test-user": { displayName: "Ann", joinedAt: 1000, contacts: [] } },
+    members: { "u2": { displayName: "Bo", pronouns: "", joinedAt: 2000, contacts: [] }, "test-user": { displayName: "Ann", pronouns: "", joinedAt: 1000, contacts: [] } },
     characters: { [bosCard.id]: bosCard },
     ...overrides,
   }
 }
 
 /** Bo's view: the owner is u2. */
-const asPlayer = () => campaignWith({ ownerId: "u2", members: { "u2": { displayName: "Bo", joinedAt: 1000, contacts: [] }, "test-user": { displayName: "Ann", joinedAt: 2000, contacts: [] } } })
+const asPlayer = () => campaignWith({ ownerId: "u2", members: { "u2": { displayName: "Bo", pronouns: "", joinedAt: 1000, contacts: [] }, "test-user": { displayName: "Ann", pronouns: "", joinedAt: 2000, contacts: [] } } })
 
 function renderSettings(campaign: Campaign = campaignWith()) {
   vi.mocked(subscribeToCampaign).mockImplementation((_id, callback) => {

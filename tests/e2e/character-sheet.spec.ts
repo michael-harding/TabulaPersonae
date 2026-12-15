@@ -314,6 +314,7 @@ test.describe("Sidebar menu links", () => {
     await seedGuest(page, [testCharacter, secondCharacter])
     const pages = [
       { path: "/", link: "sidebar-all-characters-link" },
+      { path: "/settings/profile", link: "sidebar-profile-settings-link" },
       { path: "/settings/tabs", link: "sidebar-tab-settings-link" },
       { path: `/character/${testCharacter.id}`, link: `sidebar-recent-character-${testCharacter.id}` },
     ]

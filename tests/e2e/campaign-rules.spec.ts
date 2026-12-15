@@ -279,6 +279,24 @@ test.describe("Campaign storage rules", () => {
     expect(await readDoc(path)).toMatchObject({ members: { [player.uid]: { displayName: "Bobby" } } })
   })
 
+  test("let a member set and remove only their own pronouns, of 1 to 40 characters", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner")
+    const player = await member(testInfo, "player")
+    const id = await seedCampaign([owner, player])
+    const path = `campaigns/${id}`
+    const pronouns = (uid: string) => ["members", uid, "pronouns"]
+
+    expect(await updateDocAs(player.idToken, path, [{ path: pronouns(owner.uid), value: "she/her" }])).toBe(403)
+    for (const refused of ["x".repeat(41), "   ", 42]) {
+      expect(await updateDocAs(player.idToken, path, [{ path: pronouns(player.uid), value: refused }]), JSON.stringify(refused)).toBe(403)
+    }
+    expect(await updateDocAs(player.idToken, path, [{ path: pronouns(player.uid), value: "x".repeat(40) }])).toBe(200)
+    expect(await readDoc(path)).toMatchObject({ members: { [player.uid]: { pronouns: "x".repeat(40) } } })
+
+    expect(await updateDocAs(player.idToken, path, [{ path: pronouns(player.uid), remove: true }])).toBe(200)
+    expect((await readDoc(path) as { members: Record<string, object> }).members[player.uid]).not.toHaveProperty("pronouns")
+  })
+
   test("let a member change only their own contacts, up to 10", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
     const player = await member(testInfo, "player")

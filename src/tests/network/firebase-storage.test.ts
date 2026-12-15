@@ -1024,6 +1024,13 @@ describe('saveUserProfileToFirebase', () => {
     expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { displayName: '__delete__' }, { merge: true })
   })
 
+  it('writes only the fields given, setting some and deleting others', async () => {
+    mockSetDoc.mockResolvedValue(undefined)
+
+    expect(await saveUserProfileToFirebase({ pronouns: 'he/him', discordName: null }, userId)).toBe(true)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { pronouns: 'he/him', discordName: '__delete__' }, { merge: true })
+  })
+
   it('reports failure and logs when the write is rejected', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failure = new Error('permission-denied')
@@ -1034,6 +1041,8 @@ describe('saveUserProfileToFirebase', () => {
     errorSpy.mockRestore()
   })
 })
+
+const NO_PROFILE = { displayName: null, pronouns: null, discordName: null }
 
 describe('subscribeToUserProfile', () => {
   let deliverSnapshot: (snap: DocumentSnapshot) => void = () => {}
@@ -1076,7 +1085,7 @@ describe('subscribeToUserProfile', () => {
     deliverSnapshot(makeRawListenerSnap(true, { displayName: 'Bilbo' }, true))
     deliverSnapshot(makeRawListenerSnap(true, { displayName: 'Frodo' }))
 
-    expect(received).toEqual([{ displayName: 'Bilbo' }, { displayName: 'Frodo' }])
+    expect(received).toEqual([{ ...NO_PROFILE, displayName: 'Bilbo' }, { ...NO_PROFILE, displayName: 'Frodo' }])
   })
 
   it('reports a profile from the server, or one that exists, as settled', () => {
@@ -1107,7 +1116,7 @@ describe('subscribeToUserProfile', () => {
 
     deliverSnapshot(makeRawListenerSnap(false, {}))
 
-    expect(received).toEqual([{ displayName: null }])
+    expect(received).toEqual([NO_PROFILE])
   })
 
   it('passes no display name for a profile without one, or with one that is not usable', () => {
@@ -1117,7 +1126,7 @@ describe('subscribeToUserProfile', () => {
     deliverSnapshot(makeRawListenerSnap(true, { displayName: '   ' }))
     deliverSnapshot(makeRawListenerSnap(true, { displayName: 42 }))
 
-    expect(received).toEqual([{ displayName: null }, { displayName: null }, { displayName: null }])
+    expect(received).toEqual([NO_PROFILE, NO_PROFILE, NO_PROFILE])
   })
 
   it('logs a failed listen', () => {

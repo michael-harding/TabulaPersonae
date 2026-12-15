@@ -2,6 +2,8 @@ vi.mock("@/network/campaign-storage", () => ({
   subscribeToCampaign: vi.fn(() => () => {}),
   updateCampaign: vi.fn(() => Promise.resolve(true)),
   syncPublicCopy: vi.fn(() => Promise.resolve(true)),
+  renameMember: vi.fn(() => Promise.resolve(true)),
+  setMemberPronouns: vi.fn(() => Promise.resolve(true)),
 }))
 
 const online = vi.hoisted(() => ({ value: null as null | (() => boolean) }))

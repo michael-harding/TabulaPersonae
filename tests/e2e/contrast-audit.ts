@@ -4,7 +4,7 @@ import { addReaction, CAMPAIGN_POPUPS, leaveTabWithUnsavedChanges } from "../pop
 import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
 import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
-import { blockFirestore, createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
+import { blockFirestore, createUser, seedCharacter, seedDoc, signIn, withUniqueId } from "./emulator"
 import { openSheet, openSidebar, seedGuest } from "./helpers"
 import { expect } from "./test"
 
@@ -302,6 +302,16 @@ export const SCENES: Scene[] = [
       await seedGuest(page, testCharacter)
       await page.goto("/settings/tabs")
       await expect(page.locator('[data-test^="tab-toggle-"]').first()).toBeVisible()
+    },
+  },
+  {
+    name: "profile settings page",
+    open: async (page, testInfo) => {
+      const user = await createUser(testInfo)
+      await seedDoc(`userProfiles/${user.uid}`, { displayName: "Bilbo", pronouns: "he/him" })
+      await signIn(page, user)
+      await page.goto("/settings/profile")
+      await expect(page.locator('[data-test="profile-displayName-input"]')).toHaveValue("Bilbo")
     },
   },
   {

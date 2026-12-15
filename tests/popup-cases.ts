@@ -373,6 +373,21 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     },
   },
   {
+    name: "campaign-player-add", tab: "players", open: async (page) => {
+      await click(page, "players-add")
+      await expect(byTest(page, "campaign-player-pronouns-input")).toBeVisible()
+      return dialog(page)
+    },
+  },
+  {
+    // A member's own entry: their name and pronouns come from their profile, so the form has contacts alone
+    name: "campaign-member-contacts", tab: "players", open: async (page) => {
+      await page.locator('[data-test^="campaign-member-edit-"]').click()
+      await expect(byTest(page, "campaign-player-profile-hint")).toBeVisible()
+      return dialog(page)
+    },
+  },
+  {
     name: "campaign-initiative-names", tab: "players", coveredBy: "combobox-list", open: async (page) => {
       await click(page, "initiative-new-name")
       return page.getByRole("listbox")

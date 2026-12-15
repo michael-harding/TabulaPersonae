@@ -5,6 +5,8 @@ import { saveUserProfileToFirebase, subscribeToUserProfile } from "@/network/fir
 import { UserProfileProvider, useUserProfile } from "@/lib/user-profile-context"
 import type { UserProfile } from "@/lib/user-profile-types"
 
+import { makeUserProfile } from "../mocks/user-profile"
+
 vi.unmock("@/lib/user-profile-context")
 
 // A real signal, so a test can sign in and out while the provider is mounted. null: signed out.
@@ -72,17 +74,17 @@ describe("UserProfileProvider", () => {
     expect(mockSubscribe).toHaveBeenCalledWith("user-1", expect.any(Function), expect.any(Function))
     expect(profile().displayName()).toBeNull()
 
-    listeners.get("user-1")!.deliver({ displayName: "Bilbo" })
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo" }))
     expect(profile().displayName()).toBe("Bilbo")
 
-    listeners.get("user-1")!.deliver({ displayName: "Frodo" })
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Frodo" }))
     expect(profile().displayName()).toBe("Frodo")
   })
 
   it("forgets the display name and stops listening on sign-out", () => {
     setMockUser({ uid: "user-1" })
     const { profile } = renderProvider()
-    listeners.get("user-1")!.deliver({ displayName: "Bilbo" })
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo" }))
 
     setMockUser(null)
 
@@ -93,7 +95,7 @@ describe("UserProfileProvider", () => {
   it("never shows one account's display name for another", () => {
     setMockUser({ uid: "user-1" })
     const { profile } = renderProvider()
-    listeners.get("user-1")!.deliver({ displayName: "Bilbo" })
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo" }))
 
     setMockUser({ uid: "user-2" })
 
@@ -111,28 +113,50 @@ describe("UserProfileProvider", () => {
     expect(listeners.get("user-1")!.unsubscribe).toHaveBeenCalledOnce()
   })
 
-  it("saves a display name, trimmed, to the signed-in user's profile", async () => {
+  it("saves only the fields given, trimmed, to the signed-in user's profile", async () => {
     setMockUser({ uid: "user-1" })
     const { profile } = renderProvider()
 
-    expect(await profile().saveDisplayName("  Bilbo ")).toBe(true)
-    expect(mockSave).toHaveBeenCalledExactlyOnceWith({ displayName: "Bilbo" }, "user-1")
+    expect(await profile().saveProfile({ displayName: "  Bilbo ", pronouns: " he/him" })).toBe(true)
+    expect(mockSave).toHaveBeenCalledExactlyOnceWith({ displayName: "Bilbo", pronouns: "he/him" }, "user-1")
   })
 
-  it("removes the display name when given a blank one", async () => {
+  it("removes a field when given blank text", async () => {
     setMockUser({ uid: "user-1" })
     const { profile } = renderProvider()
 
-    expect(await profile().saveDisplayName("   ")).toBe(true)
-    expect(mockSave).toHaveBeenCalledExactlyOnceWith({ displayName: null }, "user-1")
+    expect(await profile().saveProfile({ displayName: "   ", discordName: "" })).toBe(true)
+    expect(mockSave).toHaveBeenCalledExactlyOnceWith({ displayName: null, discordName: null }, "user-1")
+  })
+
+  it("offers the whole profile only once it has loaded", () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+    expect(profile().profile()).toBeNull()
+
+    listeners.get("user-1")!.deliver(makeUserProfile({ pronouns: "he/him" }), false)
+    expect(profile().profile()).toBeNull()
+
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo", pronouns: "he/him", discordName: "bilbo" }))
+    expect(profile().profile()).toEqual({ displayName: "Bilbo", pronouns: "he/him", discordName: "bilbo" })
+  })
+
+  it("offers no profile when it can't be read, rather than one with every field cleared", () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+
+    listeners.get("user-1")!.fail()
+
+    expect(profile().profileLoaded()).toBe(true)
+    expect(profile().profile()).toBeNull()
   })
 
   it("has no display name once one is removed", () => {
     setMockUser({ uid: "user-1" })
     const { profile } = renderProvider()
-    listeners.get("user-1")!.deliver({ displayName: "Bilbo" })
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo" }))
 
-    listeners.get("user-1")!.deliver({ displayName: null })
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: null }))
 
     expect(profile().displayName()).toBeNull()
   })
@@ -142,7 +166,7 @@ describe("UserProfileProvider", () => {
     setMockUser({ uid: "user-1" })
     const { profile } = renderProvider()
 
-    expect(await profile().saveDisplayName("Bilbo")).toBe(false)
+    expect(await profile().saveProfile({ displayName: "Bilbo" })).toBe(false)
   })
 
   it("is not loaded while signed out", () => {
@@ -156,10 +180,10 @@ describe("UserProfileProvider", () => {
     const { profile } = renderProvider()
     expect(profile().profileLoaded()).toBe(false)
 
-    listeners.get("user-1")!.deliver({ displayName: null }, false)
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: null }), false)
     expect(profile().profileLoaded()).toBe(false)
 
-    listeners.get("user-1")!.deliver({ displayName: "Bilbo" }, true)
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo" }), true)
     expect(profile().profileLoaded()).toBe(true)
   })
 
@@ -176,7 +200,7 @@ describe("UserProfileProvider", () => {
   it("is not loaded again until the next account's profile arrives", () => {
     setMockUser({ uid: "user-1" })
     const { profile } = renderProvider()
-    listeners.get("user-1")!.deliver({ displayName: "Bilbo" })
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo" }))
 
     setMockUser({ uid: "user-2" })
 
@@ -186,7 +210,7 @@ describe("UserProfileProvider", () => {
   it("saves nothing while signed out", async () => {
     const { profile } = renderProvider()
 
-    expect(await profile().saveDisplayName("Bilbo")).toBe(false)
+    expect(await profile().saveProfile({ displayName: "Bilbo" })).toBe(false)
     expect(mockSave).not.toHaveBeenCalled()
   })
 })

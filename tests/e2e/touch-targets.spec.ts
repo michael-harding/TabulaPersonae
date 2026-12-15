@@ -309,6 +309,15 @@ test.describe("Touch targets, signed out", () => {
     }
   })
 
+  // Signed in, so that the profile form is shown with the theme choice
+  test("@mobile profile settings page", async ({ page }, testInfo) => {
+    const user = await createUser(testInfo)
+    await signIn(page, user)
+    await page.goto("/settings/profile")
+    await expect(page.locator('[data-test="profile-displayName-input"]')).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
   test("@mobile a signed-in character sheet's header", async ({ page }, testInfo) => {
     const user = await createUser(testInfo)
     const character = withUniqueId(testCharacter)
