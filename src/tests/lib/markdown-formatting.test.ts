@@ -158,6 +158,17 @@ describe("markdown formatting", () => {
       expect(run(insertLink, "see [the ‸map](https://example.com)")).toBe("see [the map](«https://example.com»)")
     })
 
+    it("selects the reference of the reference link the caret is in", () => {
+      expect(run(insertLink, "see [m‸ap][1] here")).toBe("see [map][«1»] here")
+      expect(run(insertImage, "see ![a sw‸ord][sword] here")).toBe("see ![a sword][«sword»] here")
+      expect(run(insertLink, "see [m‸ap][] here")).toBe("see [map][‸] here")
+    })
+
+    it("adds an address to the link the caret is in that has none", () => {
+      expect(run(insertLink, "see [m‸ap]() here")).toBe("see [map](«url») here")
+      expect(run(insertLink, "see [m‸ap] here")).toBe("see [map](«url») here")
+    })
+
     it("inserts an image with its description selected", () => {
       expect(run(insertImage, "‸")).toBe("![«image description»](url)")
       expect(run(insertImage, "«A sword»")).toBe("![A sword](«url»)")

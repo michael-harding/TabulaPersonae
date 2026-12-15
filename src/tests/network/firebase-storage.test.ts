@@ -69,6 +69,7 @@ import {
   setCampaignHidden,
   subscribeToCampaignOpenedTimes,
   recordCampaignOpened,
+  forgetCampaignOpened,
   setCharacterCampaignLink,
   hasUnsyncedChanges,
   type CharacterSyncSnapshot,
@@ -944,6 +945,29 @@ describe('recordCampaignOpened', () => {
 
     expect(await recordCampaignOpened('camp-1', userId)).toBe(false)
     expect(errorSpy).toHaveBeenCalledWith('Failed to save opened campaign to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('forgetCampaignOpened', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSetDoc.mockResolvedValue(undefined)
+  })
+
+  it('removes only this campaign\'s time, leaving other campaigns and settings in place', async () => {
+    expect(await forgetCampaignOpened('camp-1', userId)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { campaignOpenedAt: { 'camp-1': '__delete__' } }, { merge: true })
+  })
+
+  it('reports failure and logs when the write is rejected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('permission-denied')
+    mockSetDoc.mockRejectedValue(failure)
+
+    expect(await forgetCampaignOpened('camp-1', userId)).toBe(false)
+    expect(errorSpy).toHaveBeenCalledWith('Failed to forget opened campaign in Firebase:', failure)
     errorSpy.mockRestore()
   })
 })

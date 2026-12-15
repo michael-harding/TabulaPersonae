@@ -3,8 +3,9 @@ import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } 
 import { useHiddenCampaigns } from "@/hooks/use-hidden-campaigns"
 import { useMyCampaigns } from "@/hooks/use-my-campaigns"
 import { useAuth } from "@/lib/auth-context"
+import { useCampaign } from "@/lib/campaign-context"
 import type { Campaign } from "@/lib/campaign-types"
-import { recordCampaignOpened, subscribeToCampaignOpenedTimes } from "@/network/firebase-storage"
+import { forgetCampaignOpened, recordCampaignOpened, subscribeToCampaignOpenedTimes } from "@/network/firebase-storage"
 
 /**
  * The campaigns the user opened most recently, on any device, the latest first. Hidden campaigns, and those never
@@ -31,12 +32,19 @@ export function useRecentCampaigns(limit: number): Accessor<Campaign[]> {
   })
 }
 
-/** Records that the user opened the campaign, each time its id changes. */
-export function useRecordCampaignOpened(campaignId: Accessor<string>) {
+/**
+ * Records that the user opened the campaign once it has loaded for them as a member. One they can't open, having
+ * been removed from it or it having been deleted, is forgotten instead. For use outside CampaignGate, which shows
+ * nothing inside it for such a campaign.
+ */
+export function useRecordCampaignOpened() {
   const { user } = useAuth()
-  createEffect(on([campaignId, () => user()?.uid], ([id, uid]) => {
+  const { campaignId, status } = useCampaign()
+  createEffect(on([campaignId, () => user()?.uid, status], ([id, uid, current]) => {
+    if (id === "" || uid == null) return
     // Not awaited: offline, it settles only once the server has answered. A failure only leaves the order stale,
     // so the network module's log is enough.
-    if (id !== "" && uid != null) void recordCampaignOpened(id, uid)
+    if (current === "loaded") void recordCampaignOpened(id, uid)
+    else if (current === "denied") void forgetCampaignOpened(id, uid)
   }))
 }

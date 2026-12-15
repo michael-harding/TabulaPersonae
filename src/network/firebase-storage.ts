@@ -358,6 +358,18 @@ export async function recordCampaignOpened(campaignId: string, userId: string): 
   }
 }
 
+/** Resolves whether it was saved. Removes only this campaign's time, keeping the others. */
+export async function forgetCampaignOpened(campaignId: string, userId: string): Promise<boolean> {
+  try {
+    const settingsRef = doc(getDb(), USER_SETTINGS_COLLECTION, userId);
+    await setDoc(settingsRef, { campaignOpenedAt: { [campaignId]: deleteField() } }, { merge: true });
+    return true;
+  } catch (error) {
+    console.error('Failed to forget opened campaign in Firebase:', error);
+    return false;
+  }
+}
+
 const USER_PROFILES_COLLECTION = 'userProfiles';
 
 export async function saveUserProfileToFirebase(profile: UserProfile, userId: string): Promise<boolean> {

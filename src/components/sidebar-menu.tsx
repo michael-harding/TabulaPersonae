@@ -62,6 +62,30 @@ function SidebarLink(props: { href: string; "data-test": string; onFollow: () =>
   )
 }
 
+/** Rendered only while the sidebar is open, so that other pages don't listen to every campaign the user is in. */
+function RecentCampaigns(props: { onFollow: () => void }) {
+  const headingId = createUniqueId()
+  const campaigns = useRecentCampaigns(RECENT_CAMPAIGNS_SHOWN)
+  return (
+    <Show when={campaigns().length > 0}>
+      <nav aria-labelledby={headingId} class={GROUP}>
+        <h3 id={headingId} class={cn(SIDEBAR_HEADING, "px-2 py-2")}>
+          <History class="h-4 w-4 text-primary" aria-hidden="true" />
+          Recent Campaigns
+        </h3>
+        <For each={campaigns()}>
+          {(campaign) => (
+            <SidebarLink href={`/campaign/${campaign.id}`} data-test={`sidebar-recent-campaign-${campaign.id}`} onFollow={props.onFollow}>
+              <MapIcon aria-hidden="true" />
+              <span class="truncate">{campaign.name || "Unnamed Campaign"}</span>
+            </SidebarLink>
+          )}
+        </For>
+      </nav>
+    </Show>
+  )
+}
+
 interface SidebarMenuProps {
   /** The most recently saved first. */
   characters: Character[]
@@ -289,8 +313,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
     // `characters` was loaded with the sheet, so its copy misses a name changed since
     return recent.map((c) => (c.id === current.id ? current : c))
   }
-  const recentCampaignsHeadingId = createUniqueId()
-  const recentCampaigns = useRecentCampaigns(RECENT_CAMPAIGNS_SHOWN)
 
   const exportLabel = () =>
     props.currentCharacter
@@ -334,26 +356,7 @@ export function SidebarMenu(props: SidebarMenuProps) {
             </Show>
           </nav>
 
-          <Show when={recentCampaigns().length > 0}>
-            <nav aria-labelledby={recentCampaignsHeadingId} class={GROUP}>
-              <h3 id={recentCampaignsHeadingId} class={cn(SIDEBAR_HEADING, "px-2 py-2")}>
-                <History class="h-4 w-4 text-primary" aria-hidden="true" />
-                Recent Campaigns
-              </h3>
-              <For each={recentCampaigns()}>
-                {(campaign) => (
-                  <SidebarLink
-                    href={`/campaign/${campaign.id}`}
-                    data-test={`sidebar-recent-campaign-${campaign.id}`}
-                    onFollow={() => setIsOpen(false)}
-                  >
-                    <MapIcon aria-hidden="true" />
-                    <span class="truncate">{campaign.name || "Unnamed Campaign"}</span>
-                  </SidebarLink>
-                )}
-              </For>
-            </nav>
-          </Show>
+          <RecentCampaigns onFollow={() => setIsOpen(false)} />
 
           <Show when={recentCharacters().length > 0}>
             <nav aria-labelledby={recentHeadingId} class={GROUP}>

@@ -19,11 +19,11 @@ import { useSheetColor } from "@/hooks/use-sheet-color"
 import { useAuth } from "@/lib/auth-context"
 import { CampaignProvider, useCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_MODULES } from "@/lib/campaign-module-registry"
-import { leaveCampaign } from "@/lib/campaign-membership"
+import { deleteOwnCampaign, leaveCampaign } from "@/lib/campaign-membership"
 import { CAMPAIGN_NAME_MAX_LENGTH, publicCampaignPath } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
-import { deleteCampaign, setCampaignPublic } from "@/network/campaign-storage"
+import { setCampaignPublic } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { SheetColorFields } from "@/components/sheet-color-fields"
@@ -151,8 +151,10 @@ function CampaignSettings() {
   }
 
   const remove = async () => {
+    const uid = user()?.uid
+    if (uid == null) return
     setLeaving(true)
-    const deleted = await notifyIfFailed(deleteCampaign(campaignId()), {
+    const deleted = await notifyIfFailed(deleteOwnCampaign(campaignId(), uid), {
       title: "Campaign not deleted",
       description: "The campaign could not be deleted. Check your connection and try again.",
     })

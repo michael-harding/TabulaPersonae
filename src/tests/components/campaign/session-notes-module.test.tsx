@@ -182,6 +182,27 @@ describe("SessionNotesModule", () => {
     expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ body: "Met Sildar" }))
   })
 
+  it.each([
+    ["Ctrl+Shift+S", { ctrlKey: true, shiftKey: true }],
+    ["Ctrl+Alt+S", { ctrlKey: true, altKey: true }],
+  ])("leaves %s to the browser", (_, modifiers) => {
+    renderNotes([session("1")])
+    open("1")
+
+    const notCancelled = fireEvent.keyDown(screen.getByTestId("session-body-input-1").querySelector(".cm-content")!, { key: "S", ...modifiers })
+
+    expect(notCancelled).toBe(true)
+  })
+
+  it("leaves Ctrl+S to the browser when read-only, where there is nothing to save", () => {
+    renderNotes([session("1", { body: "Met Sildar" })], { readOnly: true })
+    open("1")
+
+    const notCancelled = fireEvent.keyDown(screen.getByTestId("session-1").querySelector("p")!, { key: "s", ctrlKey: true })
+
+    expect(notCancelled).toBe(true)
+  })
+
   it("limits the title to what the server accepts", () => {
     renderNotes([session("1")])
     open("1")
@@ -238,16 +259,61 @@ describe("SessionNotesModule", () => {
     expect(screen.getByTestId("session-save-status-1")).not.toHaveTextContent("connection")
   })
 
-  it("shows another player's change", () => {
+  it("shows another player's change while focus is on the switch", () => {
     const { receive } = renderNotes([session("1", { body: "Old" })])
     open("1")
     switchMode("1")
-    // Switching leaves focus on the switch, inside the session, where another player's change would wait
-    screen.getByTestId("session-mode-toggle-1").blur()
+    expect(screen.getByTestId("session-mode-toggle-1")).toHaveFocus()
 
     receive([session("1", { body: "From Bo" })])
 
     expect(markdownOf(screen.getByTestId("session-body-input-1"))).toBe("From Bo")
+    expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
+  })
+
+  it("shows another player's change while the notes are being read, and saves it as the base of the next edit", async () => {
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    screen.getByTestId("session-mode-toggle-1").focus()
+
+    receive([session("1", { body: "From Bo" })])
+
+    expect(screen.getByTestId("session-notes-view-1")).toHaveTextContent("From Bo")
+    expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
+
+    switchMode("1")
+    const title = screen.getByTestId("session-title-input-1")
+    fireEvent.focusIn(title)
+    fireEvent.input(title, { target: { value: "Renamed" } })
+    fireEvent.focusOut(title)
+
+    await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ title: "Renamed", body: "From Bo" })))
+  })
+
+  it("shows another player's change once the player leaves the notes without changing them", () => {
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    switchMode("1")
+    const body = screen.getByTestId("session-body-input-1")
+    fireEvent.focusIn(body)
+
+    receive([session("1", { body: "From Bo" })])
+    expect(markdownOf(body)).toBe("Old")
+
+    fireEvent.focusOut(body)
+
+    expect(markdownOf(screen.getByTestId("session-body-input-1"))).toBe("From Bo")
+    expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
+  })
+
+  it("shows another player's change while a tag is being added", () => {
+    const { receive } = renderNotes([session("1", { body: "Old" })])
+    open("1")
+    fireEvent.focusIn(screen.getByTestId("session-npcs-1"))
+
+    receive([session("1", { body: "From Bo" })])
+
+    expect(screen.getByTestId("session-notes-view-1")).toHaveTextContent("From Bo")
   })
 
   it("keeps what the player is typing, and says another player changed it too", () => {

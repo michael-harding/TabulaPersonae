@@ -13,6 +13,7 @@ import { axe } from "vitest-axe"
 import CampaignSettingsRoute from "@/routes/CampaignSettings"
 import { createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
 import { deleteCampaign, removeMember, setCampaignPublic, subscribeToCampaign, updateCampaign } from "@/network/campaign-storage"
+import { forgetCampaignOpened } from "@/network/firebase-storage"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../test-utils"
 import { mockNavigate } from "../mocks/router"
@@ -64,6 +65,7 @@ describe("CampaignSettings", () => {
 
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"))
       expect(deleteCampaign).toHaveBeenCalledWith("test-id")
+      expect(forgetCampaignOpened).toHaveBeenCalledWith("test-id", "test-user")
       expect(screen.queryByTestId("leave-campaign-button")).not.toBeInTheDocument()
     })
   })
@@ -84,6 +86,7 @@ describe("CampaignSettings", () => {
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"))
       expect(updateCampaign).toHaveBeenCalledWith("test-id", [{ path: ["characters", "card-ann"], remove: true }], { isPublic: false })
       expect(removeMember).toHaveBeenCalledWith("test-id", "test-user")
+      expect(forgetCampaignOpened).toHaveBeenCalledWith("test-id", "test-user")
     })
 
     it("stays when leaving fails", async () => {
@@ -94,6 +97,7 @@ describe("CampaignSettings", () => {
 
       await waitFor(() => expect(removeMember).toHaveBeenCalled())
       expect(mockNavigate).not.toHaveBeenCalled()
+      expect(forgetCampaignOpened).not.toHaveBeenCalled()
     })
   })
 

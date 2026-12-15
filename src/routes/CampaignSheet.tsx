@@ -9,6 +9,7 @@ import { useLinkedCharacterRefresh } from "@/hooks/use-linked-character-refresh"
 import { useMyCharacters } from "@/hooks/use-my-characters"
 import { useNoIndex } from "@/hooks/use-no-index"
 import { useOnline } from "@/hooks/use-online"
+import { usePreloadMarkdownEditor } from "@/hooks/use-preload-markdown-editor"
 import { useRecordCampaignOpened } from "@/hooks/use-recent-campaigns"
 import { useSheetBackground } from "@/hooks/use-sheet-background"
 import { useSheetColor } from "@/hooks/use-sheet-color"
@@ -32,9 +33,9 @@ function CampaignSheet() {
   const [searchParams, setSearchParams] = useSearchParams()
   const characters = useMyCharacters()
   useLinkedCharacterRefresh(() => (campaign() == null ? [] : [campaign()!]), characters)
-  useRecordCampaignOpened(campaignId)
   useSheetColor(() => campaign()?.sheetColor)
   useSheetBackground(() => campaign()?.sheetBackground)
+  usePreloadMarkdownEditor()
 
   const tabs = () => campaign()?.tabConfig.tabs ?? []
   const activeTab = createMemo(() => {
@@ -128,12 +129,18 @@ function CampaignTitle() {
   return null
 }
 
+function CampaignOpenedRecorder() {
+  useRecordCampaignOpened()
+  return null
+}
+
 export default function CampaignSheetRoute() {
   const params = useParams()
   useNoIndex()
   return (
     <CampaignProvider campaignId={params.id ?? ""}>
       <CampaignTitle />
+      <CampaignOpenedRecorder />
       <CampaignGate>
         <CampaignSheet />
       </CampaignGate>

@@ -181,8 +181,13 @@ const URL_PLACEHOLDER = "url"
 function insertLinkMarkup(prefix: string, nodeName: string, textPlaceholder: string): StateCommand {
   return ({ state, dispatch }) => {
     const transaction = state.changeByRange((range) => {
-      const url = enclosingUrl(state, range, nodeName)
-      if (url != null) return { range: EditorSelection.range(url.from, url.to) }
+      const address = enclosingAddress(state, range, nodeName)
+      if (address != null) {
+        const start = address.from + address.insert.indexOf(URL_PLACEHOLDER)
+        return address.insert === ""
+          ? { range: EditorSelection.range(address.from, address.to) }
+          : { changes: { from: address.from, insert: address.insert }, range: EditorSelection.range(start, start + URL_PLACEHOLDER.length) }
+      }
 
       const text = range.empty ? textPlaceholder : state.sliceDoc(range.from, range.to)
       const insert = `${prefix}[${text}](${URL_PLACEHOLDER})`
@@ -200,9 +205,22 @@ function insertLinkMarkup(prefix: string, nodeName: string, textPlaceholder: str
   }
 }
 
-function enclosingUrl(state: EditorState, range: SelectionRange, nodeName: string): SyntaxNode | null {
+/**
+ * Where the address goes in the link or image the range is in, null if it isn't in one: the address to select, or,
+ * with `insert`, the markup to add for it. A reference link (`[text][ref]`) has its reference instead, and
+ * text in brackets alone (`[text]`) is a link without one yet.
+ */
+function enclosingAddress(state: EditorState, range: SelectionRange, nodeName: string): { from: number; to: number; insert: string } | null {
   for (let node: SyntaxNode | null = treeOf(state).resolveInner(range.from, 1); node != null; node = node.parent) {
-    if (node.name === nodeName && node.from <= range.from && range.to <= node.to) return node.getChild("URL")
+    if (node.name !== nodeName || node.from > range.from || range.to > node.to) continue
+    const url = node.getChild("URL")
+    if (url != null) return { from: url.from, to: url.to, insert: "" }
+    const label = node.getChild("LinkLabel")
+    if (label != null) return { from: label.from + 1, to: label.to - 1, insert: "" }
+    const openParen = node.getChildren("LinkMark").find((mark) => state.sliceDoc(mark.from, mark.to) === "(")
+    return openParen != null
+      ? { from: openParen.to, to: openParen.to, insert: URL_PLACEHOLDER }
+      : { from: node.to, to: node.to, insert: `(${URL_PLACEHOLDER})` }
   }
   return null
 }

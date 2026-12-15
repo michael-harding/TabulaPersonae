@@ -1,6 +1,7 @@
 import type { Campaign } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
-import { removeMember, updateCampaign, type CampaignChange } from "@/network/campaign-storage"
+import { deleteCampaign, removeMember, updateCampaign, type CampaignChange } from "@/network/campaign-storage"
+import { forgetCampaignOpened } from "@/network/firebase-storage"
 
 function cardRemovals(campaign: Campaign, userId: string): CampaignChange[] {
   return Object.values(campaign.characters)
@@ -15,7 +16,17 @@ function cardRemovals(campaign: Campaign, userId: string): CampaignChange[] {
 export async function leaveCampaign(campaign: Campaign, userId: string): Promise<boolean> {
   const removals = cardRemovals(campaign, userId)
   if (removals.length > 0 && !(await updateCampaign(campaign.id, removals, { isPublic: campaign.isPublic }))) return false
-  return removeMember(campaign.id, userId)
+  if (!(await removeMember(campaign.id, userId))) return false
+  // Not awaited, as when it was recorded: a time left behind only takes up room
+  void forgetCampaignOpened(campaign.id, userId)
+  return true
+}
+
+/** The owner deleting the campaign, which then leaves their recent campaigns too. */
+export async function deleteOwnCampaign(campaignId: string, userId: string): Promise<boolean> {
+  if (!(await deleteCampaign(campaignId))) return false
+  void forgetCampaignOpened(campaignId, userId)
+  return true
 }
 
 /**

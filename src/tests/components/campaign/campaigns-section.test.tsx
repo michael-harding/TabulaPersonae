@@ -2,6 +2,7 @@ vi.mock("@/lib/auth-context", () => ({ useAuth: vi.fn() }))
 vi.mock("@/network/firebase-storage", () => ({
   subscribeToHiddenCampaignIds: vi.fn(() => () => {}),
   setCampaignHidden: vi.fn(() => Promise.resolve(true)),
+  forgetCampaignOpened: vi.fn(() => Promise.resolve(true)),
 }))
 
 import { axe } from "vitest-axe"
@@ -12,9 +13,9 @@ import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
 import { sheetColorShades } from "@/lib/sheet-color"
 import { useUserProfile } from "@/lib/user-profile-context"
 import { createCampaign, deleteCampaign, subscribeToMyCampaigns } from "@/network/campaign-storage"
-import { setCampaignHidden, subscribeToHiddenCampaignIds } from "@/network/firebase-storage"
+import { forgetCampaignOpened, setCampaignHidden, subscribeToHiddenCampaignIds } from "@/network/firebase-storage"
 
-import { render, screen, fireEvent, within, cleanupPortals, confirmClick } from "../../test-utils"
+import { render, screen, fireEvent, within, waitFor, cleanupPortals, confirmClick } from "../../test-utils"
 import { createMockAuth, createTestUser } from "../../mocks/auth"
 import { mockNavigate } from "../../mocks/router"
 import { createMockUserProfile } from "../../mocks/user-profile"
@@ -115,6 +116,24 @@ describe("CampaignsSection", () => {
 
     expect(deleteCampaign).toHaveBeenCalledWith("a")
     expect(screen.queryByTestId("delete-campaign-button-b")).not.toBeInTheDocument()
+  })
+
+  it("forgets when a deleted campaign was opened, for the sidebar's recent campaigns", async () => {
+    renderSection([campaign("a", "Lost Mine")])
+
+    confirmClick(screen.getByTestId("delete-campaign-button-a"))
+
+    await waitFor(() => expect(forgetCampaignOpened).toHaveBeenCalledWith("a", "test-user"))
+  })
+
+  it("keeps when a campaign was opened if deleting it fails", async () => {
+    vi.mocked(deleteCampaign).mockResolvedValueOnce(false)
+    renderSection([campaign("a", "Lost Mine")])
+
+    confirmClick(screen.getByTestId("delete-campaign-button-a"))
+
+    await waitFor(() => expect(deleteCampaign).toHaveBeenCalled())
+    expect(forgetCampaignOpened).not.toHaveBeenCalled()
   })
 
   describe("Hidden campaigns", () => {

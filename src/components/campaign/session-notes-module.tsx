@@ -201,7 +201,10 @@ function SessionItem(props: {
   const [conflict, setConflict] = createSignal(false)
   // What this device last wrote, so that its own writes coming back aren't taken for another player's
   let lastSaved = untrack(draft)
+  // In the title, date or notes field. Not the rest of the session: a player reading the notes or tagging an NPC
+  // isn't changing the text, so another player's change to it shows at once
   let focused = false
+  let textFields: HTMLDivElement | undefined
   // Notes already written open to read; empty ones, as every new session's are, open to write in
   const [editing, setEditing] = createSignal(untrack(() => props.session.body) === "")
   let modeToggle: HTMLButtonElement | undefined
@@ -227,8 +230,11 @@ function SessionItem(props: {
   // After a failed save the draft is the only copy of what was typed, so nothing replaces it
   const busy = () => focused || (autosave.status() !== "idle" && autosave.status() !== "saved")
 
+  const inTextFields = (target: EventTarget | null) =>
+    target instanceof Node && target !== modeToggle && textFields?.contains(target) === true
+
   // Another player's change shows unless this player is in the middle of their own, which then wins when saved
-  createEffect(on(() => props.session, (session) => {
+  const showRemote = (session: CampaignSession) => {
     const remote = textOf(session)
     if (sameText(remote, untrack(draft))) {
       setConflict(false)
@@ -241,7 +247,8 @@ function SessionItem(props: {
     } else if (!sameText(remote, lastSaved)) {
       setConflict(true)
     }
-  }, { defer: true }))
+  }
+  createEffect(on(() => props.session, showRemote, { defer: true }))
 
   const edit = (field: keyof SessionText, value: string) => {
     if (field === "date" && value.length > SESSION_DATE_MAX.length) return
@@ -268,7 +275,7 @@ function SessionItem(props: {
         class="scroll-mt-4 rounded-lg border"
         // Notes save themselves, so Ctrl+S saves now instead of opening the browser's Save Page dialog
         onKeyDown={(e) => {
-          if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return
+          if (isReadOnly() || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s") return
           e.preventDefault()
           void autosave.flush()
         }}
@@ -283,15 +290,18 @@ function SessionItem(props: {
         <CollapsibleContent>
           <div
             class="space-y-4 border-t p-3"
-            onFocusIn={() => {
-              focused = true
+            onFocusIn={(e) => {
+              if (inTextFields(e.target)) focused = true
               props.onFocusChange(true)
             }}
             onFocusOut={(e) => {
-              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
-              focused = false
-              props.onFocusChange(false)
-              void autosave.flush()
+              if (focused && !inTextFields(e.relatedTarget)) {
+                focused = false
+                // A change that arrived while the player was typing waited for this, unless theirs is still unsaved
+                showRemote(props.session)
+                void autosave.flush()
+              }
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) props.onFocusChange(false)
             }}
           >
             <div class={cn("grid gap-4", twoColumns() && "lg:grid-cols-2 lg:gap-6")}>
@@ -307,26 +317,28 @@ function SessionItem(props: {
                   </div>
                 </Show>
                 <Show when={!isReadOnly() && editing()}>
-                  <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
-                    <div class="space-y-1">
-                      <Label for={fieldId("title")}>Title</Label>
-                      <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
+                  <div ref={textFields} class="space-y-4">
+                    <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
+                      <div class="space-y-1">
+                        <Label for={fieldId("title")}>Title</Label>
+                        <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
+                      </div>
+                      <div class="space-y-1">
+                        <Label for={fieldId("date")}>Date</Label>
+                        <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
+                      </div>
                     </div>
-                    <div class="space-y-1">
-                      <Label for={fieldId("date")}>Date</Label>
-                      <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
-                    </div>
+                    <MarkdownEditor
+                      id={fieldId("body")}
+                      label="Notes"
+                      data-test={`session-body-input-${props.session.id}`}
+                      rows={8}
+                      value={draft().body}
+                      onValueChange={(value) => edit("body", value)}
+                      placeholder="What happened, who the party met, what's next..."
+                      labelAction={modeToggleButton()}
+                    />
                   </div>
-                  <MarkdownEditor
-                    id={fieldId("body")}
-                    label="Notes"
-                    data-test={`session-body-input-${props.session.id}`}
-                    rows={8}
-                    value={draft().body}
-                    onValueChange={(value) => edit("body", value)}
-                    placeholder="What happened, who the party met, what's next..."
-                    labelAction={modeToggleButton()}
-                  />
                 </Show>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <span data-test={`session-save-status-${props.session.id}`} aria-live="polite">{STATUS_TEXT[autosave.status()]}</span>

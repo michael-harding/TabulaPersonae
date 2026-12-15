@@ -393,6 +393,26 @@ describe("SidebarMenu recent campaigns", () => {
     await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
   })
 
+  it("listens to the user's campaigns only while the sidebar is open", async () => {
+    const stopListening = vi.fn()
+    vi.mocked(subscribeToMyCampaigns).mockImplementation(() => stopListening)
+    const user = userEvent.setup()
+    render(() => <SidebarMenu {...defaultProps} />)
+    expect(subscribeToMyCampaigns).not.toHaveBeenCalled()
+    expect(subscribeToCampaignOpenedTimes).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: "Open menu" }))
+    await screen.findByRole("navigation", { name: "Main" })
+    expect(subscribeToMyCampaigns).toHaveBeenCalledOnce()
+
+    const sidebar = screen.getByTestId("sidebar-menu")
+    await user.keyboard("{Escape}")
+    finishDrawerClosing(sidebar)
+
+    await waitFor(() => expect(sidebar).not.toBeInTheDocument())
+    expect(stopListening).toHaveBeenCalledOnce()
+  })
+
   it("has no accessibility violations", async () => {
     given({ openedAt: { "camp-Alpha": 100, "camp-Beta": 200 } })
     await openMenu()

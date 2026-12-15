@@ -7,6 +7,7 @@ import FlameKindling from "lucide-solid/icons/flame-kindling"
 import Settings from "lucide-solid/icons/settings"
 
 import { useDocumentTitle } from "@/hooks/use-document-title"
+import { usePreloadMarkdownEditor } from "@/hooks/use-preload-markdown-editor"
 import { useSheetBackground } from "@/hooks/use-sheet-background"
 import { useSheetColor } from "@/hooks/use-sheet-color"
 import { type Character } from "@/lib/character-types"
@@ -61,6 +62,7 @@ export default function CharacterSheet() {
   })
 
   useDocumentTitle(() => charStore.data?.name)
+  usePreloadMarkdownEditor()
 
   createEffect(() => {
     if (authLoading()) return
