@@ -313,8 +313,8 @@ export const OVERLAYS: OverlayCase[] = [
 ]
 
 /**
- * A modal or popup of a campaign, opened by a member signed in to the account (see seedFullCampaign in
- * tests/e2e/campaign-fixtures.ts), against the emulators.
+ * A modal or popup only an account sees: of a campaign, or of the account itself. Opened by a member signed in to
+ * the account (see seedFullCampaign in tests/e2e/campaign-fixtures.ts), against the emulators.
  */
 export interface CampaignPopupCase {
   name: string
@@ -397,6 +397,16 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     name: "campaign-party-item-add", tab: "inventory", open: async (page) => {
       await click(page, "add-equipment-button")
       return dialog(page)
+    },
+  },
+  {
+    // From Profile Settings. The member owns the campaign, so the warning names it as deleted for every player.
+    name: "account-delete", open: async (page) => {
+      await page.goto("/settings/profile")
+      await click(page, "delete-account-open")
+      const shown = byTest(page, "delete-account-dialog")
+      await expect(shown.locator('[data-test="delete-account-owned-campaigns"]')).toBeVisible()
+      return shown
     },
   },
 ]

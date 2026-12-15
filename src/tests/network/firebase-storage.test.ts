@@ -9,6 +9,7 @@ vi.mock('firebase/firestore', () => ({
   orderBy: vi.fn(() => ({})),
   getDocs: vi.fn(),
   getDocsFromCache: vi.fn(),
+  getDocsFromServer: vi.fn(),
   getDoc: vi.fn(),
   getDocFromCache: vi.fn(),
   addDoc: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('firebase/firestore', () => ({
   },
   onSnapshot: vi.fn(),
   waitForPendingWrites: vi.fn(),
+  writeBatch: vi.fn(),
   Timestamp: class MockTimestamp {
     seconds: number; nanoseconds: number
     constructor(seconds: number, nanoseconds: number) {
@@ -40,13 +42,17 @@ import {
   doc,
   getDocs,
   getDocsFromCache,
+  getDocsFromServer,
   getDoc,
   getDocFromCache,
   onSnapshot,
+  orderBy,
   setDoc,
   Timestamp,
   updateDoc,
   waitForPendingWrites,
+  where,
+  writeBatch,
   type DocumentReference,
   type DocumentSnapshot,
   type FirestoreError,
@@ -62,6 +68,8 @@ import {
   getPublicCharacterFromFirebase,
   saveCharacterToFirebase,
   deleteCharacterFromFirebase,
+  deleteAllCharactersFromFirebase,
+  deleteUserDocumentsFromFirebase,
   saveTabConfigToFirebase,
   saveUserProfileToFirebase,
   subscribeToUserProfile,
@@ -77,7 +85,7 @@ import {
 import type { UserProfile } from '@/lib/user-profile-types'
 import { createDefaultCharacter } from '@/lib/character-types'
 
-import { makeDocRef, makeDocSnap, makeListenerSnap, makeQuerySnapshot, makeRawListenerSnap } from '../mocks/firestore'
+import { makeDocRef, makeDocSnap, makeListenerSnap, makeQuerySnapshot, makeRawListenerSnap, makeWriteBatch } from '../mocks/firestore'
 
 const mockGetDocs = vi.mocked(getDocs)
 const mockGetDocsFromCache = vi.mocked(getDocsFromCache)
@@ -772,6 +780,65 @@ describe('deleteCharacterFromFirebase', () => {
   })
 })
 
+describe('deleteAllCharactersFromFirebase', () => {
+  let fakeBatch: ReturnType<typeof makeWriteBatch>
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    fakeBatch = makeWriteBatch()
+    vi.mocked(writeBatch).mockReturnValue(fakeBatch.batch)
+  })
+
+  it('deletes every character of the account, as the server lists them', async () => {
+    vi.mocked(getDocsFromServer).mockResolvedValue(makeQuerySnapshot([
+      { id: 'char-1', data: () => charData },
+      { id: 'char-2', data: () => charData },
+    ]))
+
+    expect(await deleteAllCharactersFromFirebase(userId)).toBe(true)
+    expect(vi.mocked(where)).toHaveBeenCalledWith('userId', '==', userId)
+    expect(vi.mocked(orderBy)).not.toHaveBeenCalled()
+    expect(fakeBatch.delete.mock.calls.map(([ref]) => ref)).toEqual([{ id: 'char-1' }, { id: 'char-2' }])
+    expect(fakeBatch.commit).toHaveBeenCalledOnce()
+  })
+
+  it('deletes more characters than a batch holds in several batches', async () => {
+    vi.mocked(getDocsFromServer).mockResolvedValue(makeQuerySnapshot(
+      Array.from({ length: 501 }, (_, i) => ({ id: `char-${i}`, data: () => charData })),
+    ))
+    const committed: number[] = []
+    fakeBatch.commit.mockImplementation(() => {
+      committed.push(fakeBatch.delete.mock.calls.length)
+      return Promise.resolve()
+    })
+
+    expect(await deleteAllCharactersFromFirebase(userId)).toBe(true)
+    expect(committed).toEqual([500, 501])
+  })
+
+  it('succeeds with nothing to delete for an account without characters', async () => {
+    vi.mocked(getDocsFromServer).mockResolvedValue(makeQuerySnapshot([]))
+
+    expect(await deleteAllCharactersFromFirebase(userId)).toBe(true)
+    expect(fakeBatch.commit).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['listed', () => vi.mocked(getDocsFromServer).mockRejectedValue(new Error('unavailable'))],
+    ['deleted', () => {
+      vi.mocked(getDocsFromServer).mockResolvedValue(makeQuerySnapshot([{ id: 'char-1', data: () => charData }]))
+      fakeBatch.commit.mockRejectedValue(new Error('permission-denied'))
+    }],
+  ])('reports failure and logs when the characters cannot be %s', async (_step, fail) => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fail()
+
+    expect(await deleteAllCharactersFromFirebase(userId)).toBe(false)
+    expect(errorSpy).toHaveBeenCalledWith('Failed to delete all characters from Firebase:', userId, expect.any(Error))
+    errorSpy.mockRestore()
+  })
+})
+
 describe('saveTabConfigToFirebase', () => {
   const tabConfig = { tabs: [{ id: 'custom-1', label: 'Custom', modules: ['spells' as const] }] }
 
@@ -1038,6 +1105,34 @@ describe('saveUserProfileToFirebase', () => {
 
     expect(await saveUserProfileToFirebase({ displayName: 'Bilbo' }, userId)).toBe(false)
     expect(errorSpy).toHaveBeenCalledWith('Failed to save user profile to Firebase:', failure)
+    errorSpy.mockRestore()
+  })
+})
+
+describe('deleteUserDocumentsFromFirebase', () => {
+  let fakeBatch: ReturnType<typeof makeWriteBatch>
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    fakeBatch = makeWriteBatch()
+    vi.mocked(writeBatch).mockReturnValue(fakeBatch.batch)
+  })
+
+  it("deletes the user's profile and settings together", async () => {
+    expect(await deleteUserDocumentsFromFirebase(userId)).toBe(true)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userProfiles', userId)
+    expect(vi.mocked(doc)).toHaveBeenCalledWith(expect.anything(), 'userSettings', userId)
+    expect(fakeBatch.delete).toHaveBeenCalledTimes(2)
+    expect(fakeBatch.commit).toHaveBeenCalledOnce()
+  })
+
+  it('reports failure and logs when the batch is refused', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('unavailable')
+    fakeBatch.commit.mockRejectedValue(failure)
+
+    expect(await deleteUserDocumentsFromFirebase(userId)).toBe(false)
+    expect(errorSpy).toHaveBeenCalledWith('Failed to delete user profile and settings from Firebase:', userId, failure)
     errorSpy.mockRestore()
   })
 })

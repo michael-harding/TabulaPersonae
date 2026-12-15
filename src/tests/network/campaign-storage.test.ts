@@ -15,6 +15,7 @@ vi.mock("firebase/firestore", () => ({
     constructor(...segments: string[]) { this.segments = segments }
   },
   getDocs: vi.fn(),
+  getDocsFromServer: vi.fn(),
   onSnapshot: vi.fn(),
   query: vi.fn((ref: object) => ref),
   runTransaction: vi.fn(),
@@ -30,6 +31,7 @@ import {
   getDoc,
   getDocFromCache,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   runTransaction,
   setDoc,
@@ -58,6 +60,7 @@ import {
   subscribeToCampaign,
   subscribeToMyCampaigns,
   getMyCampaigns,
+  getMyCampaignsFromServer,
   publicCopyChanges,
   setCampaignPublic,
   subscribeToSessions,
@@ -561,6 +564,26 @@ describe("getMyCampaigns", () => {
     vi.mocked(getDocs).mockRejectedValue(new Error("offline"))
 
     expect(await getMyCampaigns("u1")).toEqual([])
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("getMyCampaignsFromServer", () => {
+  it("reads the campaigns the user is a member of from the server", async () => {
+    vi.mocked(getDocsFromServer).mockResolvedValue(querySnap([
+      { id: "c1", data: { ownerId: "u1", memberIds: ["u1"], name: "A" } },
+      { id: "c2", data: { name: "not a campaign" } },
+    ]) as unknown as Awaited<ReturnType<typeof getDocsFromServer>>) // unknown: only what the module reads of a query snapshot
+
+    expect(await getMyCampaignsFromServer("u1")).toEqual([expect.objectContaining({ id: "c1", name: "A" })])
+    expect(where).toHaveBeenCalledWith("memberIds", "array-contains", "u1")
+    expect(getDocs).not.toHaveBeenCalled()
+  })
+
+  it("is null, not empty, when they can't be read", async () => {
+    vi.mocked(getDocsFromServer).mockRejectedValue(new Error("unavailable"))
+
+    expect(await getMyCampaignsFromServer("u1")).toBeNull()
     expect(console.error).toHaveBeenCalled()
   })
 })

@@ -46,6 +46,14 @@ describe("ProfileSettings", () => {
     expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument()
   })
 
+  it("offers to delete the account, last", () => {
+    render(() => <ProfileSettings />)
+
+    const sections = screen.getAllByRole("region")
+    expect(sections.at(-1)).toHaveAccessibleName("Delete Account")
+    expect(screen.getByTestId("delete-account-open")).toBeEnabled()
+  })
+
   it("names the page in the browser tab", () => {
     render(() => <ProfileSettings />)
     expect(document.title).toBe("Profile Settings | TabulaPersonae")
@@ -74,6 +82,7 @@ describe("ProfileSettings", () => {
     expect(screen.getByTestId("profile-signed-out")).toHaveTextContent("Sign in to set a display name, pronouns and Discord name.")
     expect(screen.queryByLabelText("Display Name")).not.toBeInTheDocument()
     expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: "Delete Account" })).not.toBeInTheDocument()
     expect(mockNavigate).not.toHaveBeenCalled()
   })
 

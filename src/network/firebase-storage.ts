@@ -5,6 +5,7 @@ import {
   doc,
   getDocs,
   getDocsFromCache,
+  getDocsFromServer,
   getDoc,
   getDocFromCache,
   addDoc,
@@ -19,7 +20,9 @@ import {
   where,
   orderBy,
   Timestamp,
-  waitForPendingWrites
+  waitForPendingWrites,
+  writeBatch,
+  type DocumentReference
 } from 'firebase/firestore';
 
 import { parseCampaignOpenedTimes, parseHiddenCampaignIds } from '@/lib/campaign-types';
@@ -260,6 +263,33 @@ export async function deleteCharacterFromFirebase(id: string): Promise<boolean> 
   }
 }
 
+/** Firestore refuses a batch of more writes than this. */
+const BATCH_LIMIT = 500;
+
+async function deleteInBatches(refs: DocumentReference[]): Promise<void> {
+  for (let start = 0; start < refs.length; start += BATCH_LIMIT) {
+    const batch = writeBatch(getDb());
+    refs.slice(start, start + BATCH_LIMIT).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+}
+
+/**
+ * Every character of the account, listed by the server so that none is missed because the cache lacks it, and
+ * without an order, which would leave out any without `updatedAt`. A failure part way leaves the rest, which
+ * calling it again deletes. Resolves whether all were deleted.
+ */
+export async function deleteAllCharactersFromFirebase(userId: string): Promise<boolean> {
+  try {
+    const snap = await getDocsFromServer(query(collection(getDb(), CHARACTERS_COLLECTION), where('userId', '==', userId)));
+    await deleteInBatches(snap.docs.map((character) => character.ref));
+    return true;
+  } catch (error) {
+    console.error('Failed to delete all characters from Firebase:', userId, error);
+    return false;
+  }
+}
+
 const USER_SETTINGS_COLLECTION = 'userSettings';
 
 export async function saveTabConfigToFirebase(config: UserTabConfig, userId: string): Promise<boolean> {
@@ -381,6 +411,20 @@ export async function saveUserProfileToFirebase(changes: Partial<UserProfile>, u
     return true;
   } catch (error) {
     console.error('Failed to save user profile to Firebase:', error);
+    return false;
+  }
+}
+
+/** The account's profile and settings, together. Resolves whether they were deleted. */
+export async function deleteUserDocumentsFromFirebase(userId: string): Promise<boolean> {
+  try {
+    const batch = writeBatch(getDb());
+    batch.delete(doc(getDb(), USER_PROFILES_COLLECTION, userId));
+    batch.delete(doc(getDb(), USER_SETTINGS_COLLECTION, userId));
+    await batch.commit();
+    return true;
+  } catch (error) {
+    console.error('Failed to delete user profile and settings from Firebase:', userId, error);
     return false;
   }
 }

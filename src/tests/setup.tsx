@@ -31,6 +31,7 @@ vi.mock("@/network/campaign-storage", () => ({
   subscribeToCampaign: vi.fn(() => () => {}),
   subscribeToMyCampaigns: vi.fn(() => () => {}),
   getMyCampaigns: vi.fn(() => Promise.resolve([])),
+  getMyCampaignsFromServer: vi.fn(() => Promise.resolve([])),
   updateCampaign: vi.fn(() => Promise.resolve(true)),
   joinCampaign: vi.fn(() => Promise.resolve("joined")),
   renewInvite: vi.fn(() => Promise.resolve(true)),

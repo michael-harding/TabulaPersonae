@@ -1,4 +1,4 @@
-import { createEffect, createSignal, Match, onCleanup, Switch } from "solid-js"
+import { createEffect, createSignal, Match, onCleanup, Show, Switch } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import ChevronLeft from "lucide-solid/icons/chevron-left"
 import Palette from "lucide-solid/icons/palette"
@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth-context"
 import type { Character } from "@/lib/character-types"
 import { useStorageManager } from "@/lib/storage-manager"
 import { useUserProfile } from "@/lib/user-profile-context"
+import DeleteAccountSection from "@/components/delete-account-section"
 import ProfileForm from "@/components/profile-form"
 import SettingsSection, { SETTINGS_SECTION_ICON } from "@/components/settings-section"
 import { SidebarMenu } from "@/components/sidebar-menu"
@@ -83,6 +84,10 @@ export default function ProfileSettings() {
         <SettingsSection data-test="appearance-section" title="Appearance" icon={<Palette class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
           <ThemeChoice />
         </SettingsSection>
+
+        <Show when={user()}>
+          {(signedIn) => <DeleteAccountSection userId={signedIn().uid} />}
+        </Show>
       </div>
     </div>
   )
