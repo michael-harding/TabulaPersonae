@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { SearchInput } from "@/components/ui/search-input"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Tooltip } from "@/components/ui/tooltip"
 
 import { EntryCard, entryAnchor, useEntryEditor } from "./entry-cards-module"
@@ -268,17 +268,15 @@ function SessionItem(props: {
                   <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
                 </div>
               </div>
-              <div class="space-y-1">
-                <Label for={fieldId("body")}>Notes</Label>
-                <Textarea
-                  id={fieldId("body")}
-                  data-test={`session-body-input-${props.session.id}`}
-                  rows={8}
-                  value={draft().body}
-                  onInput={(e) => edit("body", e.currentTarget.value)}
-                  placeholder="What happened, who the party met, what's next..."
-                />
-              </div>
+              <MarkdownEditor
+                id={fieldId("body")}
+                label="Notes"
+                data-test={`session-body-input-${props.session.id}`}
+                rows={8}
+                value={draft().body}
+                onValueChange={(value) => edit("body", value)}
+                placeholder="What happened, who the party met, what's next..."
+              />
             </Show>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span data-test={`session-save-status-${props.session.id}`} aria-live="polite">{STATUS_TEXT[autosave.status()]}</span>

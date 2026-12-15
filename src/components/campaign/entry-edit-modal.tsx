@@ -8,7 +8,7 @@ import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/fo
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/ui/markdown-editor"
 
 export type EntryFields = Pick<CampaignEntry, "title" | "description" | "url">
 
@@ -56,16 +56,14 @@ function EntryForm(props: EntryFormProps) {
         />
         <FieldError validation={validation} fieldId="entry-title" />
       </div>
-      <div class="space-y-1">
-        <Label for="entry-description">Description</Label>
-        <Textarea
-          id="entry-description"
-          data-test="entry-description-input"
-          rows={5}
-          value={fields().description}
-          onInput={(e) => set("description", e.currentTarget.value)}
-        />
-      </div>
+      <MarkdownEditor
+        id="entry-description"
+        label="Description"
+        data-test="entry-description-input"
+        rows={5}
+        value={fields().description}
+        onValueChange={(value) => set("description", value)}
+      />
       <div class="space-y-1">
         <Label for="entry-url">{props.urlLabel}</Label>
         <Input

@@ -12,7 +12,7 @@ import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MarkdownContent } from "@/components/ui/markdown-content"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/ui/markdown-editor"
 
 const SETTING_FIELDS = ["name", "highlightImageUrl", "setting"] as const satisfies readonly (keyof Campaign)[]
 type SettingField = (typeof SETTING_FIELDS)[number]
@@ -94,18 +94,15 @@ export function CampaignSettingModule() {
           />
           <FieldError validation={validation} fieldId="campaign-highlight-image-url" />
         </div>
-        <div>
-          <Label for="campaign-setting">Setting</Label>
-          <Textarea
-            id="campaign-setting"
-            data-test="campaign-setting-input"
-            value={edit.draft().setting}
-            onInput={(e) => setField("setting", e.currentTarget.value)}
-            placeholder="The world, its history, and where the story begins..."
-            rows={8}
-            class="mt-1"
-          />
-        </div>
+        <MarkdownEditor
+          id="campaign-setting"
+          label="Setting"
+          data-test="campaign-setting-input"
+          value={edit.draft().setting}
+          onValueChange={(value) => setField("setting", value)}
+          placeholder="The world, its history, and where the story begins..."
+          rows={8}
+        />
       </Show>
     </EditableModule>
   )

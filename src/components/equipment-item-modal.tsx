@@ -29,7 +29,7 @@ import { NumericInput } from "@/components/ui/numeric-input"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { AdvantageFields } from "@/components/advantage-fields"
@@ -862,29 +862,25 @@ function EquipmentForm(props: EquipmentFormProps) {
         </div>
       </Show>
 
-      <div>
-        <Label for="item-highlights">Highlights</Label>
-        <Textarea
-          id="item-highlights"
-          data-test="item-highlights"
-          value={formData.highlights}
-          onInput={(e) => setFormData("highlights", e.currentTarget.value)}
-          placeholder="Shown on the action card (Markdown)"
-          rows={2}
-        />
-      </div>
+      <MarkdownEditor
+        id="item-highlights"
+        label="Highlights"
+        data-test="item-highlights"
+        value={formData.highlights}
+        onValueChange={(value) => setFormData("highlights", value)}
+        placeholder="Shown on the action card (Markdown)"
+        rows={2}
+      />
 
-      <div>
-        <Label for="description">Description</Label>
-        <Textarea
-          id="description"
-          data-test="description"
-          value={formData.description}
-          onInput={(e) => setFormData("description", e.currentTarget.value)}
-          placeholder="Optional description"
-          rows={3}
-        />
-      </div>
+      <MarkdownEditor
+        id="description"
+        label="Description"
+        data-test="description"
+        value={formData.description}
+        onValueChange={(value) => setFormData("description", value)}
+        placeholder="Optional description"
+        rows={3}
+      />
 
       <Show when={!props.partyMode}>
         <Checkbox

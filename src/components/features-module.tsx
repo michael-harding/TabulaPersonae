@@ -28,7 +28,7 @@ import { GroupBox } from "@/components/ui/group-box"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Chip } from "@/components/ui/chip"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
@@ -845,28 +845,24 @@ function FeatureForm(props: FeatureFormProps) {
             <FieldError validation={validation} fieldId="feature-name" />
           </div>
         </Show>
-        <div class="space-y-1">
-          <Label for="feature-highlights">Highlights</Label>
-          <Textarea
-            id="feature-highlights"
-            data-test="feature-highlights-input"
-            value={formData().highlights}
-            onInput={(e) => setFormData((d) => ({ ...d, highlights: e.currentTarget.value }))}
-            placeholder="Shown on the action card (Markdown)"
-            rows={2}
-          />
-        </div>
-        <div class="space-y-1">
-          <Label for="feature-description">Description</Label>
-          <Textarea
-            id="feature-description"
-            data-test="feature-description-input"
-            value={formData().description}
-            onInput={(e) => setFormData((d) => ({ ...d, description: e.currentTarget.value }))}
-            placeholder="Describe the feature..."
-            rows={4}
-          />
-        </div>
+        <MarkdownEditor
+          id="feature-highlights"
+          label="Highlights"
+          data-test="feature-highlights-input"
+          value={formData().highlights}
+          onValueChange={(value) => setFormData((d) => ({ ...d, highlights: value }))}
+          placeholder="Shown on the action card (Markdown)"
+          rows={2}
+        />
+        <MarkdownEditor
+          id="feature-description"
+          label="Description"
+          data-test="feature-description-input"
+          value={formData().description}
+          onValueChange={(value) => setFormData((d) => ({ ...d, description: value }))}
+          placeholder="Describe the feature..."
+          rows={4}
+        />
 
         <Show when={formData().featureType === 'Action'}>
           <div class="space-y-4 border rounded-md p-3">
