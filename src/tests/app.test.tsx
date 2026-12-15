@@ -8,6 +8,11 @@ vi.mock("@/components/layout", () => ({
   default: (props: ParentProps) => <main data-test="layout">{props.children}</main>,
 }))
 
+vi.mock("@/network/firebase-storage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/network/firebase-storage")>(),
+  ...(await import("./mocks/campaign-user-settings")).campaignUserSettingsMock,
+}))
+
 vi.mock("@/components/ui/toaster", () => ({ Toaster: () => <div data-test="toaster" /> }))
 
 // Each page is replaced by a marker that also shows the route parameter it was given, so a test

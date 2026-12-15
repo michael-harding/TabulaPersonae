@@ -5,7 +5,9 @@ import { SidebarMenu } from "@/components/sidebar-menu"
 import { DRAWER_TOGGLE } from "@/components/ui/drawer"
 import { AI_IMPORT_PROMPT } from "@/lib/ai-import-prompt"
 import { useAuth } from "@/lib/auth-context"
-import { hasUnsyncedChanges } from "@/network/firebase-storage"
+import { subscribeToMyCampaigns } from "@/network/campaign-storage"
+import { hasUnsyncedChanges, subscribeToCampaignOpenedTimes, subscribeToHiddenCampaignIds } from "@/network/firebase-storage"
+import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
 import { createDefaultCharacter } from "@/lib/character-types"
 import type { Character } from "@/lib/character-types"
 import { setTheme } from "@/lib/theme"
@@ -37,8 +39,9 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: vi.fn(),
 }))
 
-vi.mock("@/network/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", async () => ({
   hasUnsyncedChanges: vi.fn(),
+  ...(await import("../mocks/campaign-user-settings")).campaignUserSettingsMock,
 }))
 
 vi.mock("@/lib/pdf-parser", () => ({
@@ -310,6 +313,92 @@ describe("SidebarMenu recent characters", () => {
     const user = await openMenu({ characters })
     await user.click(await screen.findByRole("link", { name: "Two" }))
     await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
+  })
+})
+
+describe("SidebarMenu recent campaigns", () => {
+  const campaigns = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"].map((name): Campaign => ({
+    ...createDefaultCampaign("test-user", "Ann"),
+    id: `camp-${name}`,
+    name,
+  }))
+
+  function given(options: { campaigns?: Campaign[]; openedAt?: Record<string, number>; hiddenIds?: string[] }) {
+    vi.mocked(subscribeToMyCampaigns).mockImplementation((_uid, callback) => {
+      callback(structuredClone(options.campaigns ?? campaigns))
+      return () => {}
+    })
+    vi.mocked(subscribeToCampaignOpenedTimes).mockImplementation((_uid, callback) => {
+      callback(options.openedAt ?? {})
+      return () => {}
+    })
+    vi.mocked(subscribeToHiddenCampaignIds).mockImplementation((_uid, callback) => {
+      callback(options.hiddenIds ?? [])
+      return () => {}
+    })
+  }
+
+  afterEach(() => {
+    vi.mocked(subscribeToMyCampaigns).mockImplementation(() => () => {})
+    vi.mocked(subscribeToCampaignOpenedTimes).mockImplementation(() => () => {})
+    vi.mocked(subscribeToHiddenCampaignIds).mockImplementation(() => () => {})
+  })
+
+  const recentLinks = async () =>
+    within(await screen.findByRole("navigation", { name: "Recent Campaigns" })).getAllByRole("link")
+  const recentNames = async () => (await recentLinks()).map((link) => link.textContent)
+
+  it("links to the three campaigns opened last, the latest first", async () => {
+    given({ openedAt: { "camp-Alpha": 100, "camp-Beta": 500, "camp-Gamma": 300, "camp-Delta": 400, "camp-Epsilon": 200 } })
+    await openMenu()
+
+    expect(await recentNames()).toEqual(["Beta", "Delta", "Gamma"])
+    expect((await recentLinks())[0]).toHaveAttribute("href", "/campaign/camp-Beta")
+  })
+
+  it("leaves out hidden campaigns", async () => {
+    given({ openedAt: { "camp-Alpha": 100, "camp-Beta": 500, "camp-Gamma": 300, "camp-Delta": 400 }, hiddenIds: ["camp-Beta"] })
+    await openMenu()
+
+    expect(await recentNames()).toEqual(["Delta", "Gamma", "Alpha"])
+  })
+
+  it("leaves out campaigns never opened, and those the user is no longer in", async () => {
+    given({ campaigns: campaigns.slice(0, 2), openedAt: { "camp-Beta": 100, "camp-Gamma": 300 } })
+    await openMenu()
+
+    expect(await recentNames()).toEqual(["Beta"])
+  })
+
+  it("names a campaign without a name", async () => {
+    given({ campaigns: [{ ...campaigns[0], name: "" }], openedAt: { "camp-Alpha": 100 } })
+    await openMenu()
+
+    expect(await recentNames()).toEqual(["Unnamed Campaign"])
+  })
+
+  it("is left out when no campaign has been opened", async () => {
+    given({})
+    await openMenu()
+
+    await screen.findByRole("navigation", { name: "Main" })
+    expect(screen.queryByRole("navigation", { name: "Recent Campaigns" })).not.toBeInTheDocument()
+  })
+
+  it("closes the sidebar when a campaign is followed", async () => {
+    given({ openedAt: { "camp-Alpha": 100 } })
+    const user = await openMenu()
+
+    await user.click(await screen.findByRole("link", { name: "Alpha" }))
+    await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
+  })
+
+  it("has no accessibility violations", async () => {
+    given({ openedAt: { "camp-Alpha": 100, "camp-Beta": 200 } })
+    await openMenu()
+
+    const results = await axe(await screen.findByRole("navigation", { name: "Recent Campaigns" }))
+    expect(results.violations).toHaveLength(0)
   })
 })
 

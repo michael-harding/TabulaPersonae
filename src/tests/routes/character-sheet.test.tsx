@@ -1,5 +1,6 @@
-vi.mock("@/network/firebase-storage", () => ({
+vi.mock("@/network/firebase-storage", async () => ({
   subscribeToCharacter: vi.fn(() => vi.fn()),
+  ...(await import("../mocks/campaign-user-settings")).campaignUserSettingsMock,
 }))
 
 vi.mock("@/lib/sync-context", () => ({

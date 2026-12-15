@@ -13,6 +13,7 @@ import {
   staleSnapshotFields,
   nextOrder,
   parseCampaign,
+  parseCampaignOpenedTimes,
   parseCampaignSession,
   parsePublicCampaign,
   PUBLIC_CAMPAIGN_FIELDS,
@@ -401,5 +402,22 @@ describe("parseCampaignSession", () => {
   it("leaves every field empty for data that isn't a session", () => {
     expect(parseCampaignSession("s1", null))
       .toEqual({ id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [], groupIds: [] })
+  })
+})
+
+describe("parseCampaignOpenedTimes", () => {
+  it("reads each campaign's time, in milliseconds, by id", () => {
+    expect(parseCampaignOpenedTimes({ a: { toMillis: () => 1000 }, b: { toMillis: () => 2000 } })).toEqual({ a: 1000, b: 2000 })
+  })
+
+  it("drops a time that isn't a timestamp", () => {
+    expect(parseCampaignOpenedTimes({ a: { toMillis: () => 1000 }, b: 42, c: null, d: "yesterday" })).toEqual({ a: 1000 })
+  })
+
+  it("is empty for a missing or malformed field", () => {
+    expect(parseCampaignOpenedTimes(null)).toEqual({})
+    expect(parseCampaignOpenedTimes(undefined)).toEqual({})
+    expect(parseCampaignOpenedTimes(["a"])).toEqual({})
+    expect(parseCampaignOpenedTimes("a")).toEqual({})
   })
 })

@@ -1,3 +1,7 @@
+vi.mock("@/network/firebase-storage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/network/firebase-storage")>(),
+  ...(await import("../mocks/campaign-user-settings")).campaignUserSettingsMock,
+}))
 vi.mock("@/lib/theme", () => ({ theme: () => "system", setTheme: vi.fn(), setSheetTone: vi.fn() }))
 
 const online = vi.hoisted(() => ({ value: null as null | (() => boolean) }))
@@ -12,6 +16,7 @@ import { sheetBackground } from "@/lib/sheet-background"
 import { sheetColorShades } from "@/lib/sheet-color"
 import { setSheetTone } from "@/lib/theme"
 import { subscribeToCampaign } from "@/network/campaign-storage"
+import { recordCampaignOpened } from "@/network/firebase-storage"
 
 import { render, screen, fireEvent, cleanup, cleanupPortals } from "../test-utils"
 
@@ -82,6 +87,12 @@ describe("CampaignSheet", () => {
 
     expect(screen.getByTestId("initiative-new-name")).toBe(input)
     expect(input).toHaveValue("Goblin")
+  })
+
+  it("records that the user opened it, for the sidebar's recent campaigns", () => {
+    renderSheet()
+
+    expect(recordCampaignOpened).toHaveBeenCalledExactlyOnceWith("test-id", "test-user")
   })
 
   it("links to its settings", () => {
