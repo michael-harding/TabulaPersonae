@@ -63,6 +63,27 @@ export function ModalContent(props: ComponentProps<typeof DialogPrimitive.Conten
   )
 }
 
+/**
+ * A modal's form, saved by its submit button alone. Enter in a text field submits a plain form, which would save
+ * and close the modal while its other fields are still being filled in.
+ */
+export function ModalForm(props: Omit<ComponentProps<"form">, "onSubmit" | "onKeyDown"> & { onSubmit: () => void }) {
+  const [local, others] = splitProps(props, ["onSubmit"])
+  return (
+    <form
+      noValidate
+      {...others}
+      onSubmit={(e) => {
+        e.preventDefault()
+        local.onSubmit()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault()
+      }}
+    />
+  )
+}
+
 export function ModalHeader(props: ComponentProps<"div">) {
   const [local, others] = splitProps(props, ["class"])
   return (

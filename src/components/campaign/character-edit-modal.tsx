@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
+import { Modal, ModalContent, ModalFooter, ModalForm, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 /** The fields the form edits: everything but where the card sits. */
@@ -92,8 +92,7 @@ function CharacterForm(props: CharacterFormProps) {
     setLevel(String(character.level))
   }
 
-  const save = (event: Event) => {
-    event.preventDefault()
+  const save = () => {
     if (!validation.validate()) return
     const current = fields()
     const trimmed = Object.fromEntries(
@@ -109,7 +108,7 @@ function CharacterForm(props: CharacterFormProps) {
   }
 
   return (
-    <form data-sem="character-form" class="space-y-4" onSubmit={save} noValidate>
+    <ModalForm data-sem="character-form" class="space-y-4" onSubmit={save}>
       <FormErrorSummary validation={validation} />
       <Show when={props.characters.length > 0}>
         <div class="space-y-1">
@@ -186,7 +185,7 @@ function CharacterForm(props: CharacterFormProps) {
         <Button data-test="campaign-character-form-cancel" type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
         <Button data-test="campaign-character-form-submit" type="submit">Save</Button>
       </ModalFooter>
-    </form>
+    </ModalForm>
   )
 }
 

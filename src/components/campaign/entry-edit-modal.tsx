@@ -8,7 +8,7 @@ import { ExternalImage } from "@/components/ui/external-image"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
+import { Modal, ModalContent, ModalFooter, ModalForm, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { MarkdownEditor } from "@/components/ui/markdown-editor"
 
 export type EntryFields = Pick<CampaignEntry, "title" | "description" | "url" | "ally" | "antagonist">
@@ -32,15 +32,14 @@ function EntryForm(props: EntryFormProps) {
   ])
   const set = <K extends keyof EntryFields>(field: K, value: EntryFields[K]) => setFields((prev) => ({ ...prev, [field]: value }))
 
-  const save = (event: Event) => {
-    event.preventDefault()
+  const save = () => {
     if (!validation.validate()) return
     const { title, url } = fields()
     props.onSave({ ...fields(), title: title.trim(), url: url.trim() })
   }
 
   return (
-    <form data-sem="entry-form" class="space-y-4" onSubmit={save} noValidate>
+    <ModalForm data-sem="entry-form" class="space-y-4" onSubmit={save}>
       <Show when={props.showsImage}>
         <ExternalImage data-test="entry-image" src={fields().url.trim()} alt="" class="block w-full rounded-md" />
       </Show>
@@ -103,7 +102,7 @@ function EntryForm(props: EntryFormProps) {
         <Button data-test="entry-form-cancel" type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
         <Button data-test="entry-form-submit" type="submit">Save</Button>
       </ModalFooter>
-    </form>
+    </ModalForm>
   )
 }
 

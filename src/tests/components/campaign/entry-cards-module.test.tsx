@@ -154,6 +154,18 @@ describe("EntryCardsModule", () => {
     expect(change).toMatchObject({ path: ["groups", expect.any(String)], value: { title: "Zhentarim", order: 0 } })
   })
 
+  it("neither saves nor closes on Enter in a field", () => {
+    renderNpcs([])
+
+    fireEvent.click(screen.getByTestId("npcs-add"))
+    for (const hook of ["entry-title-input", "entry-url-input"]) {
+      expect(fireEvent.keyDown(screen.getByTestId(hook), { key: "Enter" })).toBe(false)
+    }
+
+    expect(updateCampaign).not.toHaveBeenCalled()
+    expect(screen.getByTestId("entry-edit-dialog")).toBeInTheDocument()
+  })
+
   it("adds an entry after the others", () => {
     renderNpcs([entry("a", 4)])
 

@@ -130,6 +130,21 @@ describe("CharactersModule", () => {
     }))
   })
 
+  it("neither saves nor closes on Enter in a field", () => {
+    renderCharacters([])
+
+    fireEvent.click(screen.getByTestId("characters-add"))
+    const dialog = screen.getByTestId("campaign-character-edit-dialog")
+    const fields = within(dialog).getAllByRole("textbox")
+    expect(fields.length).toBeGreaterThan(0)
+    for (const field of fields) {
+      expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false)
+    }
+
+    expect(updateCampaign).not.toHaveBeenCalled()
+    expect(dialog).toBeInTheDocument()
+  })
+
   it("starts a typed-in card with no player name, since its player may not be the member adding it", () => {
     renderCharacters([])
 

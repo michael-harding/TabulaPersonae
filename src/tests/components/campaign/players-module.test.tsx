@@ -191,6 +191,19 @@ describe("PlayersModule", () => {
       }]))
     })
 
+    it("neither save nor close on Enter in a field", () => {
+      renderPlayers()
+
+      fireEvent.click(screen.getByTestId("players-add"))
+      fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
+      for (const hook of ["campaign-player-name-input", "campaign-player-contact-value-0"]) {
+        expect(fireEvent.keyDown(screen.getByTestId(hook), { key: "Enter" })).toBe(false)
+      }
+
+      expect(updateCampaign).not.toHaveBeenCalled()
+      expect(screen.getByTestId("campaign-player-form-submit")).toBeInTheDocument()
+    })
+
     it("need a name, and a label and value for each contact", () => {
       renderPlayers()
 

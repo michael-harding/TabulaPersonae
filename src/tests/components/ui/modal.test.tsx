@@ -7,6 +7,7 @@ import {
   ModalContent,
   ModalHeader,
   ModalFooter,
+  ModalForm,
   ModalTitle,
   ModalDescription,
 } from "@/components/ui/modal"
@@ -177,5 +178,41 @@ describe("Modal", () => {
     // The dialog (overlay + content) is portaled to document.body, outside the render container.
     const results = await axe(document.body)
     expect(results.violations).toHaveLength(0)
+  })
+})
+
+describe("ModalForm", () => {
+  function renderForm() {
+    const onSubmit = vi.fn()
+    render(() => (
+      <ModalForm onSubmit={onSubmit}>
+        <input aria-label="Name" />
+        <textarea aria-label="Notes" />
+        <button type="submit">Save</button>
+      </ModalForm>
+    ))
+    return onSubmit
+  }
+
+  // jsdom has no implicit submission: a browser submits the form on an Enter keydown that isn't prevented
+  it("isn't submitted by Enter in a text field", () => {
+    const onSubmit = renderForm()
+
+    expect(fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Enter" })).toBe(false)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it("leaves Enter in a text area to start a new line", () => {
+    renderForm()
+
+    expect(fireEvent.keyDown(screen.getByLabelText("Notes"), { key: "Enter" })).toBe(true)
+  })
+
+  it("is submitted by its submit button", () => {
+    const onSubmit = renderForm()
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(onSubmit).toHaveBeenCalledOnce()
   })
 })

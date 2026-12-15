@@ -17,7 +17,7 @@ import { Combobox } from "@/components/ui/combobox"
 import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
+import { Modal, ModalContent, ModalFooter, ModalForm, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { Tooltip } from "@/components/ui/tooltip"
 
 export const CONTACT_LABEL_SUGGESTIONS = ["Discord", "Email", "Phone"]
@@ -72,8 +72,7 @@ function PlayerForm(props: PlayerFormProps) {
   const addContact = () => setForm("contacts", form.contacts.length, { key: crypto.randomUUID(), label: "", value: "" })
   const removeContact = (key: string) => setForm("contacts", (rows) => rows.filter((row) => row.key !== key))
 
-  const save = (event: Event) => {
-    event.preventDefault()
+  const save = () => {
     if (!validation.validate()) return
     props.onSave({
       name: form.name.trim(),
@@ -82,7 +81,7 @@ function PlayerForm(props: PlayerFormProps) {
   }
 
   return (
-    <form data-sem="player-form" class="space-y-4" onSubmit={save} noValidate>
+    <ModalForm data-sem="player-form" class="space-y-4" onSubmit={save}>
       <FormErrorSummary validation={validation} />
       <Show when={props.withName}>
         <div class="space-y-1">
@@ -158,7 +157,7 @@ function PlayerForm(props: PlayerFormProps) {
         <Button data-test="campaign-player-form-cancel" type="button" variant="outline" onClick={props.onCancel}>Cancel</Button>
         <Button data-test="campaign-player-form-submit" type="submit">Save</Button>
       </ModalFooter>
-    </form>
+    </ModalForm>
   )
 }
 
