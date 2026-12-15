@@ -1,4 +1,4 @@
-import { createSignal, createUniqueId, Show, type JSX } from "solid-js"
+import { createSignal, Show } from "solid-js"
 import { A, useNavigate, useParams } from "@solidjs/router"
 import ChevronLeft from "lucide-solid/icons/chevron-left"
 import LayoutPanelTop from "lucide-solid/icons/layout-panel-top"
@@ -25,6 +25,7 @@ import { notifyIfFailed } from "@/lib/save-feedback"
 import { INLINE_LINK_TARGET } from "@/lib/utils"
 import { setCampaignPublic } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
+import SettingsSection, { SETTINGS_SECTION_ICON } from "@/components/settings-section"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { SheetColorFields } from "@/components/sheet-color-fields"
 import { ShareLink } from "@/components/share-link"
@@ -36,22 +37,6 @@ import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SwitchButton } from "@/components/ui/switch-button"
-
-const SECTION = "space-y-3 rounded-lg border bg-card p-4"
-const HEADING = "flex items-center gap-2 text-lg font-semibold"
-
-function Section(props: { icon: JSX.Element; title: string; "data-test": string; children: JSX.Element }) {
-  const headingId = createUniqueId()
-  return (
-    <section data-sem="campaign-settings-section" data-test={props["data-test"]} aria-labelledby={headingId} class={SECTION}>
-      <h2 id={headingId} class={HEADING}>
-        {props.icon}
-        {props.title}
-      </h2>
-      {props.children}
-    </section>
-  )
-}
 
 // Dragging a colour picker changes its colour many times a second, each a write to the document every member is
 // listening to
@@ -185,14 +170,14 @@ function CampaignSettings() {
               </p>
             </Show>
 
-            <Section data-test="campaign-name-section" title="Name" icon={<Pencil class="h-5 w-5 text-primary" aria-hidden="true" />}>
+            <SettingsSection data-test="campaign-name-section" title="Name" icon={<Pencil class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
               <p class="text-sm text-muted-foreground">The campaign's name, the same for every player.</p>
               <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to rename the campaign.</p>}>
                 <CampaignNameForm name={c().name} onRename={(name) => void update([{ path: ["name"], value: name }])} />
               </Show>
-            </Section>
+            </SettingsSection>
 
-            <Section data-test="campaign-tabs-section" title="Tabs" icon={<LayoutPanelTop class="h-5 w-5 text-primary" aria-hidden="true" />}>
+            <SettingsSection data-test="campaign-tabs-section" title="Tabs" icon={<LayoutPanelTop class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
               <p class="text-sm text-muted-foreground">
                 The campaign's tabs, the same for every player. Reorder tabs, or modules within a tab, by dragging their handle or choosing a move from its menu.
               </p>
@@ -203,9 +188,9 @@ function CampaignSettings() {
                   onSave={(tabs) => void update([{ path: ["tabConfig"], value: { tabs } }])}
                 />
               </Show>
-            </Section>
+            </SettingsSection>
 
-            <Section data-test="campaign-colors-section" title="Colors" icon={<Palette class="h-5 w-5 text-primary" aria-hidden="true" />}>
+            <SettingsSection data-test="campaign-colors-section" title="Colors" icon={<Palette class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
               <p class="text-sm text-muted-foreground">The campaign's colors, the same for every player.</p>
               <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to change the colors.</p>}>
                 <SheetColorFields
@@ -217,9 +202,9 @@ function CampaignSettings() {
                   onBackgroundChange={sheetBackground.set}
                 />
               </Show>
-            </Section>
+            </SettingsSection>
 
-            <Section data-test="campaign-sharing-section" title="Public Sharing" icon={<Share2 class="h-5 w-5 text-primary" aria-hidden="true" />}>
+            <SettingsSection data-test="campaign-sharing-section" title="Public Sharing" icon={<Share2 class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
               <p class="text-sm text-muted-foreground">
                 Anyone with the link can read the campaign without an account, session notes included. The Players module, with the players' names and the invite link, is left out.
               </p>
@@ -246,9 +231,9 @@ function CampaignSettings() {
                   qrAlt="QR code for the public campaign link"
                 />
               </Show>
-            </Section>
+            </SettingsSection>
 
-            <Section
+            <SettingsSection
               data-test="campaign-danger-section"
               title={isOwner() ? "Delete Campaign" : "Leave Campaign"}
               icon={isOwner() ? <Trash2 class="h-5 w-5 text-destructive" aria-hidden="true" /> : <LogOut class="h-5 w-5 text-destructive" aria-hidden="true" />}
@@ -271,7 +256,7 @@ function CampaignSettings() {
                   Delete Campaign
                 </ConfirmButton>
               </Show>
-            </Section>
+            </SettingsSection>
           </div>
         </div>
       )}

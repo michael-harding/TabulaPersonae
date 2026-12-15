@@ -64,6 +64,14 @@ function ContactList(props: { contacts: PlayerContact[]; "data-test": string }) 
   )
 }
 
+function Pronouns(props: { pronouns: string; "data-test": string }) {
+  return (
+    <Show when={props.pronouns}>
+      <span data-test={props["data-test"]} class="shrink-0 text-sm text-muted-foreground">({props.pronouns})</span>
+    </Show>
+  )
+}
+
 function EditButton(props: { "data-test": string; label: string; tooltip: string; onClick: () => void }) {
   return (
     <Tooltip content={props.tooltip}>
@@ -100,7 +108,10 @@ function MemberRow(props: { campaign: Campaign; userId: string; member: Campaign
   return (
     <li data-sem="member-row" data-test={`campaign-member-${props.userId}`} class="space-y-1 py-1">
       <div class="flex min-h-11 items-center gap-2">
-        <span class="min-w-0 flex-1 truncate">{props.member.displayName}</span>
+        <span class="flex min-w-0 flex-1 items-baseline gap-1">
+          <span class="truncate">{props.member.displayName}</span>
+          <Pronouns data-test={`campaign-member-pronouns-${props.userId}`} pronouns={props.member.pronouns} />
+        </span>
         <Show when={isSelf()}>
           <Chip variant="secondary" class="text-xs">You</Chip>
         </Show>
@@ -144,7 +155,10 @@ function PlayerRow(props: { player: CampaignPlayer; onEdit: () => void; onDelete
   return (
     <li data-sem="player-row" data-test={`campaign-player-${props.player.id}`} class="space-y-1 py-1">
       <div class="flex min-h-11 items-center gap-2">
-        <span class="min-w-0 flex-1 truncate">{props.player.name}</span>
+        <span class="flex min-w-0 flex-1 items-baseline gap-1">
+          <span class="truncate">{props.player.name}</span>
+          <Pronouns data-test={`campaign-player-pronouns-${props.player.id}`} pronouns={props.player.pronouns} />
+        </span>
         <Chip variant="secondary" class="text-xs">No account</Chip>
         <Show when={!isReadOnly()}>
           <EditButton data-test={`campaign-player-edit-${props.player.id}`} label={`Edit ${subject()}`} tooltip="Edit player" onClick={props.onEdit} />
@@ -246,11 +260,11 @@ export function PlayersModule() {
     | null
   >(null)
 
-  const openAdd = () => setEditing({ kind: "player", id: null, fields: { name: "", contacts: [] } })
+  const openAdd = () => setEditing({ kind: "player", id: null, fields: { name: "", pronouns: "", contacts: [] } })
   const openEditPlayer = (player: CampaignPlayer) =>
-    setEditing({ kind: "player", id: player.id, fields: { name: player.name, contacts: player.contacts } })
+    setEditing({ kind: "player", id: player.id, fields: { name: player.name, pronouns: player.pronouns, contacts: player.contacts } })
   const openEditContacts = (member: CampaignMember) =>
-    setEditing({ kind: "member", fields: { name: member.displayName, contacts: member.contacts } })
+    setEditing({ kind: "member", fields: { name: member.displayName, pronouns: member.pronouns, contacts: member.contacts } })
 
   const save = (fields: PlayerFields) => {
     const current = editing()
@@ -268,6 +282,7 @@ export function PlayersModule() {
       const id = current.id
       const changes: CampaignChange[] = [
         ...(fields.name === current.fields.name ? [] : [{ path: ["players", id, "name"], value: fields.name }]),
+        ...(fields.pronouns === current.fields.pronouns ? [] : [{ path: ["players", id, "pronouns"], value: fields.pronouns }]),
         ...(sameContacts(fields.contacts, current.fields.contacts) ? [] : [{ path: ["players", id, "contacts"], value: fields.contacts }]),
       ]
       if (changes.length > 0) void update(changes)

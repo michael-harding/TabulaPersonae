@@ -372,10 +372,11 @@ export async function forgetCampaignOpened(campaignId: string, userId: string): 
 
 const USER_PROFILES_COLLECTION = 'userProfiles';
 
-export async function saveUserProfileToFirebase(profile: UserProfile, userId: string): Promise<boolean> {
+/** Writes only the fields given, leaving the others as they are. A null field is removed. */
+export async function saveUserProfileToFirebase(changes: Partial<UserProfile>, userId: string): Promise<boolean> {
   try {
     const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
-    const data = { displayName: profile.displayName ?? deleteField() };
+    const data = Object.fromEntries(Object.entries(changes).map(([key, value]) => [key, value ?? deleteField()]));
     await setDoc(profileRef, data, { merge: true });
     return true;
   } catch (error) {

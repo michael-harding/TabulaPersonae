@@ -154,7 +154,6 @@ export default function CharacterSheet() {
                     characters={characters()}
                     currentCharacter={charStore.data ?? undefined}
                     onUpdateCharacter={updateCharacter}
-                    hideThemeToggle
                   />
                 }
               />

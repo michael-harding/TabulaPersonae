@@ -2,9 +2,14 @@ import { createContext, createEffect, createMemo, createSignal, onCleanup, useCo
 
 import { useAuth } from '@/lib/auth-context'
 import { saveUserProfileToFirebase, subscribeToUserProfile } from '@/network/firebase-storage'
-import { normalizeDisplayName, type UserProfile } from '@/lib/user-profile-types'
+import { normalizeProfileText, type UserProfile, type UserProfileField } from '@/lib/user-profile-types'
 
 export interface UserProfileContextType {
+  /**
+   * The whole profile. Null when signed out, before the profile has loaded, and when it couldn't be read, so
+   * that a profile not known yet is never mistaken for one with every field cleared.
+   */
+  profile: () => UserProfile | null
   /** Null when signed out, before the profile has loaded, and for an account that has not set one. */
   displayName: () => string | null
   /**
@@ -13,10 +18,10 @@ export interface UserProfileContextType {
    */
   profileLoaded: () => boolean
   /**
-   * A blank name removes the display name. Resolves whether it was saved. Saving needs a connection: offline,
-   * the write waits for one.
+   * Saves only the fields given, as typed: each is trimmed, and blank text removes it. Resolves whether it was
+   * saved. Saving needs a connection: offline, the write waits for one.
    */
-  saveDisplayName: (displayName: string) => Promise<boolean>
+  saveProfile: (changes: Partial<Record<UserProfileField, string>>) => Promise<boolean>
 }
 
 const UserProfileContext = createContext<UserProfileContextType>()
@@ -51,14 +56,21 @@ export const UserProfileProvider: ParentComponent = (props) => {
     ))
   })
 
-  const saveDisplayName = async (displayName: string) => {
+  const saveProfile = async (changes: Partial<Record<UserProfileField, string>>) => {
     const uid = userId()
     if (uid == null) return false
-    return saveUserProfileToFirebase({ displayName: normalizeDisplayName(displayName) }, uid)
+    const normalized = Object.fromEntries(
+      Object.entries(changes).map(([field, value]) => [field, normalizeProfileText(value)]),
+    ) as Partial<UserProfile>
+    return saveUserProfileToFirebase(normalized, uid)
   }
 
+  const settledProfile = () => (profileLoaded() ? profile() : null)
+
   return (
-    <UserProfileContext.Provider value={{ displayName: () => profile()?.displayName ?? null, profileLoaded, saveDisplayName }}>
+    <UserProfileContext.Provider
+      value={{ profile: settledProfile, displayName: () => profile()?.displayName ?? null, profileLoaded, saveProfile }}
+    >
       {props.children}
     </UserProfileContext.Provider>
   )

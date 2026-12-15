@@ -413,6 +413,16 @@ export async function renameMember(id: string, userId: string, displayName: stri
   return updateCampaign(id, [{ path: ['members', userId, 'displayName'], value: displayName }], { isPublic: false })
 }
 
+/**
+ * Only a member's own pronouns, copied from their profile: the rules refuse a change to anyone else's. Null removes
+ * them.
+ */
+export async function setMemberPronouns(id: string, userId: string, pronouns: string | null): Promise<boolean> {
+  const path = ['members', userId, 'pronouns']
+  // The public copy has no members
+  return updateCampaign(id, [pronouns == null ? { path, remove: true } : { path, value: pronouns }], { isPublic: false })
+}
+
 /** Firestore refuses a batch of more writes than this. */
 const BATCH_LIMIT = 500
 

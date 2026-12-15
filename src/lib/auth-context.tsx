@@ -13,7 +13,7 @@ import {
 import { saveCharacterToFirebase, saveUserProfileToFirebase } from '@/network/firebase-storage'
 
 import { clearLocalUserData, readLocalCharacters, removeLocalCharacters } from './local-user-data'
-import { normalizeDisplayName } from './user-profile-types'
+import { normalizeProfileText } from './user-profile-types'
 
 export interface AuthContextType {
   user: () => User | null
@@ -131,7 +131,7 @@ export const AuthProvider: ParentComponent = (props) => {
       console.error('Sign up error:', error)
       throw error
     }
-    const name = normalizeDisplayName(displayName)
+    const name = normalizeProfileText(displayName)
     if (name == null) return
     const saved = await saveUserProfileToFirebase({ displayName: name }, userId)
     if (!saved) {

@@ -1,14 +1,11 @@
 import { createSignal, createUniqueId, For, Match, Show, Switch, type JSX } from "solid-js"
-import { Dynamic } from "solid-js/web"
 import { A } from "@solidjs/router"
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open"
 import Settings from "lucide-solid/icons/settings"
 import Users from "lucide-solid/icons/users"
 import Upload from "lucide-solid/icons/upload"
 import Download from "lucide-solid/icons/download"
-import Moon from "lucide-solid/icons/moon"
-import Sun from "lucide-solid/icons/sun"
-import Monitor from "lucide-solid/icons/monitor"
+import UserCog from "lucide-solid/icons/user-cog"
 import LogOut from "lucide-solid/icons/log-out"
 import LogIn from "lucide-solid/icons/log-in"
 import MapIcon from "lucide-solid/icons/map"
@@ -23,7 +20,6 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { SharingSection, SheetSettingsSection, SIDEBAR_HEADING } from "@/components/sheet-settings"
 import { SidebarAccount } from "@/components/sidebar-account"
-import { theme, setTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth-context"
 import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { hasUnsyncedChanges } from "@/network/firebase-storage"
@@ -96,11 +92,6 @@ interface SidebarMenuProps {
   onImport?: (characters: Character[]) => Promise<boolean>
   currentCharacter?: Character
   onUpdateCharacter?: (character: Character) => void
-  /**
-   * For the character sheet, whose background can decide light or dark itself, leaving the toggle without
-   * effect.
-   */
-  hideThemeToggle?: boolean
   /** On a campaign's pages, for the link to its settings. */
   campaignId?: string
   class?: string
@@ -260,14 +251,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
       })
   }
 
-  const themeIcon = () => {
-    switch (theme()) {
-      case "dark": return Moon
-      case "light": return Sun
-      default: return Monitor
-    }
-  }
-
   const signOutNow = async () => {
     try {
       await logout()
@@ -342,6 +325,10 @@ export function SidebarMenu(props: SidebarMenuProps) {
               <Users aria-hidden="true" />
               Characters/Campaigns
             </SidebarLink>
+            <SidebarLink href="/settings/profile" data-test="sidebar-profile-settings-link" onFollow={() => setIsOpen(false)}>
+              <UserCog aria-hidden="true" />
+              Profile Settings
+            </SidebarLink>
             <SidebarLink href="/settings/tabs" data-test="sidebar-tab-settings-link" onFollow={() => setIsOpen(false)}>
               <Settings aria-hidden="true" />
               Tab Settings
@@ -390,12 +377,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
               <Download aria-hidden="true" />
               <span class="truncate">{exportLabel()}</span>
             </button>
-            <Show when={!props.hideThemeToggle}>
-              <button type="button" class={ROW} onClick={() => setTheme(theme() === "dark" ? "light" : "dark")}>
-                <Dynamic component={themeIcon()} aria-hidden="true" data-test={`theme-icon-${theme()}`} />
-                Toggle Theme
-              </button>
-            </Show>
           </div>
 
           <Show when={props.currentCharacter && props.onUpdateCharacter}>

@@ -4,31 +4,62 @@ import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
 import type { Campaign } from "@/lib/campaign-types"
 import { useUserProfile } from "@/lib/user-profile-context"
-import { renameMember } from "@/network/campaign-storage"
+import { renameMember, setMemberPronouns } from "@/network/campaign-storage"
 
 /**
- * Brings the user's name in the campaign up to their account's display name, which the other members can't read.
- * A cleared display name leaves the campaign's copy: a member always has a name there.
+ * Keeps one copied field of the user's member entry in step with their profile. A value sent is remembered, by
+ * campaign, until saved: a refused write, which the next snapshot undoes, would otherwise be sent again with every
+ * snapshot, for good.
  */
-export function useMemberNameSync(campaign: Accessor<Campaign | null>) {
+function useMemberFieldSync<T>(options: {
+  campaign: Accessor<Campaign | null>
+  /** Undefined while there is nothing to send: the profile is not known, or the field is to be left as it is. */
+  wanted: () => T | undefined
+  stored: (campaign: Campaign, uid: string) => T
+  send: (campaignId: string, uid: string, value: T) => Promise<boolean>
+}) {
   const { user } = useAuth()
-  const { displayName } = useUserProfile()
   const online = useOnline()
-  // The name sent to each campaign, by id, until saved: a refused write, which the next snapshot undoes, would
-  // otherwise be sent again with every snapshot, for good
-  const sending = new Map<string, string>()
+  const sending = new Map<string, T>()
 
   createEffect(() => {
-    const current = campaign()
+    const current = options.campaign()
     const uid = user()?.uid
-    const name = displayName()
-    if (current == null || uid == null || name == null || !online()) return
-    const stored = current.members[uid]?.displayName
-    if (stored == null || stored === name || sending.get(current.id) === name) return
+    const value = options.wanted()
+    // undefined: see `wanted`
+    if (current == null || uid == null || typeof value === "undefined" || !online()) return
+    if (current.members[uid] == null) return
+    if (options.stored(current, uid) === value || sending.get(current.id) === value) return
     const id = current.id
-    sending.set(id, name)
-    void renameMember(id, uid, name).then((saved) => {
-      if (saved && sending.get(id) === name) sending.delete(id)
+    sending.set(id, value)
+    void options.send(id, uid, value).then((saved) => {
+      if (saved && sending.get(id) === value) sending.delete(id)
     })
+  })
+}
+
+/**
+ * Brings the user's name and pronouns in the campaign up to their profile, which the other members can't read. A
+ * cleared display name leaves the campaign's copy, as a member always has a name there; cleared pronouns are
+ * removed from it.
+ */
+export function useMemberProfileSync(campaign: Accessor<Campaign | null>) {
+  const { displayName, profile } = useUserProfile()
+
+  useMemberFieldSync({
+    campaign,
+    wanted: () => displayName() ?? undefined,
+    stored: (c, uid) => c.members[uid].displayName,
+    send: renameMember,
+  })
+  useMemberFieldSync<string | null>({
+    campaign,
+    // Only once loaded: a profile not read yet must not clear the campaign's copy
+    wanted: () => {
+      const loaded = profile()
+      return loaded == null ? undefined : loaded.pronouns
+    },
+    stored: (c, uid) => c.members[uid].pronouns || null,
+    send: setMemberPronouns,
   })
 }

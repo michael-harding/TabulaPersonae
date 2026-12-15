@@ -37,6 +37,7 @@ vi.mock("@/network/campaign-storage", () => ({
   renewExpiredInvite: vi.fn(() => Promise.resolve(true)),
   removeMember: vi.fn(() => Promise.resolve(true)),
   renameMember: vi.fn(() => Promise.resolve(true)),
+  setMemberPronouns: vi.fn(() => Promise.resolve(true)),
   deleteCampaign: vi.fn(() => Promise.resolve(true)),
   setCampaignPublic: vi.fn(() => Promise.resolve(true)),
   syncPublicCopy: vi.fn(() => Promise.resolve(true)),

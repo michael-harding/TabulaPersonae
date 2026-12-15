@@ -1,0 +1,89 @@
+import { createEffect, createSignal, Match, onCleanup, Switch } from "solid-js"
+import { useNavigate } from "@solidjs/router"
+import ChevronLeft from "lucide-solid/icons/chevron-left"
+import Palette from "lucide-solid/icons/palette"
+import UserRound from "lucide-solid/icons/user-round"
+
+import { useDocumentTitle } from "@/hooks/use-document-title"
+import { useAuth } from "@/lib/auth-context"
+import type { Character } from "@/lib/character-types"
+import { useStorageManager } from "@/lib/storage-manager"
+import { useUserProfile } from "@/lib/user-profile-context"
+import ProfileForm from "@/components/profile-form"
+import SettingsSection, { SETTINGS_SECTION_ICON } from "@/components/settings-section"
+import { SidebarMenu } from "@/components/sidebar-menu"
+import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
+import ThemeChoice from "@/components/theme-choice"
+
+export default function ProfileSettings() {
+  const navigate = useNavigate()
+  const storageManager = useStorageManager()
+  const { user, skipAuth, loading: authLoading } = useAuth()
+  const { profile, profileLoaded } = useUserProfile()
+  useDocumentTitle(() => "Profile Settings")
+
+  // Loaded only once sign-in has settled: before that the storage is the device's, not the account's
+  const [characters, setCharacters] = createSignal<Character[]>([])
+  createEffect(() => {
+    if (authLoading()) return
+    if (!user() && !skipAuth()) {
+      navigate("/auth")
+      return
+    }
+    // A load the sign-in state has since replaced must not overwrite the one that replaced it
+    let current = true
+    onCleanup(() => { current = false })
+    storageManager().getCharacters()
+      .then((chars) => { if (current) setCharacters(chars) })
+      .catch((err) => console.error("Failed to load characters:", err))
+  })
+
+  return (
+    <div data-sem="profile-settings-route">
+      <SidebarMenu characters={characters()} class={MENU_BUTTON_FLOATING} />
+
+      {/* Below md the column reaches the left edge, where the floating menu button would cover the Back
+          button */}
+      <div class="max-w-2xl mx-auto px-4 pt-16 pb-8 md:pt-8 space-y-6">
+        <div>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            class="-mx-2 -my-3 flex min-h-11 items-center gap-1 px-2 text-sm text-primary hover:underline"
+            data-test="back-button"
+          >
+            <ChevronLeft class="h-4 w-4" aria-hidden="true" />
+            Back
+          </button>
+        </div>
+
+        <h1 class="text-2xl font-bold">Profile Settings</h1>
+
+        <SettingsSection data-test="profile-section" title="Profile" icon={<UserRound class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
+          <Switch>
+            <Match when={!user()}>
+              <p data-test="profile-signed-out" class="text-sm text-muted-foreground">
+                Sign in to set a display name, pronouns and Discord name.
+              </p>
+            </Match>
+            <Match when={!profileLoaded()}>
+              <p data-test="profile-loading" role="status" class="text-sm text-muted-foreground">Loading your profile…</p>
+            </Match>
+            <Match when={profile()}>
+              {(loaded) => <ProfileForm profile={loaded()} />}
+            </Match>
+            <Match when={profile() == null}>
+              <p data-test="profile-load-error" role="alert" class="text-sm text-destructive-text">
+                Your profile could not be loaded. Check your connection and reload the page.
+              </p>
+            </Match>
+          </Switch>
+        </SettingsSection>
+
+        <SettingsSection data-test="appearance-section" title="Appearance" icon={<Palette class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
+          <ThemeChoice />
+        </SettingsSection>
+      </div>
+    </div>
+  )
+}
