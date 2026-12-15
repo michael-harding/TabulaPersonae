@@ -30,6 +30,13 @@ describe("Chip", () => {
     expect(badge).not.toHaveClass("bg-primary")
   })
 
+  it("applies success variant classes", () => {
+    render(() => <Chip data-test="badge" variant="success">Success</Chip>)
+    const badge = screen.getByTestId("badge")
+    expect(badge).toHaveClass("bg-green-700", "text-white")
+    expect(badge).not.toHaveClass("bg-primary")
+  })
+
   it("applies outline variant classes", () => {
     render(() => <Chip data-test="badge" variant="outline">Outline</Chip>)
     const badge = screen.getByTestId("badge")

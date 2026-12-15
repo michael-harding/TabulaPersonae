@@ -251,13 +251,19 @@ describe("parseCampaign", () => {
   it("takes each item's id from its key", () => {
     const campaign = parseCampaign("c1", stored({ npcs: { n1: { id: "stale", order: 3, title: "Sildar" } } }))
 
-    expect(campaign?.npcs).toEqual({ n1: { id: "n1", order: 3, title: "Sildar", description: "", url: "" } })
+    expect(campaign?.npcs).toEqual({ n1: { id: "n1", order: 3, title: "Sildar", description: "", url: "", ally: false, antagonist: false } })
+  })
+
+  it("reads an NPC's ally and antagonist marks, taking anything but true as unmarked", () => {
+    const campaign = parseCampaign("c1", stored({ npcs: { n1: { title: "Sildar", ally: true, antagonist: "yes" } } }))
+
+    expect(campaign?.npcs.n1).toMatchObject({ ally: true, antagonist: false })
   })
 
   it("reads groups as entries", () => {
     const campaign = parseCampaign("c1", stored({ groups: { g1: { order: 1, title: "Zhentarim", url: "https://example.com/z.png" } } }))
 
-    expect(campaign?.groups).toEqual({ g1: { id: "g1", order: 1, title: "Zhentarim", description: "", url: "https://example.com/z.png" } })
+    expect(campaign?.groups).toEqual({ g1: { id: "g1", order: 1, title: "Zhentarim", description: "", url: "https://example.com/z.png", ally: false, antagonist: false } })
   })
 
   it("drops an item that is not an object", () => {

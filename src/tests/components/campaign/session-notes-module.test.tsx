@@ -16,7 +16,7 @@ beforeAll(() => preloadMarkdownEditor())
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
   ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
 
-const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "" })
+const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "", ally: false, antagonist: false })
 
 const campaign = testCampaign({
   npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar") },

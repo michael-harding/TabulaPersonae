@@ -70,7 +70,7 @@ describe("CampaignProvider", () => {
 
   it("keeps what a snapshot didn't change as the same objects, and shows what it did", () => {
     const { ctx, send } = renderProvider()
-    const npc = { id: "n1", order: 0, title: "Gundren", description: "", url: "" }
+    const npc = { id: "n1", order: 0, title: "Gundren", description: "", url: "", ally: false, antagonist: false }
     send({ status: "loaded", campaign: campaignWith({ npcs: { n1: npc } }), fromCache: false })
     const tab = ctx().campaign()!.tabConfig.tabs[0]
     const card = ctx().campaign()!.npcs.n1

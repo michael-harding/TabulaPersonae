@@ -14,6 +14,7 @@ import { useReadOnly } from "@/lib/read-only-context"
 import { cn, INLINE_LINK_TARGET, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Chip } from "@/components/ui/chip"
 import { ConfirmButton } from "@/components/ui/confirm-button"
 import { ExternalImage } from "@/components/ui/external-image"
 import { ExternalLink } from "@/components/ui/external-link"
@@ -30,14 +31,16 @@ interface EntryKindConfig {
   linkText: string
   /** Whether the URL is shown as the card's image, when it links to one. */
   showsImage: boolean
+  /** Whether the form offers the Ally and Antagonist marks. */
+  marksAllegiance: boolean
   empty: string
 }
 
 export const ENTRY_KINDS: Record<CampaignEntryKind, EntryKindConfig> = {
-  links: { title: "Links", singular: "Link", icon: Link, urlLabel: "URL", linkText: "Open link", showsImage: false, empty: "No links added yet." },
-  npcs: { title: "NPCs", singular: "NPC", icon: UsersRound, urlLabel: "URL", linkText: "Open link", showsImage: true, empty: "No NPCs added yet." },
-  locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", showsImage: true, empty: "No locations added yet." },
-  groups: { title: "Groups", singular: "Group", icon: Flag, urlLabel: "URL", linkText: "Open link", showsImage: true, empty: "No groups added yet." },
+  links: { title: "Links", singular: "Link", icon: Link, urlLabel: "URL", linkText: "Open link", showsImage: false, marksAllegiance: false, empty: "No links added yet." },
+  npcs: { title: "NPCs", singular: "NPC", icon: UsersRound, urlLabel: "URL", linkText: "Open link", showsImage: true, marksAllegiance: true, empty: "No NPCs added yet." },
+  locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", showsImage: true, marksAllegiance: false, empty: "No locations added yet." },
+  groups: { title: "Groups", singular: "Group", icon: Flag, urlLabel: "URL", linkText: "Open link", showsImage: true, marksAllegiance: false, empty: "No groups added yet." },
 }
 
 /** The id of an entry's card, for links to it from elsewhere on the page (session notes' tags). */
@@ -66,6 +69,7 @@ export function useEntryEditor(kind: () => CampaignEntryKind) {
       singular={ENTRY_KINDS[kind()].singular}
       urlLabel={ENTRY_KINDS[kind()].urlLabel}
       showsImage={ENTRY_KINDS[kind()].showsImage}
+      marksAllegiance={ENTRY_KINDS[kind()].marksAllegiance}
       entry={editing()}
       onSave={save}
       onCancel={() => setOpen(false)}
@@ -82,7 +86,7 @@ export function useEntryEditor(kind: () => CampaignEntryKind) {
 interface EntryCardProps {
   kind: CampaignEntryKind
   entry: CampaignEntry
-  /** Starts the card's hooks: `<hook>-card-<id>`, `<hook>-image-<id>`, `<hook>-link-<id>`. */
+  /** Starts the card's hooks: `<hook>-card-<id>`, `<hook>-image-<id>`, `<hook>-link-<id>`, `<hook>-ally-<id>`, `<hook>-antagonist-<id>`. */
   hook: string
   /** For links to the card. Only the kind's own module gives one, so that it is unique on the page. */
   id?: string
@@ -92,7 +96,7 @@ interface EntryCardProps {
   actions?: JSX.Element
 }
 
-/** A link, NPC, location or group: its image, title, description and link. */
+/** A link, NPC, location or group: its image, title, allegiance, description and link. */
 export function EntryCard(props: EntryCardProps) {
   return (
     <article data-sem="entry-card" id={props.id} data-test={`${props.hook}-card-${props.entry.id}`} class="flex scroll-mt-4 gap-3 rounded-lg border p-3">
@@ -116,6 +120,16 @@ export function EntryCard(props: EntryCardProps) {
             <div class="flex shrink-0 items-center">{props.actions}</div>
           </Show>
         </div>
+        <Show when={props.entry.ally || props.entry.antagonist}>
+          <div class="flex flex-wrap gap-1">
+            <Show when={props.entry.ally}>
+              <Chip data-test={`${props.hook}-ally-${props.entry.id}`} variant="success">Ally</Chip>
+            </Show>
+            <Show when={props.entry.antagonist}>
+              <Chip data-test={`${props.hook}-antagonist-${props.entry.id}`} variant="destructive">Antagonist</Chip>
+            </Show>
+          </div>
+        </Show>
         <Show when={props.entry.description}>
           <MarkdownContent text={props.entry.description} class="text-muted-foreground" />
         </Show>

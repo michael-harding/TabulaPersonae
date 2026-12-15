@@ -11,7 +11,7 @@ import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 beforeAll(() => preloadMarkdownEditor())
 
 const entry = (id: string, order: number, overrides: Partial<CampaignEntry> = {}): CampaignEntry =>
-  ({ id, order, title: `NPC ${id}`, description: "", url: "", ...overrides })
+  ({ id, order, title: `NPC ${id}`, description: "", url: "", ally: false, antagonist: false, ...overrides })
 
 const renderKind = (kind: CampaignEntryKind, entries: CampaignEntry[], options: { readOnly?: boolean } = {}) =>
   renderCampaignModule(
@@ -134,7 +134,7 @@ describe("EntryCardsModule", () => {
     fireEvent.click(screen.getByTestId("entry-form-submit"))
 
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
-    expect(change).toMatchObject({ path: ["npcs", expect.any(String)], value: { title: "Sildar", order: 5, description: "", url: "" } })
+    expect(change).toMatchObject({ path: ["npcs", expect.any(String)], value: { title: "Sildar", order: 5, description: "", url: "", ally: false, antagonist: false } })
   })
 
   it("edits an entry, writing only that entry", () => {
@@ -146,6 +146,46 @@ describe("EntryCardsModule", () => {
     fireEvent.click(screen.getByTestId("entry-form-submit"))
 
     expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0, { title: "Gundren" }), description: "Missing" } }], { isPublic: false })
+  })
+
+  it("marks an NPC as an ally and an antagonist", () => {
+    renderNpcs([entry("a", 0)])
+
+    fireEvent.click(screen.getByTestId("npcs-edit-a"))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ally" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Antagonist" }))
+    fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+    expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0), ally: true, antagonist: true } }], { isPublic: false })
+  })
+
+  it("starts the checkboxes from the NPC's marks", () => {
+    renderNpcs([entry("a", 0, { ally: true })])
+
+    fireEvent.click(screen.getByTestId("npcs-edit-a"))
+
+    expect(screen.getByRole("checkbox", { name: "Ally" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Antagonist" })).not.toBeChecked()
+  })
+
+  it.each(["links", "locations", "groups"] as const)("offers no ally or antagonist checkboxes for %s", (kind) => {
+    renderKind(kind, [])
+
+    fireEvent.click(screen.getByTestId(`${kind}-add`))
+
+    expect(screen.queryByRole("checkbox", { name: "Ally" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("checkbox", { name: "Antagonist" })).not.toBeInTheDocument()
+  })
+
+  it("shows an NPC's marks as chips", () => {
+    renderNpcs([entry("a", 0, { ally: true }), entry("b", 1, { antagonist: true }), entry("c", 2)])
+
+    expect(screen.getByTestId("npcs-ally-a")).toHaveTextContent("Ally")
+    expect(screen.queryByTestId("npcs-antagonist-a")).not.toBeInTheDocument()
+    expect(screen.getByTestId("npcs-antagonist-b")).toHaveTextContent("Antagonist")
+    expect(screen.queryByTestId("npcs-ally-b")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("npcs-ally-c")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("npcs-antagonist-c")).not.toBeInTheDocument()
   })
 
   it("needs a title and an https link", () => {
@@ -183,7 +223,7 @@ describe("EntryCardsModule", () => {
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = renderNpcs([entry("a", 0, { description: "Text", url: "https://example.com/a.png" })])
+    const { container } = renderNpcs([entry("a", 0, { description: "Text", url: "https://example.com/a.png", ally: true, antagonist: true })])
 
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)

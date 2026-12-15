@@ -96,6 +96,9 @@ export interface CampaignEntry extends Ordered {
   /** Markdown. */
   description: string
   url: string
+  /** Only the NPC form exposes these two; an NPC can be both. */
+  ally: boolean
+  antagonist: boolean
 }
 
 export type CampaignEntryKind = 'links' | 'npcs' | 'locations' | 'groups'
@@ -356,7 +359,15 @@ function parseMap<T>(value: unknown, parse: (id: string, raw: Raw) => T): Record
 }
 
 function parseEntry(id: string, raw: Raw): CampaignEntry {
-  return { id, order: numberOrNull(raw.order) ?? 0, title: text(raw.title), description: text(raw.description), url: text(raw.url) }
+  return {
+    id,
+    order: numberOrNull(raw.order) ?? 0,
+    title: text(raw.title),
+    description: text(raw.description),
+    url: text(raw.url),
+    ally: raw.ally === true,
+    antagonist: raw.antagonist === true,
+  }
 }
 
 function parseCampaignCharacter(id: string, raw: Raw): CampaignCharacter {

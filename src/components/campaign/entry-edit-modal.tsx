@@ -3,6 +3,7 @@ import { createSignal, Show } from "solid-js"
 import { httpsUrl, requiredText, useFormValidation } from "@/hooks/use-form-validation"
 import type { CampaignEntry } from "@/lib/campaign-types"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { ExternalImage } from "@/components/ui/external-image"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
@@ -10,14 +11,15 @@ import { Label } from "@/components/ui/label"
 import { Modal, ModalContent, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { MarkdownEditor } from "@/components/ui/markdown-editor"
 
-export type EntryFields = Pick<CampaignEntry, "title" | "description" | "url">
+export type EntryFields = Pick<CampaignEntry, "title" | "description" | "url" | "ally" | "antagonist">
 
-const EMPTY: EntryFields = { title: "", description: "", url: "" }
+const EMPTY: EntryFields = { title: "", description: "", url: "", ally: false, antagonist: false }
 
 interface EntryFormProps {
   initial: EntryFields
   urlLabel: string
   showsImage: boolean
+  marksAllegiance: boolean
   onSave: (fields: EntryFields) => void
   onCancel: () => void
 }
@@ -28,13 +30,13 @@ function EntryForm(props: EntryFormProps) {
     requiredText("entry-title", "Title", fields().title),
     httpsUrl("entry-url", props.urlLabel, fields().url),
   ])
-  const set = (field: keyof EntryFields, value: string) => setFields((prev) => ({ ...prev, [field]: value }))
+  const set = <K extends keyof EntryFields>(field: K, value: EntryFields[K]) => setFields((prev) => ({ ...prev, [field]: value }))
 
   const save = (event: Event) => {
     event.preventDefault()
     if (!validation.validate()) return
-    const { title, description, url } = fields()
-    props.onSave({ title: title.trim(), description, url: url.trim() })
+    const { title, url } = fields()
+    props.onSave({ ...fields(), title: title.trim(), url: url.trim() })
   }
 
   return (
@@ -56,6 +58,26 @@ function EntryForm(props: EntryFormProps) {
         />
         <FieldError validation={validation} fieldId="entry-title" />
       </div>
+      <Show when={props.marksAllegiance}>
+        <div class="flex flex-wrap gap-x-6">
+          <Checkbox
+            data-test="entry-ally-input"
+            checked={fields().ally}
+            onChange={(checked: boolean) => set("ally", checked)}
+            label="Ally"
+            labelClass="text-sm font-medium leading-none cursor-pointer"
+            containerClass="gap-3"
+          />
+          <Checkbox
+            data-test="entry-antagonist-input"
+            checked={fields().antagonist}
+            onChange={(checked: boolean) => set("antagonist", checked)}
+            label="Antagonist"
+            labelClass="text-sm font-medium leading-none cursor-pointer"
+            containerClass="gap-3"
+          />
+        </div>
+      </Show>
       <MarkdownEditor
         id="entry-description"
         label="Description"
@@ -92,6 +114,8 @@ interface EntryEditModalProps {
   urlLabel: string
   /** Whether the URL is shown as an image above the form, when it links to one. */
   showsImage: boolean
+  /** Whether the form offers the Ally and Antagonist checkboxes. */
+  marksAllegiance: boolean
   /** Null adds a new one. */
   entry: CampaignEntry | null
   onSave: (fields: EntryFields) => void
@@ -114,6 +138,7 @@ export function EntryEditModal(props: EntryEditModalProps) {
                 initial={entry ?? EMPTY}
                 urlLabel={props.urlLabel}
                 showsImage={props.showsImage}
+                marksAllegiance={props.marksAllegiance}
                 onSave={props.onSave}
                 onCancel={props.onCancel}
               />
