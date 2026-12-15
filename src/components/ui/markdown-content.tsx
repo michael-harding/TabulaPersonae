@@ -63,7 +63,8 @@ export const MarkdownContent: Component<MarkdownContentProps> = (props) => {
       data-sem="markdown-content"
       data-test={props["data-test"]}
       inert={props.inert}
-      class={cn("markdown-content text-sm", props.class)}
+      // Lines any longer get hard to follow from one to the next
+      class={cn("markdown-content mx-auto max-w-[35rem] text-sm", props.class)}
       // eslint-disable-next-line solid/no-innerhtml -- sanitized via DOMPurify.sanitize() above; approved exception per CONSTITUTION.md §10.3
       innerHTML={html()}
     />

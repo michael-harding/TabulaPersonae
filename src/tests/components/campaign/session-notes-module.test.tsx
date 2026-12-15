@@ -99,6 +99,20 @@ describe("SessionNotesModule", () => {
     await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ body: "Met Sildar" })))
   })
 
+  it("saves at once on Ctrl+S, instead of opening the browser's Save dialog", async () => {
+    vi.useFakeTimers()
+    renderNotes([session("1")])
+    open("1")
+    const body = screen.getByTestId("session-body-input-1")
+
+    setMarkdown(body, "Met Sildar")
+    const notCancelled = fireEvent.keyDown(body.querySelector(".cm-content")!, { key: "s", ctrlKey: true })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(notCancelled).toBe(false)
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ body: "Met Sildar" }))
+  })
+
   it("limits the title to what the server accepts", () => {
     renderNotes([session("1")])
     open("1")
@@ -295,7 +309,7 @@ describe("SessionNotesModule", () => {
     open("1")
 
     await user.click(screen.getByTestId("session-npcs-1-add"))
-    await user.click(await screen.findByRole("menuitem", { name: "Custom…" }))
+    await user.click(await screen.findByRole("menuitem", { name: "New…" }))
     await user.type(await screen.findByRole("textbox", { name: "New NPC" }), "Glasstaff{Enter}")
 
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
@@ -321,7 +335,7 @@ describe("SessionNotesModule", () => {
     open("1")
 
     await user.click(screen.getByTestId("session-groups-1-add"))
-    await user.click(await screen.findByRole("menuitem", { name: "Custom…" }))
+    await user.click(await screen.findByRole("menuitem", { name: "New…" }))
     await user.type(await screen.findByRole("textbox", { name: "New group" }), "Lords' Alliance{Enter}")
 
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls

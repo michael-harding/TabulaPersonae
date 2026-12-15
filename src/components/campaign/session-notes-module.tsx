@@ -163,6 +163,7 @@ function SessionTags(props: { session: CampaignSession; kind: TagKind }) {
           values={ids()}
           options={options()}
           allowCustom
+          customLabel="New…"
           onAdd={addNew}
           optionLabel={(id) => campaign()[props.kind][id]?.title ?? ""}
           onChange={save}
@@ -182,6 +183,7 @@ function SessionItem(props: {
   onFocusChange: (focused: boolean) => void
 }) {
   const { campaignId } = useCampaign()
+  const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
   const [draft, setDraft] = createSignal<SessionText>(textOf(untrack(() => props.session)))
   const [conflict, setConflict] = createSignal(false)
@@ -225,10 +227,22 @@ function SessionItem(props: {
   }
 
   const fieldId = (field: string) => `session-${field}-${props.session.id}`
+  // Read-only, a session that tags nothing has no second column, so its notes take the whole width
+  const twoColumns = () => !isReadOnly() || TAG_KINDS.some((kind) => props.session[TAG_FIELD[kind]].some((id) => campaign()[kind][id] != null))
 
   return (
     <Collapsible open={props.open} onOpenChange={props.onOpenChange}>
-      <article data-sem="session-item" data-test={`session-${props.session.id}`} class="rounded-lg border">
+      <article
+        data-sem="session-item"
+        data-test={`session-${props.session.id}`}
+        class="rounded-lg border"
+        // Notes save themselves, so Ctrl+S saves now instead of opening the browser's Save Page dialog
+        onKeyDown={(e) => {
+          if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return
+          e.preventDefault()
+          void autosave.flush()
+        }}
+      >
         <CollapsibleTrigger data-test={`session-toggle-${props.session.id}`} class={cn("flex w-full items-center gap-3 rounded-lg p-3 text-left", HOVER_ACCENT)}>
           <span class="min-w-0 flex-1">
             <span data-test={`session-title-${props.session.id}`} class="block truncate font-semibold">{draft().title || "Untitled session"}</span>
@@ -250,41 +264,49 @@ function SessionItem(props: {
               void autosave.flush()
             }}
           >
-            <Show
-              when={!isReadOnly()}
-              fallback={
-                <Show when={draft().body} fallback={<p class="text-sm text-muted-foreground">No notes yet.</p>}>
-                  <MarkdownContent text={draft().body} />
+            <div class={cn("grid gap-4", twoColumns() && "lg:grid-cols-2 lg:gap-6")}>
+              <div class="min-w-0 space-y-4">
+                <Show
+                  when={!isReadOnly()}
+                  fallback={
+                    <Show when={draft().body} fallback={<p class="text-sm text-muted-foreground">No notes yet.</p>}>
+                      <MarkdownContent text={draft().body} />
+                    </Show>
+                  }
+                >
+                  <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
+                    <div class="space-y-1">
+                      <Label for={fieldId("title")}>Title</Label>
+                      <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
+                    </div>
+                    <div class="space-y-1">
+                      <Label for={fieldId("date")}>Date</Label>
+                      <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
+                    </div>
+                  </div>
+                  <MarkdownEditor
+                    id={fieldId("body")}
+                    label="Notes"
+                    data-test={`session-body-input-${props.session.id}`}
+                    rows={8}
+                    value={draft().body}
+                    onValueChange={(value) => edit("body", value)}
+                    placeholder="What happened, who the party met, what's next..."
+                  />
                 </Show>
-              }
-            >
-              <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <div class="space-y-1">
-                  <Label for={fieldId("title")}>Title</Label>
-                  <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
-                </div>
-                <div class="space-y-1">
-                  <Label for={fieldId("date")}>Date</Label>
-                  <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span data-test={`session-save-status-${props.session.id}`} aria-live="polite">{STATUS_TEXT[autosave.status()]}</span>
+                  <Show when={conflict()}>
+                    <span data-test={`session-conflict-${props.session.id}`}>Updated by another player: the last save wins.</span>
+                  </Show>
                 </div>
               </div>
-              <MarkdownEditor
-                id={fieldId("body")}
-                label="Notes"
-                data-test={`session-body-input-${props.session.id}`}
-                rows={8}
-                value={draft().body}
-                onValueChange={(value) => edit("body", value)}
-                placeholder="What happened, who the party met, what's next..."
-              />
-            </Show>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span data-test={`session-save-status-${props.session.id}`} aria-live="polite">{STATUS_TEXT[autosave.status()]}</span>
-              <Show when={conflict()}>
-                <span data-test={`session-conflict-${props.session.id}`}>Updated by another player: the last save wins.</span>
+              <Show when={twoColumns()}>
+                <div class="min-w-0 space-y-4">
+                  <For each={TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} />}</For>
+                </div>
               </Show>
             </div>
-            <For each={TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} />}</For>
             <Show when={!isReadOnly()}>
               <div class="flex justify-end">
                 <ConfirmButton
