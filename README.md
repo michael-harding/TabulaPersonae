@@ -14,8 +14,8 @@ A D&D 5e/5.5e character sheet web app built with SolidJS and Firebase.
 - **Level up** — raise a character's level with a preview of every calculated value that changes, the features gained, and the values to update by hand, with HP entry that follows the class's hit point mode
 - **Short & long rest** — track HP, hit dice, spell slot recovery, Exhaustion levels, and equipment recharge (e.g. wands, charged items), feature free-cast recharge, ending spells and features the rest outlasts, and clearing advantage and disadvantage added in combat
 - **Portraits and images** — link a round or square character portrait, shown in the sheet header, on home page cards, and beside the appearance notes, and a highlight image across the top of the Background & Notes card
-- **Markdown notes** — character notes, description fields, and action/spell descriptions render as sanitized Markdown
-- **Campaigns** — shared campaign pages for a group of signed-in players, joined by invite link or QR code, with setting, links, NPC, location and group cards, characters linked to players' sheets, an initiative tracker, session notes tagged with NPCs, locations and groups, a party inventory, a shared tab layout, and an optional read-only public link (`/share/campaign/:id`) that leaves out the players and invite link; each player has an optional display name shown instead of their email
+- **Markdown notes** — character notes, description fields, and action/spell descriptions render as sanitized Markdown, and are written in a live-preview Markdown editor with a formatting toolbar and keyboard shortcuts
+- **Campaigns** — shared campaign pages for a group of signed-in players, joined by invite link or QR code, with setting, links, NPC (marked Ally or Antagonist), location and group cards that list the sessions tagging them, characters linked to players' sheets, players without an account and members' contact details, an initiative tracker, session notes tagged with NPCs, locations and groups, a party inventory, a shared tab layout, recently opened campaigns in the sidebar menu, and an optional read-only public link (`/share/campaign/:id`) that leaves out the players, their contacts and the invite link; each player has an optional display name shown instead of their email
 - **Public character sharing** — generate a read-only `/share/:id` link and QR code that works without an account
 - **Import / Export** — JSON round-trip and PDF character sheet import (D&D Beyond–style PDFs), a copyable AI chatbot prompt that turns photos of a handwritten or printed sheet into an importable JSON file, with reconciliation for conflicting or partial imports
 - **Authentication** — Firebase Auth with optional guest/skip mode
@@ -34,7 +34,7 @@ A D&D 5e/5.5e character sheet web app built with SolidJS and Firebase.
 | Components | [Kobalte](https://kobalte.dev) |
 | Styling | Tailwind CSS + tw-animate-css |
 | Drag and drop | @thisbeyond/solid-dnd |
-| Markdown | marked + DOMPurify |
+| Markdown | marked + DOMPurify, CodeMirror (editor) |
 | QR codes | qrcode |
 | Backend | Firebase (Auth + Firestore) |
 | PDF parsing | pdfjs-dist + pdf-lib |
