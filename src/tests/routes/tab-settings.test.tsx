@@ -111,6 +111,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   cleanupPortals()
+  document.title = "TabulaPersonae"
 })
 
 describe("TabSettings page", () => {
@@ -126,6 +127,11 @@ describe("TabSettings page", () => {
     render(() => <TabSettings />)
     expect(screen.getByRole("heading", { level: 1, name: "Tab Settings" })).toBeInTheDocument()
     expect(screen.getByRole("region", { name: "Character Sheet Tabs" })).toHaveTextContent(/configure the tabs/i)
+  })
+
+  it("names the page in the browser tab", () => {
+    render(() => <TabSettings />)
+    expect(document.title).toBe("Tab Settings | TabulaPersonae")
   })
 
   it("expanding a tab shows its current modules and available modules", async () => {

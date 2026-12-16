@@ -329,10 +329,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
               <UserCog aria-hidden="true" />
               Profile Settings
             </SidebarLink>
-            <SidebarLink href="/settings/tabs" data-test="sidebar-tab-settings-link" onFollow={() => setIsOpen(false)}>
-              <Settings aria-hidden="true" />
-              Tab Settings
-            </SidebarLink>
             <Show when={props.campaignId}>
               {(campaignId) => (
                 <SidebarLink href={`/campaign/${campaignId()}/settings`} data-test="sidebar-campaign-settings-link" onFollow={() => setIsOpen(false)}>

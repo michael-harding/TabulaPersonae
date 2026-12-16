@@ -2,6 +2,7 @@ import { createSignal, createEffect, onCleanup } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import ChevronLeft from "lucide-solid/icons/chevron-left"
 
+import { useDocumentTitle } from "@/hooks/use-document-title"
 import { useAuth } from "@/lib/auth-context"
 import { useStorageManager } from "@/lib/storage-manager"
 import type { Character } from "@/lib/character-types"
@@ -13,6 +14,7 @@ export default function TabSettings() {
   const navigate = useNavigate()
   const storageManager = useStorageManager()
   const { user, skipAuth, loading: authLoading } = useAuth()
+  useDocumentTitle(() => "Tab Settings")
 
   // Loaded only once sign-in has settled: before that the storage is the device's, not the account's
   const [characters, setCharacters] = createSignal<Character[]>([])

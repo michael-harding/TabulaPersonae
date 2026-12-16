@@ -298,11 +298,10 @@ test.describe("Sidebar menu button", () => {
     })
   }
 
-  test("@mobile opens the sidebar, whose Tab Settings link goes to the tab settings", async ({ page }) => {
+  test("@mobile the tab bar's Configure tabs button goes to the tab settings", async ({ page }) => {
     await seedGuest(page, testCharacter)
     await openSheet(page, testCharacter.id)
-    await trigger(page).click()
-    await page.locator('[data-test="sidebar-tab-settings-link"]').click()
+    await page.locator('[data-test="configure-tabs-button"]').click()
     await expect(page).toHaveURL("/settings/tabs")
   })
 })
@@ -315,7 +314,6 @@ test.describe("Sidebar menu links", () => {
     const pages = [
       { path: "/", link: "sidebar-all-characters-link" },
       { path: "/settings/profile", link: "sidebar-profile-settings-link" },
-      { path: "/settings/tabs", link: "sidebar-tab-settings-link" },
       { path: `/character/${testCharacter.id}`, link: `sidebar-recent-character-${testCharacter.id}` },
     ]
     for (const { path, link } of pages) {

@@ -503,17 +503,12 @@ describe("CharacterSheet header actions", () => {
     expect(await screen.findByTestId("rest-confirm-button")).toBeInTheDocument()
   })
 
-  it("links to the character list and the tab settings from the sidebar menu", async () => {
+  it("links to the character list and profile settings from the sidebar menu", async () => {
     const user = userEvent.setup()
     await renderAndLoad()
     await user.click(screen.getByTestId("sidebar-menu-trigger"))
     expect(await screen.findByTestId("sidebar-all-characters-link")).toHaveAttribute("href", "/")
-    expect(screen.getByTestId("sidebar-tab-settings-link")).toHaveAttribute("href", "/settings/tabs")
-  })
-
-  it("keeps the Configure tabs button alongside the sidebar's Tab Settings link", async () => {
-    await renderAndLoad()
-    expect(screen.getByTestId("configure-tabs-button")).toBeInTheDocument()
+    expect(screen.getByTestId("sidebar-profile-settings-link")).toHaveAttribute("href", "/settings/profile")
   })
 
   it("offers the open character's sheet settings and sharing in the sidebar menu", async () => {

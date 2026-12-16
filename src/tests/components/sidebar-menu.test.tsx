@@ -202,11 +202,12 @@ describe("SidebarMenu export download", () => {
 })
 
 describe("SidebarMenu navigation", () => {
-  it("links to Characters/Campaigns and Tab Settings", async () => {
+  it("links to Characters/Campaigns and Profile Settings, which holds the tab settings", async () => {
     await openMenu()
     const nav = within(await screen.findByRole("navigation", { name: "Main" }))
     expect(nav.getByRole("link", { name: "Characters/Campaigns" })).toHaveAttribute("href", "/")
-    expect(nav.getByRole("link", { name: "Tab Settings" })).toHaveAttribute("href", "/settings/tabs")
+    expect(nav.getByRole("link", { name: "Profile Settings" })).toHaveAttribute("href", "/settings/profile")
+    expect(nav.queryByRole("link", { name: "Tab Settings" })).not.toBeInTheDocument()
   })
 
   it("links to a campaign's settings on its pages", async () => {
@@ -221,7 +222,7 @@ describe("SidebarMenu navigation", () => {
     expect(nav.queryByRole("link", { name: "Campaign Settings" })).not.toBeInTheDocument()
   })
 
-  it.each(["Characters/Campaigns", "Tab Settings"])("closes the sidebar when %s is followed", async (name) => {
+  it.each(["Characters/Campaigns", "Profile Settings"])("closes the sidebar when %s is followed", async (name) => {
     const user = await openMenu()
     await user.click(await screen.findByRole("link", { name }))
     await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
@@ -240,7 +241,7 @@ describe("SidebarMenu navigation", () => {
   })
 
   it.each([
-    ["another page's link is followed", "Tab Settings", {}],
+    ["another page's link is followed", "Profile Settings", {}],
     ["the current page's link is opened in a new tab", "Characters/Campaigns", { ctrlKey: true }],
   ])("leaves the navigation to the router or browser when %s", async (_, name, modifiers) => {
     await openMenu()
