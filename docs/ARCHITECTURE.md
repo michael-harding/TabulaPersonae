@@ -136,6 +136,7 @@ What other users may be shown about an account is kept in a Firestore `userProfi
 - **Data flow.** `UserProfileProvider` (`src/lib/user-profile-context.tsx`) listens to the signed-in user's document rather than reading it once. That way the profile sign-up writes, which happens only after the sign-in has been reported, and changes made in other tabs or on other devices appear without a reload. Writes go through `src/network/firebase-storage.ts` and merge, so saving one field leaves the others in place.
 - **Saving needs a connection.** Profile Settings refuses to save while offline rather than queueing the write, so the user is never left waiting on a save that cannot finish. A save writes only the fields that changed.
 - **The theme is not part of the profile.** Light, Dark or System is chosen on Profile Settings too, but kept in `localStorage` on each device (`src/lib/theme.ts`), so that it works for guests and while signed out.
+- **Character sheet tabs are not part of the profile either.** Profile Settings also shows the user's tab layout, shared by all their characters, through `CharacterTabsSection` (`src/components/character-tabs-section.tsx`). The Tab Settings page (`/settings/tabs`), opened by the gear button at the end of a character sheet's tab bar, shows the same section on its own. The layout is kept by `TabConfigProvider` (`src/lib/tab-config-context.tsx`): in Firestore for an account, in `localStorage` for a guest.
 
 ### Deleting an account
 
