@@ -122,10 +122,10 @@ describe("TabSettings page", () => {
     expect(screen.getByText("Combat")).toBeInTheDocument()
   })
 
-  it("renders a heading and description", () => {
+  it("renders a heading and the character sheet tabs section", () => {
     render(() => <TabSettings />)
-    expect(screen.getByRole("heading", { name: /tab settings/i })).toBeInTheDocument()
-    expect(screen.getByText(/configure the tabs/i)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: "Tab Settings" })).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Character Sheet Tabs" })).toHaveTextContent(/configure the tabs/i)
   })
 
   it("expanding a tab shows its current modules and available modules", async () => {

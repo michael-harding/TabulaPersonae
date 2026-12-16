@@ -46,6 +46,16 @@ describe("ProfileSettings", () => {
     expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument()
   })
 
+  it("shows the character sheet tabs, for a guest as well as an account", () => {
+    render(() => <ProfileSettings />)
+    expect(screen.getByRole("region", { name: "Character Sheet Tabs" })).toBeInTheDocument()
+
+    cleanup()
+    mockUseAuth.mockReturnValue(createMockAuth({ user: () => null, skipAuth: () => true }))
+    render(() => <ProfileSettings />)
+    expect(screen.getByRole("region", { name: "Character Sheet Tabs" })).toBeInTheDocument()
+  })
+
   it("offers to delete the account, last", () => {
     render(() => <ProfileSettings />)
 

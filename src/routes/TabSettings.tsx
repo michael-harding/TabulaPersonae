@@ -2,20 +2,15 @@ import { createSignal, createEffect, onCleanup } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import ChevronLeft from "lucide-solid/icons/chevron-left"
 
-import { useTabConfig } from "@/lib/tab-config-context"
 import { useAuth } from "@/lib/auth-context"
 import { useStorageManager } from "@/lib/storage-manager"
 import type { Character } from "@/lib/character-types"
-import { MODULE_REGISTRY, ALL_MODULE_IDS } from "@/lib/module-registry"
+import CharacterTabsSection from "@/components/character-tabs-section"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
-import { TabLayoutEditor } from "@/components/tab-layout-editor"
-
-const CHARACTER_MODULES = ALL_MODULE_IDS.map((id) => ({ id, label: MODULE_REGISTRY[id].label }))
 
 export default function TabSettings() {
   const navigate = useNavigate()
-  const { tabConfig, saveTabConfig } = useTabConfig()
   const storageManager = useStorageManager()
   const { user, skipAuth, loading: authLoading } = useAuth()
 
@@ -54,18 +49,9 @@ export default function TabSettings() {
           </button>
         </div>
 
-        <div>
-          <h1 class="text-2xl font-bold">Tab Settings</h1>
-          <p class="text-sm text-muted-foreground mt-1">
-            Configure the tabs on your character sheet. Reorder tabs, or modules within a tab, by dragging their handle or choosing a move from its menu.
-          </p>
-        </div>
+        <h1 class="text-2xl font-bold">Tab Settings</h1>
 
-        <TabLayoutEditor
-          tabs={tabConfig().tabs}
-          modules={CHARACTER_MODULES}
-          onSave={(tabs) => saveTabConfig({ tabs })}
-        />
+        <CharacterTabsSection />
       </div>
     </div>
   )
