@@ -6,7 +6,7 @@ import { LegalSection, type LegalContext } from "./legal-section"
 export function PrivacyPolicyContent(props: { context: LegalContext }) {
   return (
     <>
-      <p class="text-muted-foreground">Effective date: December 15, 2026</p>
+      <p class="text-muted-foreground">Effective date: December 18, 2026</p>
 
       <p>
         This Privacy Policy explains how Michael Harding ("I", "me"), operating TabulaPersonae ("the
@@ -94,9 +94,9 @@ export function PrivacyPolicyContent(props: { context: LegalContext }) {
       <LegalSection context={props.context} title="7. Data Retention">
         <p>
           We retain your data for as long as your account exists. You can delete your account at any
-          time from User Settings. Doing so permanently deletes your characters, your profile, your
-          settings, and the campaigns you own, with their session notes, and removes you and your
-          character cards from the campaigns you have joined. It cannot be undone.
+          time from within the App. Doing so permanently deletes your personal information and the
+          content you created, including content you shared that you own, and removes you and your
+          content from what others have shared with you. It cannot be undone.
         </p>
       </LegalSection>
 
