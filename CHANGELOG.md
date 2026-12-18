@@ -5,6 +5,23 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.22.0] - 2026-12-18
+
+### Added
+- **User Settings** — a page opened from the sidebar menu with your profile, the app's theme, your character sheet tabs and account deletion. The profile has a display name, pronouns and a Discord name, saved together; the theme can be Light, Dark or System
+- **Sheet Settings** — each character has its own settings page, opened from the sidebar menu on its sheet, with its edition, sheet colors, public sharing and an export of the character
+- **Deleting your account** — User Settings can delete your account after you enter your password and type DELETE. It deletes your characters, profile and settings and the campaigns you own, and removes you and your cards from the campaigns you joined. A wrong password, or a failure partway, leaves the account signed in so you can try again
+- **Pronouns in campaigns** — your pronouns show beside your name in a campaign's Players module, and a player without an account can be given pronouns too
+
+### Changed
+- The sidebar menu has a Settings group with Sheet Settings, Campaign Settings and User Settings. The display name is no longer edited in the menu's account header, the Toggle Theme button and the Tab Settings link are gone, and its export always exports all characters
+- **Privacy Policy** (effective December 18, 2026) — separates the personal information you provide from the content you create, and says you can delete your account from within the App, which permanently deletes both
+
+### Fixed
+- A character that fails to load shows an error with a Reload button on its sheet and Sheet Settings page, instead of "Loading character..." that never ends
+- Deleting an account tells you nothing was deleted when your password couldn't be checked, for example after losing the connection, rather than treating it as a wrong password
+- A profile change made on another device is no longer undone in your campaigns by this device's out-of-date copy
+
 ## [v1.21.0] - 2026-12-15
 
 ### Added
