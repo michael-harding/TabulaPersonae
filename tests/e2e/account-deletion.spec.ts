@@ -3,7 +3,7 @@ import { blankCharacter, seedCampaign } from "./campaign-fixtures"
 import { createUser, readCharacter, readDoc, seedCharacter, seedDoc, signIn, signInWithPassword, Timestamp, withUniqueId, type TestUser } from "./emulator"
 import { test, expect } from "./test"
 
-// Deleting an account from Profile Settings, against the emulators, so that firestore.rules are what let each
+// Deleting an account from User Settings, against the emulators, so that firestore.rules are what let each
 // step through. Each final state is scanned with axe by the shared `test`.
 
 /**
@@ -31,7 +31,7 @@ async function seedAccount(testInfo: Parameters<typeof createUser>[0]) {
 
 async function openDeleteAccount(page: Parameters<typeof signIn>[0], user: TestUser) {
   await signIn(page, user)
-  await page.goto("/settings/profile")
+  await page.goto("/settings/user")
   await page.locator('[data-test="delete-account-open"]').click()
   return page.getByRole("dialog", { name: "Delete Account" })
 }

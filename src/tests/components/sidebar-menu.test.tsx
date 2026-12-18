@@ -21,6 +21,7 @@ const mockHasUnsyncedChanges = vi.mocked(hasUnsyncedChanges)
 const toast = vi.hoisted(() => vi.fn())
 
 vi.mock("@/hooks/use-toast", () => ({
+  toast,
   useToast: () => ({ toast }),
 }))
 
@@ -46,7 +47,7 @@ const defaultProps = {
   onImport: vi.fn<(characters: Character[]) => Promise<boolean>>(),
 }
 
-async function openMenu(extraProps: Partial<typeof defaultProps & { currentCharacter?: Character; onUpdateCharacter?: (c: Character) => void; campaignId?: string }> = {}) {
+async function openMenu(extraProps: Partial<typeof defaultProps & { currentCharacter?: Character; campaignId?: string }> = {}) {
   const user = userEvent.setup()
   render(() => <SidebarMenu {...defaultProps} {...extraProps} />)
   await user.click(screen.getByRole("button", { name: "Open menu" }))
@@ -77,28 +78,25 @@ afterEach(() => {
 })
 
 describe("SidebarMenu export label", () => {
-  it("shows 'Export All Characters' when no currentCharacter", async () => {
+  it("offers Export All Characters", async () => {
     await openMenu()
-    await waitFor(() => expect(screen.getByText("Export All Characters")).toBeInTheDocument())
+    expect(await screen.findByRole("button", { name: "Export All Characters" })).toBeInTheDocument()
   })
 
-  it("shows character name in export label when currentCharacter is provided", async () => {
+  // Exporting the open character alone is on its Sheet Settings
+  it("offers Export All Characters on a character's pages too, and nothing to export that character alone", async () => {
     await openMenu({ currentCharacter: char1 })
-    await waitFor(() => expect(screen.getByText("Export Gandalf")).toBeInTheDocument())
-  })
-
-  it("falls back to 'Export Character' when currentCharacter has no name", async () => {
-    await openMenu({ currentCharacter: { ...char1, name: "" } })
-    await waitFor(() => expect(screen.getByText("Export Character")).toBeInTheDocument())
+    expect(await screen.findByRole("button", { name: "Export All Characters" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Export Gandalf" })).not.toBeInTheDocument()
   })
 })
 
-describe("SidebarMenu Profile Settings link", () => {
-  it("links to Profile Settings, where the display name and the theme are changed", async () => {
+describe("SidebarMenu User Settings link", () => {
+  it("links to User Settings, where the display name and the theme are changed", async () => {
     await openMenu()
 
-    const link = await screen.findByRole("link", { name: "Profile Settings" })
-    expect(link).toHaveAttribute("href", "/settings/profile")
+    const link = await screen.findByRole("link", { name: "User Settings" })
+    expect(link).toHaveAttribute("href", "/settings/user")
     expect(screen.queryByRole("button", { name: "Toggle Theme" })).not.toBeInTheDocument()
   })
 })
@@ -193,36 +191,41 @@ describe("SidebarMenu export download", () => {
     expect(URL.createObjectURL).toHaveBeenCalled()
   })
 
-  it("triggers a download when Export [name] is clicked (with currentCharacter)", async () => {
-    const user = await openMenu({ currentCharacter: char1 })
-    await waitFor(() => screen.getByText("Export Gandalf"))
-    await user.click(screen.getByText("Export Gandalf"))
-    expect(URL.createObjectURL).toHaveBeenCalled()
-  })
 })
 
 describe("SidebarMenu navigation", () => {
-  it("links to Characters/Campaigns and Profile Settings, which holds the tab settings", async () => {
+  it("links to Characters/Campaigns, and to User Settings, which holds the tab settings", async () => {
     await openMenu()
-    const nav = within(await screen.findByRole("navigation", { name: "Main" }))
-    expect(nav.getByRole("link", { name: "Characters/Campaigns" })).toHaveAttribute("href", "/")
-    expect(nav.getByRole("link", { name: "Profile Settings" })).toHaveAttribute("href", "/settings/profile")
-    expect(nav.queryByRole("link", { name: "Tab Settings" })).not.toBeInTheDocument()
+    const main = within(await screen.findByRole("navigation", { name: "Main" }))
+    expect(main.getAllByRole("link").map((link) => link.textContent)).toEqual(["Characters/Campaigns"])
+    expect(main.getByRole("link", { name: "Characters/Campaigns" })).toHaveAttribute("href", "/")
+    const settings = within(screen.getByRole("navigation", { name: "Settings" }))
+    expect(settings.getByRole("link", { name: "User Settings" })).toHaveAttribute("href", "/settings/user")
+    expect(screen.queryByRole("link", { name: "Tab Settings" })).not.toBeInTheDocument()
   })
 
   it("links to a campaign's settings on its pages", async () => {
     await openMenu({ campaignId: "camp-1" })
-    const nav = within(await screen.findByRole("navigation", { name: "Main" }))
-    expect(nav.getByRole("link", { name: "Campaign Settings" })).toHaveAttribute("href", "/campaign/camp-1/settings")
+    const settings = within(await screen.findByRole("navigation", { name: "Settings" }))
+    expect(settings.getByRole("link", { name: "Campaign Settings" })).toHaveAttribute("href", "/campaign/camp-1/settings")
   })
 
   it("has no Campaign Settings link elsewhere", async () => {
     await openMenu()
-    const nav = within(await screen.findByRole("navigation", { name: "Main" }))
-    expect(nav.queryByRole("link", { name: "Campaign Settings" })).not.toBeInTheDocument()
+    await screen.findByRole("navigation", { name: "Settings" })
+    expect(screen.queryByRole("link", { name: "Campaign Settings" })).not.toBeInTheDocument()
   })
 
-  it.each(["Characters/Campaigns", "Profile Settings"])("closes the sidebar when %s is followed", async (name) => {
+  it("lists the settings below the recent characters, the open page's own first", async () => {
+    await openMenu({ currentCharacter: char1 })
+    const navs = within(await screen.findByRole("dialog", { name: "Menu" })).getAllByRole("navigation")
+    expect(navs.at(-2)).toHaveAccessibleName("Recent Characters")
+    expect(navs.at(-1)).toHaveAccessibleName("Settings")
+    const settings = within(screen.getByRole("navigation", { name: "Settings" }))
+    expect(settings.getAllByRole("link").map((link) => link.textContent)).toEqual(["Sheet Settings", "User Settings"])
+  })
+
+  it.each(["Characters/Campaigns", "User Settings"])("closes the sidebar when %s is followed", async (name) => {
     const user = await openMenu()
     await user.click(await screen.findByRole("link", { name }))
     await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
@@ -241,7 +244,7 @@ describe("SidebarMenu navigation", () => {
   })
 
   it.each([
-    ["another page's link is followed", "Profile Settings", {}],
+    ["another page's link is followed", "User Settings", {}],
     ["the current page's link is opened in a new tab", "Characters/Campaigns", { ctrlKey: true }],
   ])("leaves the navigation to the router or browser when %s", async (_, name, modifiers) => {
     await openMenu()
@@ -531,18 +534,7 @@ describe("SidebarMenu export result", () => {
     vi.restoreAllMocks()
   })
 
-  it("exports the open character alone, in a file named after it, and says so", async () => {
-    const user = await openMenu({ currentCharacter: char1 })
-    await user.click(await screen.findByText("Export Gandalf"))
-
-    expect(filenames).toHaveLength(1)
-    expect(filenames[0]).toMatch(/^Gandalf-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json$/)
-    expect(await exportedJson()).toMatchObject({ id: "id-1", name: "Gandalf" })
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fake")
-    expect(toast).toHaveBeenCalledWith({ title: "Export Successful", description: "Exported Gandalf successfully!" })
-  })
-
-  it("exports every character when none is open, and says how many", async () => {
+  it("exports every character, and says how many", async () => {
     const user = await openMenu()
     await user.click(await screen.findByText("Export All Characters"))
 
@@ -551,24 +543,20 @@ describe("SidebarMenu export result", () => {
     expect(toast).toHaveBeenCalledWith({ title: "Export Successful", description: "Exported 2 characters successfully!" })
   })
 
-  it("refreshes a stale calculated field in the exported file", async () => {
-    // Stored AC of 99 is stale: the default character's calculated AC is 10 and the toggle says calculated
-    const stale: Character = { ...char1, armorClass: 99, useCalculatedArmorClass: true }
-    const user = await openMenu({ currentCharacter: stale })
-    await user.click(await screen.findByText("Export Gandalf"))
-
-    expect((await exportedJson()).armorClass).toBe(10)
-  })
-
-  it("reports the failure, and logs it, when the file cannot be produced", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
-    const failure = new Error("blob URLs are blocked")
-    globalThis.URL.createObjectURL = vi.fn(() => { throw failure })
-    const user = await openMenu()
+  // The menu's list was loaded with the page, before any change made on it since
+  it("exports the open character as it is now", async () => {
+    const user = await openMenu({ currentCharacter: { ...char1, name: "Gandalf the White" } })
     await user.click(await screen.findByText("Export All Characters"))
 
-    expect(toast).toHaveBeenCalledExactlyOnceWith({ title: "Export Failed", description: "Failed to export", variant: "destructive" })
-    expect(consoleError).toHaveBeenCalledWith("Export error:", failure)
+    expect((await exportedJson()).map((c: Character) => c.name)).toEqual(["Gandalf the White", "Aragorn"])
+  })
+
+  it("exports an open character missing from the list, such as one created offline", async () => {
+    const created: Character = { ...createDefaultCharacter(), id: "id-3", name: "Legolas" }
+    const user = await openMenu({ currentCharacter: created })
+    await user.click(await screen.findByText("Export All Characters"))
+
+    expect((await exportedJson()).map((c: Character) => c.name)).toEqual(["Legolas", "Gandalf", "Aragorn"])
   })
 })
 
@@ -1055,46 +1043,35 @@ describe("SidebarMenu drawer", () => {
   })
 
   it("has no accessibility violations while open", async () => {
-    await openMenu({ currentCharacter: char1, onUpdateCharacter: vi.fn() })
+    await openMenu({ currentCharacter: char1, campaignId: "camp-1" })
     const results = await axe(await screen.findByRole("dialog", { name: "Menu" }))
     expect(results.violations).toHaveLength(0)
   })
 })
 
-describe("SidebarMenu character settings", () => {
-  const onUpdateCharacter = vi.fn()
-
-  it("shows the open character's sheet settings and sharing", async () => {
-    await openMenu({ currentCharacter: char1, onUpdateCharacter })
-    const menu = within(await screen.findByRole("dialog", { name: "Menu" }))
-    expect(menu.getByRole("region", { name: "Sheet Settings" })).toBeInTheDocument()
-    expect(menu.getByRole("region", { name: "Sheet Sharing" })).toBeInTheDocument()
-  })
-
-  it("saves a change through onUpdateCharacter", async () => {
-    const user = await openMenu({ currentCharacter: char1, onUpdateCharacter })
-    await user.click(await screen.findByRole("button", { name: "Purple theme color" }))
-    expect(onUpdateCharacter).toHaveBeenCalledWith(expect.objectContaining({ id: "id-1", sheetColor: "#8b5cf6" }))
-  })
-
-  it("shows no settings without an open character", async () => {
-    await openMenu()
-    await screen.findByRole("dialog", { name: "Menu" })
-    expect(screen.queryByRole("region", { name: "Sheet Settings" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: "Sheet Sharing" })).not.toBeInTheDocument()
-  })
-
-  it("shows no settings when the character cannot be saved from here", async () => {
+describe("SidebarMenu Sheet Settings link", () => {
+  it("links to the open character's Sheet Settings", async () => {
     await openMenu({ currentCharacter: char1 })
-    await screen.findByRole("dialog", { name: "Menu" })
-    expect(screen.queryByRole("region", { name: "Sheet Settings" })).not.toBeInTheDocument()
+    const settings = within(await screen.findByRole("navigation", { name: "Settings" }))
+    expect(settings.getByRole("link", { name: "Sheet Settings" })).toHaveAttribute("href", "/character/id-1/settings")
   })
 
-  it("leaves out sharing without a signed-in user", async () => {
-    mockUseAuth.mockReturnValue(createMockAuth({ user: () => null, skipAuth: () => true }))
-    await openMenu({ currentCharacter: char1, onUpdateCharacter })
-    await screen.findByRole("dialog", { name: "Menu" })
-    expect(screen.getByRole("region", { name: "Sheet Settings" })).toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: "Sheet Sharing" })).not.toBeInTheDocument()
+  it("has no Sheet Settings link without an open character", async () => {
+    await openMenu()
+    await screen.findByRole("navigation", { name: "Settings" })
+    expect(screen.queryByRole("link", { name: "Sheet Settings" })).not.toBeInTheDocument()
+  })
+
+  it("leaves the settings themselves to that page", async () => {
+    await openMenu({ currentCharacter: char1 })
+    const menu = within(await screen.findByRole("dialog", { name: "Menu" }))
+    expect(menu.queryByRole("checkbox", { name: /2014 2024/i })).not.toBeInTheDocument()
+    expect(menu.queryByRole("button", { name: "Purple theme color" })).not.toBeInTheDocument()
+  })
+
+  it("closes the sidebar when followed", async () => {
+    const user = await openMenu({ currentCharacter: char1 })
+    await user.click(await screen.findByRole("link", { name: "Sheet Settings" }))
+    await waitFor(() => expect(screen.getByTestId("sidebar-menu")).not.toHaveAttribute("data-expanded"))
   })
 })

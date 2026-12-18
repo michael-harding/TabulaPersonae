@@ -425,15 +425,6 @@ describe("CharacterSheet colour", () => {
     expect(sheet.style.getPropertyValue("--sheet-primary-light")).toBe("")
   })
 
-  it("goes back to the theme's own colour when the sheet colour is reset", async () => {
-    const sheet = await renderWithColour("#eab308")
-    fireEvent.click(screen.getByTestId("sidebar-menu-trigger"))
-    fireEvent.click(await screen.findByTestId("sheet-color-reset-button"))
-    await waitFor(() => expect(sheet).not.toHaveAttribute("data-sheet-color"))
-    expect(sheet.style.getPropertyValue("--sheet-primary-light")).toBe("")
-    expect(sheet.style.getPropertyValue("--sheet-primary-dark")).toBe("")
-  })
-
   it("takes its colour away when the sheet closes, so other pages keep the theme's", async () => {
     const sheet = await renderWithColour("#eab308")
     expect(sheet).toHaveAttribute("data-sheet-color")
@@ -473,15 +464,6 @@ describe("CharacterSheet background", () => {
     expect(tone).not.toHaveBeenCalled()
   })
 
-  it("goes back to the theme's own when the background is reset", async () => {
-    const body = await renderWithBackground("#180f08")
-    fireEvent.click(screen.getByTestId("sidebar-menu-trigger"))
-    fireEvent.click(await screen.findByTestId("sheet-background-reset-button"))
-    await waitFor(() => expect(body.style.getPropertyValue("--background")).toBe(""))
-    expect(body.style.getPropertyValue("--card")).toBe("")
-    expect(tone).toHaveBeenLastCalledWith(null)
-  })
-
   it("takes the background away when the sheet closes, so other pages keep the player's theme", async () => {
     const body = await renderWithBackground("#180f08")
     cleanup()
@@ -503,29 +485,13 @@ describe("CharacterSheet header actions", () => {
     expect(await screen.findByTestId("rest-confirm-button")).toBeInTheDocument()
   })
 
-  it("links to the character list and profile settings from the sidebar menu", async () => {
+  it("links to the character list, the character's Sheet Settings and User Settings from the sidebar menu", async () => {
     const user = userEvent.setup()
     await renderAndLoad()
     await user.click(screen.getByTestId("sidebar-menu-trigger"))
     expect(await screen.findByTestId("sidebar-all-characters-link")).toHaveAttribute("href", "/")
-    expect(screen.getByTestId("sidebar-profile-settings-link")).toHaveAttribute("href", "/settings/profile")
-  })
-
-  it("offers the open character's sheet settings and sharing in the sidebar menu", async () => {
-    const user = userEvent.setup()
-    await renderAndLoad()
-    await user.click(screen.getByTestId("sidebar-menu-trigger"))
-    const menu = within(await screen.findByTestId("sidebar-menu"))
-    expect(menu.getByTestId("switch-button-sheet-settings-edition-switch")).toBeInTheDocument()
-    expect(menu.getByTestId("sheet-color-swatches")).toBeInTheDocument()
-  })
-
-  it("saves a setting changed in the sidebar menu", async () => {
-    const user = userEvent.setup()
-    await renderAndLoad()
-    await user.click(screen.getByTestId("sidebar-menu-trigger"))
-    await user.click(await screen.findByTestId("sheet-color-preset-purple"))
-    await waitFor(() => expect(mockStorageManager.saveCharacter).toHaveBeenCalledWith(expect.objectContaining({ sheetColor: "#8b5cf6" })))
+    expect(screen.getByTestId("sidebar-sheet-settings-link")).toHaveAttribute("href", "/character/test-id/settings")
+    expect(screen.getByTestId("sidebar-user-settings-link")).toHaveAttribute("href", "/settings/user")
   })
 
   it("no longer shows sheet settings on the Character tab", async () => {
@@ -545,7 +511,7 @@ describe("CharacterSheet header actions", () => {
   it("offers no import in the menu", async () => {
     await renderAndLoad()
     fireEvent.click(screen.getByTestId("sidebar-menu-trigger"))
-    expect(await screen.findByRole("button", { name: /export testy mctestface/i })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Export All Characters" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /import character/i })).not.toBeInTheDocument()
   })
 })

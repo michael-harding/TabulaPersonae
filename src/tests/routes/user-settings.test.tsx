@@ -10,7 +10,7 @@ vi.mock("@/lib/auth-context", () => ({
 
 import { axe } from "vitest-axe"
 
-import ProfileSettings from "@/routes/ProfileSettings"
+import UserSettings from "@/routes/UserSettings"
 import { useAuth } from "@/lib/auth-context"
 import { useUserProfile } from "@/lib/user-profile-context"
 
@@ -34,11 +34,11 @@ afterEach(() => {
   document.title = "TabulaPersonae"
 })
 
-describe("ProfileSettings", () => {
+describe("UserSettings", () => {
   it("shows the signed-in account's profile and the theme, under one heading", () => {
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
 
-    expect(screen.getByRole("heading", { level: 1, name: "Profile Settings" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: "User Settings" })).toBeInTheDocument()
     expect(screen.getByRole("region", { name: "Profile" })).toBeInTheDocument()
     expect(screen.getByRole("region", { name: "Appearance" })).toBeInTheDocument()
     expect(screen.getByLabelText("Display Name")).toHaveValue("Bilbo")
@@ -47,17 +47,17 @@ describe("ProfileSettings", () => {
   })
 
   it("shows the character sheet tabs, for a guest as well as an account", () => {
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
     expect(screen.getByRole("region", { name: "Character Sheet Tabs" })).toBeInTheDocument()
 
     cleanup()
     mockUseAuth.mockReturnValue(createMockAuth({ user: () => null, skipAuth: () => true }))
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
     expect(screen.getByRole("region", { name: "Character Sheet Tabs" })).toBeInTheDocument()
   })
 
   it("offers to delete the account, last", () => {
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
 
     const sections = screen.getAllByRole("region")
     expect(sections.at(-1)).toHaveAccessibleName("Delete Account")
@@ -65,13 +65,13 @@ describe("ProfileSettings", () => {
   })
 
   it("names the page in the browser tab", () => {
-    render(() => <ProfileSettings />)
-    expect(document.title).toBe("Profile Settings | TabulaPersonae")
+    render(() => <UserSettings />)
+    expect(document.title).toBe("User Settings | TabulaPersonae")
   })
 
   it("says it is loading until the profile has", () => {
     mockUseUserProfile.mockReturnValue(createMockUserProfile({ profile: () => null, profileLoaded: () => false }))
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
 
     expect(screen.getByTestId("profile-loading")).toHaveTextContent("Loading your profile…")
     expect(screen.queryByLabelText("Display Name")).not.toBeInTheDocument()
@@ -79,7 +79,7 @@ describe("ProfileSettings", () => {
 
   it("says so when the profile couldn't be read, rather than offering empty fields to save over it", () => {
     mockUseUserProfile.mockReturnValue(createMockUserProfile({ profile: () => null, profileLoaded: () => true }))
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
 
     expect(screen.getByTestId("profile-load-error")).toHaveTextContent("Your profile could not be loaded.")
     expect(screen.queryByLabelText("Display Name")).not.toBeInTheDocument()
@@ -87,7 +87,7 @@ describe("ProfileSettings", () => {
 
   it("offers a guest the theme, and asks them to sign in for a profile", () => {
     mockUseAuth.mockReturnValue(createMockAuth({ user: () => null, skipAuth: () => true }))
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
 
     expect(screen.getByTestId("profile-signed-out")).toHaveTextContent("Sign in to set a display name, pronouns and Discord name.")
     expect(screen.queryByLabelText("Display Name")).not.toBeInTheDocument()
@@ -98,19 +98,19 @@ describe("ProfileSettings", () => {
 
   it("sends someone neither signed in nor a guest to sign in", async () => {
     mockUseAuth.mockReturnValue(createMockAuth({ user: () => null, skipAuth: () => false }))
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
 
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/auth"))
   })
 
   it("goes back to the page before it", () => {
-    render(() => <ProfileSettings />)
+    render(() => <UserSettings />)
     screen.getByTestId("back-button").click()
     expect(mockNavigate).toHaveBeenCalledWith(-1)
   })
 
   it("has no accessibility violations", async () => {
-    const { container } = render(() => <ProfileSettings />)
+    const { container } = render(() => <UserSettings />)
     expect((await axe(container)).violations).toHaveLength(0)
   })
 })

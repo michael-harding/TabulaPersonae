@@ -4,7 +4,7 @@ import User from "lucide-solid/icons/user"
 import { useAuth } from "@/lib/auth-context"
 import { useUserProfile } from "@/lib/user-profile-context"
 
-/** The signed-in account at the top of the sidebar menu. Its profile is edited on the Profile Settings page. */
+/** The signed-in account at the top of the sidebar menu. Its profile is edited on the User Settings page. */
 export function SidebarAccount() {
   const { user } = useAuth()
   const { displayName } = useUserProfile()

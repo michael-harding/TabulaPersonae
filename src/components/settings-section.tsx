@@ -10,7 +10,7 @@ interface SettingsSectionProps {
   children: JSX.Element
 }
 
-/** One titled card of a settings page, such as Profile Settings or Campaign Settings. */
+/** One titled card of a settings page, such as User Settings or Campaign Settings. */
 export default function SettingsSection(props: SettingsSectionProps) {
   const headingId = createUniqueId()
   return (

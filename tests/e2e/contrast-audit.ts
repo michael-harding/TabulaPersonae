@@ -5,7 +5,7 @@ import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtu
 import type { Character } from "../../src/lib/character-types"
 import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
 import { blockFirestore, createUser, seedCharacter, seedDoc, signIn, withUniqueId } from "./emulator"
-import { openSheet, openSidebar, seedGuest } from "./helpers"
+import { openSheet, openSheetSettings, openSidebar, seedGuest } from "./helpers"
 import { expect } from "./test"
 
 // What contrast.spec.ts and focus-visible.spec.ts have in common: the colour arithmetic they run
@@ -262,7 +262,7 @@ export const SCENES: Scene[] = [
     },
   },
   {
-    // With the open character's sheet settings in it
+    // With the open character's Sheet Settings link in it
     name: "sidebar menu",
     within: DIALOG,
     open: async (page) => {
@@ -297,6 +297,13 @@ export const SCENES: Scene[] = [
     },
   },
   {
+    name: "sheet settings page",
+    open: async (page) => {
+      await seedGuest(page, testCharacter)
+      await openSheetSettings(page, testCharacter.id)
+    },
+  },
+  {
     name: "tab settings page",
     open: async (page) => {
       await seedGuest(page, testCharacter)
@@ -305,12 +312,12 @@ export const SCENES: Scene[] = [
     },
   },
   {
-    name: "profile settings page",
+    name: "user settings page",
     open: async (page, testInfo) => {
       const user = await createUser(testInfo)
       await seedDoc(`userProfiles/${user.uid}`, { displayName: "Bilbo", pronouns: "he/him" })
       await signIn(page, user)
-      await page.goto("/settings/profile")
+      await page.goto("/settings/user")
       await expect(page.locator('[data-test="profile-displayName-input"]')).toHaveValue("Bilbo")
     },
   },
@@ -352,14 +359,13 @@ export const SCENES: Scene[] = [
     },
   },
   {
-    name: "share link on a signed-in sheet",
+    name: "share link on a signed-in sheet's settings",
     open: async (page, testInfo) => {
       const user = await createUser(testInfo)
       const character = withUniqueId(testCharacter)
       await seedCharacter(user.uid, character)
       await signIn(page, user)
-      await openSheet(page, character.id)
-      await openSidebar(page)
+      await openSheetSettings(page, character.id)
       await page.locator('[data-test="switch-button-sheet-settings-share-switch"]').check({ force: true })
       await expect(page.locator('[data-test="share-url-input"]')).toBeVisible()
     },

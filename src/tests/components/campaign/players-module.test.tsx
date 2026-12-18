@@ -332,7 +332,7 @@ describe("PlayersModule", () => {
       fireEvent.click(screen.getByTestId("campaign-member-edit-test-user"))
       expect(screen.queryByTestId("campaign-player-name-input")).not.toBeInTheDocument()
       expect(screen.queryByTestId("campaign-player-pronouns-input")).not.toBeInTheDocument()
-      expect(screen.getByTestId("campaign-player-profile-hint")).toHaveTextContent("Your name and pronouns come from your Profile Settings.")
+      expect(screen.getByTestId("campaign-player-profile-hint")).toHaveTextContent("Your name and pronouns come from your User Settings.")
       fireEvent.click(screen.getByTestId("campaign-player-contact-add"))
       typeContact(0, "Email", "ann@example.com")
       fireEvent.click(screen.getByTestId("campaign-player-form-submit"))

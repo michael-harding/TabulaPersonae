@@ -298,6 +298,17 @@ test.describe("Sidebar menu button", () => {
     })
   }
 
+  test("@mobile opens the sidebar, whose Sheet Settings link goes to the open character's settings and back", async ({ page }) => {
+    await seedGuest(page, testCharacter)
+    await openSheet(page, testCharacter.id)
+    await trigger(page).click()
+    await page.locator('[data-test="sidebar-sheet-settings-link"]').click()
+    await expect(page).toHaveURL(`/character/${testCharacter.id}/settings`)
+    await expect(page.getByRole("heading", { level: 1, name: "Sheet Settings" })).toBeVisible()
+    await page.locator('[data-test="back-to-character-link"]').click()
+    await expect(page).toHaveURL(`/character/${testCharacter.id}`)
+  })
+
   test("@mobile the tab bar's Configure tabs button goes to the tab settings", async ({ page }) => {
     await seedGuest(page, testCharacter)
     await openSheet(page, testCharacter.id)
@@ -313,7 +324,8 @@ test.describe("Sidebar menu links", () => {
     await seedGuest(page, [testCharacter, secondCharacter])
     const pages = [
       { path: "/", link: "sidebar-all-characters-link" },
-      { path: "/settings/profile", link: "sidebar-profile-settings-link" },
+      { path: "/settings/user", link: "sidebar-user-settings-link" },
+      { path: `/character/${testCharacter.id}/settings`, link: "sidebar-sheet-settings-link" },
       { path: `/character/${testCharacter.id}`, link: `sidebar-recent-character-${testCharacter.id}` },
     ]
     for (const { path, link } of pages) {

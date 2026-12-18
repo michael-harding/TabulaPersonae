@@ -2,12 +2,12 @@ import { testCharacter } from "../visual/fixtures"
 import { reload, seedGuest } from "./helpers"
 import { test, expect } from "./test"
 
-// The theme chosen on Profile Settings applies at once and is remembered on this device.
+// The theme chosen on User Settings applies at once and is remembered on this device.
 
-test("the theme chosen on Profile Settings applies at once, survives a reload, and can follow the system again", async ({ page }) => {
+test("the theme chosen on User Settings applies at once, survives a reload, and can follow the system again", async ({ page }) => {
   await seedGuest(page, testCharacter, { theme: "light" })
   await page.emulateMedia({ colorScheme: "light" })
-  await page.goto("/settings/profile")
+  await page.goto("/settings/user")
   const html = page.locator("html")
   const theme = page.getByRole("group", { name: "Theme" })
   await expect(html).not.toHaveClass(/\bdark\b/)

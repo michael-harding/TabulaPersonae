@@ -3,19 +3,19 @@ import { createUser, readDoc, readDocAs, seedDoc, signIn, signInWithPassword, wr
 import { expectAccount, openSidebar } from "./helpers"
 import { test, expect } from "./test"
 
-// The profile: display name, pronouns and Discord name, set on the Profile Settings page, stored in
+// The profile: display name, pronouns and Discord name, set on the User Settings page, stored in
 // userProfiles/{uid}, and guarded by firestore.rules. Each final state is scanned with axe by the shared `test`.
 
-test.describe("Profile Settings page", () => {
+test.describe("User Settings page", () => {
   test("@mobile is reached from the sidebar menu, and saves a profile that stays after a reload", async ({ page }, testInfo) => {
     const user = await createUser(testInfo)
     await signIn(page, user)
 
     const sidebar = await openSidebar(page)
     await expect(sidebar.locator('[data-test="sidebar-menu-account"]')).toHaveText(user.email)
-    await sidebar.locator('[data-test="sidebar-profile-settings-link"]').click()
-    await expect(page).toHaveURL("/settings/profile")
-    await expect(page.getByRole("heading", { level: 1, name: "Profile Settings" })).toBeVisible()
+    await sidebar.locator('[data-test="sidebar-user-settings-link"]').click()
+    await expect(page).toHaveURL("/settings/user")
+    await expect(page.getByRole("heading", { level: 1, name: "User Settings" })).toBeVisible()
 
     await page.getByLabel("Display Name").fill("Samwise")
     await page.getByLabel("Pronouns").fill("he/him")
@@ -35,7 +35,7 @@ test.describe("Profile Settings page", () => {
     const user = await createUser(testInfo)
     await seedDoc(`userProfiles/${user.uid}`, { displayName: "Bilbo", pronouns: "he/him", discordName: "bilbo.b" })
     await signIn(page, user)
-    await page.goto("/settings/profile")
+    await page.goto("/settings/user")
 
     await expect(page.getByLabel("Display Name")).toHaveValue("Bilbo")
     await page.getByLabel("Display Name").fill("")
@@ -49,7 +49,7 @@ test.describe("Profile Settings page", () => {
   test("refuses to save while offline, keeping what was typed", async ({ page, context }, testInfo) => {
     const user = await createUser(testInfo)
     await signIn(page, user)
-    await page.goto("/settings/profile")
+    await page.goto("/settings/user")
     await expect(page.getByLabel("Display Name")).toBeEditable()
 
     await context.setOffline(true)
@@ -72,7 +72,7 @@ test.describe("Profile Settings page", () => {
     await expect.poll(async () => (await readDoc(`campaigns/${id}`) as { members: Record<string, { pronouns?: string }> }).members[owner.uid].pronouns)
       .toBe("she/her")
 
-    await page.goto("/settings/profile")
+    await page.goto("/settings/user")
     await page.getByLabel("Pronouns").fill("")
     await page.locator('[data-test="profile-save"]').click()
     await expect.poll(() => readDoc(`userProfiles/${owner.uid}`)).toEqual({ displayName: "Ann" })

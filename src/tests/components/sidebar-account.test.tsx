@@ -48,7 +48,7 @@ describe("SidebarAccount", () => {
     expect(screen.getByTestId("sidebar-menu-email")).toHaveAttribute("title", "user@test.com")
   })
 
-  it("offers nothing to edit in place: the profile is edited on Profile Settings", () => {
+  it("offers nothing to edit in place: the profile is edited on User Settings", () => {
     signedIn("Bilbo")
     render(() => <SidebarAccount />)
 

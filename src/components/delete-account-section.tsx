@@ -21,7 +21,7 @@ const OFFLINE_HINT_ID = "delete-account-offline-hint"
 
 type Phase = "confirming" | "deleting" | "failed"
 
-/** Profile Settings' last section: deleting the account, after a modal asks for the password and DELETE. */
+/** User Settings' last section: deleting the account, after a modal asks for the password and DELETE. */
 export default function DeleteAccountSection(props: { userId: string }) {
   const online = useOnline()
   const [open, setOpen] = createSignal(false)

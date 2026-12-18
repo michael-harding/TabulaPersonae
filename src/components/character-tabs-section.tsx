@@ -7,7 +7,7 @@ import { TabLayoutEditor } from "@/components/tab-layout-editor"
 
 const CHARACTER_MODULES = ALL_MODULE_IDS.map((id) => ({ id, label: MODULE_REGISTRY[id].label }))
 
-/** The user's character sheet tabs, on both Profile Settings and Tab Settings. */
+/** The user's character sheet tabs, on both User Settings and Tab Settings. */
 export default function CharacterTabsSection() {
   const { tabConfig, saveTabConfig } = useTabConfig()
 

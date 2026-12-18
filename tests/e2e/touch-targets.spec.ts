@@ -2,7 +2,7 @@ import { type Page } from "@playwright/test"
 
 import { publicCharacter, testCharacter } from "../visual/fixtures"
 import { createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
-import { confirmClick, openSheet, seedGuest } from "./helpers"
+import { confirmClick, openSheet, openSheetSettings, seedGuest } from "./helpers"
 import { finishAnimations, test, expect } from "./test"
 
 // ACCESSIBILITY.md §13: every interactive element needs a 44×44px touch target, and neighbouring
@@ -227,7 +227,7 @@ test.describe("Touch targets", () => {
     expectAccessibleTouchTargets([...withCharacters, ...await auditTouchTargets(page)])
   })
 
-  // With the open character's settings in it
+  // With the open character's Sheet Settings link in it
   test("@mobile sidebar menu, open", async ({ page }) => {
     await openSheet(page, testCharacter.id)
     await page.locator('[data-test="sidebar-menu-trigger"]').click()
@@ -309,11 +309,22 @@ test.describe("Touch targets, signed out", () => {
     }
   })
 
+  // Signed in and shared, so that the share link and its copy button are shown too
+  test("@mobile sheet settings page", async ({ page }, testInfo) => {
+    const user = await createUser(testInfo)
+    const character = withUniqueId(testCharacter)
+    await seedCharacter(user.uid, { ...character, isPublic: true })
+    await signIn(page, user)
+    await openSheetSettings(page, character.id)
+    await expect(page.locator('[data-test="share-url-input"]')).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
   // Signed in, so that the profile form is shown with the theme choice
-  test("@mobile profile settings page", async ({ page }, testInfo) => {
+  test("@mobile user settings page", async ({ page }, testInfo) => {
     const user = await createUser(testInfo)
     await signIn(page, user)
-    await page.goto("/settings/profile")
+    await page.goto("/settings/user")
     await expect(page.locator('[data-test="profile-displayName-input"]')).toBeVisible()
     expectAccessibleTouchTargets(await auditTouchTargets(page))
   })

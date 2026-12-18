@@ -306,7 +306,7 @@ export const OVERLAYS: OverlayCase[] = [
     // A toast dismisses itself after 5s; the screenshot is taken well within it.
     name: "toast", open: async (page) => {
       await byTest(page, "sidebar-menu-trigger").click()
-      await byTest(page, "sidebar-menu").getByRole("button", { name: `Export ${testCharacter.name}` }).click()
+      await byTest(page, "sidebar-menu").getByRole("button", { name: "Export All Characters" }).click()
       return page.locator('[data-test^="toast-"]')
     },
   },
@@ -400,9 +400,9 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     },
   },
   {
-    // From Profile Settings. The member owns the campaign, so the warning names it as deleted for every player.
+    // From User Settings. The member owns the campaign, so the warning names it as deleted for every player.
     name: "account-delete", open: async (page) => {
-      await page.goto("/settings/profile")
+      await page.goto("/settings/user")
       await click(page, "delete-account-open")
       const shown = byTest(page, "delete-account-dialog")
       await expect(shown.locator('[data-test="delete-account-owned-campaigns"]')).toBeVisible()

@@ -5,11 +5,11 @@ import { type Download, type Page } from "@playwright/test"
 
 import { testCharacter, secondCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
-import { openSheet, seedGuest, storedCharacters } from "./helpers"
+import { openSheet, openSheetSettings, seedGuest, storedCharacters } from "./helpers"
 import { test, expect } from "./test"
 
 // Exporting characters to a file and importing them back — JSON, and a D&D Beyond PDF — through
-// the sidebar menu, as the browser's file chooser and downloads do it. Without an account.
+// the sidebar menu and Sheet Settings, as the browser's file chooser and downloads do it. Without an account.
 
 const PDF = path.resolve(__dirname, "../../src/tests/test-for-import.pdf")
 
@@ -18,9 +18,9 @@ async function openMenuItem(page: Page, name: string | RegExp) {
   await page.locator('[data-test="sidebar-menu"]').getByRole("button", { name }).click()
 }
 
-async function exportFrom(page: Page, item: string | RegExp): Promise<{ download: Download; json: unknown }> {
+async function downloaded(page: Page, start: () => Promise<void>): Promise<{ download: Download; json: unknown }> {
   const downloading = page.waitForEvent("download")
-  await openMenuItem(page, item)
+  await start()
   const download = await downloading
   const json = JSON.parse(await readFile(await download.path(), "utf8")) as unknown
   return { download, json }
@@ -34,13 +34,21 @@ async function importFile(page: Page, file: string | { name: string; mimeType: s
   await page.locator(`[data-test="${input}"]`).setInputFiles(file)
 }
 
+/** Exports everything from the sidebar menu. */
+const exportAll = (page: Page) => downloaded(page, () => openMenuItem(page, "Export All Characters"))
+
+/** Exports a character from its Sheet Settings page. */
+async function exportCharacter(page: Page, id: string, name: string) {
+  await openSheetSettings(page, id)
+  return downloaded(page, () => page.getByRole("button", { name: `Export ${name}` }).click())
+}
+
 const jsonFile = (name: string, data: unknown) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) })
 
 test.describe("Exporting", () => {
-  test("from a sheet downloads that character", async ({ page }) => {
+  test("from a character's Sheet Settings downloads that character", async ({ page }) => {
     await seedGuest(page, [testCharacter, secondCharacter])
-    await openSheet(page, testCharacter.id)
-    const { download, json } = await exportFrom(page, `Export ${testCharacter.name}`)
+    const { download, json } = await exportCharacter(page, testCharacter.id, testCharacter.name)
 
     expect(download.suggestedFilename()).toMatch(new RegExp(`^${testCharacter.name}-.*\\.json$`))
     expect(json).toMatchObject({ id: testCharacter.id, name: testCharacter.name, abilityScores: testCharacter.abilityScores })
@@ -50,7 +58,7 @@ test.describe("Exporting", () => {
   test("from the character list downloads every character", async ({ page }) => {
     await seedGuest(page, [testCharacter, secondCharacter])
     await page.goto("/")
-    const { download, json } = await exportFrom(page, "Export All Characters")
+    const { download, json } = await exportAll(page)
 
     expect(download.suggestedFilename()).toMatch(/^all-characters-.*\.json$/)
     expect((json as Character[]).map((c) => c.name)).toEqual([testCharacter.name, secondCharacter.name])
@@ -112,7 +120,7 @@ test.describe("Importing JSON", () => {
     // the export and the original agree on it.
     await page.locator('[data-test="hp-increase-button"]').click()
     await expect.poll(async () => (await storedCharacters(page))[0].hitPoints.current).toBe(39)
-    const { download } = await exportFrom(page, `Export ${testCharacter.name}`)
+    const { download } = await exportCharacter(page, testCharacter.id, testCharacter.name)
     // Import is offered on the character list only
     await page.goto("/")
     await importFile(page, await download.path())

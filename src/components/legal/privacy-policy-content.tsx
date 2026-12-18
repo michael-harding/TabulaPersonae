@@ -89,7 +89,7 @@ export function PrivacyPolicyContent(props: { context: LegalContext }) {
       <LegalSection context={props.context} title="7. Data Retention">
         <p>
           We retain your data for as long as your account exists. You can delete your account at any
-          time from Profile Settings. Doing so permanently deletes your characters, your profile, your
+          time from User Settings. Doing so permanently deletes your characters, your profile, your
           settings, and the campaigns you own, with their session notes, and removes you and your
           character cards from the campaigns you have joined. It cannot be undone.
         </p>

@@ -17,12 +17,12 @@ import { SidebarMenu } from "@/components/sidebar-menu"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 import ThemeChoice from "@/components/theme-choice"
 
-export default function ProfileSettings() {
+export default function UserSettings() {
   const navigate = useNavigate()
   const storageManager = useStorageManager()
   const { user, skipAuth, loading: authLoading } = useAuth()
   const { profile, profileLoaded } = useUserProfile()
-  useDocumentTitle(() => "Profile Settings")
+  useDocumentTitle(() => "User Settings")
 
   // Loaded only once sign-in has settled: before that the storage is the device's, not the account's
   const [characters, setCharacters] = createSignal<Character[]>([])
@@ -41,7 +41,7 @@ export default function ProfileSettings() {
   })
 
   return (
-    <div data-sem="profile-settings-route">
+    <div data-sem="user-settings-route">
       <SidebarMenu characters={characters()} class={MENU_BUTTON_FLOATING} />
 
       {/* Below md the column reaches the left edge, where the floating menu button would cover the Back
@@ -59,7 +59,7 @@ export default function ProfileSettings() {
           </button>
         </div>
 
-        <h1 class="text-2xl font-bold">Profile Settings</h1>
+        <h1 class="text-2xl font-bold">User Settings</h1>
 
         <SettingsSection data-test="profile-section" title="Profile" icon={<UserRound class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
           <Switch>

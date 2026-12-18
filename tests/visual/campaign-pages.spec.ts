@@ -45,14 +45,14 @@ test.describe("Campaign pages", () => {
     await expect(page).toHaveScreenshot("campaign-settings.png", { fullPage: true })
   })
 
-  test("profile settings", async ({ page }, testInfo) => {
+  test("user settings", async ({ page }, testInfo) => {
     const user = await createUser(testInfo)
     await seedDoc(`userProfiles/${user.uid}`, { displayName: "Ann", pronouns: "she/her", discordName: "ann.adventurer" })
     await signIn(page, user)
-    await page.goto("/settings/profile")
+    await page.goto("/settings/user")
     await expect(page.locator('[data-test="profile-displayName-input"]')).toHaveValue("Ann")
     await settle(page)
-    await expect(page).toHaveScreenshot("profile-settings.png", { fullPage: true })
+    await expect(page).toHaveScreenshot("user-settings.png", { fullPage: true })
   })
 
   test("join card, for a user who isn't a member", async ({ page }, testInfo) => {

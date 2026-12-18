@@ -1,21 +1,19 @@
 import { createSignal, createMemo, createEffect, onCleanup, Show, For } from "solid-js"
-import { createStore, reconcile } from "solid-js/store"
 import { useParams, useNavigate, useBeforeLeave } from "@solidjs/router"
 import Scroll from "lucide-solid/icons/scroll"
 import Sunrise from "lucide-solid/icons/sunrise"
 import FlameKindling from "lucide-solid/icons/flame-kindling"
 import Settings from "lucide-solid/icons/settings"
 
+import { useCharacter } from "@/hooks/use-character"
 import { useDocumentTitle } from "@/hooks/use-document-title"
 import { usePreloadMarkdownEditor } from "@/hooks/use-preload-markdown-editor"
 import { useSheetBackground } from "@/hooks/use-sheet-background"
 import { useSheetColor } from "@/hooks/use-sheet-color"
 import { type Character } from "@/lib/character-types"
 import { withActiveEffectsReconciled } from "@/lib/character-utils"
-import { useStorageManager } from "@/lib/storage-manager"
 import { useAuth } from "@/lib/auth-context"
 import { subscribeToCharacter } from "@/network/firebase-storage"
-import { notifyIfFailed } from "@/lib/save-feedback"
 import { useSyncState } from "@/lib/sync-context"
 import { useTabConfig } from "@/lib/tab-config-context"
 import { MODULE_REGISTRY } from "@/lib/module-registry"
@@ -32,8 +30,7 @@ import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 export default function CharacterSheet() {
   const params = useParams()
   const navigate = useNavigate()
-  const { user, skipAuth, loading: authLoading } = useAuth()
-  const storageManager = useStorageManager()
+  const { user } = useAuth()
   const { tabConfig } = useTabConfig()
   const [_activeTab, _setActiveTab] = createSignal('')
   const activeTab = createMemo(() => {
@@ -45,9 +42,6 @@ export default function CharacterSheet() {
 
   const syncCtx = useSyncState()
 
-  const [charStore, setCharStore] = createStore<{ data: Character | null }>({ data: null })
-  const [characters, setCharacters] = createSignal<Character[]>([])
-  const [isLoading, setIsLoading] = createSignal(true)
   const [isRestOpen, setIsRestOpen] = createSignal(false)
   // Leaving a tab or the sheet unmounts its modules, and a rest changes the character under their forms, so
   // all of these wait until the player has settled the tab's unsaved changes
@@ -60,44 +54,10 @@ export default function CharacterSheet() {
     if (event.defaultPrevented || event.options?.state === REDIRECT) return
     if (unsavedChanges.askIfChanged(() => event.retry(true))) event.preventDefault()
   })
+  const { character, characters, isLoading, save } = useCharacter(() => params.id, redirect)
 
-  useDocumentTitle(() => charStore.data?.name)
+  useDocumentTitle(() => character()?.name)
   usePreloadMarkdownEditor()
-
-  createEffect(() => {
-    if (authLoading()) return
-    if (!user() && !skipAuth()) {
-      redirect("/auth")
-      return
-    }
-    const id = params.id
-    const sm = storageManager()
-    // A link in the sidebar, or the browser's Back, changes the id without remounting the sheet. A load still
-    // running for the last id must then change nothing, or its character would be shown and saved under this URL
-    let isCurrent = true
-    onCleanup(() => { isCurrent = false })
-    setIsLoading(true)
-    sm.getCharacters()
-      .then(async (allChars) => {
-        if (!isCurrent) return
-        setCharacters(allChars)
-        const found = allChars.find((c) => c.id === id)
-        if (found) {
-          setCharStore("data", reconcile(found))
-        } else {
-          // Fallback for characters created offline and not yet in the query cache
-          const single = await sm.getCharacter(id!)
-          if (!isCurrent) return
-          if (single) {
-            setCharStore("data", reconcile(single))
-          } else {
-            redirect("/404")
-          }
-        }
-      })
-      .catch((error) => console.error("Failed to load character:", error))
-      .finally(() => { if (isCurrent) setIsLoading(false) })
-  })
 
   createEffect(() => {
     const u = user()
@@ -112,28 +72,22 @@ export default function CharacterSheet() {
     })
   })
 
-  // None of these wait for the save before showing its result: offline, a signed-in user's write
-  // stays pending until the server answers (see notifyIfFailed).
   const updateCharacter = (updated: Character) => {
     // Any change can leave a spell or feature in effect with no action card to end it from, or two in effect
     // that need concentration
-    let next = withActiveEffectsReconciled(updated, charStore.data ?? updated)
+    let next = withActiveEffectsReconciled(updated, character() ?? updated)
     if (next.hitPoints.current === 1) {
       next = { ...next, deathSaves: { successes: 0, failures: 0 } }
     }
-    setCharStore("data", reconcile(next))
-    notifyIfFailed(storageManager().saveCharacter(next), {
-      title: "Character not saved",
-      description: "Your latest change could not be saved. It may be lost if you reload or leave this page.",
-    })
+    save(next)
   }
 
-  useSheetColor(() => charStore.data?.sheetColor)
-  useSheetBackground(() => charStore.data?.sheetBackground)
+  useSheetColor(() => character()?.sheetColor)
+  useSheetBackground(() => character()?.sheetBackground)
 
   return (
     <Show
-      when={!isLoading() && !authLoading()}
+      when={!isLoading()}
       fallback={
         <div data-sem="character-sheet-route" class="flex flex-1 items-center justify-center bg-background">
           <div class="text-center">
@@ -143,7 +97,7 @@ export default function CharacterSheet() {
         </div>
       }
     >
-      <Show when={charStore.data}>
+      <Show when={character()}>
         {(getChar) => (
           <UnsavedChangesProvider value={unsavedChanges}>
             <div data-sem="character-sheet-route" class="bg-background">
@@ -152,8 +106,7 @@ export default function CharacterSheet() {
                 menu={
                   <SidebarMenu
                     characters={characters()}
-                    currentCharacter={charStore.data ?? undefined}
-                    onUpdateCharacter={updateCharacter}
+                    currentCharacter={character() ?? undefined}
                   />
                 }
               />

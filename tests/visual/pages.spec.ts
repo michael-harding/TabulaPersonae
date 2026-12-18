@@ -107,6 +107,19 @@ test.describe("Tab Settings page", () => {
   })
 })
 
+test.describe("Sheet Settings page", () => {
+  test("as a guest, who has nothing to share", async ({ page }) => {
+    await page.addInitScript((char) => {
+      localStorage.setItem("dnd-characters", JSON.stringify([char]))
+      localStorage.setItem("dnd-skip-auth", "true")
+    }, testCharacter)
+    await page.goto(`/character/${testCharacter.id}/settings`)
+    await expect(page.getByRole("heading", { level: 1, name: "Sheet Settings" })).toBeVisible()
+    await page.waitForLoadState("networkidle")
+    await expect(page).toHaveScreenshot("sheet-settings-guest.png", { fullPage: true })
+  })
+})
+
 test.describe("418 page", () => {
   test("renders teapot page", async ({ page }) => {
     await page.goto("/418")

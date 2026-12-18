@@ -120,7 +120,7 @@ function PlayerForm(props: PlayerFormProps) {
       </Show>
       <Show when={!props.withName}>
         <p data-test="campaign-player-profile-hint" class="text-sm text-muted-foreground">
-          Your name and pronouns come from your Profile Settings.
+          Your name and pronouns come from your User Settings.
         </p>
       </Show>
       <fieldset class="space-y-2">
