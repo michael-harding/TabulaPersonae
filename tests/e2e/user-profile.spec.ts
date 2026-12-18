@@ -24,7 +24,7 @@ test.describe("User Settings page", () => {
 
     await expect.poll(() => readDoc(`userProfiles/${user.uid}`))
       .toEqual({ displayName: "Samwise", pronouns: "he/him", discordName: "sam.gamgee" })
-    await expect(page.locator('[data-test="profile-save"]')).toBeDisabled()
+    await expect(page.getByText("Profile saved")).toBeVisible()
 
     await page.reload()
     await expect(page.getByLabel("Pronouns")).toHaveValue("he/him")

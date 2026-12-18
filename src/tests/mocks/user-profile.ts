@@ -12,6 +12,7 @@ export function makeUserProfile(overrides: Partial<UserProfile> = {}): UserProfi
 export function createMockUserProfile(overrides: Partial<UserProfileContextType> = {}): UserProfileContextType {
   return {
     profile: () => makeUserProfile(),
+    confirmedProfile: () => makeUserProfile(),
     displayName: () => null, // not set
     profileLoaded: () => true,
     saveProfile: vi.fn().mockResolvedValue(true),

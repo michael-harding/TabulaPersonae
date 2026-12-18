@@ -153,6 +153,7 @@ describe("DeleteAccountSection", () => {
   it.each([
     ["wrong-password", "Incorrect password."],
     ["too-many-attempts", "Too many failed attempts. Please try again later."],
+    ["reauth-failed", "Your password could not be checked, and nothing was deleted. Check your connection and try again."],
   ] as const)("says so and lets the user try again after %s", async (result, message) => {
     await submitWith(result)
 

@@ -28,7 +28,7 @@ const mockSubscribe = vi.mocked(subscribeToUserProfile)
 
 // The latest listener per user, and its unsubscribe, so a test can deliver profiles and check it stopped
 const listeners = new Map<string, {
-  deliver: (profile: UserProfile, settled?: boolean) => void
+  deliver: (profile: UserProfile, settled?: boolean, fromServer?: boolean) => void
   fail: () => void
   unsubscribe: ReturnType<typeof vi.fn>
 }>()
@@ -54,7 +54,7 @@ beforeEach(() => {
   mockSave.mockResolvedValue(true)
   mockSubscribe.mockImplementation((uid, callback, onError) => {
     const unsubscribe = vi.fn()
-    listeners.set(uid, { deliver: (profile, settled = true) => callback(profile, settled), fail: () => onError?.(), unsubscribe })
+    listeners.set(uid, { deliver: (profile, settled = true, fromServer = settled) => callback(profile, settled, fromServer), fail: () => onError?.(), unsubscribe })
     return unsubscribe
   })
 })
@@ -139,6 +139,32 @@ describe("UserProfileProvider", () => {
 
     listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo", pronouns: "he/him", discordName: "bilbo" }))
     expect(profile().profile()).toEqual({ displayName: "Bilbo", pronouns: "he/him", discordName: "bilbo" })
+  })
+
+  it("offers the profile for copying only once the server has sent it, not a settled one from the cache", () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+
+    listeners.get("user-1")!.deliver(makeUserProfile({ pronouns: "he/him" }), true, false)
+    expect(profile().profile()).toEqual(makeUserProfile({ pronouns: "he/him" }))
+    expect(profile().confirmedProfile()).toBeNull()
+
+    listeners.get("user-1")!.deliver(makeUserProfile({ pronouns: "they/them" }), true, true)
+    expect(profile().confirmedProfile()).toEqual(makeUserProfile({ pronouns: "they/them" }))
+
+    // Once the server has answered, the listener's cache is up to date
+    listeners.get("user-1")!.deliver(makeUserProfile({ pronouns: "she/her" }), true, false)
+    expect(profile().confirmedProfile()).toEqual(makeUserProfile({ pronouns: "she/her" }))
+  })
+
+  it("offers no profile for copying until the next account's profile comes from the server", () => {
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+    listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo" }))
+
+    setMockUser({ uid: "user-2" })
+
+    expect(profile().confirmedProfile()).toBeNull()
   })
 
   it("offers no profile when it can't be read, rather than one with every field cleared", () => {

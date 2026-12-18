@@ -17,6 +17,7 @@ export function useCharacter(id: () => string | undefined, redirect: (to: string
   const [store, setStore] = createStore<{ data: Character | null }>({ data: null })
   const [characters, setCharacters] = createSignal<Character[]>([])
   const [isLoading, setIsLoading] = createSignal(true)
+  const [loadFailed, setLoadFailed] = createSignal(false)
 
   createEffect(() => {
     if (authLoading()) return
@@ -31,6 +32,7 @@ export function useCharacter(id: () => string | undefined, redirect: (to: string
     let isCurrent = true
     onCleanup(() => { isCurrent = false })
     setIsLoading(true)
+    setLoadFailed(false)
     sm.getCharacters()
       .then(async (allChars) => {
         if (!isCurrent) return
@@ -49,7 +51,10 @@ export function useCharacter(id: () => string | undefined, redirect: (to: string
           }
         }
       })
-      .catch((error) => console.error("Failed to load character:", error))
+      .catch((error) => {
+        console.error("Failed to load character:", error)
+        if (isCurrent) setLoadFailed(true)
+      })
       .finally(() => { if (isCurrent) setIsLoading(false) })
   })
 
@@ -68,6 +73,8 @@ export function useCharacter(id: () => string | undefined, redirect: (to: string
     characters,
     /** True until sign-in has settled and the character has loaded. */
     isLoading: () => isLoading() || authLoading(),
+    /** True once loading has finished without a character because it failed, rather than because there is none. */
+    loadFailed,
     save,
   }
 }

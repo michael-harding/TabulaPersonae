@@ -97,7 +97,8 @@ describe("deleteAccount", () => {
     ["auth/invalid-credential", "wrong-password"],
     ["auth/wrong-password", "wrong-password"],
     ["auth/too-many-requests", "too-many-attempts"],
-    ["auth/network-request-failed", "failed"],
+    ["auth/network-request-failed", "reauth-failed"],
+    ["auth/user-token-expired", "reauth-failed"],
   ])("deletes nothing when the password can't be confirmed (%s)", async (code, result) => {
     vi.mocked(reauthenticateWithPassword).mockRejectedValue(Object.assign(new Error(code), { code }))
 

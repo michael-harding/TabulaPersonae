@@ -219,6 +219,8 @@ describe("CharacterSheet loading", () => {
 
     await waitFor(() => expect(consoleError).toHaveBeenCalledWith("Failed to load character:", failure))
     await waitFor(() => expect(screen.queryByText("Loading character...")).not.toBeInTheDocument())
+    expect(screen.getByRole("alert")).toHaveTextContent("Your character could not be loaded. Check your connection and reload the page.")
+    expect(screen.getByTestId("character-load-reload")).toBeInTheDocument()
     consoleError.mockRestore()
   })
 

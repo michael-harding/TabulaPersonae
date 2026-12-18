@@ -58,6 +58,10 @@ export default function ProfileForm(props: { profile: UserProfile }) {
     event.preventDefault()
     setSaveError(null)
     if (!validation.validate()) return
+    if (changed().length === 0) {
+      toast({ title: "No changes to save" })
+      return
+    }
     // Firestore would queue the write until the connection returns, leaving the form waiting on it
     if (!navigator.onLine) {
       setSaveError("You're offline. Reconnect to save your profile.")
@@ -92,7 +96,7 @@ export default function ProfileForm(props: { profile: UserProfile }) {
               placeholder={FIELDS[field].placeholder}
               value={value(field)}
               onInput={(e) => setDrafts(field, e.currentTarget.value)}
-              {...validation.controlProps(fieldId(field), `${fieldId(field)}-hint`)}
+              {...validation.controlProps(fieldId(field), saveError() == null ? `${fieldId(field)}-hint` : `${fieldId(field)}-hint ${SAVE_ERROR_ID}`)}
             />
             <p id={`${fieldId(field)}-hint`} class="text-xs text-muted-foreground">{FIELDS[field].hint}</p>
             <FieldError validation={validation} fieldId={fieldId(field)} />
@@ -106,7 +110,7 @@ export default function ProfileForm(props: { profile: UserProfile }) {
           </p>
         )}
       </Show>
-      <Button data-test="profile-save" type="submit" disabled={saving() || changed().length === 0}>
+      <Button data-test="profile-save" type="submit" disabled={saving()}>
         {saving() ? "Saving…" : "Save Profile"}
       </Button>
     </form>

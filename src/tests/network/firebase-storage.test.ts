@@ -1195,6 +1195,16 @@ describe('subscribeToUserProfile', () => {
     expect(settled).toEqual([false, true, true])
   })
 
+  it('says whether each version came from the server, rather than this device\'s cache', () => {
+    const fromServer: boolean[] = []
+    subscribeToUserProfile(userId, (_profile, _settled, isFromServer) => fromServer.push(isFromServer))
+
+    deliverSnapshot(makeRawListenerSnap(true, { pronouns: 'he/him' }, false, true))
+    deliverSnapshot(makeRawListenerSnap(true, { pronouns: 'they/them' }, false, false))
+
+    expect(fromServer).toEqual([false, true])
+  })
+
   it('calls onError when the profile cannot be read', () => {
     const onError = vi.fn()
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})

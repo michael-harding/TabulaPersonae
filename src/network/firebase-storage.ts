@@ -432,12 +432,13 @@ export async function deleteUserDocumentsFromFirebase(userId: string): Promise<b
 /**
  * Calls back with each version of the profile, including this device's own writes before the server has
  * confirmed them. `settled` is false only while the answer may still change: a cached "no profile" can be
- * followed by the server's profile. `onError` is called if the profile can't be read at all. Returns the
+ * followed by the server's profile. `fromServer` is false for a version read from this device's cache, which
+ * may be out of date even when settled. `onError` is called if the profile can't be read at all. Returns the
  * function that stops listening.
  */
 export function subscribeToUserProfile(
   userId: string,
-  callback: (profile: UserProfile, settled: boolean) => void,
+  callback: (profile: UserProfile, settled: boolean, fromServer: boolean) => void,
   onError: () => void = () => {},
 ): () => void {
   try {
@@ -447,7 +448,11 @@ export function subscribeToUserProfile(
       // Otherwise a cached "no profile" that the server confirms brings no second snapshot, so it never settles
       { includeMetadataChanges: true },
       // An account that has never saved a profile has no document
-      (snap) => callback(parseUserProfile(snap.exists() ? snap.data() : null), snap.exists() || !snap.metadata.fromCache),
+      (snap) => callback(
+        parseUserProfile(snap.exists() ? snap.data() : null),
+        snap.exists() || !snap.metadata.fromCache,
+        !snap.metadata.fromCache,
+      ),
       (error) => {
         console.error('Failed to read user profile from Firebase:', error);
         onError();

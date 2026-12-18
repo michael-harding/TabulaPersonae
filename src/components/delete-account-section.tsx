@@ -119,6 +119,9 @@ function DeleteAccountForm(props: DeleteAccountFormProps) {
       case "too-many-attempts":
         retry("Too many failed attempts. Please try again later.")
         return
+      case "reauth-failed":
+        retry("Your password could not be checked, and nothing was deleted. Check your connection and try again.")
+        return
       case "failed":
         props.onPhaseChange("failed")
         setError("Your account could not be fully deleted, and some of your data may already be gone. Reload the page, then try again to finish.")

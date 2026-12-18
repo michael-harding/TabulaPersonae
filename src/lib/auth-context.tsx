@@ -137,7 +137,7 @@ export const AuthProvider: ParentComponent = (props) => {
     if (!saved) {
       toast({
         title: 'Display name not saved',
-        description: 'Your account was created, but your display name could not be saved. You can set it from the menu.',
+        description: 'Your account was created, but your display name could not be saved. You can set it in User Settings.',
         variant: 'destructive',
       })
     }

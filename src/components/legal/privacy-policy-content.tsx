@@ -30,8 +30,13 @@ export function PrivacyPolicyContent(props: { context: LegalContext }) {
             Firebase Authentication.
           </li>
           <li>
-            <strong>Character data:</strong> any character sheets, notes, and related content you
-            create, stored in Firebase Firestore under your account.
+            <strong>Personal information:</strong> any other information about yourself that you
+            choose to provide, stored in Firebase Firestore. Some of it may be visible to other users
+            of the App, as the App indicates where you provide it.
+          </li>
+          <li>
+            <strong>User content:</strong> the content you create or add in the App, stored in
+            Firebase Firestore. Content you share is visible to the users you share it with.
           </li>
           <li>
             <strong>Server logs:</strong> standard logs such as request timestamps and IP addresses,

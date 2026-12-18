@@ -70,15 +70,15 @@ describe("ProfileForm", () => {
     expect(input("displayName")).toHaveAttribute("autocomplete", "nickname")
   })
 
-  it("offers to save only once something has changed", () => {
-    renderForm(makeUserProfile({ displayName: "Bilbo" }))
-    expect(screen.getByTestId("profile-save")).toBeDisabled()
+  it("keeps Save Profile enabled, and says so when there is nothing to save", async () => {
+    const { saveProfile } = renderForm(makeUserProfile({ displayName: "Bilbo" }))
+    expect(screen.getByTestId("profile-save")).toBeEnabled()
 
     type("displayName", "  Bilbo ")
-    expect(screen.getByTestId("profile-save")).toBeDisabled()
+    fireEvent.click(screen.getByTestId("profile-save"))
 
-    type("pronouns", "he/him")
-    expect(screen.getByTestId("profile-save")).toBeEnabled()
+    await waitFor(() => expect(mockToast).toHaveBeenCalledExactlyOnceWith({ title: "No changes to save" }))
+    expect(saveProfile).not.toHaveBeenCalled()
   })
 
   it("saves only the fields changed, and says so", async () => {
@@ -92,7 +92,6 @@ describe("ProfileForm", () => {
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith({ title: "Profile saved" }))
     expect(input("pronouns")).toHaveValue("he/him")
     expect(input("discordName")).toHaveValue("")
-    expect(screen.getByTestId("profile-save")).toBeDisabled()
   })
 
   it("follows a change saved elsewhere to a field not being edited, keeping the one being typed in", () => {
@@ -126,6 +125,24 @@ describe("ProfileForm", () => {
     expect(await screen.findByTestId("profile-save-error")).toHaveTextContent("Your profile could not be saved. Please try again.")
     expect(input("displayName")).toHaveValue("Frodo")
     expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  it("ties a failed save to every field until the next attempt", async () => {
+    let save = async () => false
+    renderForm(makeUserProfile(), () => save())
+
+    type("displayName", "Frodo")
+    fireEvent.click(screen.getByTestId("profile-save"))
+    await screen.findByTestId("profile-save-error")
+
+    for (const field of ["displayName", "pronouns", "discordName"] as const) {
+      expect(input(field)).toHaveAccessibleDescription(expect.stringContaining("Your profile could not be saved. Please try again."))
+    }
+
+    save = async () => true
+    fireEvent.click(screen.getByTestId("profile-save"))
+    await waitFor(() => expect(screen.queryByTestId("profile-save-error")).not.toBeInTheDocument())
+    expect(input("displayName")).toHaveAccessibleDescription("The name the other players in your campaigns see.")
   })
 
   it("can't be sent again while saving", async () => {

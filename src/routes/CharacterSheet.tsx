@@ -19,6 +19,7 @@ import { useTabConfig } from "@/lib/tab-config-context"
 import { MODULE_REGISTRY } from "@/lib/module-registry"
 import { createUnsavedChangesGuard, UnsavedChangesProvider } from "@/lib/unsaved-changes-context"
 import { Tooltip } from "@/components/ui/tooltip"
+import { CharacterLoadError } from "@/components/character-load-error"
 import { CharacterPortrait } from "@/components/character-portrait"
 import { RestModal } from "@/components/rest-modal"
 import { SidebarMenu } from "@/components/sidebar-menu"
@@ -54,7 +55,7 @@ export default function CharacterSheet() {
     if (event.defaultPrevented || event.options?.state === REDIRECT) return
     if (unsavedChanges.askIfChanged(() => event.retry(true))) event.preventDefault()
   })
-  const { character, characters, isLoading, save } = useCharacter(() => params.id, redirect)
+  const { character, characters, isLoading, loadFailed, save } = useCharacter(() => params.id, redirect)
 
   useDocumentTitle(() => character()?.name)
   usePreloadMarkdownEditor()
@@ -97,7 +98,11 @@ export default function CharacterSheet() {
         </div>
       }
     >
-      <Show when={character()}>
+      <Show when={loadFailed()}>
+        <CharacterLoadError data-sem="character-sheet-route" />
+      </Show>
+      {/* After a failed load, the character still held is the last id's */}
+      <Show when={!loadFailed() && character()}>
         {(getChar) => (
           <UnsavedChangesProvider value={unsavedChanges}>
             <div data-sem="character-sheet-route" class="bg-background">

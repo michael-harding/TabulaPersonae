@@ -10,6 +10,11 @@ export interface UserProfileContextType {
    * that a profile not known yet is never mistaken for one with every field cleared.
    */
   profile: () => UserProfile | null
+  /**
+   * The profile once the server has sent it since sign-in, and null before, for copying it elsewhere: a cached
+   * copy can be out of date, and would overwrite the newer one.
+   */
+  confirmedProfile: () => UserProfile | null
   /** Null when signed out, before the profile has loaded, and for an account that has not set one. */
   displayName: () => string | null
   /**
@@ -39,18 +44,21 @@ export const UserProfileProvider: ParentComponent = (props) => {
   // null: signed out, or not loaded yet
   const [profile, setProfile] = createSignal<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = createSignal(false)
+  const [fromServer, setFromServer] = createSignal(false)
 
   // A listener rather than a read: signing up writes the profile only after the sign-in has been reported
   createEffect(() => {
     const uid = userId()
     setProfile(null)
     setProfileLoaded(false)
+    setFromServer(false)
     if (uid == null) return
     onCleanup(subscribeToUserProfile(
       uid,
-      (next, settled) => {
+      (next, settled, sentByServer) => {
         setProfile(next)
         if (settled) setProfileLoaded(true)
+        if (sentByServer) setFromServer(true)
       },
       () => setProfileLoaded(true),
     ))
@@ -66,10 +74,11 @@ export const UserProfileProvider: ParentComponent = (props) => {
   }
 
   const settledProfile = () => (profileLoaded() ? profile() : null)
+  const confirmedProfile = () => (fromServer() ? profile() : null)
 
   return (
     <UserProfileContext.Provider
-      value={{ profile: settledProfile, displayName: () => profile()?.displayName ?? null, profileLoaded, saveProfile }}
+      value={{ profile: settledProfile, confirmedProfile, displayName: () => profile()?.displayName ?? null, profileLoaded, saveProfile }}
     >
       {props.children}
     </UserProfileContext.Provider>

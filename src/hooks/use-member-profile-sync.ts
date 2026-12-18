@@ -41,23 +41,23 @@ function useMemberFieldSync<T>(options: {
 /**
  * Brings the user's name and pronouns in the campaign up to their profile, which the other members can't read. A
  * cleared display name leaves the campaign's copy, as a member always has a name there; cleared pronouns are
- * removed from it.
+ * removed from it. Only the profile the server has sent is copied: one not read yet, or read from an out-of-date
+ * cache, would undo a change made on another device.
  */
 export function useMemberProfileSync(campaign: Accessor<Campaign | null>) {
-  const { displayName, profile } = useUserProfile()
+  const { confirmedProfile } = useUserProfile()
 
   useMemberFieldSync({
     campaign,
-    wanted: () => displayName() ?? undefined,
+    wanted: () => confirmedProfile()?.displayName ?? undefined,
     stored: (c, uid) => c.members[uid].displayName,
     send: renameMember,
   })
   useMemberFieldSync<string | null>({
     campaign,
-    // Only once loaded: a profile not read yet must not clear the campaign's copy
     wanted: () => {
-      const loaded = profile()
-      return loaded == null ? undefined : loaded.pronouns
+      const confirmed = confirmedProfile()
+      return confirmed == null ? undefined : confirmed.pronouns
     },
     stored: (c, uid) => c.members[uid].pronouns || null,
     send: setMemberPronouns,

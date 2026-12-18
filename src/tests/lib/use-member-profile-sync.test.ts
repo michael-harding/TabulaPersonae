@@ -17,12 +17,17 @@ const campaignNaming = (name: string, pronouns = ""): Campaign => {
   return campaign
 }
 
-/** `initialProfile` null: the profile has not loaded. */
+/** `initialProfile` null: the server has not sent the profile yet. */
 function renderHook(initial: Campaign | null, initialName: string | null, initialProfile: UserProfile | null = makeUserProfile({ displayName: initialName })) {
   const [campaign, setCampaign] = createSignal<Campaign | null>(initial)
-  const [displayName, setDisplayName] = createSignal<string | null>(initialName)
   const [profile, setProfile] = createSignal<UserProfile | null>(initialProfile)
-  vi.mocked(useUserProfile).mockReturnValue(createMockUserProfile({ displayName, profile }))
+  const setDisplayName = (displayName: string | null) => setProfile((current) => ({ ...(current ?? makeUserProfile()), displayName }))
+  // The cached profile, which may be out of date, is offered too: the hook must not copy it
+  vi.mocked(useUserProfile).mockReturnValue(createMockUserProfile({
+    confirmedProfile: profile,
+    profile: () => makeUserProfile({ displayName: "Stale", pronouns: "stale/stale" }),
+    displayName: () => "Stale",
+  }))
   const dispose = createRoot((dispose) => {
     useMemberProfileSync(campaign)
     return dispose
@@ -60,7 +65,7 @@ describe("useMemberProfileSync: pronouns", () => {
     dispose()
   })
 
-  it("leaves the campaign's copy while the profile has not loaded", () => {
+  it("leaves the campaign's copy until the server has sent the profile", () => {
     const { dispose } = renderHook(campaignNaming("Ann", "she/her"), "Ann", null)
 
     expect(setMemberPronouns).not.toHaveBeenCalled()
@@ -114,6 +119,16 @@ describe("useMemberProfileSync: display name", () => {
     setDisplayName("Annie")
 
     expect(renameMember).toHaveBeenCalledWith("camp-1", "test-user", "Annie")
+    dispose()
+  })
+
+  it("keeps the campaign's name until the server has sent the profile", () => {
+    const { setDisplayName, dispose } = renderHook(campaignNaming("Ann"), "Annie", null)
+    expect(renameMember).not.toHaveBeenCalled()
+
+    setDisplayName("Annie")
+
+    expect(renameMember).toHaveBeenCalledExactlyOnceWith("camp-1", "test-user", "Annie")
     dispose()
   })
 

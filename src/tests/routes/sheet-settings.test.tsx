@@ -155,6 +155,17 @@ describe("SheetSettings", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Loading character...")
   })
 
+  it("says so, rather than that it is loading, when the character can't be loaded", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+    mockStorageManager.getCharacters.mockRejectedValue(new Error("storage unavailable"))
+    render(() => <SheetSettings />)
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your character could not be loaded. Check your connection and reload the page.")
+    expect(screen.queryByText("Loading character...")).not.toBeInTheDocument()
+    expect(screen.getByTestId("character-load-reload")).toBeInTheDocument()
+    consoleError.mockRestore()
+  })
+
   it("has no accessibility violations", async () => {
     const { container } = await renderAndLoad()
     expect((await axe(container)).violations).toHaveLength(0)

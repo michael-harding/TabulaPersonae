@@ -7,7 +7,11 @@ import { deleteOwnCampaign, leaveCampaign } from './campaign-membership'
 import type { Campaign } from './campaign-types'
 import { clearLocalUserData } from './local-user-data'
 
-export type DeleteAccountResult = 'deleted' | 'wrong-password' | 'too-many-attempts' | 'failed'
+/**
+ * 'reauth-failed': the password couldn't be checked, for a reason other than being wrong, such as a lost
+ * connection. Nothing has been deleted then. 'failed': deleting failed part way.
+ */
+export type DeleteAccountResult = 'deleted' | 'wrong-password' | 'too-many-attempts' | 'reauth-failed' | 'failed'
 
 // Newer projects answer a wrong password with auth/invalid-credential, so that it can't reveal which emails have accounts
 const WRONG_PASSWORD_CODES = new Set(['auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'])
@@ -22,7 +26,7 @@ function reauthenticationFailure(error: unknown): DeleteAccountResult {
   const code = typeof error === 'object' && error != null && 'code' in error && typeof error.code === 'string' ? error.code : ''
   if (WRONG_PASSWORD_CODES.has(code)) return 'wrong-password'
   if (code === 'auth/too-many-requests') return 'too-many-attempts'
-  return 'failed'
+  return 'reauth-failed'
 }
 
 /**
