@@ -91,10 +91,21 @@ export default function Home() {
         <SidebarMenu characters={characters()} onImport={handleImport} class={MENU_BUTTON_FLOATING} />
 
         <div class="max-w-4xl mx-auto">
-          <div class="text-center py-12">
-            <AppLogo data-test="home-logo" size={64} class="mx-auto mb-6" />
-            <h1 class="text-4xl font-bold mb-4 text-foreground">TabulaPersonae</h1>
-            <p class="text-xl text-muted-foreground mb-8">Create and manage your characters and campaigns</p>
+          <div class="text-center pb-12">
+            {/* The banner's ropes run off the top of the drawing, so it hangs from the page's top edge. From 1600px
+                it is fixed in the gutter between the menu button (56px from the left) and the 896px column:
+                left = (56px + (50% - 448px)) / 2 - 128px. */}
+            <div class="-mt-4 mb-8 flex flex-col items-center gap-4 md:flex-row md:justify-center md:gap-8 md:px-12 min-[1600px]:mt-0 min-[1600px]:block min-[1600px]:pt-12">
+              <AppLogo
+                data-test="home-logo"
+                size={256}
+                class="max-w-[calc(100%-6rem)] shrink-0 md:max-w-none min-[1600px]:fixed min-[1600px]:left-[calc(25%-324px)] min-[1600px]:top-0"
+              />
+              <div class="md:text-left min-[1600px]:text-center">
+                <h1 class="text-4xl font-bold mb-4 text-foreground">TabulaPersonae</h1>
+                <p class="text-xl text-muted-foreground">Create and manage your characters and campaigns</p>
+              </div>
+            </div>
 
             <div class="space-y-12">
             <CampaignsSection />
