@@ -1,7 +1,6 @@
 import { createSignal, createEffect, createMemo, For, Show } from "solid-js"
 import { useNavigate, A } from "@solidjs/router"
 import Plus from "lucide-solid/icons/plus"
-import Scroll from "lucide-solid/icons/scroll"
 import Sword from "lucide-solid/icons/sword"
 import Trash2 from "lucide-solid/icons/trash-2"
 
@@ -16,6 +15,7 @@ import { notifyIfFailed, saveImportedCharacters } from "@/lib/save-feedback"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
+import { AppLogo } from "@/components/app-logo"
 import { CampaignsSection } from "@/components/campaign/campaigns-section"
 import { CharacterPortrait } from "@/components/character-portrait"
 import { SidebarMenu } from "@/components/sidebar-menu"
@@ -81,7 +81,7 @@ export default function Home() {
       fallback={
         <div data-sem="home-route" class="flex flex-1 items-center justify-center bg-background">
           <div class="text-center">
-            <Scroll class="h-12 w-12 mx-auto mb-4 text-primary animate-pulse" aria-hidden="true" />
+            <AppLogo data-test="home-loading-logo" size={48} class="mx-auto mb-4 animate-pulse" />
             <p class="text-muted-foreground">Loading your characters...</p>
           </div>
         </div>
@@ -92,7 +92,7 @@ export default function Home() {
 
         <div class="max-w-4xl mx-auto">
           <div class="text-center py-12">
-            <Scroll class="h-16 w-16 mx-auto mb-6 text-primary" aria-hidden="true" />
+            <AppLogo data-test="home-logo" size={64} class="mx-auto mb-6" />
             <h1 class="text-4xl font-bold mb-4 text-foreground">TabulaPersonae</h1>
             <p class="text-xl text-muted-foreground mb-8">Create and manage your characters and campaigns</p>
 
