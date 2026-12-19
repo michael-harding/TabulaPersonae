@@ -33,7 +33,7 @@ export default function CharacterSheet() {
   const params = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { tabConfig } = useTabConfig()
+  const { tabConfig, tabConfigLoaded } = useTabConfig()
   const [_activeTab, _setActiveTab] = createSignal('')
   const activeTab = createMemo(() => {
     const tabs = tabConfig().tabs
@@ -89,7 +89,7 @@ export default function CharacterSheet() {
 
   return (
     <Show
-      when={!isLoading()}
+      when={!isLoading() && tabConfigLoaded()}
       fallback={<LoadingScreen data-sem="character-sheet-route" message="Loading character..." />}
     >
       <Show when={loadFailed()}>

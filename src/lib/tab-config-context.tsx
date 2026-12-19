@@ -9,6 +9,8 @@ import { toast } from '@/hooks/use-toast'
 
 interface TabConfigContextType {
   tabConfig: () => UserTabConfig
+  /** False until the config for the current sign-in state has been read; until then tabConfig is the default. */
+  tabConfigLoaded: () => boolean
   saveTabConfig: (config: UserTabConfig) => Promise<void>
 }
 
@@ -31,12 +33,14 @@ function parseLocalConfig(raw: string): UserTabConfig {
 export const TabConfigProvider: ParentComponent = (props) => {
   const { user } = useAuth()
   const [tabConfig, setTabConfig] = createSignal<UserTabConfig>(DEFAULT_TAB_CONFIG)
+  const [tabConfigLoaded, setTabConfigLoaded] = createSignal(false)
 
   createEffect(() => {
     const u = user()
     let cancelled = false
     onCleanup(() => { cancelled = true })
-    ;(async () => {
+    setTabConfigLoaded(false)
+    void (async () => {
       if (u) {
         const localRaw = localStorage.getItem(LOCAL_TAB_CONFIG_KEY)
         if (localRaw) {
@@ -70,7 +74,9 @@ export const TabConfigProvider: ParentComponent = (props) => {
         const stored = localStorage.getItem(LOCAL_TAB_CONFIG_KEY)
         setTabConfig(stored ? parseLocalConfig(stored) : DEFAULT_TAB_CONFIG)
       }
-    })()
+    })().then(() => {
+      if (!cancelled) setTabConfigLoaded(true)
+    })
   })
 
   const saveTabConfig = async (config: UserTabConfig) => {
@@ -91,7 +97,7 @@ export const TabConfigProvider: ParentComponent = (props) => {
   }
 
   return (
-    <TabConfigContext.Provider value={{ tabConfig, saveTabConfig }}>
+    <TabConfigContext.Provider value={{ tabConfig, tabConfigLoaded, saveTabConfig }}>
       {props.children}
     </TabConfigContext.Provider>
   )

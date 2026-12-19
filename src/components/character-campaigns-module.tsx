@@ -1,4 +1,4 @@
-import { createMemo, createResource, For, Show, type JSX } from "solid-js"
+import { createMemo, createResource, For, Show, Suspense, type JSX } from "solid-js"
 import MapIcon from "lucide-solid/icons/map"
 
 import { useLinkedCharacterRefresh } from "@/hooks/use-linked-character-refresh"
@@ -109,21 +109,24 @@ export function PublicCharacterCampaignsModule(props: { character: Character }) 
 
   return (
     <CampaignsCard>
-      <Show when={campaigns()}>
-        {(list) => (
-          <Show when={list().length > 0} fallback={<p class="text-sm text-muted-foreground">Not in any shared campaigns.</p>}>
-            <For each={list()}>
-              {(campaign) => (
-                <CampaignTabLinks
-                  campaign={campaign}
-                  tabs={publicCampaignTabs(campaign.tabConfig)}
-                  href={(tabId) => publicCampaignPath(campaign.id, tabId)}
-                />
-              )}
-            </For>
-          </Show>
-        )}
-      </Show>
+      {/* Its own boundary, so that reading the campaigns doesn't put the whole sheet back to loading */}
+      <Suspense>
+        <Show when={campaigns()}>
+          {(list) => (
+            <Show when={list().length > 0} fallback={<p class="text-sm text-muted-foreground">Not in any shared campaigns.</p>}>
+              <For each={list()}>
+                {(campaign) => (
+                  <CampaignTabLinks
+                    campaign={campaign}
+                    tabs={publicCampaignTabs(campaign.tabConfig)}
+                    href={(tabId) => publicCampaignPath(campaign.id, tabId)}
+                  />
+                )}
+              </For>
+            </Show>
+          )}
+        </Show>
+      </Suspense>
     </CampaignsCard>
   )
 }

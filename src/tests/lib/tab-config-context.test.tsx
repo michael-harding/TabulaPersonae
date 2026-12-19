@@ -86,6 +86,12 @@ describe("TabConfigProvider — anonymous user", () => {
     })
   })
 
+  it("is loaded once the device's config has been read", async () => {
+    let ctx!: ReturnType<typeof useTabConfig>
+    renderProvider((c) => { ctx = c })
+    await waitFor(() => expect(ctx.tabConfigLoaded()).toBe(true))
+  })
+
   it("loads config from localStorage when present", async () => {
     localStorage.setItem(TAB_CONFIG_KEY, JSON.stringify(customConfig))
     let ctx!: ReturnType<typeof useTabConfig>
@@ -130,6 +136,19 @@ describe("TabConfigProvider — authenticated user", () => {
       expect(ctx.tabConfig().tabs).toHaveLength(1)
       expect(ctx.tabConfig().tabs[0].label).toBe("Custom")
     })
+  })
+
+  it("is not loaded until the account's config has been read", async () => {
+    let answer!: (config: UserTabConfig | null) => void
+    mockGetTabConfig.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    let ctx!: ReturnType<typeof useTabConfig>
+    renderProvider((c) => { ctx = c })
+    await Promise.resolve()
+    expect(ctx.tabConfigLoaded()).toBe(false)
+
+    answer(customConfig)
+    await waitFor(() => expect(ctx.tabConfigLoaded()).toBe(true))
+    expect(ctx.tabConfig().tabs[0].label).toBe("Custom")
   })
 
   it("calls saveTabConfigToFirebase on saveTabConfig", async () => {

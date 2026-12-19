@@ -12,6 +12,8 @@ import { axe } from "vitest-axe"
 
 import UserSettings from "@/routes/UserSettings"
 import { useAuth } from "@/lib/auth-context"
+import { useTabConfig } from "@/lib/tab-config-context"
+import { DEFAULT_TAB_CONFIG } from "@/lib/tab-config-types"
 import { useUserProfile } from "@/lib/user-profile-context"
 
 import { createMockAuth, createTestUser } from "../mocks/auth"
@@ -74,12 +76,27 @@ describe("UserSettings", () => {
     expect(document.title).toBe("User Settings | TabulaPersonae")
   })
 
-  it("says it is loading until the profile has", () => {
+  it("shows the loading screen until the profile has loaded", () => {
     mockUseUserProfile.mockReturnValue(createMockUserProfile({ profile: () => null, profileLoaded: () => false }))
     render(() => <UserSettings />)
 
-    expect(screen.getByTestId("profile-loading")).toHaveTextContent("Loading your profile…")
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your settings...")
     expect(screen.queryByLabelText("Display Name")).not.toBeInTheDocument()
+  })
+
+  it("shows the loading screen until the account's tabs have loaded", () => {
+    vi.mocked(useTabConfig).mockReturnValueOnce({ tabConfig: () => DEFAULT_TAB_CONFIG, tabConfigLoaded: () => false, saveTabConfig: vi.fn() })
+    render(() => <UserSettings />)
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your settings...")
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument()
+  })
+
+  it("shows the loading screen while the sign-in state is unknown", () => {
+    mockUseAuth.mockReturnValue(createMockAuth({ loading: () => true }))
+    render(() => <UserSettings />)
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your settings...")
   })
 
   it("says so when the profile couldn't be read, rather than offering empty fields to save over it", () => {

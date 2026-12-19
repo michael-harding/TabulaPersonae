@@ -64,6 +64,7 @@ beforeEach(() => {
   // Restore default config before each test (vi.clearAllMocks resets mock state)
   mockUseTabConfig.mockReturnValue({
     tabConfig: () => DEFAULT_TAB_CONFIG,
+    tabConfigLoaded: () => true,
     saveTabConfig: vi.fn().mockResolvedValue(undefined),
   })
 })
@@ -87,6 +88,7 @@ describe("CharacterSheet tab settings integration", () => {
   it("renders only the tabs returned by tabConfig()", async () => {
     mockUseTabConfig.mockReturnValue({
       tabConfig: () => ({ tabs: [{ id: "custom-1", label: "My Custom Tab", modules: [] }] }),
+      tabConfigLoaded: () => true,
       saveTabConfig: vi.fn(),
     })
     render(() => <CharacterSheet />)
@@ -95,9 +97,19 @@ describe("CharacterSheet tab settings integration", () => {
     expect(screen.queryByRole("tab", { name: /combat/i })).not.toBeInTheDocument()
   })
 
+  it("shows the loading screen, not the default tabs, until the account's tabs have loaded", async () => {
+    mockUseTabConfig.mockReturnValue({ tabConfig: () => DEFAULT_TAB_CONFIG, tabConfigLoaded: () => false, saveTabConfig: vi.fn() })
+    render(() => <CharacterSheet />)
+    await waitFor(() => expect(mockStorageManager.getCharacters).toHaveBeenCalled())
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading character...")
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument()
+  })
+
   it("renders an empty tab panel without crashing when a tab has no modules", async () => {
     mockUseTabConfig.mockReturnValue({
       tabConfig: () => ({ tabs: [{ id: "empty-tab", label: "Empty", modules: [] }] }),
+      tabConfigLoaded: () => true,
       saveTabConfig: vi.fn(),
     })
     render(() => <CharacterSheet />)

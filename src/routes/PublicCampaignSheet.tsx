@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createResource, For, on, Show } from "solid-js"
+import { createEffect, createMemo, createResource, For, on, Show, Suspense } from "solid-js"
 import { A, useLocation, useParams, useSearchParams } from "@solidjs/router"
 import Lock from "lucide-solid/icons/lock"
 import MapIcon from "lucide-solid/icons/map"
@@ -108,10 +108,10 @@ export default function PublicCampaignSheet() {
   useNoIndex()
 
   return (
-    <Show when={!campaign.loading} fallback={<LoadingScreen data-sem="public-campaign-sheet-route" message="Loading campaign..." />}>
+    <Suspense fallback={<LoadingScreen data-sem="public-campaign-sheet-route" message="Loading campaign..." />}>
       <Show when={campaign()} fallback={<Notice title="Campaign not found or not shared publicly." />}>
         {(loaded) => <PublicCampaign campaign={loaded()} />}
       </Show>
-    </Show>
+    </Suspense>
   )
 }

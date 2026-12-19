@@ -88,6 +88,7 @@ vi.mock("@/lib/tab-config-context", async () => {
   return {
     useTabConfig: vi.fn(() => ({
       tabConfig: () => DEFAULT_TAB_CONFIG,
+      tabConfigLoaded: () => true,
       saveTabConfig: vi.fn().mockResolvedValue(undefined),
     })),
     TabConfigProvider: (props: ParentProps) => <>{props.children}</>,

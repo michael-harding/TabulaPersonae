@@ -1,4 +1,4 @@
-import { createResource, createSignal, Show } from "solid-js"
+import { createResource, createSignal, Show, Suspense } from "solid-js"
 import QRCode from "qrcode"
 
 import { cn, HOVER_ACCENT, TOUCH_TARGET } from "@/lib/utils"
@@ -53,16 +53,19 @@ export function ShareLink(props: ShareLinkProps) {
       <Show when={qrDataUrl.error}>
         <p role="alert" class="text-xs text-destructive-text">Failed to generate QR code.</p>
       </Show>
-      <Show when={qrDataUrl()}>
-        <img
-          data-test={`${props["data-test"]}-qr`}
-          src={qrDataUrl()!}
-          alt={props.qrAlt}
-          width={160}
-          height={160}
-          class="rounded-md border"
-        />
-      </Show>
+      {/* Its own boundary, so that making the code doesn't put the whole page back to loading */}
+      <Suspense>
+        <Show when={qrDataUrl()}>
+          <img
+            data-test={`${props["data-test"]}-qr`}
+            src={qrDataUrl()!}
+            alt={props.qrAlt}
+            width={160}
+            height={160}
+            class="rounded-md border"
+          />
+        </Show>
+      </Suspense>
     </div>
   )
 }

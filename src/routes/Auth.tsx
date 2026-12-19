@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "@kobalte/core/dialog"
 
 import { useAuth } from "@/lib/auth-context"
 import { AppLogo } from "@/components/app-logo"
+import { LoadingScreen } from "@/components/loading-screen"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -314,7 +315,7 @@ export default function Auth() {
   }
 
   return (
-    <Show when={!loading()}>
+    <Show when={!loading()} fallback={<LoadingScreen data-sem="auth-route" message="Loading..." />}>
       <ConsentModal open={consentOpen()} onAgree={handleAgree} onDecline={handleDecline} />
       <div data-sem="auth-route" class="flex flex-1 flex-col items-center bg-background px-4 pb-4">
         <PageHeader
