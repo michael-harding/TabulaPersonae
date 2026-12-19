@@ -16,12 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The sidebar menu has a Settings group with Sheet Settings, Campaign Settings and User Settings. The display name is no longer edited in the menu's account header, the Toggle Theme button and the Tab Settings link are gone, and its export always exports all characters
 - **Privacy Policy** (effective December 18, 2026) — separates the personal information you provide from the content you create, and says you can delete your account from within the App, which permanently deletes both
+- On the Home page, a campaign card's Hide and Delete buttons and a character card's Delete button show a border on hover, and their tap area no longer reaches past them onto the card
 
 ### Fixed
 - A character that fails to load shows an error with a Reload button on its sheet and Sheet Settings page, instead of "Loading character..." that never ends
 - Deleting an account tells you nothing was deleted when your password couldn't be checked, for example after losing the connection, rather than treating it as a wrong password
 - A profile change made on another device is no longer undone in your campaigns by this device's out-of-date copy
-- The field of a sheet's share link and a campaign's invite and public links can be tapped just above or below it too, making it a full-size touch target
+- Full-size touch targets for the field of a sheet's share link and a campaign's invite and public links, the initiative tracker's Saved names toggle, and checkboxes with a short label, such as an NPC's Ally
 
 ## [v1.21.0] - 2026-12-15
 
