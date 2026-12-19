@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A character that fails to load shows an error with a Reload button on its sheet and Sheet Settings page, instead of "Loading character..." that never ends
 - Deleting an account tells you nothing was deleted when your password couldn't be checked, for example after losing the connection, rather than treating it as a wrong password
 - A profile change made on another device is no longer undone in your campaigns by this device's out-of-date copy
+- The field of a sheet's share link and a campaign's invite and public links can be tapped just above or below it too, making it a full-size touch target
 
 ## [v1.21.0] - 2026-12-15
 

@@ -18,19 +18,24 @@ interface ShareLinkProps {
 export function ShareLink(props: ShareLinkProps) {
   const [qrDataUrl] = createResource(() => props.url, (url) => QRCode.toDataURL(url, { width: 160, margin: 1 }))
   const [copied, setCopied] = createSignal(false)
+  let input: HTMLInputElement | undefined
 
   return (
     <div data-sem="share-link" class="space-y-3">
       <div class="flex items-center gap-2">
-        <input
-          type="text"
-          data-test={`${props["data-test"]}-input`}
-          readOnly
-          value={props.url}
-          aria-label={props.label}
-          class="min-w-0 flex-1 h-9 rounded-md border border-input bg-background px-3 text-xs text-muted-foreground select-all"
-          onClick={(e) => e.currentTarget.select()}
-        />
+        {/* The label's padding makes the 36px field a 44px touch target (ACCESSIBILITY.md §13), and its
+            negative margin keeps the row's height. An input can't take the ::after that TOUCH_TARGET uses. */}
+        <label data-test={`${props["data-test"]}-field`} class="-my-1 flex min-w-0 flex-1 py-1" onClick={() => input?.select()}>
+          <input
+            ref={input}
+            type="text"
+            data-test={`${props["data-test"]}-input`}
+            readOnly
+            value={props.url}
+            aria-label={props.label}
+            class="min-w-0 flex-1 h-9 rounded-md border border-input bg-background px-3 text-xs text-muted-foreground select-all"
+          />
+        </label>
         <button
           type="button"
           data-test={`${props["data-test"]}-copy-button`}
