@@ -55,6 +55,12 @@ export async function openSheet(page: Page, id: string, tab?: string): Promise<v
   if (tab != null) await page.getByRole("tab", { name: tab }).click()
 }
 
+/** Opens a character's Sheet Settings page once it has loaded. */
+export async function openSheetSettings(page: Page, id: string): Promise<void> {
+  await page.goto(`/character/${id}/settings`)
+  await expect(page.getByRole("heading", { level: 1, name: "Sheet Settings" })).toBeVisible()
+}
+
 /** Reloads the page and waits for it to load, optionally returning to a tab of the sheet. */
 export async function reload(page: Page, tab?: string): Promise<void> {
   await page.reload()

@@ -20,7 +20,7 @@ const TABS = [
 
 /** A card with nothing filled in. Every card also has the userId of the member who added it. */
 export const blankCharacter = {
-  characterId: null, characterName: "", className: "", subclass: "", level: null,
+  characterId: null, playerName: "", characterName: "", pronouns: "", species: "", className: "", subclass: "", level: null,
   background: "", backstoryUrl: "", characterSheetUrl: "", portraitUrl: "", characterIsPublic: false,
 }
 
@@ -80,7 +80,7 @@ export async function seedFullCampaign(
       linked: {
         ...blankCharacter, id: "linked", order: 0, userId: user.uid, characterId: character.id,
         // The character's own values, so opening the campaign has nothing to bring up to date
-        characterName: character.name, className: character.class, subclass: character.subclass ?? "", level: character.level,
+        characterName: character.name, pronouns: character.pronouns ?? "", species: character.race, className: character.class, subclass: character.subclass ?? "", level: character.level,
         background: character.background, portraitUrl: images.portraitUrl, characterIsPublic: true,
       },
       manual: {

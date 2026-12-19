@@ -1,8 +1,10 @@
 import { type Page } from "@playwright/test"
 
+import { CAMPAIGN_POPUPS } from "../popup-cases"
 import { publicCharacter, testCharacter } from "../visual/fixtures"
+import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
 import { createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
-import { confirmClick, openSheet, seedGuest } from "./helpers"
+import { confirmClick, openSheet, openSheetSettings, seedGuest } from "./helpers"
 import { finishAnimations, test, expect } from "./test"
 
 // ACCESSIBILITY.md §13: every interactive element needs a 44×44px touch target, and neighbouring
@@ -10,7 +12,10 @@ import { finishAnimations, test, expect } from "./test"
 // hit-testing with elementFromPoint. Both kinds of violation fail:
 //   "stolen"     — a point inside an element's own visible box resolves to a *different*
 //                  interactive element: a neighbour's extended hit area sits on top of it, so a
-//                  click on what the user sees lands on something else.
+//                  click on what the user sees lands on something else. A point on the own box of
+//                  a control laid wholly inside the element, such as a card's action button over
+//                  the card's link, isn't stolen: the control is an overlay, and is what the user
+//                  sees there. A point on such a control's extended hit area still is.
 //   "undersized" — a point on the 44px-diameter circle centred on the element doesn't resolve to
 //                  it. A circle (as WCAG 2.5.8 measures targets) rather than a square, because
 //                  browsers don't hit-test the clipped corners of rounded controls — a 44×44
@@ -81,13 +86,21 @@ async function auditTouchTargets(page: Page, within?: string): Promise<Violation
       const cx = t.left + t.width / 2
       const cy = t.top + t.height / 2
 
+      const overlaid = (hit: Element, x: number, y: number) => {
+        const h = hit.getBoundingClientRect()
+        const onOwnBox = x >= h.left && x <= h.right && y >= h.top && y <= h.bottom
+        return onOwnBox && h.left >= r.left && h.right <= r.right && h.top >= r.top && h.bottom <= r.bottom
+      }
+
       const probe = (x: number, y: number, kind: Violation["kind"]) => {
         const hit = owner(document.elementFromPoint(x, y))
         if (hit == null) {
           if (kind === "undersized") report({ kind, element: name })
           return
         }
-        if (!related(hit, control)) report({ kind, element: name, other: describe(hit) })
+        if (related(hit, control)) return
+        if (kind === "stolen" && overlaid(hit, x, y)) return
+        report({ kind, element: name, other: describe(hit) })
       }
 
       // 1. Every point of the target's own box (5×5 grid, inset 1px).
@@ -227,7 +240,7 @@ test.describe("Touch targets", () => {
     expectAccessibleTouchTargets([...withCharacters, ...await auditTouchTargets(page)])
   })
 
-  // With the open character's settings in it
+  // With the open character's Sheet Settings link in it
   test("@mobile sidebar menu, open", async ({ page }) => {
     await openSheet(page, testCharacter.id)
     await page.locator('[data-test="sidebar-menu-trigger"]').click()
@@ -309,6 +322,26 @@ test.describe("Touch targets, signed out", () => {
     }
   })
 
+  // Signed in and shared, so that the share link and its copy button are shown too
+  test("@mobile sheet settings page", async ({ page }, testInfo) => {
+    const user = await createUser(testInfo)
+    const character = withUniqueId(testCharacter)
+    await seedCharacter(user.uid, { ...character, isPublic: true })
+    await signIn(page, user)
+    await openSheetSettings(page, character.id)
+    await expect(page.locator('[data-test="share-url-input"]')).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
+  // Signed in, so that the profile form is shown with the theme choice
+  test("@mobile user settings page", async ({ page }, testInfo) => {
+    const user = await createUser(testInfo)
+    await signIn(page, user)
+    await page.goto("/settings/user")
+    await expect(page.locator('[data-test="profile-displayName-input"]')).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
   test("@mobile a signed-in character sheet's header", async ({ page }, testInfo) => {
     const user = await createUser(testInfo)
     const character = withUniqueId(testCharacter)
@@ -317,4 +350,67 @@ test.describe("Touch targets, signed out", () => {
     await openSheet(page, character.id)
     expectAccessibleTouchTargets(await auditTouchTargets(page))
   })
+})
+
+// Signed in to an account on the emulators, as only members can see a campaign
+test.describe("Touch targets, campaigns", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    if (!testInfo.project.use.isMobile) await page.setViewportSize({ width: 1280, height: 900 })
+  })
+
+  // openCampaign waits only for the header: each tab's seeded content is what the audit needs to see
+  const TAB_CONTENT: Record<string, string> = {
+    campaign: '[data-test="npcs-card-gundren"]',
+    players: '[data-test="campaign-invite-url-input"]',
+    "session-notes": '[data-test="session-notes-view-s1"]',
+    inventory: '[data-test="add-equipment-button"]',
+  }
+
+  for (const tab of CAMPAIGN_TABS) {
+    test(`@mobile campaign ${tab} tab`, async ({ page }, testInfo) => {
+      await openCampaign(page, await seedFullCampaign(page, testInfo), tab)
+      await expect(page.locator(TAB_CONTENT[tab])).toBeVisible()
+      expectAccessibleTouchTargets(await auditTouchTargets(page))
+    })
+  }
+
+  test("@mobile campaign setting in edit mode", async ({ page }, testInfo) => {
+    await openCampaign(page, await seedFullCampaign(page, testInfo), "campaign")
+    await page.locator('[data-test="campaign-setting-module-edit"]').click()
+    await expect(page.locator('[data-test="campaign-setting-input"]')).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
+  // With the Markdown editor's toolbar
+  test("@mobile session notes in edit mode", async ({ page }, testInfo) => {
+    await openCampaign(page, await seedFullCampaign(page, testInfo), "session-notes")
+    await page.locator('[data-test="session-mode-toggle-s1"]').click()
+    await expect(page.locator('[data-test="session-body-input-s1"]')).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
+  // Shared, so that the public link and its copy button are shown too
+  test("@mobile campaign settings page", async ({ page }, testInfo) => {
+    const id = await seedFullCampaign(page, testInfo)
+    await page.goto(`/campaign/${id}/settings`)
+    await page.locator('[data-test="campaign-sharing-section"]').locator("label", { hasText: "On" }).click()
+    await expect(page.locator('[data-test="campaign-share-url-input"]')).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
+  test("@mobile character list with a campaign", async ({ page }, testInfo) => {
+    const id = await seedFullCampaign(page, testInfo)
+    await expect(page.locator(`[data-test="campaign-card-${id}"]`)).toBeVisible()
+    expectAccessibleTouchTargets(await auditTouchTargets(page))
+  })
+
+  for (const popup of CAMPAIGN_POPUPS) {
+    test(`@mobile ${popup.name}`, async ({ page }, testInfo) => {
+      const id = await seedFullCampaign(page, testInfo)
+      if (popup.tab != null) await openCampaign(page, id, popup.tab)
+      await expect(await popup.open(page)).toBeVisible()
+      const within = popup.name === "campaign-initiative-names" ? "[role=listbox]" : "[role=dialog]"
+      expectAccessibleTouchTargets(await auditTouchTargets(page, within))
+    })
+  }
 })

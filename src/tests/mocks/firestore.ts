@@ -1,4 +1,5 @@
-import type { DocumentReference, DocumentSnapshot, QuerySnapshot } from "firebase/firestore"
+import { vi, type Mock } from "vitest"
+import type { DocumentReference, DocumentSnapshot, QuerySnapshot, WriteBatch } from "firebase/firestore"
 
 interface FakeDoc {
   id: string
@@ -11,7 +12,7 @@ interface FakeDoc {
 // one through an assertion, so that assertion is made exactly once, here, and every test goes
 // through the builders below. Each fake implements exactly the members
 // `src/network/firebase-storage.ts` reads.
-function asFirestoreObject<T extends DocumentSnapshot | QuerySnapshot | DocumentReference>(fake: object): T {
+function asFirestoreObject<T extends DocumentSnapshot | QuerySnapshot | DocumentReference | WriteBatch>(fake: object): T {
   return fake as unknown as T
 }
 
@@ -26,6 +27,7 @@ export function makeDocSnap(exists: boolean, data?: object): DocumentSnapshot {
 
 export function makeQuerySnapshot(docs: FakeDoc[]): QuerySnapshot {
   const fake = {
+    docs: docs.map((item) => ({ ...item, ref: { id: item.id } })),
     forEach: (cb: (doc: FakeDoc) => void) => docs.forEach(cb),
   }
   return asFirestoreObject<QuerySnapshot>(fake)
@@ -60,4 +62,10 @@ export function makeRawListenerSnap(exists: boolean, data: object, hasPendingWri
 /** The reference `addDoc` resolves with, carrying the id Firestore generated for the new document. */
 export function makeDocRef(id: string): DocumentReference {
   return asFirestoreObject<DocumentReference>({ id })
+}
+
+/** A write batch that records what it was given to delete, and resolves its commit unless the test says otherwise. */
+export function makeWriteBatch(): { batch: WriteBatch; delete: Mock; commit: Mock } {
+  const fake = { delete: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) }
+  return { batch: asFirestoreObject<WriteBatch>(fake), ...fake }
 }

@@ -1,13 +1,17 @@
 import { axe } from "vitest-axe"
 
-import { SharingSection, SheetSettingsSection } from "@/components/sheet-settings"
+import { SheetSettingsSections } from "@/components/sheet-settings"
 import { useAuth } from "@/lib/auth-context"
+import { exportCharacter } from "@/lib/character-export"
 import { createDefaultCharacter, type Character } from "@/lib/character-types"
 import { SHEET_BACKGROUND_PRESETS } from "@/lib/sheet-background"
 import { SHEET_COLOR_PRESETS } from "@/lib/sheet-color"
 
 import { cleanup, render, screen, fireEvent } from "../test-utils"
 import { createMockAuth, createTestUser } from "../mocks/auth"
+
+// What the file holds is character-export.test.ts's to check
+vi.mock("@/lib/character-export", () => ({ exportCharacter: vi.fn() }))
 
 vi.mock("@/lib/auth-context", () => ({
   useAuth: vi.fn(),
@@ -18,14 +22,8 @@ const signedIn = () => createMockAuth({ user: () => createTestUser() })
 // Characters kept only on this device: skip-auth, without an account
 const localOnly = () => createMockAuth({ skipAuth: () => true })
 
-// Both sections, as the sidebar menu shows them
 function SheetSettings(props: { character: Character; onUpdate: (c: Character) => void }) {
-  return (
-    <>
-      <SheetSettingsSection character={props.character} onUpdate={props.onUpdate} />
-      <SharingSection character={props.character} onUpdate={props.onUpdate} />
-    </>
-  )
+  return <SheetSettingsSections character={props.character} onUpdate={props.onUpdate} />
 }
 
 const baseCharacter = createDefaultCharacter()
@@ -35,8 +33,9 @@ const charWithCustomColor = { ...baseCharacter, sheetColor: "#123456" }
 const charPublic = { ...baseCharacter, id: "char-abc", isPublic: true }
 const charPrivate = { ...baseCharacter, id: "char-abc", isPublic: false }
 
-describe("Sheet settings sections", () => {
+describe("SheetSettingsSections", () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     mockUseAuth.mockReturnValue(signedIn())
   })
 
@@ -285,9 +284,10 @@ describe("Sheet settings sections", () => {
       mockUseAuth.mockReturnValue(localOnly())
     })
 
-    it("does not offer public sharing", () => {
+    it("does not offer public sharing, and says it needs an account", () => {
       render(() => <SheetSettings character={charPrivate} onUpdate={vi.fn()} />)
-      expect(screen.queryByText("Sheet Sharing")).not.toBeInTheDocument()
+      expect(screen.getByRole("region", { name: "Public Sharing" })).toContainElement(screen.getByTestId("sheet-sharing-signed-out"))
+      expect(screen.getByTestId("sheet-sharing-signed-out")).toHaveTextContent("Sign in to share your sheet publicly.")
       expect(screen.queryByText("Share publicly")).not.toBeInTheDocument()
       expect(screen.queryByRole("checkbox", { name: /off on/i })).not.toBeInTheDocument()
     })
@@ -312,21 +312,35 @@ describe("Sheet settings sections", () => {
     })
   })
 
-  describe("headings", () => {
-    it("names each section by its heading", () => {
-      render(() => <SheetSettings character={baseCharacter} onUpdate={vi.fn()} />)
-      expect(screen.getByRole("region", { name: "Sheet Settings" })).toBeInTheDocument()
-      expect(screen.getByRole("region", { name: "Sheet Sharing" })).toBeInTheDocument()
+  describe("export", () => {
+    it("exports the character, named on the button", () => {
+      render(() => <SheetSettings character={{ ...baseCharacter, name: "Gandalf" }} onUpdate={vi.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Export Gandalf" }))
+      expect(vi.mocked(exportCharacter)).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: "Gandalf" }))
     })
 
-    it("leaves out the sharing section, heading and all, without a signed-in user", () => {
+    it("names an unnamed character's button generically", () => {
+      render(() => <SheetSettings character={{ ...baseCharacter, name: "" }} onUpdate={vi.fn()} />)
+      expect(screen.getByRole("button", { name: "Export Character" })).toBeInTheDocument()
+    })
+
+    it("is offered to a guest too", () => {
       mockUseAuth.mockReturnValue(localOnly())
-      const { container } = render(() => <SharingSection character={charPublic} onUpdate={vi.fn()} />)
-      expect(container).toBeEmptyDOMElement()
+      render(() => <SheetSettings character={baseCharacter} onUpdate={vi.fn()} />)
+      expect(screen.getByRole("region", { name: "Export" })).toContainElement(screen.getByTestId("export-character-button"))
     })
   })
 
-  // The sidebar is narrower than the seven swatches in a row
+  describe("headings", () => {
+    it("names each section by its heading", () => {
+      render(() => <SheetSettings character={baseCharacter} onUpdate={vi.fn()} />)
+      expect(screen.getByRole("region", { name: "Edition" })).toContainElement(screen.getByRole("checkbox", { name: /2014 2024/i }))
+      expect(screen.getByRole("region", { name: "Colors" })).toContainElement(screen.getByTestId("sheet-color-swatches"))
+      expect(screen.getByRole("region", { name: "Public Sharing" })).toContainElement(screen.getByRole("checkbox", { name: /off on/i }))
+    })
+  })
+
+  // A phone's screen is narrower than the seven swatches in a row
   it("lets the colour swatches wrap onto more lines", () => {
     render(() => <SheetSettings character={baseCharacter} onUpdate={vi.fn()} />)
     expect(screen.getByTestId("sheet-color-swatches")).toHaveClass("flex-wrap")

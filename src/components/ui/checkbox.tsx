@@ -35,7 +35,8 @@ export function Checkbox(props: CheckboxProps) {
   const label = () => (
     <CheckboxPrimitive.Label
       data-test={local.labelTestId}
-      class={cn("inline-flex min-h-11 items-center", local.labelClass ?? "text-xs text-muted-foreground cursor-pointer select-none")}
+      // TOUCH_TARGET widens a label shorter than 44px, such as "Ally", to a full touch target
+      class={cn(TOUCH_TARGET, "inline-flex min-h-11 items-center", local.labelClass ?? "text-xs text-muted-foreground cursor-pointer select-none")}
     >
       {local.label}
     </CheckboxPrimitive.Label>

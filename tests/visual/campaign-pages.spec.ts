@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test"
 
 import { CAMPAIGN_TABS, inviteToken, openCampaign, seedCampaign } from "../e2e/campaign-fixtures"
-import { createUser, signIn } from "../e2e/emulator"
+import { createUser, seedDoc, signIn } from "../e2e/emulator"
 import { EMULATOR_BASE_URL, seedMember, settle, test } from "./campaign-helpers"
 
 // Campaign pages, as a signed-in member sees them, against the emulators. Pages are waited for by their content:
@@ -43,6 +43,16 @@ test.describe("Campaign pages", () => {
     await expect(page.locator('[data-test="campaign-tabs-section"]')).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot("campaign-settings.png", { fullPage: true })
+  })
+
+  test("user settings", async ({ page }, testInfo) => {
+    const user = await createUser(testInfo)
+    await seedDoc(`userProfiles/${user.uid}`, { displayName: "Ann", pronouns: "she/her", discordName: "ann.adventurer" })
+    await signIn(page, user)
+    await page.goto("/settings/user")
+    await expect(page.locator('[data-test="profile-displayName-input"]')).toHaveValue("Ann")
+    await settle(page)
+    await expect(page).toHaveScreenshot("user-settings.png", { fullPage: true })
   })
 
   test("join card, for a user who isn't a member", async ({ page }, testInfo) => {

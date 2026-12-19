@@ -87,6 +87,8 @@ export interface PlayerContact {
 
 export interface CampaignMember {
   displayName: string
+  /** Copied from the member's profile, as their name is; empty when they have given none. */
+  pronouns: string
   // null: the join has not reached the server yet, so it has no server time
   joinedAt: number | null
   /** Only the member can change their own. */
@@ -149,6 +151,7 @@ export interface CampaignCharacter extends Ordered {
 /** A player without an account, typed in by any member so that the others have their details. */
 export interface CampaignPlayer extends Ordered {
   name: string
+  pronouns: string
   contacts: PlayerContact[]
 }
 
@@ -210,7 +213,7 @@ export function createDefaultCampaign(ownerId: string, displayName: string): Cam
     id: crypto.randomUUID(),
     ownerId,
     memberIds: [ownerId],
-    members: { [ownerId]: { displayName, joinedAt: null, contacts: [] } },
+    members: { [ownerId]: { displayName, pronouns: '', joinedAt: null, contacts: [] } },
     invite: createInvite(),
     isPublic: false,
     name: 'New Campaign',
@@ -258,7 +261,7 @@ export function createCampaignCharacter(
 }
 
 export function createCampaignPlayer(order: number, fields: Partial<Omit<CampaignPlayer, 'id' | 'order'>> = {}): CampaignPlayer {
-  return { id: crypto.randomUUID(), order, name: '', contacts: [], ...fields }
+  return { id: crypto.randomUUID(), order, name: '', pronouns: '', contacts: [], ...fields }
 }
 
 /** A new token, its time set by the server when saved. */
@@ -439,7 +442,7 @@ function parseContacts(value: unknown): PlayerContact[] {
 }
 
 function parseCampaignPlayer(id: string, raw: Raw): CampaignPlayer {
-  return { id, order: numberOrNull(raw.order) ?? 0, name: text(raw.name), contacts: parseContacts(raw.contacts) }
+  return { id, order: numberOrNull(raw.order) ?? 0, name: text(raw.name), pronouns: text(raw.pronouns), contacts: parseContacts(raw.contacts) }
 }
 
 function parseInitiativeEntry(id: string, raw: Raw): InitiativeEntry {
@@ -504,6 +507,7 @@ export function parseCampaign(id: string, data: unknown): Campaign | null {
     memberIds: stringList(raw.memberIds),
     members: parseMap(raw.members, (_id, member) => ({
       displayName: text(member.displayName),
+      pronouns: text(member.pronouns),
       joinedAt: millis(member.joinedAt),
       contacts: parseContacts(member.contacts),
     })),

@@ -5,6 +5,7 @@ import {
   doc,
   getDocs,
   getDocsFromCache,
+  getDocsFromServer,
   getDoc,
   getDocFromCache,
   addDoc,
@@ -19,7 +20,9 @@ import {
   where,
   orderBy,
   Timestamp,
-  waitForPendingWrites
+  waitForPendingWrites,
+  writeBatch,
+  type DocumentReference
 } from 'firebase/firestore';
 
 import { parseCampaignOpenedTimes, parseHiddenCampaignIds } from '@/lib/campaign-types';
@@ -260,6 +263,33 @@ export async function deleteCharacterFromFirebase(id: string): Promise<boolean> 
   }
 }
 
+/** Firestore refuses a batch of more writes than this. */
+const BATCH_LIMIT = 500;
+
+async function deleteInBatches(refs: DocumentReference[]): Promise<void> {
+  for (let start = 0; start < refs.length; start += BATCH_LIMIT) {
+    const batch = writeBatch(getDb());
+    refs.slice(start, start + BATCH_LIMIT).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+}
+
+/**
+ * Every character of the account, listed by the server so that none is missed because the cache lacks it, and
+ * without an order, which would leave out any without `updatedAt`. A failure part way leaves the rest, which
+ * calling it again deletes. Resolves whether all were deleted.
+ */
+export async function deleteAllCharactersFromFirebase(userId: string): Promise<boolean> {
+  try {
+    const snap = await getDocsFromServer(query(collection(getDb(), CHARACTERS_COLLECTION), where('userId', '==', userId)));
+    await deleteInBatches(snap.docs.map((character) => character.ref));
+    return true;
+  } catch (error) {
+    console.error('Failed to delete all characters from Firebase:', userId, error);
+    return false;
+  }
+}
+
 const USER_SETTINGS_COLLECTION = 'userSettings';
 
 export async function saveTabConfigToFirebase(config: UserTabConfig, userId: string): Promise<boolean> {
@@ -372,10 +402,11 @@ export async function forgetCampaignOpened(campaignId: string, userId: string): 
 
 const USER_PROFILES_COLLECTION = 'userProfiles';
 
-export async function saveUserProfileToFirebase(profile: UserProfile, userId: string): Promise<boolean> {
+/** Writes only the fields given, leaving the others as they are. A null field is removed. */
+export async function saveUserProfileToFirebase(changes: Partial<UserProfile>, userId: string): Promise<boolean> {
   try {
     const profileRef = doc(getDb(), USER_PROFILES_COLLECTION, userId);
-    const data = { displayName: profile.displayName ?? deleteField() };
+    const data = Object.fromEntries(Object.entries(changes).map(([key, value]) => [key, value ?? deleteField()]));
     await setDoc(profileRef, data, { merge: true });
     return true;
   } catch (error) {
@@ -384,15 +415,30 @@ export async function saveUserProfileToFirebase(profile: UserProfile, userId: st
   }
 }
 
+/** The account's profile and settings, together. Resolves whether they were deleted. */
+export async function deleteUserDocumentsFromFirebase(userId: string): Promise<boolean> {
+  try {
+    const batch = writeBatch(getDb());
+    batch.delete(doc(getDb(), USER_PROFILES_COLLECTION, userId));
+    batch.delete(doc(getDb(), USER_SETTINGS_COLLECTION, userId));
+    await batch.commit();
+    return true;
+  } catch (error) {
+    console.error('Failed to delete user profile and settings from Firebase:', userId, error);
+    return false;
+  }
+}
+
 /**
  * Calls back with each version of the profile, including this device's own writes before the server has
  * confirmed them. `settled` is false only while the answer may still change: a cached "no profile" can be
- * followed by the server's profile. `onError` is called if the profile can't be read at all. Returns the
+ * followed by the server's profile. `fromServer` is false for a version read from this device's cache, which
+ * may be out of date even when settled. `onError` is called if the profile can't be read at all. Returns the
  * function that stops listening.
  */
 export function subscribeToUserProfile(
   userId: string,
-  callback: (profile: UserProfile, settled: boolean) => void,
+  callback: (profile: UserProfile, settled: boolean, fromServer: boolean) => void,
   onError: () => void = () => {},
 ): () => void {
   try {
@@ -402,7 +448,11 @@ export function subscribeToUserProfile(
       // Otherwise a cached "no profile" that the server confirms brings no second snapshot, so it never settles
       { includeMetadataChanges: true },
       // An account that has never saved a profile has no document
-      (snap) => callback(parseUserProfile(snap.exists() ? snap.data() : null), snap.exists() || !snap.metadata.fromCache),
+      (snap) => callback(
+        parseUserProfile(snap.exists() ? snap.data() : null),
+        snap.exists() || !snap.metadata.fromCache,
+        !snap.metadata.fromCache,
+      ),
       (error) => {
         console.error('Failed to read user profile from Firebase:', error);
         onError();

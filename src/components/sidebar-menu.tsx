@@ -1,14 +1,12 @@
 import { createSignal, createUniqueId, For, Match, Show, Switch, type JSX } from "solid-js"
-import { Dynamic } from "solid-js/web"
 import { A } from "@solidjs/router"
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open"
 import Settings from "lucide-solid/icons/settings"
+import Settings2 from "lucide-solid/icons/settings-2"
 import Users from "lucide-solid/icons/users"
 import Upload from "lucide-solid/icons/upload"
 import Download from "lucide-solid/icons/download"
-import Moon from "lucide-solid/icons/moon"
-import Sun from "lucide-solid/icons/sun"
-import Monitor from "lucide-solid/icons/monitor"
+import UserCog from "lucide-solid/icons/user-cog"
 import LogOut from "lucide-solid/icons/log-out"
 import LogIn from "lucide-solid/icons/log-in"
 import MapIcon from "lucide-solid/icons/map"
@@ -21,9 +19,7 @@ import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalT
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger, DRAWER_TOGGLE } from "@/components/ui/drawer"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Collapsible, CollapsibleChevron, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { SharingSection, SheetSettingsSection, SIDEBAR_HEADING } from "@/components/sheet-settings"
 import { SidebarAccount } from "@/components/sidebar-account"
-import { theme, setTheme } from "@/lib/theme"
 import { useAuth } from "@/lib/auth-context"
 import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { hasUnsyncedChanges } from "@/network/firebase-storage"
@@ -31,7 +27,8 @@ import { hasLocalDataAwaitingUpload } from "@/lib/local-user-data"
 import { useRecentCampaigns } from "@/hooks/use-recent-campaigns"
 import { useToast } from "@/hooks/use-toast"
 import { parsePdfCharacterSheet, mergeWithDefault } from "@/lib/pdf-parser"
-import { reconcileImportedCharacter, reconcileImportedCharacters, freshenCalculatedFields } from "@/lib/character-import-reconciliation"
+import { reconcileImportedCharacter, reconcileImportedCharacters } from "@/lib/character-import-reconciliation"
+import { exportAllCharacters } from "@/lib/character-export"
 import { migrateCharacter, migrateCharacters } from "@/lib/character-migrations"
 import { distinguishImportedNames } from "@/lib/character-names"
 import type { Character } from "@/lib/character-types"
@@ -44,6 +41,7 @@ const ROW =
 const CURRENT_PAGE =
   "aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent-foreground aria-[current=page]:shadow-[inset_3px_0_0_var(--primary)]"
 const GROUP = "flex flex-col gap-0.5 border-t p-2"
+const SIDEBAR_HEADING = "flex items-center gap-2 text-sm font-semibold"
 
 const RECENT_CHARACTERS_SHOWN = 5
 const RECENT_CAMPAIGNS_SHOWN = 3
@@ -94,13 +92,8 @@ interface SidebarMenuProps {
    * character list: importing from another page would seem to change that page.
    */
   onImport?: (characters: Character[]) => Promise<boolean>
+  /** The character whose sheet or Sheet Settings page is open. */
   currentCharacter?: Character
-  onUpdateCharacter?: (character: Character) => void
-  /**
-   * For the character sheet, whose background can decide light or dark itself, leaving the toggle without
-   * effect.
-   */
-  hideThemeToggle?: boolean
   /** On a campaign's pages, for the link to its settings. */
   campaignId?: string
   class?: string
@@ -148,37 +141,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
   }
   let fileInputRef!: HTMLInputElement
   let pdfInputRef!: HTMLInputElement
-
-  const dateStr = () => new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
-
-  const makeDownload = (content: string, filename: string) => {
-    const dataBlob = new Blob([content], { type: "application/json" })
-    const url = URL.createObjectURL(dataBlob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = filename
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
-  }
-
-  const handleExport = () => {
-    try {
-      if (props.currentCharacter) {
-        const char = freshenCalculatedFields(props.currentCharacter)
-        makeDownload(JSON.stringify(char, null, 2), `${char.name || "character"}-${dateStr()}.json`)
-        toast({ title: "Export Successful", description: `Exported ${char.name || "character"} successfully!` })
-      } else {
-        const chars = props.characters.map(freshenCalculatedFields)
-        makeDownload(JSON.stringify(chars, null, 2), `all-characters-${dateStr()}.json`)
-        toast({ title: "Export Successful", description: `Exported ${chars.length} characters successfully!` })
-      }
-    } catch (error) {
-      toast({ title: "Export Failed", description: "Failed to export", variant: "destructive" })
-      console.error("Export error:", error)
-    }
-  }
 
   // The dialog doesn't wait for the save: offline, it stays pending until the server answers (see
   // notifyIfFailed)
@@ -260,14 +222,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
       })
   }
 
-  const themeIcon = () => {
-    switch (theme()) {
-      case "dark": return Moon
-      case "light": return Sun
-      default: return Monitor
-    }
-  }
-
   const signOutNow = async () => {
     try {
       await logout()
@@ -304,20 +258,26 @@ export function SidebarMenu(props: SidebarMenuProps) {
     window.location.reload()
   }
 
-  const recentHeadingId = createUniqueId()
-  const recentCharacters = () => {
-    const recent = props.characters.slice(0, RECENT_CHARACTERS_SHOWN)
+  // `characters` was loaded with the page, so its copy of the open character misses any change made since
+  const withCurrent = (characters: Character[]) => {
     const current = props.currentCharacter
-    if (current == null) return recent
-    if (!recent.some((c) => c.id === current.id)) return [current, ...recent]
-    // `characters` was loaded with the sheet, so its copy misses a name changed since
-    return recent.map((c) => (c.id === current.id ? current : c))
+    if (current == null) return characters
+    return characters.map((c) => (c.id === current.id ? current : c))
+  }
+  // A character created offline may be missing from `characters` altogether
+  const allCharacters = () => {
+    const current = props.currentCharacter
+    const all = withCurrent(props.characters)
+    return current != null && !all.some((c) => c.id === current.id) ? [current, ...all] : all
   }
 
-  const exportLabel = () =>
-    props.currentCharacter
-      ? `Export ${props.currentCharacter.name || "Character"}`
-      : "Export All Characters"
+  const recentHeadingId = createUniqueId()
+  const recentCharacters = () => {
+    const recent = withCurrent(props.characters.slice(0, RECENT_CHARACTERS_SHOWN))
+    const current = props.currentCharacter
+    if (current != null && !recent.some((c) => c.id === current.id)) return [current, ...recent]
+    return recent
+  }
 
   return (
     <>
@@ -342,18 +302,6 @@ export function SidebarMenu(props: SidebarMenuProps) {
               <Users aria-hidden="true" />
               Characters/Campaigns
             </SidebarLink>
-            <SidebarLink href="/settings/tabs" data-test="sidebar-tab-settings-link" onFollow={() => setIsOpen(false)}>
-              <Settings aria-hidden="true" />
-              Tab Settings
-            </SidebarLink>
-            <Show when={props.campaignId}>
-              {(campaignId) => (
-                <SidebarLink href={`/campaign/${campaignId()}/settings`} data-test="sidebar-campaign-settings-link" onFollow={() => setIsOpen(false)}>
-                  <Settings aria-hidden="true" />
-                  Campaign Settings
-                </SidebarLink>
-              )}
-            </Show>
           </nav>
 
           <RecentCampaigns onFollow={() => setIsOpen(false)} />
@@ -379,6 +327,29 @@ export function SidebarMenu(props: SidebarMenuProps) {
             </nav>
           </Show>
 
+          <nav aria-label="Settings" class={GROUP}>
+            <Show when={props.currentCharacter}>
+              {(character) => (
+                <SidebarLink href={`/character/${character().id}/settings`} data-test="sidebar-sheet-settings-link" onFollow={() => setIsOpen(false)}>
+                  <Settings2 aria-hidden="true" />
+                  Sheet Settings
+                </SidebarLink>
+              )}
+            </Show>
+            <Show when={props.campaignId}>
+              {(campaignId) => (
+                <SidebarLink href={`/campaign/${campaignId()}/settings`} data-test="sidebar-campaign-settings-link" onFollow={() => setIsOpen(false)}>
+                  <Settings aria-hidden="true" />
+                  Campaign Settings
+                </SidebarLink>
+              )}
+            </Show>
+            <SidebarLink href="/settings/user" data-test="sidebar-user-settings-link" onFollow={() => setIsOpen(false)}>
+              <UserCog aria-hidden="true" />
+              User Settings
+            </SidebarLink>
+          </nav>
+
           <div class={GROUP}>
             <Show when={props.onImport}>
               <button type="button" class={ROW} onClick={() => closeThen(() => setIsImportOpen(true))}>
@@ -386,22 +357,11 @@ export function SidebarMenu(props: SidebarMenuProps) {
                 Import Character
               </button>
             </Show>
-            <button type="button" class={ROW} onClick={() => { setIsOpen(false); handleExport() }}>
+            <button type="button" class={ROW} onClick={() => { setIsOpen(false); exportAllCharacters(allCharacters()) }}>
               <Download aria-hidden="true" />
-              <span class="truncate">{exportLabel()}</span>
+              Export All Characters
             </button>
-            <Show when={!props.hideThemeToggle}>
-              <button type="button" class={ROW} onClick={() => setTheme(theme() === "dark" ? "light" : "dark")}>
-                <Dynamic component={themeIcon()} aria-hidden="true" data-test={`theme-icon-${theme()}`} />
-                Toggle Theme
-              </button>
-            </Show>
           </div>
-
-          <Show when={props.currentCharacter && props.onUpdateCharacter}>
-            <SheetSettingsSection character={props.currentCharacter!} onUpdate={(c) => props.onUpdateCharacter!(c)} />
-            <SharingSection character={props.currentCharacter!} onUpdate={(c) => props.onUpdateCharacter!(c)} />
-          </Show>
 
           <div class={cn(GROUP, "mt-auto")}>
             {user() ? (

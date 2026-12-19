@@ -306,15 +306,15 @@ export const OVERLAYS: OverlayCase[] = [
     // A toast dismisses itself after 5s; the screenshot is taken well within it.
     name: "toast", open: async (page) => {
       await byTest(page, "sidebar-menu-trigger").click()
-      await byTest(page, "sidebar-menu").getByRole("button", { name: `Export ${testCharacter.name}` }).click()
+      await byTest(page, "sidebar-menu").getByRole("button", { name: "Export All Characters" }).click()
       return page.locator('[data-test^="toast-"]')
     },
   },
 ]
 
 /**
- * A modal or popup of a campaign, opened by a member signed in to the account (see seedFullCampaign in
- * tests/e2e/campaign-fixtures.ts), against the emulators.
+ * A modal or popup only an account sees: of a campaign, or of the account itself. Opened by a member signed in to
+ * the account (see seedFullCampaign in tests/e2e/campaign-fixtures.ts), against the emulators.
  */
 export interface CampaignPopupCase {
   name: string
@@ -373,6 +373,21 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     },
   },
   {
+    name: "campaign-player-add", tab: "players", open: async (page) => {
+      await click(page, "players-add")
+      await expect(byTest(page, "campaign-player-pronouns-input")).toBeVisible()
+      return dialog(page)
+    },
+  },
+  {
+    // A member's own entry: their name and pronouns come from their profile, so the form has contacts alone
+    name: "campaign-member-contacts", tab: "players", open: async (page) => {
+      await page.locator('[data-test^="campaign-member-edit-"]').click()
+      await expect(byTest(page, "campaign-player-profile-hint")).toBeVisible()
+      return dialog(page)
+    },
+  },
+  {
     name: "campaign-initiative-names", tab: "players", coveredBy: "combobox-list", open: async (page) => {
       await click(page, "initiative-new-name")
       return page.getByRole("listbox")
@@ -382,6 +397,16 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     name: "campaign-party-item-add", tab: "inventory", open: async (page) => {
       await click(page, "add-equipment-button")
       return dialog(page)
+    },
+  },
+  {
+    // From User Settings. The member owns the campaign, so the warning names it as deleted for every player.
+    name: "account-delete", open: async (page) => {
+      await page.goto("/settings/user")
+      await click(page, "delete-account-open")
+      const shown = byTest(page, "delete-account-dialog")
+      await expect(shown.locator('[data-test="delete-account-owned-campaigns"]')).toBeVisible()
+      return shown
     },
   },
 ]

@@ -1,5 +1,5 @@
 > **Document Authority**: This document is the authoritative accessibility standard for this repository. It supplements `CONSTITUTION.md` §9; where the two conflict, `CONSTITUTION.md` rules.
-> **Last updated:** 2026-11-12
+> **Last updated:** 2026-12-15
 
 ---
 
@@ -140,6 +140,7 @@ This document governs all accessibility requirements for this repository. It exp
 - Appropriate `autocomplete` attribute values must be used on personal data fields (name, email, address, telephone, etc.).
 - When a form is submitted with validation errors, an error summary must appear at the top of the form, announced via `role="alert"`, and receive focus.
 - Forms must meet the required-field and error rules above through the shared form validation components, not per-form code: `useFormValidation` (`src/hooks/use-form-validation.ts`) for the checks and their state, and `RequiredLegend`, `FormErrorSummary` and `FieldError` (`src/components/ui/form-validation.tsx`) with a `required` `Label` for the UI. The submit button stays enabled; a failed submit shows the errors rather than doing nothing.
+- Exception: the Delete Account modal (`src/components/delete-account-section.tsx`) keeps its submit button disabled until DELETE is typed, because deleting an account cannot be undone. A visible hint beside the field, linked to the button with `aria-describedby`, says what turns the button on. Its password field still uses the shared validation. (Decided 2026-12-15.)
 
 ---
 
@@ -160,6 +161,7 @@ This document governs all accessibility requirements for this repository. It exp
 - All interactive elements must have a minimum touch target size of **44×44 CSS pixels**.
 - When the visual size of an element is smaller than 44×44px, the touch target must be extended via `padding` or a CSS pseudo-element without altering the visual design.
 - Adjacent touch targets must have sufficient spacing so that activating one element does not inadvertently activate a neighbor.
+- A control laid wholly on top of a larger one, such as a card's action buttons over the link that fills the card, is an overlay, not a neighbour: its own box may cover the larger control. Its extended hit area beyond that box must not. (Decided 2026-12-18.)
 - Exempt: tooltip-only triggers (`data-sem="tooltip-trigger"`) that reveal context for a value shown beside them, such as a calculated stat's source or a read-only tracker's state. They are context, not controls, and take no pointer cursor. A real control placed inside a tooltip is not exempt. (Decided 2026-10-11.)
 - `tests/e2e/touch-targets.spec.ts` enforces this section in every e2e project, phone-sized included: an undersized target or one whose hit area covers a neighbour fails the test.
 

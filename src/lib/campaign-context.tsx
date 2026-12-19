@@ -2,7 +2,7 @@ import { createContext, createEffect, createMemo, createSignal, onCleanup, untra
 import { createStore, reconcile } from "solid-js/store"
 
 import { useInviteRenewal } from "@/hooks/use-invite-renewal"
-import { useMemberNameSync } from "@/hooks/use-member-name-sync"
+import { useMemberProfileSync } from "@/hooks/use-member-profile-sync"
 import { useOnline } from "@/hooks/use-online"
 import { usePublicCopySync } from "@/hooks/use-public-copy-sync"
 import { useAuth } from "@/lib/auth-context"
@@ -104,7 +104,7 @@ export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
   })
 
   useInviteRenewal(campaign)
-  useMemberNameSync(campaign)
+  useMemberProfileSync(campaign)
   usePublicCopySync(campaign)
 
   const isOwner = () => {

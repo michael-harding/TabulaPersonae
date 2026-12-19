@@ -9,6 +9,7 @@ import {
   getDoc,
   getDocFromCache,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   query,
   runTransaction,
@@ -18,6 +19,7 @@ import {
   where,
   writeBatch,
   type FirestoreError,
+  type QuerySnapshot,
 } from 'firebase/firestore'
 
 import {
@@ -180,21 +182,25 @@ function listenToCampaign(id: string, callback: (snapshot: CampaignSnapshot) => 
   }
 }
 
+// No orderBy: with array-contains it would need a composite index, so callers sort instead
+const myCampaignsQuery = (userId: string) =>
+  query(collection(getDb(), CAMPAIGNS_COLLECTION), where('memberIds', 'array-contains', userId))
+
+function parseCampaigns(snap: QuerySnapshot): Campaign[] {
+  const campaigns: Campaign[] = []
+  snap.forEach((item) => {
+    const campaign = parseCampaign(item.id, item.data())
+    if (campaign != null) campaigns.push(campaign)
+  })
+  return campaigns
+}
+
 /** The campaigns the user is a member of, in no particular order. */
 export function subscribeToMyCampaigns(userId: string, callback: (campaigns: Campaign[]) => void): () => void {
   try {
-    // No orderBy: with array-contains it would need a composite index, so callers sort instead
-    const myCampaigns = query(collection(getDb(), CAMPAIGNS_COLLECTION), where('memberIds', 'array-contains', userId))
     return onSnapshot(
-      myCampaigns,
-      (snap) => {
-        const campaigns: Campaign[] = []
-        snap.forEach((item) => {
-          const campaign = parseCampaign(item.id, item.data())
-          if (campaign != null) campaigns.push(campaign)
-        })
-        callback(campaigns)
-      },
+      myCampaignsQuery(userId),
+      (snap) => callback(parseCampaigns(snap)),
       (error) => console.error('Failed to list campaigns:', error),
     )
   } catch (error) {
@@ -206,16 +212,23 @@ export function subscribeToMyCampaigns(userId: string, callback: (campaigns: Cam
 /** The campaigns the user is a member of, read once. Empty if they couldn't be read. */
 export async function getMyCampaigns(userId: string): Promise<Campaign[]> {
   try {
-    const snap = await getDocs(query(collection(getDb(), CAMPAIGNS_COLLECTION), where('memberIds', 'array-contains', userId)))
-    const campaigns: Campaign[] = []
-    snap.forEach((item) => {
-      const campaign = parseCampaign(item.id, item.data())
-      if (campaign != null) campaigns.push(campaign)
-    })
-    return campaigns
+    return parseCampaigns(await getDocs(myCampaignsQuery(userId)))
   } catch (error) {
     console.error('Failed to list campaigns:', error)
     return []
+  }
+}
+
+/**
+ * The campaigns the user is a member of, from the server alone, so that none is missed because the cache lacks it.
+ * Null if they couldn't be read, which an empty list can't be told apart from.
+ */
+export async function getMyCampaignsFromServer(userId: string): Promise<Campaign[] | null> {
+  try {
+    return parseCampaigns(await getDocsFromServer(myCampaignsQuery(userId)))
+  } catch (error) {
+    console.error('Failed to list campaigns from the server:', error)
+    return null
   }
 }
 
@@ -411,6 +424,16 @@ export async function removeMember(id: string, userId: string): Promise<boolean>
 export async function renameMember(id: string, userId: string, displayName: string): Promise<boolean> {
   // The public copy has no members
   return updateCampaign(id, [{ path: ['members', userId, 'displayName'], value: displayName }], { isPublic: false })
+}
+
+/**
+ * Only a member's own pronouns, copied from their profile: the rules refuse a change to anyone else's. Null removes
+ * them.
+ */
+export async function setMemberPronouns(id: string, userId: string, pronouns: string | null): Promise<boolean> {
+  const path = ['members', userId, 'pronouns']
+  // The public copy has no members
+  return updateCampaign(id, [pronouns == null ? { path, remove: true } : { path, value: pronouns }], { isPublic: false })
 }
 
 /** Firestore refuses a batch of more writes than this. */

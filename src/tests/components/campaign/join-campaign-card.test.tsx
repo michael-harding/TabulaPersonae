@@ -79,7 +79,7 @@ describe("JoinCampaignCard", () => {
 
       await waitFor(() => expect(resubscribe).toHaveBeenCalledOnce())
       expect(joinCampaign).toHaveBeenCalledWith("camp-1", "test-user", "Bo", "token-1")
-      expect(mockProfile.saveDisplayName).toHaveBeenCalledWith("Bo")
+      expect(mockProfile.saveProfile).toHaveBeenCalledWith({ displayName: "Bo" })
     })
 
     it("keeps the field, filled in, when the account's name arrives late", () => {

@@ -129,10 +129,10 @@ export default function Home() {
                         <ConfirmButton
                           data-test={`delete-character-button-${character.id}`}
                           variant="ghost"
-                          size="sm"
+                          size="icon"
                           verb="Delete"
                           subject={character.name || "character"}
-                          class="absolute top-2 right-2 z-10"
+                          class="absolute top-2 right-2 z-10 border border-transparent hover:border-input"
                           onClick={(e) => e.stopPropagation()}
                           onConfirm={() => handleDeleteCharacter(character.id)}
                         >

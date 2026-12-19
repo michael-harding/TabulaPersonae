@@ -170,13 +170,14 @@ function CampaignCard(props: CampaignCardProps) {
 
   return (
     <Card data-sem="campaign-card" data-test={`campaign-card-${props.campaign.id}`} class="group relative flex overflow-hidden text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
-      {/* gap-2 keeps the buttons' 44px hit areas, which are wider than the buttons, from overlapping */}
+      {/* 44×44 buttons, whose hit areas don't reach past them onto the card's link (ACCESSIBILITY.md §13) */}
       <div class="absolute top-2 right-2 z-10 flex gap-2">
         <Button
           ref={props.visibilityToggleRef}
           data-test={`campaign-visibility-button-${props.campaign.id}`}
           variant="ghost"
-          size="sm"
+          size="icon"
+          class="border border-transparent hover:border-input"
           aria-label={`${props.hidden ? "Show" : "Hide"} ${subject()}`}
           onClick={() => props.onHiddenChange(!props.hidden)}
         >
@@ -188,7 +189,8 @@ function CampaignCard(props: CampaignCardProps) {
           <ConfirmButton
             data-test={`delete-campaign-button-${props.campaign.id}`}
             variant="ghost"
-            size="sm"
+            size="icon"
+            class="border border-transparent hover:border-input"
             verb="Delete"
             subject={subject()}
             disabled={!online()}
@@ -216,7 +218,7 @@ function CampaignCard(props: CampaignCardProps) {
             }
           />
         </div>
-        <div class={cn("min-w-0 flex-1 space-y-1 p-4", isOwner() ? "pr-24" : "pr-12")}>
+        <div class={cn("min-w-0 flex-1 space-y-1 p-4", isOwner() ? "pr-28" : "pr-14")}>
           <h3 class="truncate text-lg font-semibold text-primary group-hover/link:text-accent-foreground">{props.campaign.name || "Unnamed Campaign"}</h3>
           <p class="text-sm text-muted-foreground group-hover/link:text-accent-foreground">
             {playerCount() === 1 ? "1 player" : `${playerCount()} players`} · {isOwner() ? "Owner" : "Player"}

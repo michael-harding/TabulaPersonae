@@ -11,6 +11,7 @@ import {
   PLAYER_NAME_MAX_LENGTH,
   type PlayerContact,
 } from "@/lib/campaign-types"
+import { PRONOUNS_MAX_LENGTH } from "@/lib/user-profile-types"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Combobox } from "@/components/ui/combobox"
@@ -23,9 +24,11 @@ import { Tooltip } from "@/components/ui/tooltip"
 export const CONTACT_LABEL_SUGGESTIONS = ["Discord", "Email", "Phone"]
 
 const NAME_FIELD_ID = "campaign-player-name"
+const PRONOUNS_FIELD_ID = "campaign-player-pronouns"
 
 export interface PlayerFields {
   name: string
+  pronouns: string
   contacts: PlayerContact[]
 }
 
@@ -51,7 +54,10 @@ function contactIssues(row: ContactRow, index: number): (ValidationIssue | undef
 
 interface PlayerFormProps {
   initial: PlayerFields
-  /** A member's name is their display name, so only a player without an account has one to type in. */
+  /**
+   * A member's name and pronouns come from their profile, so only a player without an account has them to type
+   * in.
+   */
   withName: boolean
   onSave: (fields: PlayerFields) => void
   onCancel: () => void
@@ -60,11 +66,13 @@ interface PlayerFormProps {
 function PlayerForm(props: PlayerFormProps) {
   const [form, setForm] = createStore({
     name: props.initial.name,
+    pronouns: props.initial.pronouns,
     contacts: props.initial.contacts.map((contact): ContactRow => ({ ...contact, key: crypto.randomUUID() })),
   })
   const validation = useFormValidation(() => [
     props.withName && requiredText(NAME_FIELD_ID, "Name", form.name),
     props.withName && tooLong(NAME_FIELD_ID, "Name", form.name, PLAYER_NAME_MAX_LENGTH),
+    props.withName && tooLong(PRONOUNS_FIELD_ID, "Pronouns", form.pronouns, PRONOUNS_MAX_LENGTH),
     ...form.contacts.flatMap(contactIssues),
   ])
   const full = () => form.contacts.length >= PLAYER_MAX_CONTACTS
@@ -76,6 +84,7 @@ function PlayerForm(props: PlayerFormProps) {
     if (!validation.validate()) return
     props.onSave({
       name: form.name.trim(),
+      pronouns: form.pronouns.trim(),
       contacts: form.contacts.filter((row) => !blank(row)).map((row) => ({ label: row.label.trim(), value: row.value.trim() })),
     })
   }
@@ -96,6 +105,23 @@ function PlayerForm(props: PlayerFormProps) {
           />
           <FieldError validation={validation} fieldId={NAME_FIELD_ID} />
         </div>
+        <div class="space-y-1">
+          <Label for={PRONOUNS_FIELD_ID}>Pronouns</Label>
+          <Input
+            id={PRONOUNS_FIELD_ID}
+            data-test="campaign-player-pronouns-input"
+            placeholder="e.g. she/her"
+            value={form.pronouns}
+            onInput={(e) => setForm("pronouns", e.currentTarget.value)}
+            {...validation.controlProps(PRONOUNS_FIELD_ID)}
+          />
+          <FieldError validation={validation} fieldId={PRONOUNS_FIELD_ID} />
+        </div>
+      </Show>
+      <Show when={!props.withName}>
+        <p data-test="campaign-player-profile-hint" class="text-sm text-muted-foreground">
+          Your name and pronouns come from your User Settings.
+        </p>
       </Show>
       <fieldset class="space-y-2">
         <legend class="text-sm font-medium">Contacts</legend>

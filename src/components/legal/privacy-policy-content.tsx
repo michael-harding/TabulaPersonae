@@ -6,7 +6,7 @@ import { LegalSection, type LegalContext } from "./legal-section"
 export function PrivacyPolicyContent(props: { context: LegalContext }) {
   return (
     <>
-      <p class="text-muted-foreground">Effective date: December 11, 2026</p>
+      <p class="text-muted-foreground">Effective date: December 18, 2026</p>
 
       <p>
         This Privacy Policy explains how Michael Harding ("I", "me"), operating TabulaPersonae ("the
@@ -30,8 +30,13 @@ export function PrivacyPolicyContent(props: { context: LegalContext }) {
             Firebase Authentication.
           </li>
           <li>
-            <strong>Character data:</strong> any character sheets, notes, and related content you
-            create, stored in Firebase Firestore under your account.
+            <strong>Personal information:</strong> any other information about yourself that you
+            choose to provide, stored in Firebase Firestore. Some of it may be visible to other users
+            of the App, as the App indicates where you provide it.
+          </li>
+          <li>
+            <strong>User content:</strong> the content you create or add in the App, stored in
+            Firebase Firestore. Content you share is visible to the users you share it with.
           </li>
           <li>
             <strong>Server logs:</strong> standard logs such as request timestamps and IP addresses,
@@ -88,8 +93,10 @@ export function PrivacyPolicyContent(props: { context: LegalContext }) {
 
       <LegalSection context={props.context} title="7. Data Retention">
         <p>
-          We retain your data for as long as your account exists. You may ask for your account and
-          associated data to be deleted at any time, as described in Contact below.
+          We retain your data for as long as your account exists. You can delete your account at any
+          time from within the App. Doing so permanently deletes your personal information and the
+          content you created, including content you shared that you own, and removes you and your
+          content from what others have shared with you. It cannot be undone.
         </p>
       </LegalSection>
 

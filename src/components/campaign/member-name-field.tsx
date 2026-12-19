@@ -2,7 +2,7 @@ import { createEffect, createSignal, Show, untrack } from "solid-js"
 
 import { displayNameIssue, requiredText, type FormValidation } from "@/hooks/use-form-validation"
 import { useUserProfile } from "@/lib/user-profile-context"
-import { DISPLAY_NAME_MAX_LENGTH, normalizeDisplayName } from "@/lib/user-profile-types"
+import { DISPLAY_NAME_MAX_LENGTH, normalizeProfileText } from "@/lib/user-profile-types"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { FieldError } from "@/components/ui/form-validation"
@@ -14,7 +14,7 @@ export const MEMBER_NAME_FIELD_ID = "member-display-name"
  * Once asked, the field stays, even if a name then arrives, so that it doesn't vanish while being typed in.
  */
 export function useMemberName() {
-  const { displayName, profileLoaded, saveDisplayName } = useUserProfile()
+  const { displayName, profileLoaded, saveProfile } = useUserProfile()
   const [asked, setAsked] = createSignal(false)
   const [value, setValue] = createSignal("")
 
@@ -33,12 +33,12 @@ export function useMemberName() {
     /** Until the profile has loaded, there is no telling whether to ask. */
     ready: () => profileLoaded() || asked(),
     // null: not known yet, or not typed in yet
-    name: (): string | null => (asked() ? normalizeDisplayName(value()) : displayName()),
+    name: (): string | null => (asked() ? normalizeProfileText(value()) : displayName()),
     issue: () => asked() && (requiredText(MEMBER_NAME_FIELD_ID, "Display Name", value()) ?? displayNameIssue(MEMBER_NAME_FIELD_ID, value())),
     /** Keeps a name the user was asked for, so that they aren't asked again. Doesn't wait for the save. */
     remember: () => {
-      const name = normalizeDisplayName(value())
-      if (asked() && name != null && name !== displayName()) void saveDisplayName(name)
+      const name = normalizeProfileText(value())
+      if (asked() && name != null && name !== displayName()) void saveProfile({ displayName: name })
     },
   }
 }
