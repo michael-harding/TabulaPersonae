@@ -7,7 +7,7 @@ import X from "lucide-solid/icons/x"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { nextOrder, sortedEntries, type Campaign, type InitiativeEntry } from "@/lib/campaign-types"
 import { useReadOnly } from "@/lib/read-only-context"
-import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
+import { cn, HOVER_ACCENT, TOUCH_TARGET, TOUCH_TARGET_BOX } from "@/lib/utils"
 import type { CampaignChange } from "@/network/campaign-storage"
 import { RowMoveControls } from "@/components/row-move-controls"
 import { Button } from "@/components/ui/button"
@@ -247,7 +247,7 @@ export function InitiativeModule() {
           </form>
 
           <Collapsible open={savedOpen()} onOpenChange={setSavedOpen}>
-            <CollapsibleTrigger data-test="initiative-saved-names-toggle" class={cn("flex w-full items-center gap-2 rounded-md p-2 text-left text-sm", HOVER_ACCENT)}>
+            <CollapsibleTrigger data-test="initiative-saved-names-toggle" class={cn(TOUCH_TARGET, "flex w-full items-center gap-2 rounded-md p-2 text-left text-sm", HOVER_ACCENT)}>
               Saved names ({savedNames().length})
               <CollapsibleChevron class="ml-auto" />
             </CollapsibleTrigger>
