@@ -11,6 +11,7 @@ import { type Character } from "@/lib/character-types"
 import { getPublicCharacterFromFirebase } from "@/network/firebase-storage"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { MODULE_REGISTRY, PUBLIC_TAB_CONFIG } from "@/lib/module-registry"
+import { LoadingScreen } from "@/components/loading-screen"
 import { TabsRoot, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Chip } from "@/components/ui/chip"
 import { CharacterPortrait } from "@/components/character-portrait"
@@ -55,14 +56,7 @@ export default function PublicCharacterSheet() {
   return (
     <Show
       when={!isLoading()}
-      fallback={
-        <div data-sem="public-character-sheet-route" class="flex flex-1 items-center justify-center bg-background">
-          <div class="text-center">
-            <Scroll class="h-12 w-12 mx-auto mb-4 text-primary animate-pulse" aria-hidden="true" />
-            <p class="text-muted-foreground">Loading character...</p>
-          </div>
-        </div>
-      }
+      fallback={<LoadingScreen data-sem="public-character-sheet-route" message="Loading character..." />}
     >
       <Show
         when={character()}

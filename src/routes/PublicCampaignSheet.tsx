@@ -13,18 +13,17 @@ import { publicCampaignTabs, type Campaign } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { hashTargetId } from "@/lib/url-utils"
 import { getPublicCampaign } from "@/network/campaign-storage"
+import { LoadingScreen } from "@/components/loading-screen"
 import { Chip } from "@/components/ui/chip"
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "@/components/ui/tabs"
 
-function Notice(props: { title: string; loading?: boolean }) {
+function Notice(props: { title: string }) {
   return (
     <div data-sem="public-campaign-sheet-route" class="flex flex-1 items-center justify-center bg-background">
       <div class="text-center space-y-2">
-        <MapIcon class={`h-12 w-12 mx-auto ${props.loading ? "text-primary animate-pulse" : "text-muted-foreground"}`} aria-hidden="true" />
-        <Show when={!props.loading} fallback={<p class="text-muted-foreground">{props.title}</p>}>
-          <h1 class="text-lg font-semibold">{props.title}</h1>
-          <A href="/" class="text-sm text-primary underline underline-offset-2" data-test="go-to-app-link">Go to TabulaPersonae</A>
-        </Show>
+        <MapIcon class="h-12 w-12 mx-auto text-muted-foreground" aria-hidden="true" />
+        <h1 class="text-lg font-semibold">{props.title}</h1>
+        <A href="/" class="text-sm text-primary underline underline-offset-2" data-test="go-to-app-link">Go to TabulaPersonae</A>
       </div>
     </div>
   )
@@ -109,7 +108,7 @@ export default function PublicCampaignSheet() {
   useNoIndex()
 
   return (
-    <Show when={!campaign.loading} fallback={<Notice title="Loading campaign..." loading />}>
+    <Show when={!campaign.loading} fallback={<LoadingScreen data-sem="public-campaign-sheet-route" message="Loading campaign..." />}>
       <Show when={campaign()} fallback={<Notice title="Campaign not found or not shared publicly." />}>
         {(loaded) => <PublicCampaign campaign={loaded()} />}
       </Show>

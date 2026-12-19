@@ -64,6 +64,13 @@ afterEach(() => {
 // (src/tests/routes/terms-of-use.test.tsx, privacy-policy.test.tsx) — see those
 // for heading/content/back-link/accessibility coverage.
 
+describe("Auth page — logo", () => {
+  it("shows the app logo above the title", () => {
+    render(() => <Auth />)
+    expect(screen.getByTestId("auth-logo")).toHaveAttribute("src", "/logo.svg")
+  })
+})
+
 // ─── Auth page — sign-up legal notice ────────────────────────────────────────
 
 describe("Auth page — sign-up legal notice", () => {

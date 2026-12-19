@@ -1,9 +1,10 @@
 import { createSignal, createEffect, on, Show } from "solid-js"
 import { useNavigate, useSearchParams, A } from "@solidjs/router"
 import { Dialog as DialogPrimitive } from "@kobalte/core/dialog"
-import Scroll from "lucide-solid/icons/scroll"
 
 import { useAuth } from "@/lib/auth-context"
+import { AppLogo } from "@/components/app-logo"
+import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -315,10 +316,14 @@ export default function Auth() {
   return (
     <Show when={!loading()}>
       <ConsentModal open={consentOpen()} onAgree={handleAgree} onDecline={handleDecline} />
-      <div data-sem="auth-route" class="flex flex-1 items-center justify-center bg-background p-4">
+      <div data-sem="auth-route" class="flex flex-1 flex-col items-center bg-background px-4 pb-4">
+        <PageHeader
+          class="mb-8 w-full max-w-4xl md:justify-center md:px-12 min-[1600px]:pt-16"
+          emblem={<AppLogo data-test="auth-logo" size={256} />}
+        >
+          <h1 class="text-center text-4xl font-bold text-foreground md:text-left min-[1600px]:text-center">TabulaPersonae</h1>
+        </PageHeader>
         <div class="max-w-md mx-auto text-center w-full">
-          <Scroll class="h-16 w-16 mx-auto mb-6 text-primary" aria-hidden="true" />
-          <h1 class="text-4xl font-bold mb-4 text-foreground">TabulaPersonae</h1>
           <div class="space-y-4">
             <Button data-test="auth-skip-button" onClick={handleSkipAuth} variant="outline" class="w-full">
               Continue without account

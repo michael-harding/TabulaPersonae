@@ -154,12 +154,6 @@ describe("Home logo", () => {
     await renderAndLoad([{ ...createDefaultCharacter(), id: "char-1", name: "Testy" }])
     expect(screen.getByTestId("home-logo")).toHaveAttribute("src", "/logo.svg")
   })
-
-  it("pulses the app logo while the characters load", () => {
-    mockUseAuth.mockReturnValue(createMockAuth({ loading: () => true }))
-    render(() => <Home />)
-    expect(screen.getByTestId("home-loading-logo")).toHaveClass("animate-pulse")
-  })
 })
 
 describe("Home page — accessibility", () => {

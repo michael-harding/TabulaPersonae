@@ -69,6 +69,11 @@ describe("SheetSettings", () => {
     expect(document.title).toBe("Testy McTestface Sheet Settings | TabulaPersonae")
   })
 
+  it("shows the character sheet's scroll beside the heading, hidden from screen readers", async () => {
+    await renderAndLoad()
+    expect(screen.getByTestId("sheet-settings-emblem")).toHaveAttribute("aria-hidden", "true")
+  })
+
   it("leads back to the character's sheet", async () => {
     await renderAndLoad()
     const back = screen.getByTestId("back-to-character-link")

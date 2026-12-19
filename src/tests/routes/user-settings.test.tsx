@@ -56,6 +56,11 @@ describe("UserSettings", () => {
     expect(screen.getByRole("region", { name: "Character Sheet Tabs" })).toBeInTheDocument()
   })
 
+  it("shows the app logo beside the heading", () => {
+    render(() => <UserSettings />)
+    expect(screen.getByTestId("user-settings-logo")).toHaveAttribute("src", "/logo.svg")
+  })
+
   it("offers to delete the account, last", () => {
     render(() => <UserSettings />)
 
