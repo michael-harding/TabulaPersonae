@@ -152,12 +152,12 @@ function CampaignSettings() {
   return (
     <Show when={campaign()}>
       {(c) => (
-        <div data-sem="campaign-settings-route">
+        <div data-sem="campaign-settings-route" class="px-1">
           <SidebarMenu characters={characters()} campaignId={campaignId()} class={MENU_BUTTON_FLOATING} />
 
-          <div class="max-w-2xl mx-auto px-4 pb-8 space-y-6">
+          <div class="max-w-4xl mx-auto pb-8 space-y-6">
             <PageHeader
-              class="min-[1600px]:pt-8"
+              class="px-3 md:px-0 min-[1600px]:pt-8"
               emblem={<MapIcon data-test="campaign-settings-emblem" class="text-primary" strokeWidth={1} aria-hidden="true" />}
             >
               <div class="space-y-6">

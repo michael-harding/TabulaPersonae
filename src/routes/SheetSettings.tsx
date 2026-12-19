@@ -34,12 +34,12 @@ export default function SheetSettings() {
       </Match>
       <Match when={!isLoading() && character()}>
         {(getChar) => (
-          <div data-sem="sheet-settings-route">
+          <div data-sem="sheet-settings-route" class="px-1">
             <SidebarMenu characters={characters()} currentCharacter={getChar()} class={MENU_BUTTON_FLOATING} />
 
-            <div class="max-w-2xl mx-auto px-4 pb-8 space-y-6">
+            <div class="max-w-4xl mx-auto pb-8 space-y-6">
               <PageHeader
-                class="min-[1600px]:pt-8"
+                class="px-3 md:px-0 min-[1600px]:pt-8"
                 emblem={<Scroll data-test="sheet-settings-emblem" class="text-primary" strokeWidth={1} aria-hidden="true" />}
               >
                 <div class="space-y-6">

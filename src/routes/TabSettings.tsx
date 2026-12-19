@@ -40,13 +40,13 @@ export default function TabSettings() {
       when={!authLoading() && tabConfigLoaded()}
       fallback={<LoadingScreen data-sem="tab-settings-route" message="Loading your tabs..." />}
     >
-      <div data-sem="tab-settings-route">
+      <div data-sem="tab-settings-route" class="px-1">
         <SidebarMenu characters={characters()} class={MENU_BUTTON_FLOATING} />
 
         {/* Below md the column reaches the left edge, where the floating menu button would cover the Back
             button */}
-        <div class="max-w-2xl mx-auto px-4 pt-16 pb-8 md:pt-8 space-y-6">
-          <div>
+        <div class="max-w-4xl mx-auto pt-16 pb-8 md:pt-8 space-y-6">
+          <div class="px-3 md:px-0">
             <button
               type="button"
               onClick={() => navigate(-1)}
@@ -58,7 +58,7 @@ export default function TabSettings() {
             </button>
           </div>
 
-          <h1 class="text-2xl font-bold">Tab Settings</h1>
+          <h1 class="px-3 text-2xl font-bold md:px-0">Tab Settings</h1>
 
           <CharacterTabsSection />
         </div>

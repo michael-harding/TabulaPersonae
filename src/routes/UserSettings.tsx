@@ -50,11 +50,11 @@ export default function UserSettings() {
       when={!authLoading() && (!user() || profileLoaded()) && tabConfigLoaded()}
       fallback={<LoadingScreen data-sem="user-settings-route" message="Loading your settings..." />}
     >
-      <div data-sem="user-settings-route">
+      <div data-sem="user-settings-route" class="px-1">
         <SidebarMenu characters={characters()} class={MENU_BUTTON_FLOATING} />
 
-        <div class="max-w-2xl mx-auto px-4 pb-8 space-y-6">
-          <PageHeader class="min-[1600px]:pt-8" emblem={<AppLogo data-test="user-settings-logo" size={256} />}>
+        <div class="max-w-4xl mx-auto pb-8 space-y-6">
+          <PageHeader class="px-3 md:px-0 min-[1600px]:pt-8" emblem={<AppLogo data-test="user-settings-logo" size={256} />}>
             <div class="space-y-6">
               <button
                 type="button"
