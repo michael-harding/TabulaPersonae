@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Self-hosted so it works offline and in tests, which block Google's hosts. Latin only: it sets just
+   the app's name. Licence in public/fonts/EagleLake-OFL.txt. */
+@font-face {
+  font-family: 'Eagle Lake';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/eagle-lake-latin.woff2') format('woff2');
+}
+
 
 :root {
   --background: oklch(1 0 0);

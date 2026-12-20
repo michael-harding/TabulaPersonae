@@ -8,7 +8,7 @@ import { type Character, createDefaultCharacter } from "@/lib/character-types"
 import { getEffectiveMaxHp, getEffectiveValue } from "@/lib/character-utils"
 import { sheetColorAttributes } from "@/lib/sheet-color"
 import { useStorageManager } from "@/lib/storage-manager"
-import { cn, HOVER_ACCENT } from "@/lib/utils"
+import { APP_NAME_HEADING, cn, HOVER_ACCENT } from "@/lib/utils"
 import { useAuth } from "@/lib/auth-context"
 import { unlinkCharacterFromCampaigns } from "@/lib/campaign-links"
 import { notifyIfFailed, saveImportedCharacters } from "@/lib/save-feedback"
@@ -88,11 +88,11 @@ export default function Home() {
         <div class="max-w-4xl mx-auto">
           <div class="text-center pb-12">
             <PageHeader
-              class="mb-8 md:justify-center md:px-12 min-[1600px]:pt-16"
+              class="mb-8  min-[1600px]:mb-16 min-[1600px]:mt-8 min-[1600px]:pt-16"
               emblem={<AppLogo data-test="home-logo" size={256} />}
             >
-              <div class="md:text-left min-[1600px]:text-center">
-                <h1 class="text-4xl font-bold mb-4 text-foreground">TabulaPersonae</h1>
+              <div class="md:text-left">
+                <h1 class={`text-4xl font-bold mb-4 ${APP_NAME_HEADING}`}>TabulaPersonae</h1>
                 <p class="text-xl text-muted-foreground">Create and manage your characters and campaigns</p>
               </div>
             </PageHeader>

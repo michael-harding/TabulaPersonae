@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { displayNameIssue, requiredText, useFormValidation } from "@/hooks/use-form-validation"
-import { INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
+import { APP_NAME_HEADING, INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { redirectAfterSignIn } from "@/lib/url-utils"
 import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/user-profile-types"
 
@@ -322,7 +322,7 @@ export default function Auth() {
           class="mb-8 w-full max-w-4xl md:justify-center md:px-12 min-[1600px]:pt-16"
           emblem={<AppLogo data-test="auth-logo" size={256} />}
         >
-          <h1 class="text-center text-4xl font-bold text-foreground md:text-left min-[1600px]:text-center">TabulaPersonae</h1>
+          <h1 class={`text-center text-4xl font-bold md:text-left min-[1600px]:text-center ${APP_NAME_HEADING}`}>TabulaPersonae</h1>
         </PageHeader>
         <div class="max-w-md mx-auto text-center w-full">
           <div class="space-y-4">

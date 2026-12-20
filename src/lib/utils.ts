@@ -24,6 +24,10 @@ export const INLINE_LINK_TARGET = "inline-flex min-h-11 items-center align-middl
 // are a whole block such as a card or a menu row. .markdown-content in globals.css matches it.
 export const TEXT_LINK = "text-primary underline underline-offset-4 hover:no-underline"
 
+// The app's name where it is a heading. Outside a character sheet, primary is the Logo gold preset's shade
+// for the theme: the logo's own gold when dark, darkened to 4.5:1 when light.
+export const APP_NAME_HEADING = "font-brand text-primary"
+
 // The footer's links keep its muted colour
 export const MUTED_TEXT_LINK = "underline underline-offset-4 hover:no-underline"
 

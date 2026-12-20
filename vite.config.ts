@@ -39,6 +39,8 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
+        // The default, plus the self-hosted font
+        globPatterns: ['**/*.{js,wasm,css,html,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
