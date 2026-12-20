@@ -101,13 +101,13 @@ describe.each(palettes)("$name contrast", (palette) => {
   })
 })
 
-// globals.css says the default accent is the Blue preset, so a character or campaign without a colour
-// looks as it would with Blue picked
+// globals.css says the default accent is the Logo gold preset, so a character or campaign without a
+// colour looks as it would with Logo gold picked
 describe("default --primary", () => {
-  const blue = SHEET_COLOR_PRESETS.find((preset) => preset.name === "Blue")!
+  const logoGold = SHEET_COLOR_PRESETS.find((preset) => preset.name === "Logo gold")!
 
-  it.each(["light", "dark"] as const)("is the Blue sheet colour's %s shade", (theme) => {
-    expect(oklchToHex(themeToken(theme, "primary"))).toBe(blue[theme])
+  it.each(["light", "dark"] as const)("is the Logo gold sheet colour's %s shade", (theme) => {
+    expect(oklchToHex(themeToken(theme, "primary"))).toBe(logoGold[theme])
   })
 })
 

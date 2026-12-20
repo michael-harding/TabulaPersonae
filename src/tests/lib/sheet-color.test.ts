@@ -33,7 +33,7 @@ describe("sheetColorShades", () => {
 describe("SHEET_COLOR_PRESETS", () => {
   // Characters store the value, and those stored before presets became pairs hold these
   it("keeps the values characters already store", () => {
-    expect(SHEET_COLOR_PRESETS.map((p) => p.value)).toEqual(["#22c55e", "#8b5cf6", "#ef4444", "#3b82f6", "#f97316", "#eab308"])
+    expect(SHEET_COLOR_PRESETS.map((p) => p.value)).toEqual(["#22c55e", "#8b5cf6", "#ef4444", "#3b82f6", "#f97316", "#eab308", "#d2aa32"])
   })
 
   it("keeps each preset's hue in both its shades", () => {
