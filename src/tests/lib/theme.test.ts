@@ -1,3 +1,5 @@
+import { sheetBackground } from "@/lib/sheet-background"
+
 // theme.ts reads localStorage and starts its effect when the module is first evaluated, so each
 // test sets up the browser state first and then loads a fresh copy of the module.
 async function loadTheme(options: { stored?: string; prefersDark?: boolean } = {}) {
@@ -12,10 +14,12 @@ async function loadTheme(options: { stored?: string; prefersDark?: boolean } = {
 }
 
 const isDark = () => document.documentElement.classList.contains("dark")
+const rootBackground = () => document.documentElement.style.getPropertyValue("--background")
 
 beforeEach(() => {
   localStorage.clear()
   document.documentElement.classList.remove("dark")
+  document.documentElement.removeAttribute("style")
 })
 
 afterEach(() => {
@@ -23,6 +27,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
   document.documentElement.classList.remove("dark")
+  document.documentElement.removeAttribute("style")
 })
 
 describe("theme", () => {
@@ -31,7 +36,7 @@ describe("theme", () => {
     expect(theme()).toBe("system")
   })
 
-  it.each(["light", "dark", "system"] as const)("starts from the stored %s theme", async (stored) => {
+  it.each(["light", "dark", "warm-light", "warm-dark", "system"] as const)("starts from the stored %s theme", async (stored) => {
     const { theme } = await loadTheme({ stored })
     expect(theme()).toBe(stored)
   })
@@ -41,6 +46,8 @@ describe("theme", () => {
     { stored: "light", prefersDark: true, dark: false },
     { stored: "system", prefersDark: true, dark: true },
     { stored: "system", prefersDark: false, dark: false },
+    { stored: "warm-light", prefersDark: true, dark: false },
+    { stored: "warm-dark", prefersDark: false, dark: true },
   ])("applies dark=$dark for the $stored theme when the OS prefers dark=$prefersDark", async ({ stored, prefersDark, dark }) => {
     await loadTheme({ stored, prefersDark })
     expect(isDark()).toBe(dark)
@@ -89,6 +96,37 @@ describe("theme", () => {
     expect(localStorage.getItem("theme")).toBe("dark")
     setSheetTone(null)
     expect(isDark()).toBe(true)
+  })
+
+  // The warm themes are the Parchment and Dark brown sheet background presets, on every page
+  it.each([
+    { stored: "warm-light", preset: "#f8f1e3" },
+    { stored: "warm-dark", preset: "#180f08" },
+  ] as const)("shows the $stored theme as its preset sheet background's surfaces", async ({ stored, preset }) => {
+    await loadTheme({ stored })
+    const root = document.documentElement.style
+    for (const [name, value] of Object.entries(sheetBackground(preset)!.style)) {
+      expect(root.getPropertyValue(name)).toBe(value)
+    }
+  })
+
+  it("leaves the surfaces to globals.css for the plain themes", async () => {
+    await loadTheme({ stored: "light" })
+    expect(rootBackground()).toBe("")
+  })
+
+  it("takes the warm surfaces away again when the player changes to a plain theme", async () => {
+    const { setTheme } = await loadTheme({ stored: "warm-dark" })
+    setTheme("light")
+    expect(isDark()).toBe(false)
+    expect(document.documentElement.getAttribute("style") ?? "").toBe("")
+  })
+
+  it("keeps the warm surfaces under an open sheet's tone, for its own background to replace", async () => {
+    const { setSheetTone } = await loadTheme({ stored: "warm-dark" })
+    setSheetTone("light")
+    expect(isDark()).toBe(false)
+    expect(rootBackground()).toBe("#180f08")
   })
 
   it("stores the theme whenever it changes, so it survives a reload", async () => {
