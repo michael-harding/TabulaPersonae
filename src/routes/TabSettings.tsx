@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context"
 import { useTabConfig } from "@/lib/tab-config-context"
 import { useStorageManager } from "@/lib/storage-manager"
 import type { Character } from "@/lib/character-types"
+import { TEXT_LINK } from "@/lib/utils"
 import CharacterTabsSection from "@/components/character-tabs-section"
 import { LoadingScreen } from "@/components/loading-screen"
 import { SidebarMenu } from "@/components/sidebar-menu"
@@ -50,7 +51,7 @@ export default function TabSettings() {
             <button
               type="button"
               onClick={() => navigate(-1)}
-              class="-mx-2 -my-3 flex min-h-11 items-center gap-1 px-2 text-sm text-primary hover:underline"
+              class={`-mx-2 -my-3 flex min-h-11 items-center gap-1 px-2 text-sm ${TEXT_LINK}`}
               data-test="back-button"
             >
               <ChevronLeft class="h-4 w-4" aria-hidden="true" />

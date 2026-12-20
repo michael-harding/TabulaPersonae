@@ -20,6 +20,13 @@ export const TOUCH_TARGET_BOX = "inline-flex min-h-11 min-w-11 shrink-0 items-ce
 // sits beside it
 export const INLINE_LINK_TARGET = "inline-flex min-h-11 items-center align-middle"
 
+// Every text link looks alike: the sheet colour, underlined until hovered. Not for buttons, or for links that
+// are a whole block such as a card or a menu row. .markdown-content in globals.css matches it.
+export const TEXT_LINK = "text-primary underline underline-offset-4 hover:no-underline"
+
+// The footer's links keep its muted colour
+export const MUTED_TEXT_LINK = "underline underline-offset-4 hover:no-underline"
+
 // Use this instead of `hover:bg-accent` alone, so that text on the highlight is the colour each theme pairs
 // with it
 export const HOVER_ACCENT = "hover:bg-accent hover:text-accent-foreground"

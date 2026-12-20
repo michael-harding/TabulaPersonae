@@ -4,7 +4,7 @@ import { A, useLocation } from '@solidjs/router'
 
 import { useAuth } from '@/lib/auth-context'
 import { SyncContext, type CharacterSyncState } from '@/lib/sync-context'
-import { REPOSITORY_URL } from '@/lib/utils'
+import { MUTED_TEXT_LINK, REPOSITORY_URL } from '@/lib/utils'
 
 import { AttributionModal } from './attribution-modal'
 import { LoadingScreen } from './loading-screen'
@@ -47,11 +47,11 @@ export default function Layout(props: ParentProps) {
             when={user() || skipAuth()}
             fallback={
               <>
-                <A data-test="terms-link" href="/terms" class="underline-offset-4 hover:underline">
+                <A data-test="terms-link" href="/terms" class={MUTED_TEXT_LINK}>
                   Terms of Use
                 </A>
                 <span class="mx-2">·</span>
-                <A data-test="privacy-link" href="/privacy" class="underline-offset-4 hover:underline">
+                <A data-test="privacy-link" href="/privacy" class={MUTED_TEXT_LINK}>
                   Privacy Policy
                 </A>
               </>
@@ -67,7 +67,7 @@ export default function Layout(props: ParentProps) {
             href={REPOSITORY_URL}
             target="_blank"
             rel="noopener noreferrer"
-            class="underline-offset-4 hover:underline"
+            class={MUTED_TEXT_LINK}
           >
             GitHub
           </a>
@@ -78,7 +78,7 @@ export default function Layout(props: ParentProps) {
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`v${__APP_VERSION__} release notes`}
-            class="underline-offset-4 hover:underline"
+            class={MUTED_TEXT_LINK}
           >
             v{__APP_VERSION__}
           </a>

@@ -7,7 +7,7 @@ import { useCharacter } from "@/hooks/use-character"
 import { useDocumentTitle } from "@/hooks/use-document-title"
 import { useSheetBackground } from "@/hooks/use-sheet-background"
 import { useSheetColor } from "@/hooks/use-sheet-color"
-import { INLINE_LINK_TARGET } from "@/lib/utils"
+import { INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { LoadingScreen } from "@/components/loading-screen"
 import { CharacterLoadError } from "@/components/character-load-error"
 import { PageHeader } from "@/components/page-header"
@@ -43,7 +43,7 @@ export default function SheetSettings() {
                 emblem={<Scroll data-test="sheet-settings-emblem" class="text-primary" strokeWidth={1} aria-hidden="true" />}
               >
                 <div class="space-y-6">
-                  <A href={`/character/${getChar().id}`} class={`-mx-2 -my-3 inline-flex min-h-11 items-center gap-1 px-2 text-sm ${INLINE_LINK_TARGET}`} data-test="back-to-character-link">
+                  <A href={`/character/${getChar().id}`} class={`-mx-2 -my-3 gap-1 px-2 text-sm ${INLINE_LINK_TARGET} ${TEXT_LINK}`} data-test="back-to-character-link">
                     <ChevronLeft class="h-4 w-4" aria-hidden="true" />
                     Back to {name()}
                   </A>

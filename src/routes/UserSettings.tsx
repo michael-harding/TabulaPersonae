@@ -10,6 +10,7 @@ import { useTabConfig } from "@/lib/tab-config-context"
 import type { Character } from "@/lib/character-types"
 import { useStorageManager } from "@/lib/storage-manager"
 import { useUserProfile } from "@/lib/user-profile-context"
+import { TEXT_LINK } from "@/lib/utils"
 import { AppLogo } from "@/components/app-logo"
 import CharacterTabsSection from "@/components/character-tabs-section"
 import DeleteAccountSection from "@/components/delete-account-section"
@@ -59,7 +60,7 @@ export default function UserSettings() {
               <button
                 type="button"
                 onClick={() => navigate(-1)}
-                class="-mx-2 -my-3 flex min-h-11 items-center gap-1 px-2 text-sm text-primary hover:underline"
+                class={`-mx-2 -my-3 flex min-h-11 items-center gap-1 px-2 text-sm ${TEXT_LINK}`}
                 data-test="back-button"
               >
                 <ChevronLeft class="h-4 w-4" aria-hidden="true" />

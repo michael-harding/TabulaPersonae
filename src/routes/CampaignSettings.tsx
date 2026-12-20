@@ -23,7 +23,7 @@ import { CAMPAIGN_MODULES } from "@/lib/campaign-module-registry"
 import { deleteOwnCampaign, leaveCampaign } from "@/lib/campaign-membership"
 import { CAMPAIGN_NAME_MAX_LENGTH, publicCampaignPath } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
-import { INLINE_LINK_TARGET } from "@/lib/utils"
+import { INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { setCampaignPublic } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
 import { PageHeader } from "@/components/page-header"
@@ -161,7 +161,7 @@ function CampaignSettings() {
               emblem={<MapIcon data-test="campaign-settings-emblem" class="text-primary" strokeWidth={1} aria-hidden="true" />}
             >
               <div class="space-y-6">
-                <A href={`/campaign/${campaignId()}`} class={`-mx-2 -my-3 inline-flex min-h-11 items-center gap-1 px-2 text-sm ${INLINE_LINK_TARGET}`} data-test="back-to-campaign-link">
+                <A href={`/campaign/${campaignId()}`} class={`-mx-2 -my-3 gap-1 px-2 text-sm ${INLINE_LINK_TARGET} ${TEXT_LINK}`} data-test="back-to-campaign-link">
                   <ChevronLeft class="h-4 w-4" aria-hidden="true" />
                   Back to {c().name || "the campaign"}
                 </A>

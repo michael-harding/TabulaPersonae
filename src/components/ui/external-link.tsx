@@ -1,7 +1,7 @@
 import { Show, type ParentProps } from "solid-js"
 import SquareArrowOutUpRight from "lucide-solid/icons/square-arrow-out-up-right"
 
-import { cn, INLINE_LINK_TARGET } from "@/lib/utils"
+import { cn, INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { isAppPath, isHttpsUrl } from "@/lib/url-utils"
 
 export interface ExternalLinkProps extends ParentProps {
@@ -29,7 +29,7 @@ export function ExternalLink(props: ExternalLinkProps) {
         href={props.href}
         target="_blank"
         rel="noopener noreferrer"
-        class={cn(INLINE_LINK_TARGET, "gap-1 text-primary underline underline-offset-4 hover:no-underline [overflow-wrap:anywhere]", props.class)}
+        class={cn(INLINE_LINK_TARGET, TEXT_LINK, "gap-1 [overflow-wrap:anywhere]", props.class)}
       >
         {props.children}
         <SquareArrowOutUpRight class="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -13,7 +13,7 @@ const INLINE_CLASSES: Partial<Record<string, string>> = {
   Strikethrough: "line-through",
   InlineCode: "font-mono",
 }
-const LINK_CLASS = "text-[var(--link)] underline"
+const LINK_CLASS = "text-primary underline underline-offset-4"
 const MARKUP_CLASS = "text-muted-foreground"
 
 const hide = Decoration.replace({})

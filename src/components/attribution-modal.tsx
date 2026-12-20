@@ -6,6 +6,7 @@ import {
   ModalTitle,
   ModalTrigger,
 } from "@/components/ui/modal"
+import { MUTED_TEXT_LINK } from "@/lib/utils"
 
 const CC_BY_4_LEGAL_CODE = "https://creativecommons.org/licenses/by/4.0/legalcode"
 
@@ -22,7 +23,7 @@ function ExternalLink(props: { href: string; trailing?: string }) {
       rel="noopener noreferrer"
       class="group inline-block min-h-11 py-3 text-primary [overflow-wrap:anywhere]"
     >
-      <span class="underline group-hover:no-underline">{props.href}</span>{props.trailing}
+      <span class="underline underline-offset-4 group-hover:no-underline">{props.href}</span>{props.trailing}
     </a>
   )
 }
@@ -34,7 +35,7 @@ function ExternalLink(props: { href: string; trailing?: string }) {
 export function AttributionModal() {
   return (
     <Modal>
-      <ModalTrigger data-test="attribution-link" class="underline-offset-4 hover:underline">
+      <ModalTrigger data-test="attribution-link" class={MUTED_TEXT_LINK}>
         Attribution
       </ModalTrigger>
       <ModalContent data-test="attribution-dialog">

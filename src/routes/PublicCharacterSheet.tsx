@@ -10,6 +10,7 @@ import { useSheetColor } from "@/hooks/use-sheet-color"
 import { type Character } from "@/lib/character-types"
 import { getPublicCharacterFromFirebase } from "@/network/firebase-storage"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
+import { TEXT_LINK } from "@/lib/utils"
 import { MODULE_REGISTRY, PUBLIC_TAB_CONFIG } from "@/lib/module-registry"
 import { LoadingScreen } from "@/components/loading-screen"
 import { TabsRoot, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -65,7 +66,7 @@ export default function PublicCharacterSheet() {
             <div class="text-center space-y-2">
               <Scroll class="h-12 w-12 mx-auto text-muted-foreground" aria-hidden="true" />
               <h1 class="text-lg font-semibold">Character not found or not shared publicly.</h1>
-              <A href="/" class="text-sm text-primary underline underline-offset-2" data-test="go-to-app-link">Go to TabulaPersonae</A>
+              <A href="/" class={`text-sm ${TEXT_LINK}`} data-test="go-to-app-link">Go to TabulaPersonae</A>
             </div>
           </div>
         }
@@ -99,7 +100,7 @@ export default function PublicCharacterSheet() {
                         </p>
                       </div>
                     </div>
-                    <A href="/" class="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground transition-colors" data-test="app-home-link">
+                    <A href="/" class={`inline-flex min-h-11 items-center text-sm ${TEXT_LINK}`} data-test="app-home-link">
                       TabulaPersonae ↗
                     </A>
                   </div>

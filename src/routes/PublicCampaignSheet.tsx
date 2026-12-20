@@ -12,6 +12,7 @@ import { CAMPAIGN_MODULE_REGISTRY } from "@/lib/campaign-module-registry"
 import { publicCampaignTabs, type Campaign } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { hashTargetId } from "@/lib/url-utils"
+import { TEXT_LINK } from "@/lib/utils"
 import { getPublicCampaign } from "@/network/campaign-storage"
 import { LoadingScreen } from "@/components/loading-screen"
 import { Chip } from "@/components/ui/chip"
@@ -23,7 +24,7 @@ function Notice(props: { title: string }) {
       <div class="text-center space-y-2">
         <MapIcon class="h-12 w-12 mx-auto text-muted-foreground" aria-hidden="true" />
         <h1 class="text-lg font-semibold">{props.title}</h1>
-        <A href="/" class="text-sm text-primary underline underline-offset-2" data-test="go-to-app-link">Go to TabulaPersonae</A>
+        <A href="/" class={`text-sm ${TEXT_LINK}`} data-test="go-to-app-link">Go to TabulaPersonae</A>
       </div>
     </div>
   )
@@ -62,7 +63,7 @@ function PublicCampaign(props: { campaign: Campaign }) {
                     </Chip>
                   </div>
                 </div>
-                <A href="/" class="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground transition-colors" data-test="app-home-link">
+                <A href="/" class={`inline-flex min-h-11 items-center text-sm ${TEXT_LINK}`} data-test="app-home-link">
                   TabulaPersonae ↗
                 </A>
               </div>

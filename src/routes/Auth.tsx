@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { displayNameIssue, requiredText, useFormValidation } from "@/hooks/use-form-validation"
-import { INLINE_LINK_TARGET } from "@/lib/utils"
+import { INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { redirectAfterSignIn } from "@/lib/url-utils"
 import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/user-profile-types"
 
@@ -44,9 +44,9 @@ function ConsentModal(props: { open: boolean; onAgree: () => void; onDecline: ()
           <DialogPrimitive.Description class="text-sm text-muted-foreground space-y-2">
             <p>
               Before using TabulaPersonae, please review and agree to our{" "}
-              <A href="/terms" target="_blank" class={`${INLINE_LINK_TARGET} underline hover:text-foreground`}>Terms of Use</A>
+              <A href="/terms" target="_blank" class={`${INLINE_LINK_TARGET} ${TEXT_LINK}`}>Terms of Use</A>
               {" "}and{" "}
-              <A href="/privacy" target="_blank" class={`${INLINE_LINK_TARGET} underline hover:text-foreground`}>Privacy Policy</A>.
+              <A href="/privacy" target="_blank" class={`${INLINE_LINK_TARGET} ${TEXT_LINK}`}>Privacy Policy</A>.
             </p>
             <p>
               By clicking <strong>I Agree</strong>, you confirm that you have read and accept these
@@ -237,9 +237,9 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
           </div>
           <p class="text-xs text-muted-foreground">
             By creating an account, you agree to our{" "}
-            <A href="/terms" target="_blank" class={`${INLINE_LINK_TARGET} underline hover:text-foreground`}>Terms of Use</A>
+            <A href="/terms" target="_blank" class={`${INLINE_LINK_TARGET} ${TEXT_LINK}`}>Terms of Use</A>
             {" "}and{" "}
-            <A href="/privacy" target="_blank" class={`${INLINE_LINK_TARGET} underline hover:text-foreground`}>Privacy Policy</A>.
+            <A href="/privacy" target="_blank" class={`${INLINE_LINK_TARGET} ${TEXT_LINK}`}>Privacy Policy</A>.
           </p>
         </Show>
         <Show when={error()}>
