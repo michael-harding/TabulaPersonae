@@ -101,7 +101,15 @@ export default function Home() {
             <CampaignsSection />
 
             <section data-sem="characters-section" aria-labelledby="characters-heading" class="space-y-4">
-            <h2 id="characters-heading" class="text-left text-2xl font-semibold text-foreground">Characters</h2>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h2 id="characters-heading" class="text-left text-2xl font-semibold text-foreground">Characters</h2>
+              <Show when={characters().length > 0}>
+                <Button data-test="create-new-character-button" onClick={createNewCharacter} variant="outline" class="gap-2 bg-transparent">
+                  <Plus class="h-4 w-4" aria-hidden="true" />
+                  New Character
+                </Button>
+              </Show>
+            </div>
             <Show
               when={characters().length > 0}
               fallback={
@@ -116,8 +124,7 @@ export default function Home() {
                 </div>
               }
             >
-              <div class="space-y-6">
-                <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                   <For each={characters()}>
                     {(character) => {
                       const ac = createMemo(() => getEffectiveValue(character, "armorClass"))
@@ -173,12 +180,6 @@ export default function Home() {
                       )
                     }}
                   </For>
-                </div>
-
-                <Button data-test="create-new-character-button" onClick={createNewCharacter} variant="outline" class="gap-2 bg-transparent">
-                  <Plus class="h-4 w-4" aria-hidden="true" />
-                  Create New Character
-                </Button>
               </div>
             </Show>
             </section>
