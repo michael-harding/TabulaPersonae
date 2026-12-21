@@ -145,10 +145,10 @@ describe("CampaignSheet", () => {
 
   // On <body>, not the sheet's root: popups portaled to <body> (popovers, tooltips) need it too
   it("gives the page the campaign's colors, and takes them away when it closes", () => {
-    renderSheet(campaignWith({ sheetColor: "#eab308", sheetBackground: "#180f08" }))
+    renderSheet(campaignWith({ sheetColor: "#d2aa32", sheetBackground: "#180f08" }))
 
     expect(document.body).toHaveAttribute("data-sheet-color")
-    expect(document.body.style.getPropertyValue("--sheet-primary-light")).toBe(sheetColorShades("#eab308")!.light)
+    expect(document.body.style.getPropertyValue("--sheet-primary-light")).toBe(sheetColorShades("#d2aa32")!.light)
     expect(document.body.style.getPropertyValue("--background")).toBe(sheetBackground("#180f08")!.style["--background"])
     expect(setSheetTone).toHaveBeenLastCalledWith("dark")
     cleanup()

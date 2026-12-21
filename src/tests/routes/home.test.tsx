@@ -118,10 +118,10 @@ describe("Home character card colour", () => {
   const card = (id: string) => screen.getByTestId(`character-card-${id}`)
 
   it("shows each card in a readable shade of its character's sheet colour for each theme", async () => {
-    const gold = sheetColorShades("#eab308")!
+    const gold = sheetColorShades("#d2aa32")!
     const purple = sheetColorShades("#8b5cf6")!
     mockStorageManager.getCharacters.mockResolvedValue([
-      { ...createDefaultCharacter(), id: "char-1", name: "Goldie", sheetColor: "#eab308" },
+      { ...createDefaultCharacter(), id: "char-1", name: "Goldie", sheetColor: "#d2aa32" },
       { ...createDefaultCharacter(), id: "char-2", name: "Violet", sheetColor: "#8b5cf6" },
     ])
     render(() => <Home />)
@@ -143,7 +143,7 @@ describe("Home character card colour", () => {
   })
 
   it("keeps the colour on the card, leaving the page in the theme's colour", async () => {
-    await renderAndLoad([{ ...createDefaultCharacter(), id: "char-1", name: "Goldie", sheetColor: "#eab308" }])
+    await renderAndLoad([{ ...createDefaultCharacter(), id: "char-1", name: "Goldie", sheetColor: "#d2aa32" }])
     expect(document.body).not.toHaveAttribute("data-sheet-color")
     expect(document.body.style.getPropertyValue("--sheet-primary-light")).toBe("")
   })

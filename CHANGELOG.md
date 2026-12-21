@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - A character sheet, Tab Settings and User Settings no longer show the default tabs and settings for a moment before your own have loaded; they show a loading screen until then, as the sign-in page does until sign-in is known
 
+### Removed
+- The Gold sheet color preset, which Logo gold replaces. Characters that used Gold now use Logo gold. A campaign that used Gold keeps its color as a custom color, shown as is in both themes
+
 ## [v1.22.0] - 2026-12-18
 
 ### Added

@@ -111,7 +111,7 @@ describe("SheetSettings", () => {
 
   // The page shows the sheet's colour and background, on <body> as the sheet does, so a change shows at once
   it("goes back to the theme's own colour when the sheet colour is reset", async () => {
-    mockStorageManager.getCharacters.mockResolvedValue([{ ...testCharacter, sheetColor: "#eab308" }])
+    mockStorageManager.getCharacters.mockResolvedValue([{ ...testCharacter, sheetColor: "#d2aa32" }])
     await renderAndLoad()
     expect(document.body).toHaveAttribute("data-sheet-color")
 

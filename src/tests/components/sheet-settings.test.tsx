@@ -62,9 +62,9 @@ describe("SheetSettingsSections", () => {
   })
 
   describe("preset color swatches", () => {
-    it("renders all 7 preset color buttons", () => {
+    it("renders all 6 preset color buttons", () => {
       render(() => <SheetSettings character={baseCharacter} onUpdate={vi.fn()} />)
-      for (const name of ["Green", "Purple", "Red", "Blue", "Orange", "Gold", "Logo gold"]) {
+      for (const name of ["Green", "Purple", "Red", "Blue", "Orange", "Logo gold"]) {
         expect(screen.getByRole("button", { name: `${name} theme color` })).toBeInTheDocument()
       }
     })

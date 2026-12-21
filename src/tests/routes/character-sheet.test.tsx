@@ -424,8 +424,8 @@ describe("CharacterSheet colour", () => {
   }
 
   it("gives the sheet its colour's shade for each theme", async () => {
-    const shades = sheetColorShades("#eab308")!
-    const sheet = await renderWithColour("#eab308")
+    const shades = sheetColorShades("#d2aa32")!
+    const sheet = await renderWithColour("#d2aa32")
     expect(sheet).toHaveAttribute("data-sheet-color")
     expect(sheet.style.getPropertyValue("--sheet-primary-light")).toBe(shades.light)
     expect(sheet.style.getPropertyValue("--sheet-primary-dark")).toBe(shades.dark)
@@ -440,7 +440,7 @@ describe("CharacterSheet colour", () => {
   })
 
   it("takes its colour away when the sheet closes, so other pages keep the theme's", async () => {
-    const sheet = await renderWithColour("#eab308")
+    const sheet = await renderWithColour("#d2aa32")
     expect(sheet).toHaveAttribute("data-sheet-color")
     cleanup()
     expect(sheet).not.toHaveAttribute("data-sheet-color")
