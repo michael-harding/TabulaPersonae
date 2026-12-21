@@ -5,7 +5,7 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v1.23.0] - 2026-12-20
+## [v1.23.0] - 2026-12-21
 
 ### Added
 - **New logo** — the TabulaPersonae logo replaces the scroll icon on the Home page, the sign-in page and every loading screen, and is the app's favicon, home screen icon and link preview image. The app's name is set in the Eagle Lake typeface, which works offline and is credited in the Attribution dialog
@@ -19,7 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every text link, including those in formatted notes, is in the sheet color and underlined until hovered
 
 ### Fixed
-- A character sheet, Tab Settings and User Settings no longer show the default tabs and settings for a moment before your own have loaded; they show a loading screen until then, as the sign-in page does until sign-in is known
+- A character sheet, Tab Settings and User Settings no longer show the default tabs and settings for a moment before your own have loaded; they show a loading screen until then, as the sign-in page does until sign-in is known. Offline, they use this device's copy rather than waiting for a connection
+- A new account saves its tab layout when it's created: the one made on this device before signing up, or the default
+- Signing out no longer leaves on the device which sections of a sheet or campaign were expanded
+- A campaign card's focus outline and hover highlight are no longer cut off at its edges
 
 ### Removed
 - The Gold sheet color preset, which Logo gold replaces. Characters that used Gold now use Logo gold. A campaign that used Gold keeps its color as a custom color, shown as is in both themes
