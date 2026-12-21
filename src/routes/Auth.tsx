@@ -322,7 +322,7 @@ export default function Auth() {
           class="mb-8 w-full max-w-4xl md:justify-center md:px-12 min-[1600px]:pt-16"
           emblem={<AppLogo data-test="auth-logo" size={256} />}
         >
-          <h1 class={`text-center text-4xl font-bold md:text-left min-[1600px]:text-center ${APP_NAME_HEADING}`}>TabulaPersonae</h1>
+          <h1 class={`text-center font-bold md:text-left min-[1600px]:text-center ${APP_NAME_HEADING}`}>TabulaPersonae</h1>
         </PageHeader>
         <div class="max-w-md mx-auto text-center w-full">
           <div class="space-y-4">

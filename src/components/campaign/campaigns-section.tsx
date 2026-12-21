@@ -169,7 +169,7 @@ function CampaignCard(props: CampaignCardProps) {
   const subject = () => props.campaign.name || "campaign"
 
   return (
-    <Card data-sem="campaign-card" data-test={`campaign-card-${props.campaign.id}`} class="group relative flex overflow-hidden text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
+    <Card data-sem="campaign-card" data-test={`campaign-card-${props.campaign.id}`} class="group relative flex text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
       {/* 44×44 buttons, whose hit areas don't reach past them onto the card's link (ACCESSIBILITY.md §13) */}
       <div class="absolute top-2 right-2 z-10 flex gap-2">
         <Button
@@ -203,8 +203,8 @@ function CampaignCard(props: CampaignCardProps) {
           </ConfirmButton>
         </Show>
       </div>
-      <A href={`/campaign/${props.campaign.id}`} class={cn("group/link flex min-h-24 flex-1 transition-colors", HOVER_ACCENT)}>
-        <div class="w-1/4 shrink-0 self-stretch overflow-hidden bg-muted">
+      <A href={`/campaign/${props.campaign.id}`} class={cn("group/link flex min-h-24 flex-1 rounded-[calc(var(--radius)-1px)] transition-colors", HOVER_ACCENT)}>
+        <div class="w-1/4 shrink-0 self-stretch overflow-hidden rounded-l-[calc(var(--radius)-1px)] bg-muted">
           <ExternalImage
             data-test={`campaign-card-image-${props.campaign.id}`}
             src={props.campaign.highlightImageUrl}

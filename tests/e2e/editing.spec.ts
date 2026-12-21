@@ -413,7 +413,7 @@ test.describe("Character tab", () => {
   // Each preset sheet colour has a shade readable on the theme (src/lib/sheet-color.ts). Checked
   // in both themes by the chromium and chromium-dark projects, on Sheet Settings where it is chosen
   // and on every tab. A custom colour is used as picked, and its contrast is the player's to keep.
-  const sheetColours = SHEET_COLOR_PRESETS.map(({ name }) => ({ name, choose: (page: Page) => page.locator(`[data-test="sheet-color-preset-${name.toLowerCase()}"]`).click() }))
+  const sheetColours = SHEET_COLOR_PRESETS.map(({ name }) => ({ name, choose: (page: Page) => page.locator(`[data-test="sheet-color-preset-${name.toLowerCase().replace(/\s+/g, "-")}"]`).click() }))
   for (const { name, choose } of sheetColours) {
     test(`sheet colour ${name} keeps the sheet's text readable`, async ({ page }) => {
       await seedGuest(page, testCharacter, { expandSections: true })
