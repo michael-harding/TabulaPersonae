@@ -10,9 +10,10 @@ import {
   subscribeToAuthState,
   type User,
 } from '@/network/firebase-auth'
-import { saveCharacterToFirebase, saveUserProfileToFirebase } from '@/network/firebase-storage'
+import { saveCharacterToFirebase, saveTabConfigToFirebase, saveUserProfileToFirebase } from '@/network/firebase-storage'
 
-import { clearLocalUserData, readLocalCharacters, removeLocalCharacters } from './local-user-data'
+import { clearLocalUserData, readLocalCharacters, readLocalTabConfig, removeLocalCharacters } from './local-user-data'
+import { DEFAULT_TAB_CONFIG } from './tab-config-types'
 import { normalizeProfileText } from './user-profile-types'
 
 export interface AuthContextType {
@@ -132,9 +133,12 @@ export const AuthProvider: ParentComponent = (props) => {
       throw error
     }
     const name = normalizeProfileText(displayName)
-    if (name == null) return
-    const saved = await saveUserProfileToFirebase({ displayName: name }, userId)
-    if (!saved) {
+    // A layout made on this device before signing up becomes the account's
+    const [profileSaved] = await Promise.all([
+      saveUserProfileToFirebase(name == null ? {} : { displayName: name }, userId),
+      saveTabConfigToFirebase(readLocalTabConfig() ?? DEFAULT_TAB_CONFIG, userId),
+    ])
+    if (name != null && !profileSaved) {
       toast({
         title: 'Display name not saved',
         description: 'Your account was created, but your display name could not be saved. You can set it in User Settings.',

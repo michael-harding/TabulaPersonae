@@ -1,5 +1,6 @@
 import type { Character } from './character-types'
 import { migrateCharacters } from './character-migrations'
+import { DEFAULT_TAB_CONFIG, parseTabConfig, type UserTabConfig } from './tab-config-types'
 
 // Everything the app keeps in localStorage is under this prefix, apart from `theme`.
 const APP_KEY_PREFIX = 'dnd-'
@@ -13,6 +14,17 @@ const LOCAL_CHARACTERS_KEY = 'dnd-characters'
 
 // After signing in it stays here only until the account has received it (see tab-config-context.tsx)
 export const LOCAL_TAB_CONFIG_KEY = 'dnd-tab-config'
+
+/** Null when none is stored. One that can't be read is the default. */
+export function readLocalTabConfig(): UserTabConfig | null {
+  const stored = localStorage.getItem(LOCAL_TAB_CONFIG_KEY)
+  if (!stored) return null
+  try {
+    return parseTabConfig(JSON.parse(stored)) ?? DEFAULT_TAB_CONFIG
+  } catch {
+    return DEFAULT_TAB_CONFIG
+  }
+}
 
 /**
  * Synchronous on purpose: callers that read, change and write the list without awaiting in between cannot be

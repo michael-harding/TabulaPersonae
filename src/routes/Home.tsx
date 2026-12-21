@@ -92,7 +92,7 @@ export default function Home() {
               emblem={<AppLogo data-test="home-logo" size={256} />}
             >
               <div class="md:text-left">
-                <h1 class={`font-bold mb-4 ${APP_NAME_HEADING}`}>TabulaPersonae</h1>
+                <h1 class={`mb-4 ${APP_NAME_HEADING}`}>TabulaPersonae</h1>
                 <p class="text-xl text-muted-foreground">Create and manage your characters and campaigns</p>
               </div>
             </PageHeader>

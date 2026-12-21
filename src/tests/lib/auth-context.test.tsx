@@ -10,6 +10,7 @@ vi.mock("firebase/auth", () => ({
 
 vi.mock("@/network/firebase-storage", () => ({
   saveCharacterToFirebase: vi.fn(),
+  saveTabConfigToFirebase: vi.fn(),
   saveUserProfileToFirebase: vi.fn(),
 }))
 
@@ -28,9 +29,10 @@ import {
 } from "firebase/auth"
 
 import { clearFirestoreCache, getFirebaseAuth } from "@/network/firebase"
-import { saveCharacterToFirebase, saveUserProfileToFirebase } from "@/network/firebase-storage"
+import { saveCharacterToFirebase, saveTabConfigToFirebase, saveUserProfileToFirebase } from "@/network/firebase-storage"
 import { AuthProvider, useAuth } from "@/lib/auth-context"
 import { createDefaultCharacter } from "@/lib/character-types"
+import { DEFAULT_TAB_CONFIG, type UserTabConfig } from "@/lib/tab-config-types"
 
 import { createTestUser } from "../mocks/auth"
 import { mockToast } from "../mocks/toast"
@@ -42,6 +44,7 @@ const mockCreateUser = vi.mocked(createUserWithEmailAndPassword)
 const mockSendPasswordReset = vi.mocked(sendPasswordResetEmail)
 const mockSaveCharacterToFirebase = vi.mocked(saveCharacterToFirebase)
 const mockSaveUserProfileToFirebase = vi.mocked(saveUserProfileToFirebase)
+const mockSaveTabConfigToFirebase = vi.mocked(saveTabConfigToFirebase)
 const mockClearFirestoreCache = vi.mocked(clearFirestoreCache)
 
 const testUser = createTestUser({ uid: "user-123", email: "test@test.com" })
@@ -100,6 +103,7 @@ beforeEach(() => {
   mockSignOut.mockResolvedValue(undefined)
   mockSaveCharacterToFirebase.mockResolvedValue(true)
   mockSaveUserProfileToFirebase.mockResolvedValue(true)
+  mockSaveTabConfigToFirebase.mockResolvedValue(true)
   // null: Firebase's own value for a credential that came from no sign-in provider
   mockCreateUser.mockResolvedValue({ user: createTestUser({ uid: "new-user" }), providerId: null, operationType: "signIn" })
   mockClearFirestoreCache.mockResolvedValue(undefined)
@@ -564,23 +568,52 @@ describe("AuthProvider — account actions", () => {
     expect(mockToast).not.toHaveBeenCalled()
   })
 
-  it.each(["", "   "])("leaves the account without a profile for the display name %j", async (displayName) => {
+  it.each(["", "   "])("gives the account an empty profile for the display name %j", async (displayName) => {
     const { capturedAuth } = renderProvider()
 
     await capturedAuth.signUp("new@test.com", "hunter22", displayName)
 
     expect(mockCreateUser).toHaveBeenCalledOnce()
-    expect(mockSaveUserProfileToFirebase).not.toHaveBeenCalled()
+    expect(mockSaveUserProfileToFirebase).toHaveBeenCalledExactlyOnceWith({}, "new-user")
     expect(mockToast).not.toHaveBeenCalled()
   })
 
-  it("does not save a profile when the account could not be created", async () => {
+  it("gives the new account the default tab layout", async () => {
+    const { capturedAuth } = renderProvider()
+
+    await capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")
+
+    expect(mockSaveTabConfigToFirebase).toHaveBeenCalledExactlyOnceWith(DEFAULT_TAB_CONFIG, "new-user")
+  })
+
+  it("gives the new account the tab layout made on this device before signing up", async () => {
+    const local: UserTabConfig = { tabs: [{ id: "mine", label: "Mine", modules: ["spells"] }] }
+    localStorage.setItem("dnd-tab-config", JSON.stringify(local))
+    const { capturedAuth } = renderProvider()
+
+    await capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")
+
+    expect(mockSaveTabConfigToFirebase).toHaveBeenCalledExactlyOnceWith(local, "new-user")
+  })
+
+  it("says nothing when an empty profile or the tab layout could not be saved, as reading them falls back the same way", async () => {
+    mockSaveUserProfileToFirebase.mockResolvedValueOnce(false)
+    mockSaveTabConfigToFirebase.mockResolvedValueOnce(false)
+    const { capturedAuth } = renderProvider()
+
+    await expect(capturedAuth.signUp("new@test.com", "hunter22", "")).resolves.toBeUndefined()
+
+    expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  it("does not save a profile or tab layout when the account could not be created", async () => {
     mockCreateUser.mockRejectedValueOnce(failure)
     const { capturedAuth } = renderProvider()
 
     await expect(capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")).rejects.toBe(failure)
 
     expect(mockSaveUserProfileToFirebase).not.toHaveBeenCalled()
+    expect(mockSaveTabConfigToFirebase).not.toHaveBeenCalled()
   })
 
   it("still completes the sign-up when the display name cannot be saved, and says where to set it", async () => {

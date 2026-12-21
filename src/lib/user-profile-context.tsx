@@ -1,5 +1,6 @@
 import { createContext, createEffect, createMemo, createSignal, onCleanup, useContext, type ParentComponent } from 'solid-js'
 
+import { useOnline } from '@/hooks/use-online'
 import { useAuth } from '@/lib/auth-context'
 import { saveUserProfileToFirebase, subscribeToUserProfile } from '@/network/firebase-storage'
 import { normalizeProfileText, type UserProfile, type UserProfileField } from '@/lib/user-profile-types'
@@ -19,7 +20,8 @@ export interface UserProfileContextType {
   displayName: () => string | null
   /**
    * Whether displayName can be trusted to be the account's own, rather than not loaded yet. Also true when the
-   * profile couldn't be read, so that nothing waits on it forever.
+   * profile couldn't be read, and offline once this device's copy has been read, so that nothing waits on it
+   * forever.
    */
   profileLoaded: () => boolean
   /**
@@ -43,24 +45,30 @@ export const UserProfileProvider: ParentComponent = (props) => {
   const userId = createMemo(() => user()?.uid ?? null)
   // null: signed out, or not loaded yet
   const [profile, setProfile] = createSignal<UserProfile | null>(null)
-  const [profileLoaded, setProfileLoaded] = createSignal(false)
+  const [settled, setSettled] = createSignal(false)
+  // Whether this device's copy has been read: offline, it is all there is
+  const [cacheRead, setCacheRead] = createSignal(false)
   const [fromServer, setFromServer] = createSignal(false)
+  const online = useOnline()
+  const profileLoaded = () => settled() || (cacheRead() && !online())
 
   // A listener rather than a read: signing up writes the profile only after the sign-in has been reported
   createEffect(() => {
     const uid = userId()
     setProfile(null)
-    setProfileLoaded(false)
+    setSettled(false)
+    setCacheRead(false)
     setFromServer(false)
     if (uid == null) return
     onCleanup(subscribeToUserProfile(
       uid,
-      (next, settled, sentByServer) => {
+      (next, isSettled, sentByServer) => {
         setProfile(next)
-        if (settled) setProfileLoaded(true)
+        setCacheRead(true)
+        if (isSettled) setSettled(true)
         if (sentByServer) setFromServer(true)
       },
-      () => setProfileLoaded(true),
+      () => setSettled(true),
     ))
   })
 

@@ -174,6 +174,18 @@ describe("TabConfigProvider — authenticated user", () => {
     expect(ctx.tabConfig().tabs[0].label).toBe("Custom")
   })
 
+  // Offline the upload is never confirmed, and the sheet must not wait for it
+  it("is loaded with the local config before its upload has been confirmed", async () => {
+    mockSaveTabConfig.mockReturnValue(new Promise(() => {}))
+    localStorage.setItem(TAB_CONFIG_KEY, JSON.stringify(customConfig))
+    let ctx!: ReturnType<typeof useTabConfig>
+    renderProvider((c) => { ctx = c })
+
+    await waitFor(() => expect(ctx.tabConfigLoaded()).toBe(true))
+    expect(ctx.tabConfig().tabs[0].label).toBe("Custom")
+    expect(localStorage.getItem(TAB_CONFIG_KEY)).not.toBeNull()
+  })
+
   it("preserves localStorage and shows toast when migration Firebase write fails", async () => {
     mockSaveTabConfig.mockResolvedValue(false)
     localStorage.setItem(TAB_CONFIG_KEY, JSON.stringify(customConfig))
