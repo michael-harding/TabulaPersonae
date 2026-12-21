@@ -69,10 +69,12 @@ let currentConfig = {
     { id: "tab-spells", label: "Spells", modules: ["spells" as const] },
   ],
 }
+let configLoaded = true
 
 vi.mock("@/lib/tab-config-context", () => ({
   useTabConfig: () => ({
     tabConfig: () => currentConfig,
+    tabConfigLoaded: () => configLoaded,
     saveTabConfig: mockSaveTabConfig,
   }),
   TabConfigProvider: (props: ParentProps) => <>{props.children}</>,
@@ -106,6 +108,7 @@ beforeEach(() => {
     ],
   }
   mockSaveTabConfig.mockResolvedValue(undefined)
+  configLoaded = true
 })
 
 afterEach(() => {
@@ -132,6 +135,19 @@ describe("TabSettings page", () => {
   it("names the page in the browser tab", () => {
     render(() => <TabSettings />)
     expect(document.title).toBe("Tab Settings | TabulaPersonae")
+  })
+
+  it("shows the loading screen, not the default tabs, until the account's tabs have loaded", () => {
+    configLoaded = false
+    render(() => <TabSettings />)
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your tabs...")
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument()
+  })
+
+  it("shows the loading screen while the sign-in state is unknown", () => {
+    mockUseAuth.mockReturnValue(createMockAuth({ loading: () => true }))
+    render(() => <TabSettings />)
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your tabs...")
   })
 
   it("expanding a tab shows its current modules and available modules", async () => {

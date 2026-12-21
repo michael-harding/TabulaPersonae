@@ -54,7 +54,7 @@ export function FormErrorSummary(props: { validation: FormValidation; class?: st
                 <button
                   type="button"
                   data-test={`form-error-summary-${issue.fieldId}`}
-                  class="inline-flex min-h-11 items-center text-left text-destructive-text underline underline-offset-4"
+                  class="inline-flex min-h-11 items-center text-left text-destructive-text underline underline-offset-4 hover:no-underline"
                   onClick={() => document.getElementById(issue.fieldId)?.focus()}
                 >
                   {issue.message}

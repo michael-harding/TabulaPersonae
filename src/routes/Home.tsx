@@ -1,7 +1,6 @@
 import { createSignal, createEffect, createMemo, For, Show } from "solid-js"
 import { useNavigate, A } from "@solidjs/router"
 import Plus from "lucide-solid/icons/plus"
-import Scroll from "lucide-solid/icons/scroll"
 import Sword from "lucide-solid/icons/sword"
 import Trash2 from "lucide-solid/icons/trash-2"
 
@@ -9,15 +8,18 @@ import { type Character, createDefaultCharacter } from "@/lib/character-types"
 import { getEffectiveMaxHp, getEffectiveValue } from "@/lib/character-utils"
 import { sheetColorAttributes } from "@/lib/sheet-color"
 import { useStorageManager } from "@/lib/storage-manager"
-import { cn, HOVER_ACCENT } from "@/lib/utils"
+import { APP_NAME_HEADING, cn, HOVER_ACCENT } from "@/lib/utils"
 import { useAuth } from "@/lib/auth-context"
 import { unlinkCharacterFromCampaigns } from "@/lib/campaign-links"
 import { notifyIfFailed, saveImportedCharacters } from "@/lib/save-feedback"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ConfirmButton } from "@/components/ui/confirm-button"
+import { AppLogo } from "@/components/app-logo"
 import { CampaignsSection } from "@/components/campaign/campaigns-section"
 import { CharacterPortrait } from "@/components/character-portrait"
+import { LoadingScreen } from "@/components/loading-screen"
+import { PageHeader } from "@/components/page-header"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 
@@ -78,29 +80,36 @@ export default function Home() {
   return (
     <Show
       when={!isLoading() && !authLoading()}
-      fallback={
-        <div data-sem="home-route" class="flex flex-1 items-center justify-center bg-background">
-          <div class="text-center">
-            <Scroll class="h-12 w-12 mx-auto mb-4 text-primary animate-pulse" aria-hidden="true" />
-            <p class="text-muted-foreground">Loading your characters...</p>
-          </div>
-        </div>
-      }
+      fallback={<LoadingScreen data-sem="home-route" message="Loading your characters..." />}
     >
-      <div data-sem="home-route" class="bg-background p-4">
+      <div data-sem="home-route" class="bg-background px-4 pb-4">
         <SidebarMenu characters={characters()} onImport={handleImport} class={MENU_BUTTON_FLOATING} />
 
         <div class="max-w-4xl mx-auto">
-          <div class="text-center py-12">
-            <Scroll class="h-16 w-16 mx-auto mb-6 text-primary" aria-hidden="true" />
-            <h1 class="text-4xl font-bold mb-4 text-foreground">TabulaPersonae</h1>
-            <p class="text-xl text-muted-foreground mb-8">Create and manage your characters and campaigns</p>
+          <div class="text-center pb-12">
+            <PageHeader
+              class="mb-8  min-[1600px]:mb-16 min-[1600px]:mt-8 min-[1600px]:pt-16"
+              emblem={<AppLogo data-test="home-logo" size={256} />}
+            >
+              <div class="md:text-left">
+                <h1 class={`mb-4 ${APP_NAME_HEADING}`}>TabulaPersonae</h1>
+                <p class="text-xl text-muted-foreground">Create and manage your characters and campaigns</p>
+              </div>
+            </PageHeader>
 
             <div class="space-y-12">
             <CampaignsSection />
 
             <section data-sem="characters-section" aria-labelledby="characters-heading" class="space-y-4">
-            <h2 id="characters-heading" class="text-left text-2xl font-semibold text-foreground">Characters</h2>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h2 id="characters-heading" class="text-left text-2xl font-semibold text-foreground">Characters</h2>
+              <Show when={characters().length > 0}>
+                <Button data-test="create-new-character-button" onClick={createNewCharacter} variant="outline" class="gap-2 bg-transparent">
+                  <Plus class="h-4 w-4" aria-hidden="true" />
+                  New Character
+                </Button>
+              </Show>
+            </div>
             <Show
               when={characters().length > 0}
               fallback={
@@ -115,8 +124,7 @@ export default function Home() {
                 </div>
               }
             >
-              <div class="space-y-6">
-                <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                   <For each={characters()}>
                     {(character) => {
                       const ac = createMemo(() => getEffectiveValue(character, "armorClass"))
@@ -172,12 +180,6 @@ export default function Home() {
                       )
                     }}
                   </For>
-                </div>
-
-                <Button data-test="create-new-character-button" onClick={createNewCharacter} variant="outline" class="gap-2 bg-transparent">
-                  <Plus class="h-4 w-4" aria-hidden="true" />
-                  Create New Character
-                </Button>
               </div>
             </Show>
             </section>

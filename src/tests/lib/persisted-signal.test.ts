@@ -45,6 +45,12 @@ describe("createPersistedSetSignal", () => {
     dispose()
   })
 
+  it("writes nothing until the set changes", () => {
+    const { dispose } = setup(() => KEY_A)
+    expect(stored(KEY_A)).toBeNull()
+    dispose()
+  })
+
   it("writes changes under its key", () => {
     const { set, dispose } = setup(() => KEY_A)
     set(new Set(["x"]))

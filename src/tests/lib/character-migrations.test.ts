@@ -604,6 +604,24 @@ describe("migrateCharacter", () => {
     })
   })
 
+  describe("retired Gold sheet colour", () => {
+    it.each(["#eab308", "#EAB308"])("moves %s to Logo gold", (sheetColor) => {
+      expect(migrateCharacter({ ...createDefaultCharacter(), sheetColor }).sheetColor).toBe("#d2aa32")
+    })
+
+    it("leaves other colours alone", () => {
+      for (const sheetColor of ["#d2aa32", "#8b5cf6", "#eab309"]) {
+        expect(migrateCharacter({ ...createDefaultCharacter(), sheetColor }).sheetColor).toBe(sheetColor)
+      }
+    })
+
+    it("adds no colour to a character without one", () => {
+      const raw = { ...createDefaultCharacter() }
+      delete raw.sheetColor
+      expect(migrateCharacter(raw)).not.toHaveProperty("sheetColor")
+    })
+  })
+
   describe("equipment uses backfill", () => {
     it("relocates a legacy consumedUses-style uses to charges for a magic item with charges configured", () => {
       const raw = {

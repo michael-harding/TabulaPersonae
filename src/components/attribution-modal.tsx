@@ -6,6 +6,7 @@ import {
   ModalTitle,
   ModalTrigger,
 } from "@/components/ui/modal"
+import { MUTED_TEXT_LINK } from "@/lib/utils"
 
 const CC_BY_4_LEGAL_CODE = "https://creativecommons.org/licenses/by/4.0/legalcode"
 
@@ -22,7 +23,7 @@ function ExternalLink(props: { href: string; trailing?: string }) {
       rel="noopener noreferrer"
       class="group inline-block min-h-11 py-3 text-primary [overflow-wrap:anywhere]"
     >
-      <span class="underline group-hover:no-underline">{props.href}</span>{props.trailing}
+      <span class="underline underline-offset-4 group-hover:no-underline">{props.href}</span>{props.trailing}
     </a>
   )
 }
@@ -30,18 +31,20 @@ function ExternalLink(props: { href: string; trailing?: string }) {
 /**
  * The app follows both editions of the rules, so it credits both System Reference Documents. CC BY 4.0
  * requires each statement word for word, and Wizards of the Coast asks for no other attribution beside them.
+ * The font credit is a courtesy: the SIL Open Font License asks only that the licence go with the font, as
+ * public/fonts/EagleLake-OFL.txt does.
  */
 export function AttributionModal() {
   return (
     <Modal>
-      <ModalTrigger data-test="attribution-link" class="underline-offset-4 hover:underline">
+      <ModalTrigger data-test="attribution-link" class={MUTED_TEXT_LINK}>
         Attribution
       </ModalTrigger>
       <ModalContent data-test="attribution-dialog">
         <ModalHeader>
           <ModalTitle>Attribution</ModalTitle>
           <ModalDescription>
-            TabulaPersonae uses game rules material from these sources.
+            TabulaPersonae uses material from these sources.
           </ModalDescription>
         </ModalHeader>
 
@@ -64,6 +67,15 @@ export function AttributionModal() {
             <ExternalLink href="https://dnd.wizards.com/resources/systems-reference-document" trailing="." />{" "}
             The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License
             available at <ExternalLink href={CC_BY_4_LEGAL_CODE} trailing="." />
+          </p>
+        </section>
+
+        <section class="space-y-1 text-sm">
+          <h3 class="font-semibold">Eagle Lake <span class="font-normal text-muted-foreground">(typeface)</span></h3>
+          <p data-test="attribution-eagle-lake">
+            The app’s name is set in Eagle Lake, designed by Brian J. Bonislawsky of Astigmatic. It
+            is licensed under the SIL Open Font License, Version 1.1, available at{" "}
+            <ExternalLink href="https://openfontlicense.org" trailing="." />
           </p>
         </section>
 

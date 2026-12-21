@@ -64,12 +64,9 @@ describe("SheetSettingsSections", () => {
   describe("preset color swatches", () => {
     it("renders all 6 preset color buttons", () => {
       render(() => <SheetSettings character={baseCharacter} onUpdate={vi.fn()} />)
-      expect(screen.getByRole("button", { name: /green theme color/i })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /purple theme color/i })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /red theme color/i })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /blue theme color/i })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /orange theme color/i })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /gold theme color/i })).toBeInTheDocument()
+      for (const name of ["Green", "Purple", "Red", "Blue", "Orange", "Logo gold"]) {
+        expect(screen.getByRole("button", { name: `${name} theme color` })).toBeInTheDocument()
+      }
     })
 
     it("calls onUpdate with sheetColor when a preset is clicked", () => {

@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Self-hosted so it works offline and in tests, which block Google's hosts. Latin only: it sets just
+   the app's name. Licence in public/fonts/EagleLake-OFL.txt. */
+@font-face {
+  font-family: 'Eagle Lake';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/eagle-lake-latin.woff2') format('woff2');
+}
+
 
 :root {
   --background: oklch(1 0 0);
@@ -10,8 +20,8 @@
   --card-foreground: oklch(0.35 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.35 0 0);
-  /* The Blue sheet colour preset's shade for this theme (src/lib/sheet-color.ts) */
-  --primary: oklch(52.605% 0.1890 259.905);
+  /* The Logo gold sheet colour preset's shade for this theme (src/lib/sheet-color.ts) */
+  --primary: oklch(52.113% 0.1065 88.886);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.45 0.2 260);
   --secondary-foreground: oklch(1 0 0);
@@ -31,7 +41,6 @@
   --destructive-foreground: oklch(1 0 0);
   /* Destructive as text on the page background (an error message), not as a fill. */
   --destructive-text: oklch(0.55 0.25 15);
-  --link: oklch(0.45 0.2 260);
   --border: oklch(0.9 0 0);
   --input: oklch(0.62 0 0);
   --ring: oklch(0.55 0.15 200);
@@ -58,7 +67,7 @@
   --card-foreground: oklch(0.95 0 0);
   --popover: oklch(0.1 0 0);
   --popover-foreground: oklch(0.95 0 0);
-  --primary: oklch(65.839% 0.1823 259.580);
+  --primary: oklch(75.407% 0.1385 89.377);
   --primary-foreground: oklch(0.1 0 0);
   --secondary: oklch(0.55 0.2 260);
   --secondary-foreground: oklch(1 0 0);
@@ -72,8 +81,6 @@
   --destructive-foreground: oklch(0.95 0 0);
   /* The fill red is 2.3:1 on the dark background; text needs 4.5:1 (WCAG 1.4.3). */
   --destructive-text: oklch(0.72 0.17 15);
-  /* Lighter than --secondary, which is a fill: as text it is 3.6:1 on the dark card (WCAG 1.4.3). */
-  --link: oklch(0.72 0.13 260);
   --border: oklch(0.4 0 0);
   --input: oklch(0.55 0 0);
   --ring: oklch(0.7 0 0);
@@ -169,5 +176,9 @@
   & strong { font-weight: 600; }
   & em { font-style: italic; }
   & hr { border: none; border-top: 1px solid var(--border); margin: 0.75em 0; }
-  & a { color: var(--link); text-decoration: underline; }
+  /* TEXT_LINK in src/lib/utils.ts */
+  & a { color: var(--primary); text-decoration: underline; text-underline-offset: 4px; }
+  & a:hover { text-decoration: none; }
+  /* The sheet colour is under 4.5:1 on the highlight; the underline still marks the link (WCAG 1.4.3, 1.4.1) */
+  & :is(thead, tbody tr:hover) a { color: inherit; }
 }

@@ -27,7 +27,7 @@ describe("AttributionModal", () => {
     const dialog = openDialog()
     const descriptionId = dialog.getAttribute("aria-describedby")
     expect(document.getElementById(descriptionId!)).toHaveTextContent(
-      "TabulaPersonae uses game rules material from these sources.",
+      "TabulaPersonae uses material from these sources.",
     )
   })
 
@@ -60,6 +60,14 @@ describe("AttributionModal", () => {
       expect(anchor).toHaveAttribute("target", "_blank")
       expect(anchor).toHaveAttribute("rel", "noopener noreferrer")
     }
+  })
+
+  it("credits the designer of the font the app's name is set in, linking its licence", () => {
+    const dialog = openDialog()
+    expect(within(dialog).getByRole("heading", { name: "Eagle Lake (typeface)" })).toBeInTheDocument()
+    const credit = within(dialog).getByTestId("attribution-eagle-lake")
+    expect(credit).toHaveTextContent(/designed by Brian J\. Bonislawsky of Astigmatic/)
+    expect(within(credit).getByRole("link")).toHaveAttribute("href", "https://openfontlicense.org")
   })
 
   it("names the edition of the rules each document covers", () => {

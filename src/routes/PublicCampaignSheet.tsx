@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createResource, For, on, Show } from "solid-js"
+import { createEffect, createMemo, createResource, For, on, Show, Suspense } from "solid-js"
 import { A, useLocation, useParams, useSearchParams } from "@solidjs/router"
 import Lock from "lucide-solid/icons/lock"
 import MapIcon from "lucide-solid/icons/map"
@@ -12,19 +12,19 @@ import { CAMPAIGN_MODULE_REGISTRY } from "@/lib/campaign-module-registry"
 import { publicCampaignTabs, type Campaign } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { hashTargetId } from "@/lib/url-utils"
+import { TEXT_LINK } from "@/lib/utils"
 import { getPublicCampaign } from "@/network/campaign-storage"
+import { LoadingScreen } from "@/components/loading-screen"
 import { Chip } from "@/components/ui/chip"
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "@/components/ui/tabs"
 
-function Notice(props: { title: string; loading?: boolean }) {
+function Notice(props: { title: string }) {
   return (
     <div data-sem="public-campaign-sheet-route" class="flex flex-1 items-center justify-center bg-background">
       <div class="text-center space-y-2">
-        <MapIcon class={`h-12 w-12 mx-auto ${props.loading ? "text-primary animate-pulse" : "text-muted-foreground"}`} aria-hidden="true" />
-        <Show when={!props.loading} fallback={<p class="text-muted-foreground">{props.title}</p>}>
-          <h1 class="text-lg font-semibold">{props.title}</h1>
-          <A href="/" class="text-sm text-primary underline underline-offset-2" data-test="go-to-app-link">Go to TabulaPersonae</A>
-        </Show>
+        <MapIcon class="h-12 w-12 mx-auto text-muted-foreground" aria-hidden="true" />
+        <h1 class="text-lg font-semibold">{props.title}</h1>
+        <A href="/" class={`text-sm ${TEXT_LINK}`} data-test="go-to-app-link">Go to TabulaPersonae</A>
       </div>
     </div>
   )
@@ -63,7 +63,7 @@ function PublicCampaign(props: { campaign: Campaign }) {
                     </Chip>
                   </div>
                 </div>
-                <A href="/" class="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground transition-colors" data-test="app-home-link">
+                <A href="/" class={`inline-flex min-h-11 items-center text-sm ${TEXT_LINK}`} data-test="app-home-link">
                   TabulaPersonae ↗
                 </A>
               </div>
@@ -109,10 +109,10 @@ export default function PublicCampaignSheet() {
   useNoIndex()
 
   return (
-    <Show when={!campaign.loading} fallback={<Notice title="Loading campaign..." loading />}>
+    <Suspense fallback={<LoadingScreen data-sem="public-campaign-sheet-route" message="Loading campaign..." />}>
       <Show when={campaign()} fallback={<Notice title="Campaign not found or not shared publicly." />}>
         {(loaded) => <PublicCampaign campaign={loaded()} />}
       </Show>
-    </Show>
+    </Suspense>
   )
 }

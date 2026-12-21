@@ -1,9 +1,10 @@
 import { Modal, ModalContent, ModalHeader, ModalTitle, ModalTrigger } from "@/components/ui/modal"
+import { MUTED_TEXT_LINK } from "@/lib/utils"
 
 import { PrivacyPolicyContent } from "./privacy-policy-content"
 import { TermsOfUseContent } from "./terms-of-use-content"
 
-const TRIGGER_CLASS = "underline-offset-4 hover:underline"
+const TRIGGER_CLASS = MUTED_TEXT_LINK
 const BODY_CLASS = "space-y-6 text-sm text-foreground"
 
 export function TermsOfUseModal() {

@@ -63,7 +63,7 @@ describe("markdown live preview", () => {
 
   it("shows a link's text as a link and leaves its address visible, but muted", () => {
     const seen = decorate("[map](https://example.com)")
-    expect(seen).toContainEqual({ text: "map", hidden: false, class: "text-[var(--link)] underline" })
+    expect(seen).toContainEqual({ text: "map", hidden: false, class: "text-primary underline underline-offset-4" })
     expect(seen).toContainEqual({ text: "https://example.com", hidden: false, class: "text-muted-foreground" })
     expect(hidden(seen)).toEqual([])
   })

@@ -18,10 +18,11 @@ export function createPersistedSetSignal<T extends string | number>(
   createEffect(on(key, (k) => { set(read(k)) }, { defer: true }))
 
   // Must not track the key: this could then run before the reload above, and store the previous key's set
-  // under the new key
+  // under the new key. Deferred so that mounting writes nothing: signing out clears the device's data and a
+  // module mounted again before the page reloads would otherwise put its keys back.
   createEffect(on(get, (value) => {
     localStorage.setItem(untrack(key), JSON.stringify([...value]))
-  }))
+  }, { defer: true }))
 
   return signal
 }

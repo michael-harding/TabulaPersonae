@@ -13,15 +13,15 @@ export interface SheetColorPreset {
 }
 
 // Each `value` is the preset's colour from before it had a shade per theme, so characters that have it keep
-// it. The shades are the nearest lightness to it that reaches 4.6:1 (a little over 4.5, against rounding) on
-// every preset background.
+// it; Logo gold's is the logo's background. migrateCharacter moves characters off retired presets. The shades are the nearest lightness to it that reaches 4.6:1 (a
+// little over 4.5, against rounding) on every preset background.
 export const SHEET_COLOR_PRESETS: readonly SheetColorPreset[] = [
   { name: "Green", value: "#22c55e", light: "#007934", dark: "#22c55e" },
   { name: "Purple", value: "#8b5cf6", light: "#7a47e0", dark: "#9c78ff" },
   { name: "Red", value: "#ef4444", light: "#ce1b28", dark: "#fe5350" },
   { name: "Blue", value: "#3b82f6", light: "#1b63d5", dark: "#488eff" },
   { name: "Orange", value: "#f97316", light: "#ae4b00", dark: "#f97316" },
-  { name: "Gold", value: "#eab308", light: "#846400", dark: "#eab308" },
+  { name: "Logo gold", value: "#d2aa32", light: "#826500", dark: "#d2aa32" },
 ]
 
 export interface Oklch { l: number; c: number; h: number }

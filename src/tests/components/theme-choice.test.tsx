@@ -1,15 +1,15 @@
 import { axe } from "vitest-axe"
 
 import ThemeChoice from "@/components/theme-choice"
-import { setTheme } from "@/lib/theme"
+import { setTheme, type Theme } from "@/lib/theme"
 
 import { cleanup, fireEvent, render, screen } from "../test-utils"
 
 // A real signal behind the mocked theme, so the choice follows a change as the real module does
 vi.mock("@/lib/theme", async () => {
   const { createSignal } = await import("solid-js")
-  const [theme, setThemeSignal] = createSignal<"light" | "dark" | "system">("system")
-  return { theme, setTheme: vi.fn((value: "light" | "dark" | "system") => setThemeSignal(value)) }
+  const [theme, setThemeSignal] = createSignal<Theme>("system")
+  return { theme, setTheme: vi.fn((value: Theme) => setThemeSignal(value)) }
 })
 
 afterEach(() => {
@@ -19,17 +19,19 @@ afterEach(() => {
 })
 
 describe("ThemeChoice", () => {
-  it("offers light, dark and system as one group, with the current theme chosen", () => {
+  it("offers light, dark, warm light, warm dark and system as one group, with the current theme chosen", () => {
     render(() => <ThemeChoice />)
 
     const group = screen.getByRole("group", { name: "Theme" })
     expect(group).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: "Light" })).not.toBeChecked()
     expect(screen.getByRole("radio", { name: "Dark" })).not.toBeChecked()
+    expect(screen.getByRole("radio", { name: "Warm Light" })).not.toBeChecked()
+    expect(screen.getByRole("radio", { name: "Warm Dark" })).not.toBeChecked()
     expect(screen.getByRole("radio", { name: "System" })).toBeChecked()
   })
 
-  it.each(["light", "dark"] as const)("applies %s when chosen, and can go back to the system's", (choice) => {
+  it.each(["light", "dark", "warm-light", "warm-dark"] as const)("applies %s when chosen, and can go back to the system's", (choice) => {
     render(() => <ThemeChoice />)
 
     fireEvent.click(screen.getByTestId(`theme-option-${choice}`))

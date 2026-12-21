@@ -14,7 +14,7 @@ const CONFIG: UserTabConfig = {
 
 function renderSection() {
   const saveTabConfig = vi.fn().mockResolvedValue(undefined)
-  mockUseTabConfig.mockReturnValue({ tabConfig: () => CONFIG, saveTabConfig })
+  mockUseTabConfig.mockReturnValue({ tabConfig: () => CONFIG, tabConfigLoaded: () => true, saveTabConfig })
   const result = render(() => <CharacterTabsSection />)
   return { ...result, saveTabConfig }
 }

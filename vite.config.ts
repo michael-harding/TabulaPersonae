@@ -12,6 +12,9 @@ export default defineConfig(({ mode }) => ({
     // The version shown in the footer. The visual regression server (`pnpm dev:visual`) pins it so a
     // version bump doesn't change every page baseline.
     __APP_VERSION__: JSON.stringify(mode === 'visual' ? '0.0.0' : pkg.version),
+    // %SITE_URL% in index.html: link previews need an absolute og:image URL. Netlify sets URL to the
+    // site's main address during its builds; elsewhere the image path stays root-relative.
+    'import.meta.env.SITE_URL': JSON.stringify(process.env.URL ?? ''),
   },
   plugins: [
     solid({
@@ -19,6 +22,7 @@ export default defineConfig(({ mode }) => ({
     }),
     VitePWA({
       registerType: 'autoUpdate',
+      includeAssets: ['logo.svg'],
       manifest: {
         name: 'TabulaPersonae',
         short_name: 'TabulaPersonae',
@@ -28,13 +32,15 @@ export default defineConfig(({ mode }) => ({
         display: 'standalone',
         start_url: '/',
         icons: [
-          { src: '/web-app-manifest-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/web-app-manifest-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/web-app-manifest-192x192-maskable.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
-          { src: '/web-app-manifest-512x512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-maskable-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
+        // The default, plus the self-hosted font
+        globPatterns: ['**/*.{js,wasm,css,html,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [

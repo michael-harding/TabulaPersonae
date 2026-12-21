@@ -64,6 +64,22 @@ afterEach(() => {
 // (src/tests/routes/terms-of-use.test.tsx, privacy-policy.test.tsx) — see those
 // for heading/content/back-link/accessibility coverage.
 
+describe("Auth page — loading", () => {
+  it("shows the loading screen, not the sign-in form, while the sign-in state is unknown", () => {
+    setupAuth({ loading: () => true })
+    render(() => <Auth />)
+    expect(screen.getByRole("status")).toHaveTextContent("Loading...")
+    expect(screen.queryByTestId("auth-skip-button")).not.toBeInTheDocument()
+  })
+})
+
+describe("Auth page — logo", () => {
+  it("shows the app logo above the title", () => {
+    render(() => <Auth />)
+    expect(screen.getByTestId("auth-logo")).toHaveAttribute("src", "/logo.svg")
+  })
+})
+
 // ─── Auth page — sign-up legal notice ────────────────────────────────────────
 
 describe("Auth page — sign-up legal notice", () => {

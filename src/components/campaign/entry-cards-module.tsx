@@ -14,7 +14,7 @@ import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { nextOrder, sortedEntries, type CampaignEntry, type CampaignEntryKind } from "@/lib/campaign-types"
 import { useReadOnly } from "@/lib/read-only-context"
 import { isSessionTagKind, sessionsTagging } from "@/lib/session-tags"
-import { cn, INLINE_LINK_TARGET, TOUCH_TARGET_BOX } from "@/lib/utils"
+import { cn, INLINE_LINK_TARGET, TEXT_LINK, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Chip } from "@/components/ui/chip"
@@ -153,7 +153,7 @@ export function EntryCard(props: EntryCardProps) {
         <div class="flex items-start justify-between gap-2">
           <h2 class="font-medium">
             <Show when={props.titleHref} fallback={props.entry.title}>
-              {(href) => <A href={href()} class={cn(INLINE_LINK_TARGET, "text-primary underline underline-offset-4 hover:no-underline")}>{props.entry.title}</A>}
+              {(href) => <A href={href()} class={cn(INLINE_LINK_TARGET, TEXT_LINK)}>{props.entry.title}</A>}
             </Show>
           </h2>
           <Show when={props.actions}>
@@ -188,7 +188,7 @@ export function EntryCard(props: EntryCardProps) {
                 {(session) => (
                   <li class={INLINE_LINK_TARGET}>
                     <Show when={session.href} fallback={session.title}>
-                      {(href) => <A href={href()} class={cn(INLINE_LINK_TARGET, "text-primary underline underline-offset-4 hover:no-underline")}>{session.title}</A>}
+                      {(href) => <A href={href()} class={cn(INLINE_LINK_TARGET, TEXT_LINK)}>{session.title}</A>}
                     </Show>
                   </li>
                 )}

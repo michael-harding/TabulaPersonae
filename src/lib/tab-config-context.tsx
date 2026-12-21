@@ -1,14 +1,16 @@
 import { createContext, useContext, createSignal, createEffect, onCleanup, ParentComponent } from 'solid-js'
 
 import { useAuth } from '@/lib/auth-context'
-import { DEFAULT_TAB_CONFIG, parseTabConfig } from '@/lib/tab-config-types'
+import { DEFAULT_TAB_CONFIG } from '@/lib/tab-config-types'
 import type { UserTabConfig } from '@/lib/tab-config-types'
 import { saveTabConfigToFirebase, getTabConfigFromFirebase } from '@/network/firebase-storage'
-import { LOCAL_TAB_CONFIG_KEY } from '@/lib/local-user-data'
+import { LOCAL_TAB_CONFIG_KEY, readLocalTabConfig } from '@/lib/local-user-data'
 import { toast } from '@/hooks/use-toast'
 
 interface TabConfigContextType {
   tabConfig: () => UserTabConfig
+  /** False until the config for the current sign-in state has been read; until then tabConfig is the default. */
+  tabConfigLoaded: () => boolean
   saveTabConfig: (config: UserTabConfig) => Promise<void>
 }
 
@@ -20,27 +22,20 @@ export function useTabConfig() {
   return ctx
 }
 
-function parseLocalConfig(raw: string): UserTabConfig {
-  try {
-    return parseTabConfig(JSON.parse(raw)) ?? DEFAULT_TAB_CONFIG
-  } catch {
-    return DEFAULT_TAB_CONFIG
-  }
-}
-
 export const TabConfigProvider: ParentComponent = (props) => {
   const { user } = useAuth()
   const [tabConfig, setTabConfig] = createSignal<UserTabConfig>(DEFAULT_TAB_CONFIG)
+  const [tabConfigLoaded, setTabConfigLoaded] = createSignal(false)
 
   createEffect(() => {
     const u = user()
     let cancelled = false
     onCleanup(() => { cancelled = true })
-    ;(async () => {
+    setTabConfigLoaded(false)
+    void (async () => {
       if (u) {
-        const localRaw = localStorage.getItem(LOCAL_TAB_CONFIG_KEY)
-        if (localRaw) {
-          const localConfig = parseLocalConfig(localRaw)
+        const localConfig = readLocalTabConfig()
+        if (localConfig) {
           const existingFirebaseConfig = await getTabConfigFromFirebase(u.uid)
           if (cancelled) return
           if (existingFirebaseConfig) {
@@ -48,6 +43,9 @@ export const TabConfigProvider: ParentComponent = (props) => {
             localStorage.removeItem(LOCAL_TAB_CONFIG_KEY)
             setTabConfig(existingFirebaseConfig)
           } else {
+            // Before the upload, which offline is never confirmed
+            setTabConfig(localConfig)
+            setTabConfigLoaded(true)
             const saved = await saveTabConfigToFirebase(localConfig, u.uid)
             if (cancelled) return
             if (saved) {
@@ -59,18 +57,19 @@ export const TabConfigProvider: ParentComponent = (props) => {
                 variant: 'destructive',
               })
             }
-            setTabConfig(localConfig)
           }
         } else {
           const firebaseConfig = await getTabConfigFromFirebase(u.uid)
           if (cancelled) return
+          // Accounts created before sign-up wrote a layout have none
           setTabConfig(firebaseConfig ?? DEFAULT_TAB_CONFIG)
         }
       } else {
-        const stored = localStorage.getItem(LOCAL_TAB_CONFIG_KEY)
-        setTabConfig(stored ? parseLocalConfig(stored) : DEFAULT_TAB_CONFIG)
+        setTabConfig(readLocalTabConfig() ?? DEFAULT_TAB_CONFIG)
       }
-    })()
+    })().then(() => {
+      if (!cancelled) setTabConfigLoaded(true)
+    })
   })
 
   const saveTabConfig = async (config: UserTabConfig) => {
@@ -91,7 +90,7 @@ export const TabConfigProvider: ParentComponent = (props) => {
   }
 
   return (
-    <TabConfigContext.Provider value={{ tabConfig, saveTabConfig }}>
+    <TabConfigContext.Provider value={{ tabConfig, tabConfigLoaded, saveTabConfig }}>
       {props.children}
     </TabConfigContext.Provider>
   )

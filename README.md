@@ -22,7 +22,7 @@ A D&D 5e/5.5e character sheet web app built with SolidJS and Firebase.
 - **Authentication** — Firebase Auth with optional guest/skip mode, and self-service account deletion
 - **Cloud sync** — Firestore-backed storage when signed in, localStorage fallback when offline or unauthenticated
 - **Installable / offline-ready** — PWA with service worker caching
-- **Dark mode and sheet colors** — Light, Dark or System theme, plus a per-character sheet color and background color (presets or custom), with a light or dark background setting the sheet's theme while it's open
+- **Dark mode and sheet colors** — Light, Dark, Warm Light, Warm Dark or System theme, plus a per-character sheet color and background color (presets or custom), with a light or dark background setting the sheet's theme while it's open
 - **Accessibility** — WCAG 2.1 AA target, enforced with axe-core in component tests and axe-playwright in E2E tests, plus E2E audits of color contrast, touch target size, visible focus, and reflow at 320px
 - **Automated testing** — Vitest unit/integration tests with enforced coverage thresholds, Playwright E2E tests against the Firebase Local Emulator Suite, visual regression tests (Chromium + Firefox), and Vitest benchmarks
 

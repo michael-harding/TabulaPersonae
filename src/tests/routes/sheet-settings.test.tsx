@@ -69,6 +69,11 @@ describe("SheetSettings", () => {
     expect(document.title).toBe("Testy McTestface Sheet Settings | TabulaPersonae")
   })
 
+  it("shows the character sheet's scroll beside the heading, hidden from screen readers", async () => {
+    await renderAndLoad()
+    expect(screen.getByTestId("sheet-settings-emblem")).toHaveAttribute("aria-hidden", "true")
+  })
+
   it("leads back to the character's sheet", async () => {
     await renderAndLoad()
     const back = screen.getByTestId("back-to-character-link")
@@ -106,7 +111,7 @@ describe("SheetSettings", () => {
 
   // The page shows the sheet's colour and background, on <body> as the sheet does, so a change shows at once
   it("goes back to the theme's own colour when the sheet colour is reset", async () => {
-    mockStorageManager.getCharacters.mockResolvedValue([{ ...testCharacter, sheetColor: "#eab308" }])
+    mockStorageManager.getCharacters.mockResolvedValue([{ ...testCharacter, sheetColor: "#d2aa32" }])
     await renderAndLoad()
     expect(document.body).toHaveAttribute("data-sheet-color")
 

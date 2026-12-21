@@ -18,6 +18,7 @@ import { useSyncState } from "@/lib/sync-context"
 import { useTabConfig } from "@/lib/tab-config-context"
 import { MODULE_REGISTRY } from "@/lib/module-registry"
 import { createUnsavedChangesGuard, UnsavedChangesProvider } from "@/lib/unsaved-changes-context"
+import { LoadingScreen } from "@/components/loading-screen"
 import { Tooltip } from "@/components/ui/tooltip"
 import { CharacterLoadError } from "@/components/character-load-error"
 import { CharacterPortrait } from "@/components/character-portrait"
@@ -32,7 +33,7 @@ export default function CharacterSheet() {
   const params = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { tabConfig } = useTabConfig()
+  const { tabConfig, tabConfigLoaded } = useTabConfig()
   const [_activeTab, _setActiveTab] = createSignal('')
   const activeTab = createMemo(() => {
     const tabs = tabConfig().tabs
@@ -88,15 +89,8 @@ export default function CharacterSheet() {
 
   return (
     <Show
-      when={!isLoading()}
-      fallback={
-        <div data-sem="character-sheet-route" class="flex flex-1 items-center justify-center bg-background">
-          <div class="text-center">
-            <Scroll class="h-12 w-12 mx-auto mb-4 text-primary animate-pulse" aria-hidden="true" />
-            <p class="text-muted-foreground">Loading character...</p>
-          </div>
-        </div>
-      }
+      when={!isLoading() && tabConfigLoaded()}
+      fallback={<LoadingScreen data-sem="character-sheet-route" message="Loading character..." />}
     >
       <Show when={loadFailed()}>
         <CharacterLoadError data-sem="character-sheet-route" />

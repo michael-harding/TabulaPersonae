@@ -2,6 +2,7 @@ import type { ActionKind, AttackSaveFields, Character, Equipment, Feature, Featu
 import { actionCardKey } from "./action-layout"
 import { ABILITY_KEYS, calculateEquippedAC, clampCharacterLevel, EXHAUSTION, getActiveFeatureEffects, getEffectiveMovementSpeeds, getEffectiveSenses, givesSpellSlots, hasChargesTracking, inferFeatureType, makeSizeTrait, makeSpellcastingFeature, normalizeDamageTypes, parseHitDiceSize, parseTypedSave, safeFeatures, SENSE_TYPES, SPELL_SLOT_LEVELS } from "./character-utils"
 import { ensureRequiredFeatures, FEATURE_LIST_FIELDS, type FeatureListField } from "./required-features"
+import { normalizeHex } from "./sheet-color"
 
 // Exported for the legacy-character test fixtures, which must leave out exactly these keys
 export const CALCULATED_VALUE_FLAGS = [
@@ -135,6 +136,9 @@ function withLegacySpellSlots(lists: Record<FeatureListField, Feature[]>, totals
     : [...tiers, { level: rowLevel, effects: { ...(ability ? { spellcastingAbility: ability } : {}), spellSlots: totals } }]
   return classFeatures.map((feature, i) => (i === index ? { ...target, levelEffects } : feature))
 }
+
+const RETIRED_GOLD = "#eab308"
+const LOGO_GOLD = "#d2aa32"
 
 const OLD_SPELLCASTING_TYPE = "Spellcasting Ability"
 
@@ -430,6 +434,10 @@ export function migrateCharacter(raw: unknown): Character {
     patch.conditions = raw.conditions.filter((condition) => condition !== EXHAUSTION)
     if (raw.exhaustionLevel == null) patch.exhaustionLevel = 1
   }
+
+  // The Gold preset was retired for Logo gold. Left alone, its value would count as a picked colour and be
+  // used as is, which is unreadable on light backgrounds.
+  if (typeof raw.sheetColor === "string" && normalizeHex(raw.sheetColor) === RETIRED_GOLD) patch.sheetColor = LOGO_GOLD
 
   if (Array.isArray(raw.equipment)) {
     const renamed = mapChanged(raw.equipment, renameEquipmentFields)

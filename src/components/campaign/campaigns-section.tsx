@@ -169,7 +169,7 @@ function CampaignCard(props: CampaignCardProps) {
   const subject = () => props.campaign.name || "campaign"
 
   return (
-    <Card data-sem="campaign-card" data-test={`campaign-card-${props.campaign.id}`} class="group relative flex overflow-hidden text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
+    <Card data-sem="campaign-card" data-test={`campaign-card-${props.campaign.id}`} class="group relative flex text-left" {...sheetColorAttributes(props.campaign.sheetColor)}>
       {/* 44×44 buttons, whose hit areas don't reach past them onto the card's link (ACCESSIBILITY.md §13) */}
       <div class="absolute top-2 right-2 z-10 flex gap-2">
         <Button
@@ -203,8 +203,8 @@ function CampaignCard(props: CampaignCardProps) {
           </ConfirmButton>
         </Show>
       </div>
-      <A href={`/campaign/${props.campaign.id}`} class={cn("group/link flex min-h-24 flex-1 transition-colors", HOVER_ACCENT)}>
-        <div class="w-1/4 shrink-0 self-stretch overflow-hidden bg-muted">
+      <A href={`/campaign/${props.campaign.id}`} class={cn("group/link flex min-h-24 flex-1 rounded-[calc(var(--radius)-1px)] transition-colors", HOVER_ACCENT)}>
+        <div class="w-1/4 shrink-0 self-stretch overflow-hidden rounded-l-[calc(var(--radius)-1px)] bg-muted">
           <ExternalImage
             data-test={`campaign-card-image-${props.campaign.id}`}
             src={props.campaign.highlightImageUrl}
@@ -272,7 +272,21 @@ export function CampaignsSection() {
 
   return (
     <section data-sem="campaigns-section" aria-labelledby="campaigns-heading" class="space-y-4 text-left">
-      <h2 id="campaigns-heading" class="text-2xl font-semibold text-foreground">Campaigns</h2>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="campaigns-heading" class="text-2xl font-semibold text-foreground">Campaigns</h2>
+        <Show when={user() != null}>
+          <div class="flex flex-wrap gap-2">
+            <Button data-test="new-campaign-button" variant="outline" class="gap-2 bg-transparent" onClick={() => setNewOpen(true)}>
+              <Plus class="h-4 w-4" aria-hidden="true" />
+              New Campaign
+            </Button>
+            <Button data-test="join-campaign-open-button" variant="outline" class="gap-2 bg-transparent" onClick={() => setJoinOpen(true)}>
+              <UserPlus class="h-4 w-4" aria-hidden="true" />
+              Join Campaign
+            </Button>
+          </div>
+        </Show>
+      </div>
       <Show
         when={user() != null}
         fallback={
@@ -315,16 +329,6 @@ export function CampaignsSection() {
             </CollapsibleContent>
           </Collapsible>
         </Show>
-        <div class="flex flex-wrap gap-2">
-          <Button data-test="new-campaign-button" variant="outline" class="gap-2 bg-transparent" onClick={() => setNewOpen(true)}>
-            <Plus class="h-4 w-4" aria-hidden="true" />
-            New Campaign
-          </Button>
-          <Button data-test="join-campaign-open-button" variant="outline" class="gap-2 bg-transparent" onClick={() => setJoinOpen(true)}>
-            <UserPlus class="h-4 w-4" aria-hidden="true" />
-            Join Campaign
-          </Button>
-        </div>
         <NewCampaignModal open={newOpen()} onOpenChange={setNewOpen} />
         <JoinCampaignModal open={joinOpen()} onOpenChange={setJoinOpen} />
       </Show>

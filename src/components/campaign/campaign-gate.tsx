@@ -1,6 +1,5 @@
 import { createEffect, Match, Switch, type JSX, type ParentProps } from "solid-js"
 import { useLocation, useNavigate } from "@solidjs/router"
-import Scroll from "lucide-solid/icons/scroll"
 import WifiOff from "lucide-solid/icons/wifi-off"
 import TriangleAlert from "lucide-solid/icons/triangle-alert"
 import LogIn from "lucide-solid/icons/log-in"
@@ -8,6 +7,7 @@ import Lock from "lucide-solid/icons/lock"
 
 import { useAuth } from "@/lib/auth-context"
 import { useCampaign } from "@/lib/campaign-context"
+import { LoadingScreen } from "@/components/loading-screen"
 import { Button } from "@/components/ui/button"
 
 import { JoinCampaignCard, useInviteToken } from "./join-campaign-card"
@@ -43,9 +43,7 @@ export function CampaignGate(props: ParentProps) {
     if (signedOut()) navigate(`/auth?redirect=${encodeURIComponent(here())}`, { replace: true })
   })
 
-  const loadingNotice = (
-    <Notice data-test="campaign-loading" title="Loading campaign..." icon={<Scroll class={`${ICON} animate-pulse text-primary`} aria-hidden="true" />} />
-  )
+  const loadingNotice = <LoadingScreen data-test="campaign-loading" message="Loading campaign..." />
 
   return (
     <Switch>

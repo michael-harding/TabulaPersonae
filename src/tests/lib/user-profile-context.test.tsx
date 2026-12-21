@@ -23,6 +23,9 @@ vi.mock("@/network/firebase-storage", () => ({
   subscribeToUserProfile: vi.fn(),
 }))
 
+const online = { value: true }
+vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value }))
+
 const mockSave = vi.mocked(saveUserProfileToFirebase)
 const mockSubscribe = vi.mocked(subscribeToUserProfile)
 
@@ -51,6 +54,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   listeners.clear()
   setMockUser(null)
+  online.value = true
   mockSave.mockResolvedValue(true)
   mockSubscribe.mockImplementation((uid, callback, onError) => {
     const unsubscribe = vi.fn()
@@ -211,6 +215,18 @@ describe("UserProfileProvider", () => {
 
     listeners.get("user-1")!.deliver(makeUserProfile({ displayName: "Bilbo" }), true)
     expect(profile().profileLoaded()).toBe(true)
+  })
+
+  it("is loaded offline once this device's copy has been read, even one that says there is no profile", () => {
+    online.value = false
+    setMockUser({ uid: "user-1" })
+    const { profile } = renderProvider()
+    expect(profile().profileLoaded()).toBe(false)
+
+    listeners.get("user-1")!.deliver(makeUserProfile(), false, false)
+
+    expect(profile().profileLoaded()).toBe(true)
+    expect(profile().profile()).toEqual(makeUserProfile())
   })
 
   it("counts as loaded when the profile can't be read, so nothing waits on it forever", () => {

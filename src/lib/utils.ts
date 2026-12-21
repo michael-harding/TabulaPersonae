@@ -20,6 +20,18 @@ export const TOUCH_TARGET_BOX = "inline-flex min-h-11 min-w-11 shrink-0 items-ce
 // sits beside it
 export const INLINE_LINK_TARGET = "inline-flex min-h-11 items-center align-middle"
 
+// Every text link looks alike: the sheet colour, underlined until hovered. Not for buttons, or for links that
+// are a whole block such as a card or a menu row. .markdown-content in globals.css matches it.
+export const TEXT_LINK = "text-primary underline underline-offset-4 hover:no-underline"
+
+// The app's name where it is a heading. Outside a character sheet, primary is the Logo gold preset's shade
+// for the theme: the logo's own gold when dark, darkened to 4.5:1 when light. Eagle Lake is wide: at 36px
+// the name is 324px, past the 288px column of a 320px screen, so it is smaller there (WCAG 1.4.10).
+export const APP_NAME_HEADING = "font-brand text-primary text-3xl sm:text-4xl"
+
+// The footer's links keep its muted colour
+export const MUTED_TEXT_LINK = "underline underline-offset-4 hover:no-underline"
+
 // Use this instead of `hover:bg-accent` alone, so that text on the highlight is the colour each theme pairs
 // with it
 export const HOVER_ACCENT = "hover:bg-accent hover:text-accent-foreground"

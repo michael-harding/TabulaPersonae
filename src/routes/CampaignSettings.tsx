@@ -5,6 +5,7 @@ import LayoutPanelTop from "lucide-solid/icons/layout-panel-top"
 import LogOut from "lucide-solid/icons/log-out"
 import Palette from "lucide-solid/icons/palette"
 import Pencil from "lucide-solid/icons/pencil"
+import MapIcon from "lucide-solid/icons/map"
 import Share2 from "lucide-solid/icons/share-2"
 import Trash2 from "lucide-solid/icons/trash-2"
 
@@ -22,9 +23,10 @@ import { CAMPAIGN_MODULES } from "@/lib/campaign-module-registry"
 import { deleteOwnCampaign, leaveCampaign } from "@/lib/campaign-membership"
 import { CAMPAIGN_NAME_MAX_LENGTH, publicCampaignPath } from "@/lib/campaign-types"
 import { notifyIfFailed } from "@/lib/save-feedback"
-import { INLINE_LINK_TARGET } from "@/lib/utils"
+import { INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { setCampaignPublic } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
+import { PageHeader } from "@/components/page-header"
 import SettingsSection, { SETTINGS_SECTION_ICON } from "@/components/settings-section"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { SheetColorFields } from "@/components/sheet-color-fields"
@@ -150,19 +152,25 @@ function CampaignSettings() {
   return (
     <Show when={campaign()}>
       {(c) => (
-        <div data-sem="campaign-settings-route">
+        <div data-sem="campaign-settings-route" class="px-1">
           <SidebarMenu characters={characters()} campaignId={campaignId()} class={MENU_BUTTON_FLOATING} />
 
-          <div class="max-w-2xl mx-auto px-4 pt-16 pb-8 md:pt-8 space-y-6">
-            <A href={`/campaign/${campaignId()}`} class={`-mx-2 -my-3 inline-flex min-h-11 items-center gap-1 px-2 text-sm ${INLINE_LINK_TARGET}`} data-test="back-to-campaign-link">
-              <ChevronLeft class="h-4 w-4" aria-hidden="true" />
-              Back to {c().name || "the campaign"}
-            </A>
-
-            <div>
-              <h1 class="text-2xl font-bold">Campaign Settings</h1>
-              <p class="text-sm text-muted-foreground mt-1">{c().name}</p>
-            </div>
+          <div class="max-w-4xl mx-auto pb-8 space-y-6">
+            <PageHeader
+              class="px-3 md:px-0 min-[1600px]:pt-8"
+              emblem={<MapIcon data-test="campaign-settings-emblem" class="text-primary" strokeWidth={1} aria-hidden="true" />}
+            >
+              <div class="space-y-6">
+                <A href={`/campaign/${campaignId()}`} class={`-mx-2 -my-3 gap-1 px-2 text-sm ${INLINE_LINK_TARGET} ${TEXT_LINK}`} data-test="back-to-campaign-link">
+                  <ChevronLeft class="h-4 w-4" aria-hidden="true" />
+                  Back to {c().name || "the campaign"}
+                </A>
+                <div>
+                  <h1 class="text-2xl font-bold">Campaign Settings</h1>
+                  <p class="text-sm text-muted-foreground mt-1">{c().name}</p>
+                </div>
+              </div>
+            </PageHeader>
 
             <Show when={!online()}>
               <p data-test="campaign-settings-offline" role="status" class="rounded-md bg-yellow-500 px-3 py-2 text-sm text-yellow-950">

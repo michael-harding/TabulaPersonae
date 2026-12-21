@@ -57,6 +57,12 @@ describe("CampaignSettings", () => {
     expect(screen.getByTestId("back-to-campaign-link")).toHaveAttribute("href", "/campaign/test-id")
   })
 
+  it("shows the campaign's map beside the heading, hidden from screen readers", () => {
+    renderSettings()
+
+    expect(screen.getByTestId("campaign-settings-emblem")).toHaveAttribute("aria-hidden", "true")
+  })
+
   describe("as the owner", () => {
     it("deletes the campaign and goes home", async () => {
       renderSettings()

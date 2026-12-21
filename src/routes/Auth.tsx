@@ -1,15 +1,17 @@
 import { createSignal, createEffect, on, Show } from "solid-js"
 import { useNavigate, useSearchParams, A } from "@solidjs/router"
 import { Dialog as DialogPrimitive } from "@kobalte/core/dialog"
-import Scroll from "lucide-solid/icons/scroll"
 
 import { useAuth } from "@/lib/auth-context"
+import { AppLogo } from "@/components/app-logo"
+import { LoadingScreen } from "@/components/loading-screen"
+import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { displayNameIssue, requiredText, useFormValidation } from "@/hooks/use-form-validation"
-import { INLINE_LINK_TARGET } from "@/lib/utils"
+import { APP_NAME_HEADING, INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { redirectAfterSignIn } from "@/lib/url-utils"
 import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/user-profile-types"
 
@@ -42,9 +44,9 @@ function ConsentModal(props: { open: boolean; onAgree: () => void; onDecline: ()
           <DialogPrimitive.Description class="text-sm text-muted-foreground space-y-2">
             <p>
               Before using TabulaPersonae, please review and agree to our{" "}
-              <A href="/terms" target="_blank" class={`${INLINE_LINK_TARGET} underline hover:text-foreground`}>Terms of Use</A>
+              <A href="/terms" target="_blank" class={`${INLINE_LINK_TARGET} ${TEXT_LINK}`}>Terms of Use</A>
               {" "}and{" "}
-              <A href="/privacy" target="_blank" class={`${INLINE_LINK_TARGET} underline hover:text-foreground`}>Privacy Policy</A>.
+              <A href="/privacy" target="_blank" class={`${INLINE_LINK_TARGET} ${TEXT_LINK}`}>Privacy Policy</A>.
             </p>
             <p>
               By clicking <strong>I Agree</strong>, you confirm that you have read and accept these
@@ -235,9 +237,9 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
           </div>
           <p class="text-xs text-muted-foreground">
             By creating an account, you agree to our{" "}
-            <A href="/terms" target="_blank" class={`${INLINE_LINK_TARGET} underline hover:text-foreground`}>Terms of Use</A>
+            <A href="/terms" target="_blank" class={`${INLINE_LINK_TARGET} ${TEXT_LINK}`}>Terms of Use</A>
             {" "}and{" "}
-            <A href="/privacy" target="_blank" class={`${INLINE_LINK_TARGET} underline hover:text-foreground`}>Privacy Policy</A>.
+            <A href="/privacy" target="_blank" class={`${INLINE_LINK_TARGET} ${TEXT_LINK}`}>Privacy Policy</A>.
           </p>
         </Show>
         <Show when={error()}>
@@ -313,12 +315,16 @@ export default function Auth() {
   }
 
   return (
-    <Show when={!loading()}>
+    <Show when={!loading()} fallback={<LoadingScreen data-sem="auth-route" message="Loading..." />}>
       <ConsentModal open={consentOpen()} onAgree={handleAgree} onDecline={handleDecline} />
-      <div data-sem="auth-route" class="flex flex-1 items-center justify-center bg-background p-4">
+      <div data-sem="auth-route" class="flex flex-1 flex-col items-center bg-background px-4 pb-4">
+        <PageHeader
+          class="mb-8 w-full max-w-4xl md:justify-center md:px-12 min-[1600px]:pt-16"
+          emblem={<AppLogo data-test="auth-logo" size={256} />}
+        >
+          <h1 class={`text-center md:text-left min-[1600px]:text-center ${APP_NAME_HEADING}`}>TabulaPersonae</h1>
+        </PageHeader>
         <div class="max-w-md mx-auto text-center w-full">
-          <Scroll class="h-16 w-16 mx-auto mb-6 text-primary" aria-hidden="true" />
-          <h1 class="text-4xl font-bold mb-4 text-foreground">TabulaPersonae</h1>
           <div class="space-y-4">
             <Button data-test="auth-skip-button" onClick={handleSkipAuth} variant="outline" class="w-full">
               Continue without account

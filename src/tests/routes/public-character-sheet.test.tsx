@@ -140,9 +140,9 @@ describe("PublicCharacterSheet", () => {
   // On <body>, not the sheet's root: popups portaled to <body> (popovers, tooltips) need it too
   describe("sheet colour", () => {
     it("gives the page the character's sheet colour, and takes it away when the sheet closes", async () => {
-      mockGetPublic.mockResolvedValue({ ...testCharacter, sheetColor: "#eab308" })
+      mockGetPublic.mockResolvedValue({ ...testCharacter, sheetColor: "#d2aa32" })
       await renderAndLoad()
-      const shades = sheetColorShades("#eab308")!
+      const shades = sheetColorShades("#d2aa32")!
       expect(document.body).toHaveAttribute("data-sheet-color")
       expect(document.body.style.getPropertyValue("--sheet-primary-light")).toBe(shades.light)
       expect(document.body.style.getPropertyValue("--sheet-primary-dark")).toBe(shades.dark)

@@ -198,10 +198,11 @@ test.describe("Contrast", () => {
     })
   }
 
-  // A preset background sets the theme too, so each looks the same in both projects. The gold
-  // sheet colour has the least contrast to spare on the light ones, purple on the dark.
+  // A preset background sets the theme too, so each looks the same in both projects. Every preset
+  // sheet colour is about as close to the limit on the light ones as the default, Logo gold; purple has
+  // the least to spare on the dark.
   for (const { name, value } of SHEET_BACKGROUND_PRESETS) {
-    for (const sheetColor of [undefined, "#eab308", "#8b5cf6"]) {
+    for (const sheetColor of [undefined, "#8b5cf6"]) {
       test(`background ${name}, sheet colour ${sheetColor ?? "default"}, every tab`, async ({ page }) => {
         await seedGuest(page, { ...testCharacter, sheetBackground: value, sheetColor }, { expandSections: true })
         await openSheet(page, testCharacter.id)
@@ -338,7 +339,7 @@ test.describe("Contrast while hovering", () => {
     await useContrastHelpers(page)
   })
 
-  const colours = [{ name: "default", value: undefined }, ...SHEET_COLOR_PRESETS.filter(({ name }) => name === "Gold" || name === "Purple")]
+  const colours = [{ name: "default", value: undefined }, ...SHEET_COLOR_PRESETS.filter(({ name }) => name === "Purple")]
   for (const { name, value: hex } of colours) {
     for (const tab of SHEET_TABS) {
       test(`${name} sheet colour, ${tab} tab`, async ({ page }) => {
