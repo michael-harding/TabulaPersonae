@@ -34,6 +34,7 @@ import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from "@/components/ui/modal"
+import { VERIFY_EMAIL_MESSAGE } from "@/components/email-verification-notice"
 
 import { MemberNameField, useMemberName } from "./member-name-field"
 
@@ -231,7 +232,7 @@ function CampaignCard(props: CampaignCardProps) {
 
 /** The Home page's campaigns, with ways to create and join them. */
 export function CampaignsSection() {
-  const { user, leaveGuestMode } = useAuth()
+  const { user, emailVerified, leaveGuestMode } = useAuth()
   const campaigns = useMyCampaigns()
   const { hiddenIds, setHidden } = useHiddenCampaigns()
   const shownCampaigns = createMemo(() => campaigns().filter((campaign) => !hiddenIds().has(campaign.id)))
@@ -274,7 +275,8 @@ export function CampaignsSection() {
     <section data-sem="campaigns-section" aria-labelledby="campaigns-heading" class="space-y-4 text-left">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 id="campaigns-heading" class="text-2xl font-semibold text-foreground">Campaigns</h2>
-        <Show when={user() != null}>
+        {/* The rules refuse both until the address is verified; the campaigns already joined stay open */}
+        <Show when={user() != null && emailVerified()}>
           <div class="flex flex-wrap gap-2">
             <Button data-test="new-campaign-button" variant="outline" class="gap-2 bg-transparent" onClick={() => setNewOpen(true)}>
               <Plus class="h-4 w-4" aria-hidden="true" />
@@ -299,6 +301,9 @@ export function CampaignsSection() {
           </div>
         }
       >
+        <Show when={!emailVerified()}>
+          <p data-test="campaigns-unverified" class="text-muted-foreground">{VERIFY_EMAIL_MESSAGE}</p>
+        </Show>
         <Switch>
           <Match when={campaigns().length === 0}>
             <p class="text-muted-foreground">You aren't in any campaigns yet.</p>

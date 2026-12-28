@@ -5,7 +5,8 @@ import TriangleAlert from "lucide-solid/icons/triangle-alert"
 import { requiredText, useFormValidation } from "@/hooks/use-form-validation"
 import { useMyCampaigns } from "@/hooks/use-my-campaigns"
 import { useOnline } from "@/hooks/use-online"
-import { campaignsDeletedWithAccount, deleteAccount } from "@/lib/account-deletion"
+import { campaignsDeletedWithAccount, deleteAccount, reauthenticationMethod } from "@/lib/account-deletion"
+import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
@@ -18,10 +19,14 @@ const PASSWORD_ID = "delete-account-password"
 const CONFIRMATION_ID = "delete-account-confirmation"
 const CONFIRMATION_HINT_ID = "delete-account-confirmation-hint"
 const OFFLINE_HINT_ID = "delete-account-offline-hint"
+const GOOGLE_HINT_ID = "delete-account-google-hint"
 
 type Phase = "confirming" | "deleting" | "failed"
 
-/** User Settings' last section: deleting the account, after a modal asks for the password and DELETE. */
+/**
+ * User Settings' last section: deleting the account, after a modal asks for DELETE, and for the password, or for an
+ * account without one, a Google sign-in.
+ */
 export default function DeleteAccountSection(props: { userId: string }) {
   const online = useOnline()
   const [open, setOpen] = createSignal(false)
@@ -79,25 +84,36 @@ interface DeleteAccountFormProps {
 
 // Mounted only while the modal is open, so that each opening starts empty and the password isn't kept
 function DeleteAccountForm(props: DeleteAccountFormProps) {
+  const { signInProviders } = useAuth()
+  const method = () => reauthenticationMethod(signInProviders())
   const campaigns = useMyCampaigns()
   const ownedCampaigns = () => campaignsDeletedWithAccount(campaigns(), props.userId)
   const [password, setPassword] = createSignal("")
   const [confirmation, setConfirmation] = createSignal("")
   // null: no failed attempt to report
   const [error, setError] = createSignal<string | null>(null)
-  const validation = useFormValidation(() => [requiredText(PASSWORD_ID, "Password", password(), { whitespaceIsText: true })])
+  const validation = useFormValidation(() => [
+    method() === "password" && requiredText(PASSWORD_ID, "Password", password(), { whitespaceIsText: true }),
+  ])
   const confirmed = () => confirmation().trim() === CONFIRMATION_WORD
   const deleting = () => props.phase === "deleting"
-  // undefined until rendered: the reload button only once deleting has failed
+  // undefined until rendered: the password field only for an account with one, the reload button only once
+  // deleting has failed
   let passwordInput: HTMLInputElement | undefined
+  let submitButton: HTMLButtonElement | undefined
   let reloadButton: HTMLButtonElement | undefined
 
-  // The submit button lost focus when it was disabled for the attempt
-  const retry = (message: string) => {
+  // The submit button lost focus when it was disabled for the attempt. null: nothing to report, as when the Google
+  // popup was closed.
+  const retry = (message: string | null) => {
     props.onPhaseChange("confirming")
     setError(message)
-    passwordInput?.focus()
-    passwordInput?.select()
+    if (passwordInput != null) {
+      passwordInput.focus()
+      passwordInput.select()
+    } else {
+      submitButton?.focus()
+    }
   }
 
   const submit = async () => {
@@ -108,7 +124,8 @@ function DeleteAccountForm(props: DeleteAccountFormProps) {
       return
     }
     props.onPhaseChange("deleting")
-    const result = await deleteAccount(props.userId, password())
+    // Nothing may be awaited before this: for Google it opens a popup, which the browser lets only a click open
+    const result = await deleteAccount(props.userId, method() === "google" ? { method: "google" } : { method: "password", password: password() })
     switch (result) {
       case "deleted":
         window.location.reload()
@@ -120,7 +137,18 @@ function DeleteAccountForm(props: DeleteAccountFormProps) {
         retry("Too many failed attempts. Please try again later.")
         return
       case "reauth-failed":
-        retry("Your password could not be checked, and nothing was deleted. Check your connection and try again.")
+        retry(method() === "google"
+          ? "Your Google account could not be checked, and nothing was deleted. Check your connection and try again."
+          : "Your password could not be checked, and nothing was deleted. Check your connection and try again.")
+        return
+      case "cancelled":
+        retry(null)
+        return
+      case "wrong-account":
+        retry("That isn't the Google account you sign in with, and nothing was deleted. Choose the one you use for TabulaPersonae.")
+        return
+      case "popup-blocked":
+        retry("Your browser blocked the Google sign-in window, and nothing was deleted. Allow pop-ups for this site, then try again.")
         return
       case "failed":
         props.onPhaseChange("failed")
@@ -159,22 +187,31 @@ function DeleteAccountForm(props: DeleteAccountFormProps) {
       <RequiredLegend all />
       <FormErrorSummary validation={validation} />
 
-      <div class="space-y-1">
-        <Label for={PASSWORD_ID}>Password</Label>
-        <Input
-          ref={passwordInput}
-          id={PASSWORD_ID}
-          data-test="delete-account-password-input"
-          type="password"
-          autocomplete="current-password"
-          required
-          disabled={props.phase !== "confirming"}
-          value={password()}
-          onInput={(e) => setPassword(e.currentTarget.value)}
-          {...validation.controlProps(PASSWORD_ID)}
-        />
-        <FieldError validation={validation} fieldId={PASSWORD_ID} />
-      </div>
+      <Show
+        when={method() === "password"}
+        fallback={
+          <p id={GOOGLE_HINT_ID} data-test="delete-account-google-hint" class="text-sm text-muted-foreground">
+            To confirm it's you, Delete Account opens a Google sign-in window. Choose the Google account you sign in with.
+          </p>
+        }
+      >
+        <div class="space-y-1">
+          <Label for={PASSWORD_ID}>Password</Label>
+          <Input
+            ref={passwordInput}
+            id={PASSWORD_ID}
+            data-test="delete-account-password-input"
+            type="password"
+            autocomplete="current-password"
+            required
+            disabled={props.phase !== "confirming"}
+            value={password()}
+            onInput={(e) => setPassword(e.currentTarget.value)}
+            {...validation.controlProps(PASSWORD_ID)}
+          />
+          <FieldError validation={validation} fieldId={PASSWORD_ID} />
+        </div>
+      </Show>
 
       <div class="space-y-1">
         <Label for={CONFIRMATION_ID}>Type {CONFIRMATION_WORD} to confirm</Label>
@@ -219,11 +256,12 @@ function DeleteAccountForm(props: DeleteAccountFormProps) {
             {/* Disabled until DELETE is typed, unlike other forms' submit buttons: an exception recorded in
                 ACCESSIBILITY.md §11. The hint it points to says why. */}
             <Button
+              ref={submitButton}
               data-test="delete-account-submit"
               type="submit"
               variant="destructive"
               disabled={!confirmed() || !props.online || deleting()}
-              aria-describedby={props.online ? CONFIRMATION_HINT_ID : `${CONFIRMATION_HINT_ID} ${OFFLINE_HINT_ID}`}
+              aria-describedby={[CONFIRMATION_HINT_ID, method() === "google" && GOOGLE_HINT_ID, !props.online && OFFLINE_HINT_ID].filter(Boolean).join(" ")}
             >
               {deleting() ? "Deleting…" : "Delete Account"}
             </Button>

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test"
+import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test"
 
 import { CONFIRM_GUARD_MS } from "../../src/components/ui/confirm-button"
 import type { Character } from "../../src/lib/character-types"
@@ -111,4 +111,49 @@ export async function expectAccount(page: Page, account: string): Promise<void> 
   await expect(page.locator('[data-test="sidebar-menu-account"]')).toHaveText(account)
   await page.keyboard.press("Escape")
   await expect(page.locator('[data-test="sidebar-menu"]')).toHaveCount(0)
+}
+
+// ── Google sign-in through the Auth emulator ──────────────────────────────────────────────────────
+
+/**
+ * The emulator's stand-in for Google's sign-in window loads its fonts and styles from Google Fonts and unpkg. It works
+ * without them, so they are answered empty here, ahead of the guard against Google's hosts (tests/e2e/test.ts), which
+ * would otherwise fail the test for the fonts. Only that window asks for these; the app never does. (TESTING.md §5)
+ */
+async function stubGooglePopupAssets(context: BrowserContext): Promise<void> {
+  await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//, (route) => route.fulfill({ status: 200, body: "" }))
+}
+
+/**
+ * Completes the emulator's Google sign-in window that `open` opens, as the Google account with this email: added the
+ * first time, chosen from the list after that.
+ */
+export async function chooseGoogleAccount(page: Page, open: () => Promise<void>, email: string): Promise<void> {
+  await stubGooglePopupAssets(page.context())
+  const popupOpened = page.waitForEvent("popup")
+  await open()
+  const popup = await popupOpened
+  await popup.waitForLoadState()
+  const closed = popup.waitForEvent("close")
+  // The emulator's own page, so its own ids and classes: it has no data-test hooks
+  const existing = popup.locator(".js-reuse-account", { hasText: email })
+  if (await existing.count() > 0) {
+    await existing.click()
+  } else {
+    await popup.locator("#add-account-button").click()
+    await popup.locator("#email-input").fill(email)
+    await popup.locator("#sign-in").click()
+  }
+  await closed
+}
+
+/**
+ * Makes the next Google sign-ins on this page report the address as one Google doesn't vouch for, as Google does for
+ * an address it doesn't host. Firebase then refuses to sign an account with that email in through Google
+ * (auth/account-exists-with-different-credential). The emulator's window always vouches for it, so its answer is
+ * changed on its way to the emulator.
+ */
+export async function asGoogleAccountGoogleDoesNotVouchFor(page: Page): Promise<void> {
+  await page.route(/^http:\/\/127\.0\.0\.1:9099\/.*accounts:signInWithIdp/, (route) =>
+    route.continue({ postData: (route.request().postData() ?? "").replace("%22email_verified%22%3Atrue", "%22email_verified%22%3Afalse") }))
 }

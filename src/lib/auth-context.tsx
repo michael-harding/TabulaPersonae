@@ -4,7 +4,10 @@ import { toast } from '@/hooks/use-toast'
 import { clearFirestoreCache } from '@/network/firebase'
 import {
   createAccount,
+  refreshSignedInUser,
   sendPasswordReset,
+  sendVerificationEmail,
+  signInWithGoogle as signInWithGooglePopup,
   signInWithPassword,
   signOutOfAccount,
   subscribeToAuthState,
@@ -20,6 +23,10 @@ export interface AuthContextType {
   user: () => User | null
   loading: () => boolean
   skipAuth: () => boolean
+  /** Whether the signed-in account's email address is verified; false when signed out. */
+  emailVerified: () => boolean
+  /** The signed-in account's sign-in methods, such as PASSWORD_PROVIDER and GOOGLE_PROVIDER; none when signed out. */
+  signInProviders: () => string[]
   signIn: (email: string, password: string) => Promise<void>
   /**
    * A blank display name leaves the account without one. Rejects only if the account could not be created.
@@ -27,6 +34,19 @@ export interface AuthContextType {
    * instead.
    */
   signUp: (email: string, password: string, displayName: string) => Promise<void>
+  /**
+   * Signs in with Google in a popup, so it must be called straight from the click that asked for it. A new account
+   * is set up as signUp sets one up, without a display name. Rejects with Firebase's error, such as
+   * auth/popup-closed-by-user.
+   */
+  signInWithGoogle: () => Promise<void>
+  /** Rejects with Firebase's error, such as auth/too-many-requests. */
+  resendVerificationEmail: () => Promise<void>
+  /**
+   * Firebase reports no change when an address is verified, so this reads the account afresh, and gets the rules a
+   * new ID token. Resolves whether the address is verified; rejects if that could not be checked.
+   */
+  refreshEmailVerified: () => Promise<boolean>
   /**
    * The page must be reloaded afterwards, whether this resolves or rejects: Firestore is shut down to clear
    * its cache. It rejects if that cache could not be removed, leaving the user signed in and the rest of
@@ -78,8 +98,43 @@ async function uploadLocalCharacters(userId: string) {
   }
 }
 
+// The link in the verification email offers to come back to the app
+const verificationContinueUrl = () => `${window.location.origin}/`
+
+/** Writes what every account starts with, whichever way it was created. */
+async function setUpNewAccount(userId: string, displayName: string) {
+  const name = normalizeProfileText(displayName)
+  // A layout made on this device before signing up becomes the account's
+  const [profileSaved] = await Promise.all([
+    saveUserProfileToFirebase(name == null ? {} : { displayName: name }, userId),
+    saveTabConfigToFirebase(readLocalTabConfig() ?? DEFAULT_TAB_CONFIG, userId),
+  ])
+  if (name != null && !profileSaved) {
+    toast({
+      title: 'Display name not saved',
+      description: 'Your account was created, but your display name could not be saved. You can set it in User Settings.',
+      variant: 'destructive',
+    })
+  }
+}
+
+async function sendFirstVerificationEmail() {
+  try {
+    await sendVerificationEmail(verificationContinueUrl())
+  } catch (error) {
+    console.error('Failed to send the verification email for a new account:', error)
+    toast({
+      title: 'Verification email not sent',
+      description: 'Your account was created, but the email to verify your address could not be sent. Use Resend email to try again.',
+      variant: 'destructive',
+    })
+  }
+}
+
 export const AuthProvider: ParentComponent = (props) => {
   const [user, setUser] = createSignal<User | null>(null)
+  const [emailVerified, setEmailVerified] = createSignal(false)
+  const [signInProviders, setSignInProviders] = createSignal<string[]>([])
   const isSkipAuth = localStorage.getItem('dnd-skip-auth') === 'true'
   const [loading, setLoading] = createSignal(!isSkipAuth)
   // Fixed for the life of the page: the flag is only ever changed together with a reload (see
@@ -100,6 +155,8 @@ export const AuthProvider: ParentComponent = (props) => {
           })
         }
         setUser(firebaseUser)
+        setEmailVerified(firebaseUser?.emailVerified ?? false)
+        setSignInProviders(firebaseUser?.providerData.map((provider) => provider.providerId) ?? [])
         setLoading(false)
         // Signed out here or in another tab. Either way Firestore is now shut down in every tab (see
         // clearFirestoreCache), so this page can read and save nothing until it is reloaded.
@@ -107,6 +164,17 @@ export const AuthProvider: ParentComponent = (props) => {
         wasSignedIn = firebaseUser != null
       })
       onCleanup(unsubscribe)
+
+      // The address is most often verified from the email, in another tab, so it is checked again on coming back
+      const recheckVerification = () => {
+        if (document.visibilityState !== 'visible' || user() == null || emailVerified()) return
+        // unknown: a rejected promise can carry any value
+        refreshEmailVerified().catch((error: unknown) => {
+          console.error('Failed to check whether the email address has been verified:', error)
+        })
+      }
+      document.addEventListener('visibilitychange', recheckVerification)
+      onCleanup(() => document.removeEventListener('visibilitychange', recheckVerification))
     } catch (error) {
       // Firebase failed to initialize (see firebase.ts), so no sign-in state will ever arrive. Finish
       // loading signed out, so that the app runs on local storage instead of waiting forever.
@@ -132,19 +200,33 @@ export const AuthProvider: ParentComponent = (props) => {
       console.error('Sign up error:', error)
       throw error
     }
-    const name = normalizeProfileText(displayName)
-    // A layout made on this device before signing up becomes the account's
-    const [profileSaved] = await Promise.all([
-      saveUserProfileToFirebase(name == null ? {} : { displayName: name }, userId),
-      saveTabConfigToFirebase(readLocalTabConfig() ?? DEFAULT_TAB_CONFIG, userId),
-    ])
-    if (name != null && !profileSaved) {
-      toast({
-        title: 'Display name not saved',
-        description: 'Your account was created, but your display name could not be saved. You can set it in User Settings.',
-        variant: 'destructive',
-      })
+    await Promise.all([setUpNewAccount(userId, displayName), sendFirstVerificationEmail()])
+  }
+
+  const signInWithGoogle = async () => {
+    let account: { uid: string; isNewUser: boolean }
+    try {
+      account = await signInWithGooglePopup()
+    } catch (error) {
+      console.error('Google sign in error:', error)
+      throw error
     }
+    if (account.isNewUser) await setUpNewAccount(account.uid, '')
+  }
+
+  const resendVerificationEmail = async () => {
+    try {
+      await sendVerificationEmail(verificationContinueUrl())
+    } catch (error) {
+      console.error('Failed to resend the verification email:', error)
+      throw error
+    }
+  }
+
+  const refreshEmailVerified = async () => {
+    const verified = await refreshSignedInUser()
+    setEmailVerified(verified)
+    return verified
   }
 
   const logout = async () => {
@@ -179,7 +261,23 @@ export const AuthProvider: ParentComponent = (props) => {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, skipAuth, signIn, signUp, logout, resetPassword, leaveGuestMode }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        skipAuth,
+        emailVerified,
+        signInProviders,
+        signIn,
+        signUp,
+        signInWithGoogle,
+        resendVerificationEmail,
+        refreshEmailVerified,
+        logout,
+        resetPassword,
+        leaveGuestMode,
+      }}
+    >
       {props.children}
     </AuthContext.Provider>
   )

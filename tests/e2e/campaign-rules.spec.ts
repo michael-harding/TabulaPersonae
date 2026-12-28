@@ -29,8 +29,8 @@ interface Member {
   idToken: string
 }
 
-async function member(testInfo: TestInfo, label: string): Promise<Member> {
-  const user = await createUser(testInfo, label)
+async function member(testInfo: TestInfo, label: string, { verified = true } = {}): Promise<Member> {
+  const user = await createUser(testInfo, label, { verified })
   const { idToken } = await signInWithPassword(user.email, user.password)
   return { uid: user.uid, idToken }
 }
@@ -83,8 +83,9 @@ test.describe("Campaign storage rules", () => {
   // Requests made straight to the emulator: no page is opened, so there is nothing to scan
   test.use({ axeAfterEach: false })
 
-  test("let anyone signed in create a campaign that they own and are the only member of", async ({}, testInfo) => {
+  test("let anyone signed in with a verified email create a campaign that they own and are the only member of", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
+    const unverified = await member(testInfo, "unverified", { verified: false })
     const other = await member(testInfo, "other")
     const defaults = (members: Member[]): FieldChange[] => [
       { path: ["ownerId"], value: owner.uid },
@@ -112,6 +113,11 @@ test.describe("Campaign storage rules", () => {
     expect(await create([{ path: ["ownerId"], value: other.uid }])).toBe(403)
     expect(await create([], [owner, other])).toBe(403)
     expect(await create([{ path: ["name"], value: "x".repeat(101) }])).toBe(403)
+    const createAsUnverified = createDocAs(unverified.idToken, `campaigns/${randomUUID()}`, [
+      ...defaults([unverified]).filter((change) => change.path[0] !== "ownerId"),
+      { path: ["ownerId"], value: unverified.uid },
+    ])
+    expect(await createAsUnverified).toBe(403)
   })
 
   test("let members read and list a campaign, and nobody else", async ({}, testInfo) => {
@@ -148,13 +154,15 @@ test.describe("Campaign storage rules", () => {
     expect(await readDoc(path)).toMatchObject({ name: "Lost Mine", ownerId: owner.uid, npcs: { n1: { title: "Sildar" } } })
   })
 
-  test("let anyone signed in with the current invite token join, adding only themselves", async ({}, testInfo) => {
+  test("let anyone signed in with a verified email and the current invite token join, adding only themselves", async ({}, testInfo) => {
     const owner = await member(testInfo, "owner")
     const newcomer = await member(testInfo, "newcomer")
+    const unverified = await member(testInfo, "unverified", { verified: false })
     const other = await member(testInfo, "other")
     const id = await seedCampaign([owner])
     const path = `campaigns/${id}`
 
+    expect(await updateDocAs(unverified.idToken, path, join(unverified))).toBe(403)
     // Writing anything else while joining
     expect(await updateDocAs(newcomer.idToken, path, [...join(newcomer), { path: ["characters", "p1"], value: { userId: newcomer.uid, characterName: "Sildar" } }])).toBe(403)
     // A join time that isn't the server's
@@ -396,6 +404,18 @@ test.describe("Shared campaign rules", () => {
     // Editing the content of a shared campaign is unchanged
     expect(await updateDocAs(player.idToken, path, [{ path: ["name"], value: "Renamed" }])).toBe(200)
     expect(await updateDocAs(player.idToken, path, [{ path: ["isPublic"], value: false }])).toBe(403)
+  })
+
+  test("let an owner whose email isn't verified keep a campaign shared, or stop, but not start sharing it", async ({}, testInfo) => {
+    const owner = await member(testInfo, "owner", { verified: false })
+    const player = await member(testInfo, "player", { verified: false })
+    const unshared = `campaigns/${await seedCampaign([owner, player])}`
+    const shared = `campaigns/${await seedCampaign([owner, player], { isPublic: true })}`
+
+    expect(await updateDocAs(owner.idToken, unshared, [{ path: ["isPublic"], value: true }])).toBe(403)
+    expect(await updateDocAs(player.idToken, unshared, [{ path: ["name"], value: "Renamed" }])).toBe(200)
+    expect(await updateDocAs(player.idToken, shared, [{ path: ["name"], value: "Renamed" }])).toBe(200)
+    expect(await updateDocAs(owner.idToken, shared, [{ path: ["isPublic"], value: false }])).toBe(200)
   })
 
   test("let the owner share with a public copy, and members keep the copy in step", async ({}, testInfo) => {

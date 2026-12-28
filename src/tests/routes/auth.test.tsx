@@ -12,7 +12,7 @@ import { useAuth } from "@/lib/auth-context"
 import Auth from "@/routes/Auth"
 
 import { cleanup, render, screen, fireEvent, waitFor, within, cleanupPortals } from "../test-utils"
-import { createTestUser } from "../mocks/auth"
+import { createMockAuth, createTestUser } from "../mocks/auth"
 import { mockNavigate } from "../mocks/router"
 
 const mockUseAuth = vi.mocked(useAuth)
@@ -26,17 +26,14 @@ Object.defineProperty(window, "location", {
 })
 
 function setupAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
-  mockUseAuth.mockReturnValue({
-    user: () => null,
-    loading: () => false,
-    skipAuth: () => false,
+  mockUseAuth.mockReturnValue(createMockAuth({
     signIn: vi.fn().mockResolvedValue(undefined),
     signUp: vi.fn().mockResolvedValue(undefined),
+    signInWithGoogle: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     resetPassword: vi.fn().mockResolvedValue(undefined),
-    leaveGuestMode: vi.fn(),
     ...overrides,
-  })
+  }))
 }
 
 // Kobalte keeps the dialog element in the DOM with data-closed when closed;
@@ -287,7 +284,7 @@ describe("Auth page — signing in", () => {
 
   it.each([
     ["auth/user-not-found", "No user found with this email address."],
-    ["auth/wrong-password", "Incorrect password."],
+    ["auth/wrong-password", "Incorrect password. If you've used Continue with Google with this email, use it again."],
     ["auth/email-already-in-use", "An account with this email already exists."],
     ["auth/weak-password", "Password should be at least 6 characters."],
     ["auth/invalid-email", "Invalid email address."],
@@ -569,7 +566,9 @@ describe("Auth page — password reset", () => {
 
     fireEvent.click(screen.getByTestId("auth-reset-password-button"))
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Password reset email sent! Check your inbox.")
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "If an account uses this email, we've sent it a link to reset the password. If you signed up with Google, use Continue with Google instead.",
+    )
     expect(resetPassword).toHaveBeenCalledWith("user@test.com")
   })
 
@@ -643,6 +642,129 @@ describe("Auth page — ConsentModal requires an explicit choice", () => {
 
     expect(dialogIsOpen()).toBe(true)
     expect(localStorage.getItem("dnd-skip-auth")).toBeNull()
+  })
+})
+
+describe("Auth page — Continue with Google", () => {
+  const clickGoogle = () => fireEvent.click(screen.getByTestId("auth-google-button"))
+
+  it.each([["Sign In", "auth-signin-tab"], ["Sign Up", "auth-signup-tab"]])("is offered on the %s tab", (_tab, tabTestId) => {
+    render(() => <Auth />)
+    fireEvent.click(screen.getByTestId(tabTestId))
+    expect(screen.getByTestId("auth-google-button")).toHaveTextContent("Continue with Google")
+  })
+
+  it("asks to accept the terms first on a device that hasn't, as it can create an account", async () => {
+    const signInWithGoogle = vi.fn().mockResolvedValue(undefined)
+    setupAuth({ signInWithGoogle })
+    render(() => <Auth />)
+
+    clickGoogle()
+
+    await waitFor(() => expect(dialogIsOpen()).toBe(true))
+    expect(signInWithGoogle).not.toHaveBeenCalled()
+  })
+
+  it("opens Google's popup from the I Agree click itself, so that the browser lets it open", async () => {
+    const signInWithGoogle = vi.fn().mockResolvedValue(undefined)
+    setupAuth({ signInWithGoogle })
+    render(() => <Auth />)
+    clickGoogle()
+    await waitFor(() => expect(dialogIsOpen()).toBe(true))
+
+    fireEvent.click(screen.getByRole("button", { name: "I Agree" }))
+
+    expect(signInWithGoogle).toHaveBeenCalledOnce()
+    expect(localStorage.getItem("dnd-terms-accepted")).toBe("true")
+  })
+
+  it("does nothing when the terms are declined", async () => {
+    const signInWithGoogle = vi.fn().mockResolvedValue(undefined)
+    setupAuth({ signInWithGoogle })
+    render(() => <Auth />)
+    clickGoogle()
+    await waitFor(() => expect(dialogIsOpen()).toBe(true))
+
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }))
+
+    expect(signInWithGoogle).not.toHaveBeenCalled()
+  })
+
+  it("opens Google's popup straight away on a device that has accepted the terms", () => {
+    localStorage.setItem("dnd-terms-accepted", "true")
+    const signInWithGoogle = vi.fn().mockResolvedValue(undefined)
+    setupAuth({ signInWithGoogle })
+    render(() => <Auth />)
+
+    clickGoogle()
+
+    expect(signInWithGoogle).toHaveBeenCalledOnce()
+    expect(dialogIsOpen()).toBe(false)
+  })
+
+  describe("on a device that has accepted the terms", () => {
+    beforeEach(() => {
+      localStorage.setItem("dnd-terms-accepted", "true")
+    })
+
+    it.each(["auth/popup-closed-by-user", "auth/cancelled-popup-request"])("says nothing when %s: the user changed their mind", async (code) => {
+      const signInWithGoogle = vi.fn().mockRejectedValue(makeAuthError(code))
+      setupAuth({ signInWithGoogle })
+      render(() => <Auth />)
+
+      clickGoogle()
+
+      await waitFor(() => expect(screen.getByTestId("auth-google-button")).toBeEnabled())
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ["auth/popup-blocked", "Your browser blocked the Google sign-in window. Allow pop-ups for this site, then try again."],
+      ["auth/account-exists-with-different-credential", "An account already uses this email with a password. Sign in with your email and password."],
+    ])("explains %s beside the button", async (code, message) => {
+      setupAuth({ signInWithGoogle: vi.fn().mockRejectedValue(makeAuthError(code)) })
+      render(() => <Auth />)
+
+      clickGoogle()
+
+      expect(await screen.findByTestId("auth-google-error")).toHaveTextContent(message)
+      expect(screen.getByRole("alert")).toBe(screen.getByTestId("auth-google-error"))
+    })
+
+    it("clears its message when the email form is submitted", async () => {
+      setupAuth({ signInWithGoogle: vi.fn().mockRejectedValue(makeAuthError("auth/popup-blocked")) })
+      render(() => <Auth />)
+      clickGoogle()
+      expect(await screen.findByTestId("auth-google-error")).toBeInTheDocument()
+
+      fillCredentials("user@test.com", "password123")
+      submitForm()
+
+      await waitFor(() => expect(screen.queryByTestId("auth-google-error")).not.toBeInTheDocument())
+    })
+
+    it("disables both ways of signing in until the popup is done", async () => {
+      let finish: () => void = () => {}
+      setupAuth({ signInWithGoogle: vi.fn(() => new Promise<void>((resolve) => { finish = resolve })) })
+      render(() => <Auth />)
+
+      clickGoogle()
+
+      await waitFor(() => expect(screen.getByTestId("auth-google-button")).toBeDisabled())
+      expect(screen.getByTestId("auth-submit-button")).toBeDisabled()
+      finish()
+      await waitFor(() => expect(screen.getByTestId("auth-google-button")).toBeEnabled())
+    })
+  })
+
+  it("has no accessibility violations while showing a failure", async () => {
+    localStorage.setItem("dnd-terms-accepted", "true")
+    setupAuth({ signInWithGoogle: vi.fn().mockRejectedValue(makeAuthError("auth/popup-blocked")) })
+    const { container } = render(() => <Auth />)
+    clickGoogle()
+    await screen.findByTestId("auth-google-error")
+
+    expect((await axe(container)).violations).toHaveLength(0)
   })
 })
 

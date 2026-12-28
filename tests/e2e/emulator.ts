@@ -117,29 +117,143 @@ export function uniqueEmail(testInfo: TestInfo, label = "user"): string {
   return `${label}-${testInfo.workerIndex}-${randomUUID().slice(0, 8)}@e2e.test`
 }
 
-/** Creates an account in the Auth emulator. */
-export async function createUser(testInfo: TestInfo, label?: string): Promise<TestUser> {
-  const email = uniqueEmail(testInfo, label)
+// The emulator's Identity Toolkit API, as an app calls it with its API key
+const IDENTITY_TOOLKIT = `${AUTH_URL}/identitytoolkit.googleapis.com/v1`
+// The same API as an administrator calls it, for the whole project
+const ADMIN_ACCOUNTS = `${IDENTITY_TOOLKIT}/projects/${PROJECT_ID}/accounts`
+
+// unknown: any JSON a request takes or gives back
+async function postJson(url: string, body: unknown, headers: Record<string, string> = {}): Promise<unknown> {
+  const response = await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+  if (!response.ok) throw new Error(`${url} failed: ${response.status} ${await response.text()}`)
+  return response.json()
+}
+
+/**
+ * Creates an account in the Auth emulator, with a unique email address unless `email` is given. The address is
+ * verified unless `verified` is false, as the rules let only a verified account share or use campaigns.
+ */
+export async function createUser(
+  testInfo: TestInfo,
+  label?: string,
+  { verified = true, email = uniqueEmail(testInfo, label) }: { verified?: boolean; email?: string } = {},
+): Promise<TestUser> {
   const password = "correct-horse-battery"
-  const response = await fetch(`${AUTH_URL}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password, returnSecureToken: true }),
-  })
-  if (!response.ok) throw new Error(`Creating ${email} failed: ${response.status} ${await response.text()}`)
-  const { localId } = await response.json() as { localId: string }
+  const { localId } = await postJson(`${IDENTITY_TOOLKIT}/accounts:signUp?key=${API_KEY}`, { email, password, returnSecureToken: true }) as { localId: string }
+  if (verified) await setEmailVerified(localId, true)
   return { uid: localId, email, password }
+}
+
+/** Marks an account's email address verified or not, as an administrator. */
+export async function setEmailVerified(uid: string, emailVerified: boolean): Promise<void> {
+  await postJson(`${ADMIN_ACCOUNTS}:update`, { localId: uid, emailVerified }, OWNER)
+}
+
+/** What the Auth emulator holds about an account, or null when there is none. */
+export async function lookUpAccount(uid: string): Promise<{ email: string; emailVerified: boolean; providers: string[] } | null> {
+  const { users } = await postJson(`${ADMIN_ACCOUNTS}:lookup`, { localId: [uid] }, OWNER) as {
+    users?: { email: string; emailVerified?: boolean; providerUserInfo?: { providerId: string }[] }[]
+  }
+  const [user] = users ?? []
+  if (user == null) return null
+  return { email: user.email, emailVerified: user.emailVerified ?? false, providers: (user.providerUserInfo ?? []).map(({ providerId }) => providerId) }
+}
+
+/**
+ * Deletes the account with this email address, if there is one, as an administrator. For a test that needs the same
+ * address on every run, as a screenshot that shows it does: a retry would otherwise find it taken.
+ */
+export async function deleteAccountWithEmail(email: string): Promise<void> {
+  const uid = await uidForEmail(email)
+  if (uid != null) await postJson(`${ADMIN_ACCOUNTS}:delete`, { localId: uid }, OWNER)
+}
+
+/** The account with this email address, as an administrator finds it. */
+export async function uidForEmail(email: string): Promise<string | null> {
+  const { users } = await postJson(`${ADMIN_ACCOUNTS}:lookup`, { email: [email] }, OWNER) as { users?: { localId: string }[] }
+  return users?.[0]?.localId ?? null
+}
+
+// ── Emails ──────────────────────────────────────────────────────────────────────────────────────
+
+/** The kinds of email the Auth emulator "sends", which it keeps instead as codes a test can read. */
+export type OobRequestType = "VERIFY_EMAIL" | "PASSWORD_RESET" | "RECOVER_EMAIL" | "VERIFY_AND_CHANGE_EMAIL"
+
+export interface OobCode {
+  email: string
+  requestType: OobRequestType
+  oobCode: string
+  /** The link the email would hold, to the emulator's own handler, with the app's continue URL. */
+  oobLink: string
+}
+
+/** The emails sent to an address so far, oldest first. */
+export async function emailsSentTo(email: string): Promise<OobCode[]> {
+  const response = await fetch(`${AUTH_URL}/emulator/v1/projects/${PROJECT_ID}/oobCodes`)
+  if (!response.ok) throw new Error(`Reading the emulator's emails failed: ${response.status} ${await response.text()}`)
+  const { oobCodes } = await response.json() as { oobCodes: OobCode[] }
+  return oobCodes.filter((code) => code.email === email)
+}
+
+/** The latest email of this kind sent to an address, waiting for it to arrive. */
+export async function latestEmail(email: string, requestType: OobRequestType): Promise<OobCode> {
+  let found: OobCode | undefined
+  await expect.poll(async () => {
+    found = (await emailsSentTo(email)).filter((code) => code.requestType === requestType).at(-1)
+    return found != null
+  }, { message: `a ${requestType} email to ${email}` }).toBe(true)
+  return found!
+}
+
+/**
+ * The app's own page for an email's link, as the project's action URL makes it in production: the emulator links to
+ * its own handler instead, with the same parameters.
+ */
+export function emailActionPath(email: OobCode): string {
+  const link = new URL(email.oobLink)
+  const params = new URLSearchParams({ mode: link.searchParams.get("mode") ?? "", oobCode: email.oobCode })
+  const continueUrl = link.searchParams.get("continueUrl")
+  if (continueUrl != null) params.set("continueUrl", continueUrl)
+  return `/auth/confirm?${params}`
+}
+
+/** Sends the email for a password reset to an address, as Forgot password? does. */
+export async function sendPasswordResetEmail(email: string): Promise<void> {
+  await postJson(`${IDENTITY_TOOLKIT}/accounts:sendOobCode?key=${API_KEY}`, { requestType: "PASSWORD_RESET", email })
+}
+
+/** Sends the email that verifies the address of the account the token belongs to, as the app does at sign-up. */
+export async function sendVerificationEmailAs(idToken: string): Promise<void> {
+  await postJson(`${IDENTITY_TOOLKIT}/accounts:sendOobCode?key=${API_KEY}`, { requestType: "VERIFY_EMAIL", idToken })
+}
+
+/** Changes the address of the account the token belongs to, which sends its old address the email that undoes it. */
+export async function changeEmailAs(idToken: string, newEmail: string): Promise<void> {
+  await postJson(`${IDENTITY_TOOLKIT}/accounts:update?key=${API_KEY}`, { idToken, email: newEmail, returnSecureToken: true })
+}
+
+/** Sends the email that verifies a new address before the account changes to it. */
+export async function sendVerifyAndChangeEmail(idToken: string, newEmail: string): Promise<void> {
+  await postJson(`${IDENTITY_TOOLKIT}/accounts:sendOobCode?key=${API_KEY}`, { requestType: "VERIFY_AND_CHANGE_EMAIL", idToken, newEmail })
 }
 
 /** Signs in through the Auth emulator, for requests that must go through firestore.rules as that user. */
 export async function signInWithPassword(email: string, password: string): Promise<{ uid: string; idToken: string }> {
-  const response = await fetch(`${AUTH_URL}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password, returnSecureToken: true }),
-  })
-  if (!response.ok) throw new Error(`Signing in ${email} failed: ${response.status} ${await response.text()}`)
-  const { localId, idToken } = await response.json() as { localId: string; idToken: string }
+  const { localId, idToken } = await postJson(`${IDENTITY_TOOLKIT}/accounts:signInWithPassword?key=${API_KEY}`, { email, password, returnSecureToken: true }) as { localId: string; idToken: string }
+  return { uid: localId, idToken }
+}
+
+/**
+ * Signs in with Google through the Auth emulator, creating the account the first time, for requests that must go
+ * through firestore.rules as that user. The emulator takes unsigned claims for Google's ID token.
+ */
+export async function signInWithGoogleAs(email: string): Promise<{ uid: string; idToken: string }> {
+  const claims = { sub: `google-${email}`, email, email_verified: true }
+  const { localId, idToken } = await postJson(`${IDENTITY_TOOLKIT}/accounts:signInWithIdp?key=${API_KEY}`, {
+    postBody: `id_token=${encodeURIComponent(JSON.stringify(claims))}&providerId=google.com`,
+    requestUri: "http://localhost",
+    returnSecureToken: true,
+  }) as { localId: string; idToken: string }
   return { uid: localId, idToken }
 }
 

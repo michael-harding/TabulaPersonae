@@ -49,18 +49,24 @@ vi.mock("@/network/campaign-storage", () => ({
   deleteSession: vi.fn(() => Promise.resolve(true)),
 }))
 
-// Mock auth-context with signal-compatible values
+// Mock auth-context with signal-compatible values. vi.fn so a test can sign in another way with .mockReturnValue(),
+// and put this back with .mockReset().
 vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({
+  useAuth: vi.fn(() => ({
     user: () => ({ uid: "test-user" }),
     loading: () => false,
     skipAuth: () => false,
+    emailVerified: () => true,
+    signInProviders: () => ["password"],
     signIn: () => Promise.resolve(),
     signUp: () => Promise.resolve(),
+    signInWithGoogle: () => Promise.resolve(),
+    resendVerificationEmail: () => Promise.resolve(),
+    refreshEmailVerified: () => Promise.resolve(true),
     logout: () => Promise.resolve(),
     resetPassword: () => Promise.resolve(),
     leaveGuestMode: () => {},
-  }),
+  })),
   AuthProvider: (props: ParentProps) => <>{props.children}</>,
   AuthContext: {},
 }))

@@ -1,17 +1,44 @@
 import { getMyCampaignsFromServer } from '@/network/campaign-storage'
 import { clearFirestoreCache } from '@/network/firebase'
-import { deleteSignedInAccount, reauthenticateWithPassword } from '@/network/firebase-auth'
+import {
+  deleteSignedInAccount,
+  GOOGLE_PROVIDER,
+  PASSWORD_PROVIDER,
+  reauthenticateWithGoogle,
+  reauthenticateWithPassword,
+} from '@/network/firebase-auth'
 import { deleteAllCharactersFromFirebase, deleteUserDocumentsFromFirebase } from '@/network/firebase-storage'
 
+import { authErrorCode, isQuietAuthFailure } from './auth-errors'
 import { deleteOwnCampaign, leaveCampaign } from './campaign-membership'
 import type { Campaign } from './campaign-types'
 import { clearLocalUserData } from './local-user-data'
 
 /**
- * 'reauth-failed': the password couldn't be checked, for a reason other than being wrong, such as a lost
- * connection. Nothing has been deleted then. 'failed': deleting failed part way.
+ * 'reauth-failed': who it is couldn't be checked, for a reason other than a wrong password or Google account, such as
+ * a lost connection. 'cancelled': the Google popup was closed. 'wrong-account': another Google account was chosen.
+ * Nothing has been deleted after any of these. 'failed': deleting failed part way.
  */
-export type DeleteAccountResult = 'deleted' | 'wrong-password' | 'too-many-attempts' | 'reauth-failed' | 'failed'
+export type DeleteAccountResult =
+  | 'deleted'
+  | 'wrong-password'
+  | 'too-many-attempts'
+  | 'reauth-failed'
+  | 'cancelled'
+  | 'wrong-account'
+  | 'popup-blocked'
+  | 'failed'
+
+/** How the account confirms who it is before it is deleted. */
+export type Reauthentication = { method: 'password'; password: string } | { method: 'google' }
+
+/**
+ * The way an account with these sign-in methods confirms who it is: its password if it has one, as before Google
+ * sign-in existed, otherwise Google.
+ */
+export function reauthenticationMethod(providers: string[]): Reauthentication['method'] {
+  return !providers.includes(PASSWORD_PROVIDER) && providers.includes(GOOGLE_PROVIDER) ? 'google' : 'password'
+}
 
 // Newer projects answer a wrong password with auth/invalid-credential, so that it can't reveal which emails have accounts
 const WRONG_PASSWORD_CODES = new Set(['auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'])
@@ -23,9 +50,12 @@ export function campaignsDeletedWithAccount(campaigns: Campaign[], userId: strin
 
 // unknown: a rejected promise can carry any value
 function reauthenticationFailure(error: unknown): DeleteAccountResult {
-  const code = typeof error === 'object' && error != null && 'code' in error && typeof error.code === 'string' ? error.code : ''
+  const code = authErrorCode(error)
   if (WRONG_PASSWORD_CODES.has(code)) return 'wrong-password'
   if (code === 'auth/too-many-requests') return 'too-many-attempts'
+  if (isQuietAuthFailure(code)) return 'cancelled'
+  if (code === 'auth/user-mismatch') return 'wrong-account'
+  if (code === 'auth/popup-blocked') return 'popup-blocked'
   return 'reauth-failed'
 }
 
@@ -44,16 +74,18 @@ async function deleteAccountData(userId: string): Promise<boolean> {
 }
 
 /**
- * Deletes the account with everything it stores, which signs it out and reloads the page (see AuthProvider). The
- * password is confirmed first, so that a wrong one deletes nothing, and because Firebase deletes only an account
- * signed in moments before. A failure part way leaves the rest, which deleting again removes. Once this device's
- * cache has been cleared, the page must be reloaded before trying again.
+ * Deletes the account with everything it stores, which signs it out and reloads the page (see AuthProvider). Who it
+ * is is confirmed first, with its password or Google, so that a wrong one deletes nothing, and because Firebase
+ * deletes only an account signed in moments before. For Google this opens a popup, so it must be called straight from
+ * a click. A failure part way leaves the rest, which deleting again removes. Once this device's cache has been
+ * cleared, the page must be reloaded before trying again.
  */
-export async function deleteAccount(userId: string, password: string): Promise<DeleteAccountResult> {
+export async function deleteAccount(userId: string, reauthentication: Reauthentication): Promise<DeleteAccountResult> {
   try {
-    await reauthenticateWithPassword(password)
+    if (reauthentication.method === 'google') await reauthenticateWithGoogle()
+    else await reauthenticateWithPassword(reauthentication.password)
   } catch (error) {
-    console.error('Failed to confirm the password before deleting the account:', error)
+    console.error(`Failed to confirm the account with ${reauthentication.method === 'google' ? 'Google' : 'its password'} before deleting it:`, error)
     return reauthenticationFailure(error)
   }
   if (!(await deleteAccountData(userId))) return 'failed'

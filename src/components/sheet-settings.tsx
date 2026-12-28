@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { SwitchButton } from "@/components/ui/switch-button"
 import SettingsSection, { SETTINGS_SECTION_ICON } from "@/components/settings-section"
+import { VERIFY_EMAIL_MESSAGE } from "@/components/email-verification-notice"
 import { ShareLink } from "@/components/share-link"
 import { SheetColorFields } from "@/components/sheet-color-fields"
 
@@ -74,21 +75,28 @@ export function SheetSettingsSections(props: SheetSettingsProps) {
 
 // Split out so the share-link QR resource is only set up for a signed-in user
 function SharingFields(props: SheetSettingsProps) {
+  const { emailVerified } = useAuth()
   const shareUrl = () => (props.character.isPublic ? `${window.location.origin}/share/${props.character.id}` : null)
 
   return (
     <>
       <p class="text-sm text-muted-foreground">Anyone with the link can read the sheet without an account.</p>
-      <div class="flex items-center gap-3">
-        <Label class="text-sm whitespace-nowrap">Share publicly</Label>
-        <SwitchButton
-          optionA="Off"
-          optionB="On"
-          value={props.character.isPublic ? "On" : "Off"}
-          onChange={(v) => props.onUpdate({ ...props.character, isPublic: v === "On" })}
-          id="sheet-settings-share-switch"
-        />
-      </div>
+      {/* The rules refuse to start sharing until the address is verified; a sheet already shared can still stop */}
+      <Show
+        when={emailVerified() || props.character.isPublic}
+        fallback={<p data-test="sheet-sharing-unverified" class="text-sm text-muted-foreground">{VERIFY_EMAIL_MESSAGE}</p>}
+      >
+        <div class="flex items-center gap-3">
+          <Label class="text-sm whitespace-nowrap">Share publicly</Label>
+          <SwitchButton
+            optionA="Off"
+            optionB="On"
+            value={props.character.isPublic ? "On" : "Off"}
+            onChange={(v) => props.onUpdate({ ...props.character, isPublic: v === "On" })}
+            id="sheet-settings-share-switch"
+          />
+        </div>
+      </Show>
       <Show when={shareUrl()}>
         {(getUrl) => (
           <ShareLink

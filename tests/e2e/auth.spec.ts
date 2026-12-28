@@ -1,6 +1,17 @@
 import { testCharacter, secondCharacter } from "../visual/fixtures"
 import { DEFAULT_TAB_CONFIG } from "../../src/lib/tab-config-types"
-import { createUser, readCharacter, readDoc, seedCharacter, signIn, signInWithPassword, uniqueEmail, withUniqueId } from "./emulator"
+import {
+  createUser,
+  emailsSentTo,
+  latestEmail,
+  readCharacter,
+  readDoc,
+  seedCharacter,
+  signIn,
+  signInWithPassword,
+  uniqueEmail,
+  withUniqueId,
+} from "./emulator"
 import { expectAccount, seedDevice, storedCharacters } from "./helpers"
 import { test, expect } from "./test"
 
@@ -26,7 +37,7 @@ test.describe("Signing in", () => {
     await page.locator('[data-test="auth-password-input"]').fill("not-the-password")
     await page.locator('[data-test="auth-submit-button"]').click()
 
-    await expect(page.getByRole("alert")).toHaveText("Incorrect password.")
+    await expect(page.getByRole("alert")).toHaveText("Incorrect password. If you've used Continue with Google with this email, use it again.")
     await expect(page).toHaveURL("/auth")
   })
 
@@ -36,7 +47,10 @@ test.describe("Signing in", () => {
     await page.locator('[data-test="auth-email-input"]').fill(user.email)
     await page.locator('[data-test="auth-reset-password-button"]').click()
 
-    await expect(page.getByRole("status")).toHaveText("Password reset email sent! Check your inbox.")
+    await expect(page.getByRole("status")).toHaveText(
+      "If an account uses this email, we've sent it a link to reset the password. If you signed up with Google, use Continue with Google instead.",
+    )
+    await expect.poll(async () => (await emailsSentTo(user.email)).map((sent) => sent.requestType)).toEqual(["PASSWORD_RESET"])
   })
 })
 
@@ -72,6 +86,20 @@ test.describe("Signing up", () => {
     expect(await readDoc(`userProfiles/${uid}`)).toEqual({ displayName: "Bilbo Baggins" })
   })
 
+  test("sends the new account an email that verifies its address and comes back to the app, and asks for it until then", async ({ page }, testInfo) => {
+    const email = uniqueEmail(testInfo)
+    await page.addInitScript(() => localStorage.setItem("dnd-terms-accepted", "true"))
+    await fillSignUp(page, email)
+    await page.getByRole("dialog").getByRole("button", { name: "I Agree" }).click()
+    await expect(page).toHaveURL("/")
+
+    const sent = await latestEmail(email, "VERIFY_EMAIL")
+    expect(new URL(sent.oobLink).searchParams.get("continueUrl")).toBe(new URL("/", page.url()).href)
+    await expect(page.locator('[data-test="email-verification-notice"]')).toHaveText(/Verify your email to share characters and use campaigns\./)
+    await expect(page.locator('[data-test="new-campaign-button"]')).toBeHidden()
+    await expect(page.locator('[data-test="campaigns-unverified"]')).toBeVisible()
+  })
+
   test("with an email that already has an account shows an error", async ({ page }, testInfo) => {
     const user = await createUser(testInfo)
     await page.addInitScript(() => localStorage.setItem("dnd-terms-accepted", "true"))
@@ -80,6 +108,28 @@ test.describe("Signing up", () => {
 
     await expect(page.getByRole("alert")).toHaveText("An account with this email already exists.")
     await expect(page).toHaveURL("/auth")
+  })
+})
+
+test.describe("Verifying the email address", () => {
+  test("Resend email sends another, and says where it went", async ({ page }, testInfo) => {
+    const user = await createUser(testInfo, "unverified", { verified: false })
+    await signIn(page, user)
+    const notice = page.locator('[data-test="email-verification-notice"]')
+    await expect(notice).toBeVisible()
+
+    await notice.locator('[data-test="email-verification-resend"]').click()
+
+    await expect(notice.getByRole("status")).toHaveText(`We've sent a new link to ${user.email}. It can take a few minutes to arrive.`)
+    await expect.poll(async () => (await emailsSentTo(user.email)).filter((sent) => sent.requestType === "VERIFY_EMAIL").length).toBe(1)
+  })
+
+  test("shows a verified account no notice", async ({ page }, testInfo) => {
+    const user = await createUser(testInfo)
+    await signIn(page, user)
+
+    await expect(page.locator('[data-test="new-campaign-button"]')).toBeVisible()
+    await expect(page.locator('[data-test="email-verification-notice"]')).toHaveCount(0)
   })
 })
 

@@ -9,11 +9,13 @@ vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value }))
 import { axe } from "vitest-axe"
 
 import DeleteAccountSection from "@/components/delete-account-section"
+import { useAuth } from "@/lib/auth-context"
 import { deleteAccount, type DeleteAccountResult } from "@/lib/account-deletion"
 import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
 import { subscribeToMyCampaigns } from "@/network/campaign-storage"
 
 import { cleanup, cleanupPortals, finishClosing, fireEvent, render, screen, waitFor } from "../test-utils"
+import { createMockAuth, createTestUser } from "../mocks/auth"
 
 const USER = "test-user"
 
@@ -68,7 +70,7 @@ async function submitWith(result: DeleteAccountResult) {
   typePassword("secret")
   typeConfirmation("DELETE")
   fireEvent.click(submitButton())
-  await waitFor(() => expect(deleteAccount).toHaveBeenCalledWith(USER, "secret"))
+  await waitFor(() => expect(deleteAccount).toHaveBeenCalledWith(USER, { method: "password", password: "secret" }))
 }
 
 describe("DeleteAccountSection", () => {
@@ -128,7 +130,7 @@ describe("DeleteAccountSection", () => {
     typeConfirmation("DELETE")
     fireEvent.click(submitButton())
 
-    expect(deleteAccount).toHaveBeenCalledWith(USER, "secret")
+    expect(deleteAccount).toHaveBeenCalledWith(USER, { method: "password", password: "secret" })
     expect(submitButton()).toHaveTextContent("Deleting…")
     expect(submitButton()).toBeDisabled()
     expect(screen.getByTestId("delete-account-cancel")).toBeDisabled()
@@ -205,6 +207,71 @@ describe("DeleteAccountSection", () => {
 
     expect(await screen.findByTestId("delete-account-error")).toHaveTextContent("You're offline. Reconnect to delete your account.")
     expect(deleteAccount).not.toHaveBeenCalled()
+  })
+
+  describe("for an account that signs in with Google alone", () => {
+    beforeEach(() => {
+      vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser({ uid: USER }), signInProviders: () => ["google.com"] }))
+    })
+
+    afterEach(() => {
+      vi.mocked(useAuth).mockReset()
+    })
+
+    /** Types DELETE and submits, with deleteAccount answering `result`. */
+    function submitGoogle(result: DeleteAccountResult) {
+      vi.mocked(deleteAccount).mockResolvedValue(result)
+      openModal()
+      typeConfirmation("DELETE")
+      fireEvent.click(submitButton())
+    }
+
+    it("asks for no password, and says Google will confirm it's them", () => {
+      openModal()
+
+      expect(screen.queryByTestId("delete-account-password-input")).not.toBeInTheDocument()
+      expect(screen.getByTestId("delete-account-google-hint")).toHaveTextContent("Delete Account opens a Google sign-in window")
+      expect(submitButton()).toHaveAttribute("aria-describedby", "delete-account-confirmation-hint delete-account-google-hint")
+    })
+
+    it("confirms with Google from the click itself", () => {
+      submitGoogle("deleted")
+
+      expect(deleteAccount).toHaveBeenCalledExactlyOnceWith(USER, { method: "google" })
+    })
+
+    it("goes back quietly when the Google window is closed, focusing Delete Account again", async () => {
+      submitGoogle("cancelled")
+
+      await waitFor(() => expect(submitButton()).toBeEnabled())
+      expect(submitButton()).toHaveFocus()
+      expect(screen.queryByTestId("delete-account-error")).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ["wrong-account", "That isn't the Google account you sign in with, and nothing was deleted."],
+      ["popup-blocked", "Your browser blocked the Google sign-in window, and nothing was deleted."],
+      ["reauth-failed", "Your Google account could not be checked, and nothing was deleted."],
+    ] as const)("says so and lets the user try again after %s", async (result, message) => {
+      submitGoogle(result)
+
+      expect(await screen.findByTestId("delete-account-error")).toHaveTextContent(message)
+      expect(submitButton()).toHaveFocus()
+    })
+
+    it("has no accessibility violations", async () => {
+      openModal()
+      expect((await axe(screen.getByRole("dialog"))).violations).toHaveLength(0)
+    })
+  })
+
+  it("asks an account with both a password and Google for its password", () => {
+    vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser({ uid: USER }), signInProviders: () => ["password", "google.com"] }))
+    openModal()
+
+    expect(screen.getByTestId("delete-account-password-input")).toBeInTheDocument()
+    expect(screen.queryByTestId("delete-account-google-hint")).not.toBeInTheDocument()
+    vi.mocked(useAuth).mockReset()
   })
 
   it("has no accessibility violations, closed or open", async () => {

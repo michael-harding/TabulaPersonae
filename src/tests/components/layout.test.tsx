@@ -162,6 +162,44 @@ describe("Layout", () => {
     expect(screen.queryByTestId("offline-indicator")).not.toBeInTheDocument()
   })
 
+  it("shows the email verification notice above the page, inside main", () => {
+    mockUseAuth.mockReturnValue(createMockAuth({ user: () => createTestUser(), emailVerified: () => false }))
+    render(() => <Layout>{null}</Layout>)
+
+    expect(screen.getByRole("main")).toContainElement(screen.getByTestId("email-verification-notice"))
+  })
+
+  it("leaves the notice off the email link page, which may be verifying the address already", () => {
+    setPathname("/auth/confirm")
+    mockUseAuth.mockReturnValue(createMockAuth({ user: () => createTestUser(), emailVerified: () => false }))
+    render(() => <Layout>{null}</Layout>)
+
+    expect(screen.queryByTestId("email-verification-notice")).not.toBeInTheDocument()
+  })
+
+  it("moves focus to main when the notice goes away with it, rather than dropping it", async () => {
+    const [verified, setVerified] = createSignal(false)
+    mockUseAuth.mockReturnValue(createMockAuth({ user: () => createTestUser(), emailVerified: verified }))
+    render(() => <Layout>{null}</Layout>)
+    screen.getByTestId("email-verification-check").focus()
+
+    setVerified(true)
+
+    expect(screen.queryByTestId("email-verification-notice")).not.toBeInTheDocument()
+    expect(screen.getByRole("main")).toHaveFocus()
+  })
+
+  it("leaves focus where it is when the notice goes away without it", () => {
+    const [verified, setVerified] = createSignal(false)
+    mockUseAuth.mockReturnValue(createMockAuth({ user: () => createTestUser(), emailVerified: verified }))
+    render(() => <Layout><button data-test="page-button">Page</button></Layout>)
+    screen.getByTestId("page-button").focus()
+
+    setVerified(true)
+
+    expect(screen.getByTestId("page-button")).toHaveFocus()
+  })
+
   it("has no accessibility violations", async () => {
     const { container } = render(() => (
       <Layout>

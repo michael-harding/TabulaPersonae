@@ -124,6 +124,32 @@ Authentication is handled by Firebase Auth. From the frontend's perspective:
 - The app supports a "skip auth" mode (persisted as `dnd-skip-auth` in `localStorage`) for offline or guest usage without a Firebase account.
 - Token refresh and session management are handled entirely by the Firebase SDK; the frontend does not store or manage tokens directly.
 
+### Sign-in methods
+
+An account signs in with an email and password, or with Google (`GoogleSignInButton` on the sign-in page).
+
+- **Google uses a popup**, not a redirect, so the page and anything typed in it stay as they were. Closing the window is not an error. A blocked window is explained, and the user is asked to allow pop-ups.
+- **The terms come first.** The first Google sign-in on a device opens the same terms dialog as signing up, and agreeing opens Google's window. A new Google account gets the same empty profile and tab layout as a new password account. Nothing from Google is copied into its profile.
+- **No linking.** An account signs in only the way it was made. An email that already has a password account gets an explanation rather than a second account. Firebase lets Google take over a password account whose address was never verified, because Google vouches for the address and the password may not be its owner's. The sign-in and reset messages point users who signed up with Google back to it.
+- **The sign-in handler is on the site's own domain.** In production the Auth domain is the site's own, and Netlify passes its `/__/auth/` paths to Firebase (`netlify.toml`). Google's window then works in browsers that block third-party storage. The service worker leaves `/__/` paths alone. Development and the emulators keep Firebase's own domain.
+
+### Verifying the email address
+
+What others can see waits until the account's email address is verified: sharing a character, and creating, joining or sharing a campaign. Firebase reports a Google account as verified from the start.
+
+- **The rules enforce it.** `firestore.rules` check the sign-in token's verified flag only where sharing starts: a character or campaign becoming public, a campaign being created, a user joining one. What was shared before verification was required stays shared and editable, and can be unshared.
+- **Nothing locks the user out.** Sign-up sends the verification email. Until the address is verified, every page but the email link page shows `EmailVerificationNotice`, which can send the email again or check again. The controls that would share show the same message in their place, and the rest of the app works as before.
+- **The app sees it without a reload.** After a link is used in this browser, or when the page becomes visible again while unverified, `AuthProvider` reloads the account and refreshes its token, so that the app and the rules see the new state.
+
+### Email links
+
+The links in Firebase's emails open `/auth/confirm` (`src/routes/AuthConfirm.tsx`), the action URL set in the Firebase console: verifying an address, resetting a password, undoing an email change and confirming a new address.
+
+- **A click uses the link.** The page checks the code as it opens but applies it only when the user confirms. Email scanners open every link, and would otherwise use it up before the user saw it.
+- **Each failure says what to do.** An expired link, one that has been used or was copied in part, and a check that failed for want of a connection each have their own message, and the last can be tried again.
+- **Undoing an email change offers a password reset**, as Firebase advises, since whoever changed the address may know the password.
+- **Only a path on this site** is followed after a link, so a link cannot send the user elsewhere.
+
 ### User profiles
 
 What other users may be shown about an account is kept in a Firestore `userProfiles/{uid}` document, separate from the Firebase Auth account:
@@ -139,9 +165,9 @@ What other users may be shown about an account is kept in a Firestore `userProfi
 
 ### Deleting an account
 
-A signed-in user deletes their own account from the last section of User Settings (`DeleteAccountSection`). Its modal names the campaigns that will be deleted for every player, and asks for the password and for DELETE to be typed: the Delete Account button stays disabled until it is (an exception recorded in `ACCESSIBILITY.md` §11). `deleteAccount` (`src/lib/account-deletion.ts`) then:
+A signed-in user deletes their own account from the last section of User Settings (`DeleteAccountSection`). Its modal names the campaigns that will be deleted for every player, and asks for DELETE to be typed and, for an account with a password, for the password: the Delete Account button stays disabled until they are (an exception recorded in `ACCESSIBILITY.md` §11). `deleteAccount` (`src/lib/account-deletion.ts`) then:
 
-1. **Confirms the password** (`reauthenticateWithPassword`), so that a wrong one deletes nothing, and because Firebase deletes only an account that signed in moments before.
+1. **Confirms it's the account's owner**, so that a wrong answer deletes nothing, and because Firebase deletes only an account that signed in moments before. An account with a password confirms it (`reauthenticateWithPassword`). One that signs in only with Google chooses its Google account again in Google's window (`reauthenticateWithGoogle`); choosing another, or closing the window, deletes nothing.
 2. **Deletes the account's data.** The campaigns are listed from the server, not the cache, so that none is missed. Those it owns are deleted for every member, with their sessions and public copies (`deleteOwnCampaign`); it leaves the others, removing its character cards (`leaveCampaign`). Then its characters go, and its profile and settings last, after the writes to the settings that leaving a campaign queues.
 3. **Clears this device**, as signing out does: the Firestore cache, then the app's `localStorage`.
 4. **Deletes the Firebase Auth account**, which signs it out and reloads the page.

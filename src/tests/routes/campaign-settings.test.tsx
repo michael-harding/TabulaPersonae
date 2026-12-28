@@ -10,6 +10,7 @@ vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value?.() ?
 
 import { axe } from "vitest-axe"
 
+import { useAuth } from "@/lib/auth-context"
 import CampaignSettingsRoute from "@/routes/CampaignSettings"
 import { createDefaultCampaign, createCampaignCharacter, type Campaign } from "@/lib/campaign-types"
 import { deleteCampaign, removeMember, setCampaignPublic, subscribeToCampaign, updateCampaign } from "@/network/campaign-storage"
@@ -17,6 +18,7 @@ import { forgetCampaignOpened } from "@/network/firebase-storage"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick } from "../test-utils"
 import { mockNavigate } from "../mocks/router"
+import { createMockAuth, createTestUser } from "../mocks/auth"
 
 const bosCard = { ...createCampaignCharacter(0, "u2"), id: "card-bo" }
 
@@ -252,6 +254,32 @@ describe("CampaignSettings", () => {
       fireEvent.click(shareSwitch()!)
 
       expect(setCampaignPublic).toHaveBeenCalledWith(expect.objectContaining({ id: "test-id" }), false)
+    })
+
+    describe("by an owner whose email address isn't verified", () => {
+      beforeEach(() => {
+        vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser(), emailVerified: () => false }))
+      })
+
+      afterEach(() => {
+        vi.mocked(useAuth).mockReset()
+      })
+
+      it("does not offer to start sharing, and says why", () => {
+        renderSettings(campaignWith())
+
+        expect(shareSwitch()).not.toBeInTheDocument()
+        expect(screen.getByTestId("campaign-sharing-unverified")).toHaveTextContent("Verify your email to share characters and use campaigns.")
+      })
+
+      it("still lets a shared campaign stop", () => {
+        renderSettings(campaignWith({ isPublic: true }))
+
+        expect(screen.queryByTestId("campaign-sharing-unverified")).not.toBeInTheDocument()
+        fireEvent.click(shareSwitch()!)
+
+        expect(setCampaignPublic).toHaveBeenCalledWith(expect.objectContaining({ id: "test-id" }), false)
+      })
     })
 
     it("shows a player the public link, but not the switch", () => {

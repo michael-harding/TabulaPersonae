@@ -4,7 +4,19 @@ import { addReaction, CAMPAIGN_POPUPS, leaveTabWithUnsavedChanges } from "../pop
 import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
 import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
-import { blockFirestore, createUser, seedCharacter, seedDoc, signIn, withUniqueId } from "./emulator"
+import {
+  blockFirestore,
+  createUser,
+  emailActionPath,
+  latestEmail,
+  seedCharacter,
+  seedDoc,
+  sendPasswordResetEmail,
+  sendVerificationEmailAs,
+  signIn,
+  signInWithPassword,
+  withUniqueId,
+} from "./emulator"
 import { openSheet, openSheetSettings, openSidebar, seedGuest } from "./helpers"
 import { expect } from "./test"
 
@@ -130,6 +142,14 @@ async function openImportDialog(page: Page) {
 }
 
 const DIALOG = "[role=dialog]"
+
+async function openVerifyEmailLink(page: Page, testInfo: TestInfo) {
+  const user = await createUser(testInfo, "unverified", { verified: false })
+  const { idToken } = await signInWithPassword(user.email, user.password)
+  await sendVerificationEmailAs(idToken)
+  await page.goto(emailActionPath(await latestEmail(user.email, "VERIFY_EMAIL")))
+  await expect(page.locator('[data-test="auth-confirm-apply"]')).toBeVisible()
+}
 
 // The second table is wider than a phone's screen
 const MARKDOWN_NOTES = [
@@ -326,6 +346,41 @@ export const SCENES: Scene[] = [
     open: async (page) => {
       await page.goto("/auth")
       await expect(page.locator('[data-test="auth-skip-button"]')).toBeVisible()
+    },
+  },
+  {
+    name: "email verification notice",
+    open: async (page, testInfo) => {
+      await signIn(page, await createUser(testInfo, "unverified", { verified: false }))
+      await expect(page.locator('[data-test="email-verification-notice"]')).toBeVisible()
+    },
+  },
+  {
+    name: "email link page, asking to verify the address",
+    open: openVerifyEmailLink,
+  },
+  {
+    name: "email link page, address verified",
+    open: async (page, testInfo) => {
+      await openVerifyEmailLink(page, testInfo)
+      await page.locator('[data-test="auth-confirm-apply"]').click()
+      await expect(page.locator('[data-test="auth-confirm-done"]')).toBeVisible()
+    },
+  },
+  {
+    name: "email link page, choosing a new password",
+    open: async (page, testInfo) => {
+      const user = await createUser(testInfo)
+      await sendPasswordResetEmail(user.email)
+      await page.goto(emailActionPath(await latestEmail(user.email, "PASSWORD_RESET")))
+      await expect(page.locator('[data-test="auth-confirm-password-form"]')).toBeVisible()
+    },
+  },
+  {
+    name: "email link page, a link that isn't valid",
+    open: async (page) => {
+      await page.goto("/auth/confirm?mode=verifyEmail&oobCode=not-a-real-code")
+      await expect(page.locator('[data-test="auth-confirm-problem"]')).toBeVisible()
     },
   },
   ...SHEET_TABS.map((tab): Scene => ({

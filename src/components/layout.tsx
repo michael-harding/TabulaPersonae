@@ -3,10 +3,12 @@ import type { ParentProps } from 'solid-js'
 import { A, useLocation } from '@solidjs/router'
 
 import { useAuth } from '@/lib/auth-context'
+import { EMAIL_ACTION_PATH } from '@/lib/email-actions'
 import { SyncContext, type CharacterSyncState } from '@/lib/sync-context'
 import { MUTED_TEXT_LINK, REPOSITORY_URL } from '@/lib/utils'
 
 import { AttributionModal } from './attribution-modal'
+import EmailVerificationNotice from './email-verification-notice'
 import { LoadingScreen } from './loading-screen'
 import { PrivacyPolicyModal, TermsOfUseModal } from './legal/legal-modals'
 import { OfflineIndicator } from './offline-indicator'
@@ -28,6 +30,11 @@ export default function Layout(props: ParentProps) {
     <SyncContext.Provider value={{ syncState, setSyncState }}>
     <div data-sem="page-layout" class="flex min-h-dvh flex-col">
       <main ref={mainRef} tabIndex={-1} class="flex flex-1 flex-col focus:outline-none">
+        {/* Not on the email link page, which may be verifying the address already. Focus left with the notice goes
+            to the page, rather than being dropped. */}
+        <Show when={location.pathname !== EMAIL_ACTION_PATH}>
+          <EmailVerificationNotice onHidden={() => { if (document.activeElement == null || document.activeElement === document.body) mainRef?.focus({ preventScroll: true }) }} />
+        </Show>
         <PageErrorBoundary>
           <Suspense fallback={<LoadingScreen message="Loading..." />}>{props.children}</Suspense>
         </PageErrorBoundary>

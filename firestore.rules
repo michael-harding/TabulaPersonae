@@ -1,13 +1,26 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Sharing with other people - a public character or campaign, creating or joining a campaign - needs a verified
+    // email address. A Google sign-in always has one; an email and password account verifies it from the email sent
+    // when it was created. Only starting to share is refused, so that what an account already shares keeps working.
+    function emailVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function startsSharing() {
+      return request.resource.data.get('isPublic', false) == true
+        && (resource == null || resource.data.get('isPublic', false) != true);
+    }
+
     // Characters collection - users can only access their own characters
     match /characters/{characterId} {
       allow get: if (request.auth != null && request.auth.uid == resource.data.userId)
                     || resource.data.isPublic == true;
       allow list: if request.auth != null && request.auth.uid == resource.data.userId;
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
-      allow update: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId
+                    && (!startsSharing() || emailVerified());
+      allow update: if request.auth != null && request.auth.uid == resource.data.userId
+                    && (!startsSharing() || emailVerified());
       allow delete: if request.auth != null && request.auth.uid == resource.data.userId;
     }
 
@@ -107,7 +120,7 @@ service cloud.firestore {
       // A member listing their campaigns must query by memberIds for this to allow it
       allow get, list: if isMember(resource.data);
 
-      allow create: if signedIn()
+      allow create: if emailVerified()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid]
         && validNewMember(request.resource.data.members[request.auth.uid])
@@ -118,6 +131,7 @@ service cloud.firestore {
       allow update: if isMember(resource.data)
         && !changedKeys().hasAny(['ownerId', 'createdAt', 'memberIds', 'members', 'invite'])
         && (isOwner() || !changedKeys().hasAny(['isPublic']))
+        && (!startsSharing() || emailVerified())
         && validCampaign(request.resource.data);
 
       // Replacing an expired invite. Refused while it is valid, so that of two members replacing it at once only
@@ -133,7 +147,7 @@ service cloud.firestore {
 
       // Joining. Written without reading first, since only members can read: the client can't see whether
       // there is room, such a campaign exists, or the token is current, and each is simply refused.
-      allow update: if signedIn()
+      allow update: if emailVerified()
         && !(request.auth.uid in resource.data.memberIds)
         && changedKeys().hasOnly(['memberIds', 'members', 'updatedAt'])
         && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1

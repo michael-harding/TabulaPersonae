@@ -1,3 +1,11 @@
+# Firebase's sign-in handler, served from this site's own domain (VITE_FIREBASE_AUTH_DOMAIN in production), so that
+# Continue with Google works in browsers that block third-party storage. It must come before the rule for the app.
+[[redirects]]
+  from = "/__/auth/*"
+  to = "https://dnd-character-803e4.firebaseapp.com/__/auth/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
