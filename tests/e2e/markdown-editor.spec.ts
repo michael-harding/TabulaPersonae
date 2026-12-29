@@ -50,7 +50,11 @@ test("@mobile formats text from the toolbar and shortcuts, hiding the markers of
 
   await notes.press("End")
   await notes.press("Enter")
+  // On Android, CodeMirror applies Enter a frame later, and keys pressed before then land on the wrong line. Line 1
+  // hiding its markers shows the cursor has left it.
+  await expect(notes).toHaveText("Wolves")
   await notes.pressSequentially("Raised by them")
+  await expect(notes).toHaveText("WolvesRaised by them")
   await notes.press("Shift+Home")
   await notes.press("ControlOrMeta+I")
   await expect(notes).toHaveText("Wolves*Raised by them*")
