@@ -88,7 +88,9 @@ service cloud.firestore {
           && data.invite is map && data.invite.keys().hasOnly(['token', 'createdAt'])
           && data.invite.token is string && data.invite.token.size() >= 32 && data.invite.token.size() <= 64
           && data.invite.createdAt is timestamp
-          && (!('isPublic' in data) || data.isPublic is bool);
+          && (!('isPublic' in data) || data.isPublic is bool)
+          // Must match CAMPAIGN_SCHEMA_VERSION's format in src/lib/campaign-types.ts
+          && (!('schemaVersion' in data) || (data.schemaVersion is string && data.schemaVersion.size() <= 20));
       }
       // Copied from the member's profile: must match PRONOUNS_MAX_LENGTH in src/lib/user-profile-types.ts
       function validPronouns(member) {
@@ -194,14 +196,16 @@ service cloud.firestore {
           return get(/databases/$(database)/documents/campaigns/$(campaignId)).data;
         }
         function validSession(data) {
-          return data.keys().hasOnly(['title', 'date', 'body', 'npcIds', 'locationIds', 'groupIds', 'createdAt', 'updatedAt'])
+          return data.keys().hasOnly(['title', 'date', 'body', 'npcIds', 'locationIds', 'groupIds', 'tags', 'createdAt', 'updatedAt'])
             // Must match SESSION_TITLE_MAX_LENGTH in src/lib/campaign-types.ts
             && (!('title' in data) || (data.title is string && data.title.size() <= 200))
             && (!('date' in data) || (data.date is string && data.date.size() <= 10))
             && (!('body' in data) || data.body is string)
             && (!('npcIds' in data) || (data.npcIds is list && data.npcIds.size() <= 200))
             && (!('locationIds' in data) || (data.locationIds is list && data.locationIds.size() <= 200))
-            && (!('groupIds' in data) || (data.groupIds is list && data.groupIds.size() <= 200));
+            && (!('groupIds' in data) || (data.groupIds is list && data.groupIds.size() <= 200))
+            // Must match TAG_MAX_COUNT in src/lib/campaign-types.ts
+            && (!('tags' in data) || (data.tags is list && data.tags.size() <= 20));
         }
 
         // A shared campaign's notes are public too
@@ -232,8 +236,8 @@ service cloud.firestore {
         && request.auth.uid in campaignAfter().memberIds
         && campaignAfter().get('isPublic', false) == true
         // Must match PUBLIC_CAMPAIGN_FIELDS in src/lib/campaign-types.ts
-        && request.resource.data.keys().hasOnly(['name', 'highlightImageUrl', 'sheetColor', 'sheetBackground', 'setting',
-          'tabConfig', 'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative', 'updatedAt']);
+        && request.resource.data.keys().hasOnly(['schemaVersion', 'name', 'highlightImageUrl', 'sheetColor', 'sheetBackground',
+          'setting', 'tabConfig', 'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative', 'updatedAt']);
 
       // The owner stopping sharing, or deleting the campaign
       allow delete: if request.auth != null
