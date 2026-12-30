@@ -48,6 +48,7 @@ export function CampaignSettingModule() {
           src={campaign().highlightImageUrl}
           alt=""
           class="block w-full rounded-t-[calc(var(--radius)-1px)]"
+          lightbox={{ name: `${campaign().name || "Campaign"} highlight image`, class: "w-full rounded-t-[calc(var(--radius)-1px)]" }}
         />
       }
       isEditing={edit.isEditing()}

@@ -324,6 +324,8 @@ export interface CampaignPopupCase {
   open: (page: Page) => Promise<Locator>
   /** The overlay or campaign popup whose visual baseline also shows this one (see ModalCase). */
   coveredBy?: string
+  /** Opened from an image, so the campaign needs its images, which only the visual suite seeds otherwise. */
+  images?: boolean
 }
 
 /**
@@ -391,6 +393,13 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     name: "campaign-initiative-names", tab: "players", coveredBy: "combobox-list", open: async (page) => {
       await click(page, "initiative-new-name")
       return page.getByRole("listbox")
+    },
+  },
+  {
+    // Every campaign image enlarges in the same lightbox
+    name: "campaign-image-lightbox", tab: "campaign", images: true, open: async (page) => {
+      await click(page, "locations-image-phandalin-enlarge")
+      return byTest(page, "locations-image-phandalin-lightbox")
     },
   },
   {

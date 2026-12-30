@@ -1,9 +1,9 @@
 import { test as base, expect, type Page, type TestInfo } from "@playwright/test"
 
-import { seedFullCampaign } from "../e2e/campaign-fixtures"
+import { seedFullCampaignWithImages } from "../e2e/campaign-fixtures"
 import { finishAnimations, guardAgainstFirebase } from "../e2e/test"
 import { parkPointer } from "./helpers"
-import { HIGHLIGHT_URL, MAP_URL, PORTRAIT_URL, stubImages, waitForImages } from "./images"
+import { waitForImages } from "./images"
 
 /** The visual-mode server connected to the emulators (playwright.visual.config.ts). */
 export const EMULATOR_BASE_URL = "http://localhost:5176"
@@ -19,8 +19,7 @@ export const test = base.extend<{ firebaseGuard: void }>({
 
 /** Signs in a member of a campaign with something in every module and its images answered. Returns its id. */
 export async function seedMember(page: Page, testInfo: TestInfo): Promise<string> {
-  await stubImages(page)
-  return seedFullCampaign(page, testInfo, { highlightImageUrl: HIGHLIGHT_URL, portraitUrl: PORTRAIT_URL, mapUrl: MAP_URL })
+  return seedFullCampaignWithImages(page, testInfo)
 }
 
 /**

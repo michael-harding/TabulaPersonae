@@ -110,6 +110,7 @@ describe("CharactersModule", () => {
       renderCharacters([card("p1", { portraitUrl: "https://images.example.com/p.png" })])
 
       expect(screen.getByTestId("campaign-character-portrait-p1")).toHaveAttribute("src", "https://images.example.com/p.png")
+      expect(screen.getByTestId("campaign-character-portrait-p1-enlarge")).toHaveAccessibleName(/^Enlarge .+ portrait$/)
     })
   })
 

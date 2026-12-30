@@ -52,8 +52,9 @@ function CharacterCard(props: { card: CampaignCharacter; playerName: string; onE
         data-test={`campaign-character-portrait-${props.card.id}`}
         src={props.card.portraitUrl}
         alt=""
-        class="h-16 w-16 shrink-0 rounded-md object-cover"
+        class="h-16 w-16 rounded-md object-cover"
         loading="lazy"
+        lightbox={{ name: `${subject()} portrait`, class: "shrink-0 self-start rounded-md" }}
       />
       <div class="min-w-0 flex-1 space-y-1">
         <div class="flex items-start justify-between gap-2">

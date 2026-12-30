@@ -81,7 +81,20 @@ describe("EntryCardsModule", () => {
     expect(image).toHaveAttribute("src", "https://example.com/a.png")
     expect(image).toHaveAttribute("alt", "")
     expect(image).toHaveClass("w-full", "max-h-[300px]", "object-cover", "object-top")
-    expect(screen.getByTestId(`${kind}-card-a`).firstElementChild).toBe(image)
+    expect(screen.getByTestId(`${kind}-card-a`).firstElementChild).toBe(screen.getByTestId(`${kind}-image-a-enlarge`))
+  })
+
+  it.each([
+    { kind: "npcs", title: "Gundren", name: "Enlarge Gundren image" },
+    { kind: "locations", title: "Phandalin", name: "Enlarge Phandalin map" },
+    { kind: "groups", title: "Zhentarim", name: "Enlarge Zhentarim image" },
+  ] as const)("enlarges $kind' images, named after the entry", ({ kind, title, name }) => {
+    renderKind(kind, [entry("a", 0, { title, url: "https://example.com/a.png" })])
+
+    const trigger = screen.getByTestId(`${kind}-image-a-enlarge`)
+    expect(trigger).toHaveAccessibleName(name)
+    fireEvent.click(trigger)
+    expect(screen.getByTestId(`${kind}-image-a-lightbox-image`)).toHaveAttribute("src", "https://example.com/a.png")
   })
 
   it.each(["npcs", "locations", "groups"] as const)("lays %s out in up to three columns", (kind) => {

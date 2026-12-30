@@ -477,6 +477,7 @@ describe("SessionNotesModule", () => {
     expect(image).toHaveAttribute("src", "https://example.com/halia.png")
     expect(card.firstElementChild).toContainElement(image)
     expect(card.firstElementChild).toHaveClass("w-1/4")
+    expect(screen.getByTestId("session-npcs-1-image-halia-enlarge")).toContainElement(image)
   })
 
   it("keeps the strip for a tagged card without an image, so the titles line up", () => {

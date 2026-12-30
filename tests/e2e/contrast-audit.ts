@@ -3,7 +3,7 @@ import { type Page, type TestInfo } from "@playwright/test"
 import { addReaction, CAMPAIGN_POPUPS, leaveTabWithUnsavedChanges } from "../popup-cases"
 import { publicCharacter, secondCharacter, testCharacter } from "../visual/fixtures"
 import type { Character } from "../../src/lib/character-types"
-import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
+import { CAMPAIGN_TABS, openCampaign, seedForPopup, seedFullCampaign, seedFullCampaignWithImages } from "./campaign-fixtures"
 import {
   blockFirestore,
   createUser,
@@ -434,7 +434,8 @@ export const SCENES: Scene[] = [
   },
   ...CAMPAIGN_TABS.map((tab): Scene => ({
     name: `campaign ${tab} tab`,
-    open: async (page, testInfo) => openCampaign(page, await seedFullCampaign(page, testInfo), tab),
+    // With images, which are buttons that enlarge them
+    open: async (page, testInfo) => openCampaign(page, await seedFullCampaignWithImages(page, testInfo), tab),
   })),
   {
     // The row's hover colour is close to the initiative field's border
@@ -463,7 +464,7 @@ export const SCENES: Scene[] = [
     name: popup.name,
     within: popup.name === "campaign-initiative-names" ? "[role=listbox]" : DIALOG,
     open: async (page, testInfo) => {
-      const id = await seedFullCampaign(page, testInfo)
+      const id = await seedForPopup(page, testInfo, popup)
       if (popup.tab != null) await openCampaign(page, id, popup.tab)
       await expect(await popup.open(page)).toBeVisible()
     },

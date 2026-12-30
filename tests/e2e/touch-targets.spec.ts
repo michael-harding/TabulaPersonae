@@ -2,7 +2,7 @@ import { type Page } from "@playwright/test"
 
 import { CAMPAIGN_POPUPS } from "../popup-cases"
 import { publicCharacter, testCharacter } from "../visual/fixtures"
-import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
+import { CAMPAIGN_TABS, openCampaign, seedForPopup, seedFullCampaign, seedFullCampaignWithImages } from "./campaign-fixtures"
 import { createUser, seedCharacter, signIn, withUniqueId } from "./emulator"
 import { confirmClick, openSheet, openSheetSettings, seedGuest } from "./helpers"
 import { finishAnimations, test, expect } from "./test"
@@ -367,8 +367,9 @@ test.describe("Touch targets, campaigns", () => {
   }
 
   for (const tab of CAMPAIGN_TABS) {
+    // With images, which are buttons that enlarge them
     test(`@mobile campaign ${tab} tab`, async ({ page }, testInfo) => {
-      await openCampaign(page, await seedFullCampaign(page, testInfo), tab)
+      await openCampaign(page, await seedFullCampaignWithImages(page, testInfo), tab)
       await expect(page.locator(TAB_CONTENT[tab])).toBeVisible()
       expectAccessibleTouchTargets(await auditTouchTargets(page))
     })
@@ -406,7 +407,7 @@ test.describe("Touch targets, campaigns", () => {
 
   for (const popup of CAMPAIGN_POPUPS) {
     test(`@mobile ${popup.name}`, async ({ page }, testInfo) => {
-      const id = await seedFullCampaign(page, testInfo)
+      const id = await seedForPopup(page, testInfo, popup)
       if (popup.tab != null) await openCampaign(page, id, popup.tab)
       await expect(await popup.open(page)).toBeVisible()
       const within = popup.name === "campaign-initiative-names" ? "[role=listbox]" : "[role=dialog]"

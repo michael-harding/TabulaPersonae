@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { type Page, type TestInfo } from "@playwright/test"
 
 import { testCharacter } from "../visual/fixtures"
+import { HIGHLIGHT_URL, MAP_URL, PORTRAIT_URL, stubImages } from "../visual/images"
 import { createUser, seedCharacter, seedDoc, signIn, Timestamp, withUniqueId, type TestUser } from "./emulator"
 import { expect } from "./test"
 
@@ -108,6 +109,17 @@ export async function seedFullCampaign(
   await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify(["s1"])), `dnd-collapsible-sessions-${id}`)
   await signIn(page, user)
   return id
+}
+
+/** seedFullCampaign with an image in each place a campaign shows one, answered by stubImages. */
+export async function seedFullCampaignWithImages(page: Page, testInfo: TestInfo): Promise<string> {
+  await stubImages(page)
+  return seedFullCampaign(page, testInfo, { highlightImageUrl: HIGHLIGHT_URL, portraitUrl: PORTRAIT_URL, mapUrl: MAP_URL })
+}
+
+/** The campaign a campaign popup opens from (CampaignPopupCase in tests/popup-cases.ts). */
+export function seedForPopup(page: Page, testInfo: TestInfo, popup: { images?: boolean }): Promise<string> {
+  return popup.images === true ? seedFullCampaignWithImages(page, testInfo) : seedFullCampaign(page, testInfo)
 }
 
 /** Opens a tab of the campaign, waiting until it shows. */

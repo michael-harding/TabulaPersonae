@@ -33,6 +33,7 @@ describe("CampaignSettingModule", () => {
     renderModule({ highlightImageUrl: "https://images.example.com/coast.png" })
 
     expect(screen.getByTestId("campaign-highlight-image")).toHaveAttribute("src", "https://images.example.com/coast.png")
+    expect(screen.getByTestId("campaign-highlight-image-enlarge")).toHaveAccessibleName(`Enlarge ${testCampaign().name} highlight image`)
   })
 
   it("saves only the fields that changed", async () => {

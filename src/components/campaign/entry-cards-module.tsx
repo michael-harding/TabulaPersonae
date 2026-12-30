@@ -34,16 +34,18 @@ interface EntryKindConfig {
   linkText: string
   /** Whether the URL is shown as the card's image, when it links to one. */
   showsImage: boolean
+  /** What the image is, after the entry's title, in the name of the button that enlarges it. */
+  imageNoun: string
   /** Whether the form offers the Ally and Antagonist marks. */
   marksAllegiance: boolean
   empty: string
 }
 
 export const ENTRY_KINDS: Record<CampaignEntryKind, EntryKindConfig> = {
-  links: { title: "Links", singular: "Link", icon: Link, urlLabel: "URL", linkText: "Open link", showsImage: false, marksAllegiance: false, empty: "No links added yet." },
-  npcs: { title: "NPCs", singular: "NPC", icon: UsersRound, urlLabel: "URL", linkText: "Open link", showsImage: true, marksAllegiance: true, empty: "No NPCs added yet." },
-  locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", showsImage: true, marksAllegiance: false, empty: "No locations added yet." },
-  groups: { title: "Groups", singular: "Group", icon: Flag, urlLabel: "URL", linkText: "Open link", showsImage: true, marksAllegiance: false, empty: "No groups added yet." },
+  links: { title: "Links", singular: "Link", icon: Link, urlLabel: "URL", linkText: "Open link", showsImage: false, imageNoun: "image", marksAllegiance: false, empty: "No links added yet." },
+  npcs: { title: "NPCs", singular: "NPC", icon: UsersRound, urlLabel: "URL", linkText: "Open link", showsImage: true, imageNoun: "image", marksAllegiance: true, empty: "No NPCs added yet." },
+  locations: { title: "Locations", singular: "Location", icon: MapPin, urlLabel: "Map URL", linkText: "Open map", showsImage: true, imageNoun: "map", marksAllegiance: false, empty: "No locations added yet." },
+  groups: { title: "Groups", singular: "Group", icon: Flag, urlLabel: "URL", linkText: "Open link", showsImage: true, imageNoun: "image", marksAllegiance: false, empty: "No groups added yet." },
 }
 
 /** Adding and editing a kind's entries, with the form to do it in, which the caller places. */
@@ -112,6 +114,7 @@ interface EntryCardProps {
 
 /** A link, NPC, location or group: its image, title, allegiance, description and link. */
 export function EntryCard(props: EntryCardProps) {
+  const imageName = () => `${props.entry.title} ${ENTRY_KINDS[props.kind].imageNoun}`
   return (
     <article
       data-sem="entry-card"
@@ -129,19 +132,23 @@ export function EntryCard(props: EntryCardProps) {
               alt=""
               class="block max-h-[300px] w-full rounded-t-[calc(var(--radius)-1px)] object-cover object-top"
               loading="lazy"
+              lightbox={{ name: imageName(), class: "w-full rounded-t-[calc(var(--radius)-1px)]" }}
             />
           }
         >
-          {/* The placeholder keeps the titles of cards with and without images in line */}
-          <div class="w-1/4 shrink-0 self-stretch overflow-hidden rounded-l-[calc(var(--radius)-1px)] bg-muted">
+          {/* The placeholder keeps the titles of cards with and without images in line. The image is rounded itself,
+              not clipped by overflow, which would cut off the focus outline of the button around it. Only the
+              placeholder is muted, so that the outline is drawn on the card */}
+          <div class="w-1/4 shrink-0 self-stretch">
             <ExternalImage
               data-test={`${props.hook}-image-${props.entry.id}`}
               src={props.entry.url}
               alt=""
-              class="h-full w-full object-cover"
+              class="h-full w-full rounded-l-[calc(var(--radius)-1px)] object-cover"
               loading="lazy"
+              lightbox={{ name: imageName(), class: "h-full w-full rounded-l-[calc(var(--radius)-1px)]" }}
               fallback={
-                <div class="flex h-full w-full items-center justify-center">
+                <div class="flex h-full w-full items-center justify-center rounded-l-[calc(var(--radius)-1px)] bg-muted">
                   {ENTRY_KINDS[props.kind].icon({ class: "h-8 w-8 text-primary", "aria-hidden": "true" })}
                 </div>
               }

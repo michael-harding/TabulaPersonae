@@ -2,7 +2,7 @@ import { type Locator, type Page } from "@playwright/test"
 
 import { publicCharacter, testCharacter, secondCharacter } from "../visual/fixtures"
 import { byName, CAMPAIGN_POPUPS, FEATURE_TYPES, MODALS, OVERLAYS, PHONE_MODALS, type ModalCase } from "../popup-cases"
-import { CAMPAIGN_TABS, openCampaign, seedFullCampaign } from "./campaign-fixtures"
+import { CAMPAIGN_TABS, openCampaign, seedForPopup, seedFullCampaign } from "./campaign-fixtures"
 import { openSheet, seedGuest } from "./helpers"
 import { axeBuilder, contrastScan, finishAnimations, test, expect } from "./test"
 
@@ -226,7 +226,7 @@ test.describe("Campaigns", () => {
 
   for (const popup of CAMPAIGN_POPUPS) {
     test(`${popup.name} has no accessibility violations`, async ({ page }, testInfo) => {
-      const id = await seedFullCampaign(page, testInfo)
+      const id = await seedForPopup(page, testInfo, popup)
       if (popup.tab != null) await openCampaign(page, id, popup.tab)
       await expect(await popup.open(page)).toBeVisible()
       await page.mouse.move(0, 0)
