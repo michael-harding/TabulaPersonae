@@ -1,11 +1,13 @@
 import { createContext, createEffect, createMemo, createSignal, onCleanup, untrack, useContext, type Accessor, type ParentProps } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 
+import { useCampaignMigration } from "@/hooks/use-campaign-migration"
 import { useInviteRenewal } from "@/hooks/use-invite-renewal"
 import { useMemberProfileSync } from "@/hooks/use-member-profile-sync"
 import { useOnline } from "@/hooks/use-online"
 import { usePublicCopySync } from "@/hooks/use-public-copy-sync"
 import { useAuth } from "@/lib/auth-context"
+import { isFromNewerApp, migrateCampaign } from "@/lib/campaign-migrations"
 import { notifyIfFailed } from "@/lib/save-feedback"
 import { publicCampaignPath, type Campaign } from "@/lib/campaign-types"
 import { subscribeToCampaign, updateCampaign, type CampaignChange } from "@/network/campaign-storage"
@@ -18,12 +20,17 @@ export type CampaignStatus = "loading" | "loaded" | "offline" | "denied" | "erro
 
 export interface CampaignContextValue {
   campaignId: Accessor<string>
-  /** Null until loaded, and whenever the user can't read it. */
+  /** Null until loaded, and whenever the user can't read it. Brought up to this app's version of the data model. */
   campaign: Accessor<Campaign | null>
   status: Accessor<CampaignStatus>
   isOwner: Accessor<boolean>
-  /** A member with a connection. Offline, edits would wait unseen by the others, so the campaign is locked. */
+  /**
+   * A member with a connection, on an app that can read the campaign. Offline, edits would wait unseen by the
+   * others, so the campaign is locked.
+   */
   canEdit: Accessor<boolean>
+  /** Saved by a newer version of the app, which this one can't read correctly, so it is locked until a refresh. */
+  fromNewerApp: Accessor<boolean>
   /**
    * Applies the changes together, telling the user if they could not be saved. Shown at once, without waiting
    * for the server.
@@ -62,7 +69,12 @@ export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
   // null: not loaded, or not readable
   const [state, setState] = createStore<{ campaign: Campaign | null }>({ campaign: null })
   const campaign = () => state.campaign
-  const setCampaign = (next: Campaign | null) => setState("campaign", next == null ? null : reconcile(next, { key: "id" }))
+  // The campaign as stored, before it was migrated to show here. null: none loaded
+  const [stored, setStored] = createSignal<Pick<Campaign, "id" | "schemaVersion"> | null>(null)
+  const setCampaign = (next: Campaign | null) => {
+    setStored(next == null ? null : { id: next.id, schemaVersion: next.schemaVersion })
+    setState("campaign", next == null ? null : reconcile(migrateCampaign(next), { key: "id" }))
+  }
   const [status, setStatus] = createSignal<CampaignStatus>("loading")
   const [subscription, setSubscription] = createSignal(0)
   // null: signed out
@@ -106,6 +118,12 @@ export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
   useInviteRenewal(campaign)
   useMemberProfileSync(campaign)
   usePublicCopySync(campaign)
+  useCampaignMigration(stored)
+
+  const fromNewerApp = () => {
+    const current = campaign()
+    return current != null && isFromNewerApp(current)
+  }
 
   const isOwner = () => {
     const uid = userId()
@@ -123,7 +141,8 @@ export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
     campaign,
     status,
     isOwner,
-    canEdit: () => online() && campaign() != null,
+    canEdit: () => online() && campaign() != null && !fromNewerApp(),
+    fromNewerApp,
     update,
     resubscribe: () => setSubscription((n) => n + 1),
     pagePath: () => `/campaign/${props.campaignId}`,
@@ -132,7 +151,10 @@ export function CampaignProvider(props: ParentProps<{ campaignId: string }>) {
   return <CampaignContext.Provider value={value}>{props.children}</CampaignContext.Provider>
 }
 
-/** A shared campaign's public copy, as read once by anyone: loaded from the start, and never editable. */
+/**
+ * A shared campaign's public copy, as read once by anyone: loaded from the start, and never editable. Give it
+ * migrated, as `migrateCampaign` returns it.
+ */
 export function PublicCampaignProvider(props: ParentProps<{ campaign: Campaign }>) {
   const value: CampaignContextValue = {
     campaignId: () => props.campaign.id,
@@ -140,6 +162,7 @@ export function PublicCampaignProvider(props: ParentProps<{ campaign: Campaign }
     status: () => "loaded",
     isOwner: () => false,
     canEdit: () => false,
+    fromNewerApp: () => isFromNewerApp(props.campaign),
     update: () => Promise.resolve(false),
     resubscribe: () => {},
     pagePath: () => publicCampaignPath(props.campaign.id),

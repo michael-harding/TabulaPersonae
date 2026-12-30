@@ -20,6 +20,7 @@ import { createUnsavedChangesGuard, UnsavedChangesProvider } from "@/lib/unsaved
 import { hashTargetId } from "@/lib/url-utils"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
+import { NewerAppBanner } from "@/components/campaign/newer-app-banner"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
@@ -83,6 +84,7 @@ function CampaignSheet() {
               Offline: the campaign can't be edited until you reconnect.
             </p>
           </Show>
+          <NewerAppBanner />
 
           <div class="max-w-7xl mx-auto px-1 pb-4">
             <TabsRoot value={activeTab()} onChange={(tab) => unsavedChanges.confirm(() => setSearchParams({ tab }, { replace: true }))}>

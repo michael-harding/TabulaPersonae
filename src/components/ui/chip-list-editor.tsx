@@ -4,6 +4,7 @@ import X from "lucide-solid/icons/x"
 import { Button } from "@/components/ui/button"
 import { Chip } from "@/components/ui/chip"
 import { ChipButton } from "@/components/ui/chip-button"
+import { Combobox } from "@/components/ui/combobox"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -33,6 +34,15 @@ type ChipListEditorProps<T extends string> = {
   options?: T[]
   /** Only with `options`. */
   allowCustom?: boolean
+  /**
+   * Only without `options`: offered as the text is typed, those not in the list yet, though any text can still be
+   * added. Typed text that matches one, ignoring case, is added as the suggestion is written.
+   */
+  suggestions?: T[]
+  /** The most values the list can hold: at that many, nothing more can be added. */
+  max?: number
+  /** Of typed text. */
+  maxLength?: number
   /** The menu entry that opens the input, when `allowCustom`. "Custom…" when not given. */
   customLabel?: string
   /**
@@ -83,6 +93,8 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
   const isEmpty = () => props.values.length === 0 && (props.grantedValues ?? []).length === 0
   const inputOnRequest = () => !!props.options || !!props.addOpensInput
   const cancelLabel = () => `Cancel adding ${props.itemLabel}`
+  const full = () => props.max != null && props.values.length >= props.max
+  const canAdd = () => editing() && !full()
 
   const held = (value: string) => props.values.find((existing) => sameText(existing, value))
   const add = (value: T) => props.onChange([...props.values, value])
@@ -108,18 +120,21 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
   })
 
   const trimmed = () => newValue().trim()
-  const addTyped = (refocus = true) => {
-    const typed = trimmed()
-    if (!typed) return
+  const addText = (text: string, refocus: boolean): boolean => {
+    const typed = text.trim()
+    if (!typed) return false
     if (props.onAdd) {
-      if (!props.onAdd(typed)) return
+      if (!props.onAdd(typed)) return false
     } else {
-      if (held(typed) != null) return
-      add((props.options?.find((option) => sameText(option, typed)) ?? typed) as T)
+      if (held(typed) != null) return false
+      add(((props.options ?? props.suggestions)?.find((option) => sameText(option, typed)) ?? typed) as T)
     }
     setNewValue("")
     closeCustom(refocus)
+    return true
   }
+  const addTyped = (refocus = true) => void addText(newValue(), refocus)
+  const unheldSuggestions = () => (props.suggestions ?? []).filter((suggestion) => held(suggestion) == null)
 
   // Typed text that hasn't been added would be lost on leaving the tab, so the sheet asks about it as it
   // does about a form's own changes
@@ -142,7 +157,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
         <Show when={props.heading} fallback={<Label class={cn("text-xs", props.labelClass)}>{props.label}</Label>}>
           <h2 class={cn("font-semibold", props.labelClass)}>{props.label}</h2>
         </Show>
-        <Show when={editing() && !customOpen() && props.options}>
+        <Show when={canAdd() && !customOpen() && props.options}>
           {(options) => (
             <DropdownMenu>
               <Tooltip content={addLabel()}>
@@ -182,7 +197,7 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
             </DropdownMenu>
           )}
         </Show>
-        <Show when={editing() && !customOpen() && !props.options && props.addOpensInput}>
+        <Show when={canAdd() && !customOpen() && !props.options && props.addOpensInput}>
           <Tooltip content={addLabel()}>
             <ChipButton
               ref={refocusAddChip}
@@ -231,28 +246,52 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
           </For>
         </div>
       </Show>
-      <Show when={editing() && (!inputOnRequest() || customOpen())}>
+      <Show when={canAdd() && (!inputOnRequest() || customOpen())}>
         <div class="flex flex-wrap items-center gap-2">
-          <Input
-            ref={(el: HTMLInputElement) => { if (customOpen()) queueMicrotask(() => el.focus()) }}
-            data-test={`${props["data-test"]}-input`}
-            aria-label={`New ${props.itemLabel}`}
-            placeholder={props.placeholder}
-            value={newValue()}
-            onInput={(e) => setNewValue(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault()
-                addTyped()
-              } else if (e.key === "Escape" && customOpen()) {
-                e.preventDefault()
-                // Keeps this Escape from also closing a surrounding Modal: see SelectTrigger
-                e.stopImmediatePropagation()
+          <Show
+            when={props.suggestions}
+            fallback={
+              <Input
+                ref={(el: HTMLInputElement) => { if (customOpen()) queueMicrotask(() => el.focus()) }}
+                data-test={`${props["data-test"]}-input`}
+                aria-label={`New ${props.itemLabel}`}
+                placeholder={props.placeholder}
+                maxLength={props.maxLength}
+                value={newValue()}
+                onInput={(e) => setNewValue(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault()
+                    addTyped()
+                  } else if (e.key === "Escape" && customOpen()) {
+                    e.preventDefault()
+                    // Keeps this Escape from also closing a surrounding Modal: see SelectTrigger
+                    e.stopImmediatePropagation()
+                    closeCustom(true)
+                  }
+                }}
+                class="flex-1 min-w-32"
+              />
+            }
+          >
+            <Combobox
+              ref={(el) => { if (customOpen()) queueMicrotask(() => el.focus()) }}
+              data-test={`${props["data-test"]}-input`}
+              aria-label={`New ${props.itemLabel}`}
+              placeholder={props.placeholder}
+              maxLength={props.maxLength}
+              options={unheldSuggestions()}
+              value={newValue()}
+              onInput={setNewValue}
+              onPick={(value) => addText(value, true)}
+              onEscape={() => {
+                if (!customOpen()) return false
                 closeCustom(true)
-              }
-            }}
-            class="flex-1 min-w-32"
-          />
+                return true
+              }}
+              class="flex-1 min-w-32"
+            />
+          </Show>
           {props.inputAccessory}
           <div class="flex items-center">
             <Show when={inputOnRequest()}>

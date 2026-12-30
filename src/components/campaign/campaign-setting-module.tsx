@@ -3,6 +3,7 @@ import BookOpen from "lucide-solid/icons/book-open"
 
 import { imageUrl, requiredText } from "@/hooks/use-form-validation"
 import { useModuleEdit } from "@/hooks/use-module-edit"
+import { SETTING_ANCHOR } from "@/lib/campaign-anchors"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { CAMPAIGN_NAME_MAX_LENGTH, type Campaign } from "@/lib/campaign-types"
 import { pickFields } from "@/lib/changes"
@@ -38,6 +39,7 @@ export function CampaignSettingModule() {
 
   return (
     <EditableModule
+      id={SETTING_ANCHOR}
       data-sem="campaign-setting-module"
       data-test="campaign-setting-module"
       icon={<BookOpen class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}

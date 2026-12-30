@@ -1,5 +1,6 @@
 import { createMemo } from "solid-js"
 
+import { partyItemAnchor } from "@/lib/campaign-anchors"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
 import { nextOrder, sortedEntries, type PartyItem } from "@/lib/campaign-types"
 import type { CampaignChange } from "@/network/campaign-storage"
@@ -25,6 +26,7 @@ export function PartyInventoryModule() {
       data-sem="party-inventory-module"
       title="Party Inventory"
       partyMode
+      itemAnchor={partyItemAnchor}
       equipment={items()}
       coins={campaign().inventory.coins}
       spells={[]}

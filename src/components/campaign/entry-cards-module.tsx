@@ -11,6 +11,7 @@ import UsersRound from "lucide-solid/icons/users-round"
 import { useCampaignSessions } from "@/hooks/use-campaign-sessions"
 import { anchorHref, entryAnchor, sessionAnchor } from "@/lib/campaign-anchors"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
+import { campaignTags } from "@/lib/campaign-search"
 import { nextOrder, sortedEntries, type CampaignEntry, type CampaignEntryKind } from "@/lib/campaign-types"
 import { useReadOnly } from "@/lib/read-only-context"
 import { isSessionTagKind, sessionsTagging } from "@/lib/session-tags"
@@ -25,6 +26,8 @@ import { MarkdownContent } from "@/components/ui/markdown-content"
 import { Tooltip } from "@/components/ui/tooltip"
 
 import { EntryEditModal, type EntryFields } from "./entry-edit-modal"
+import { TagChips } from "./tag-chips"
+import { useTagSearch } from "./tag-search-modal"
 
 interface EntryKindConfig {
   title: string
@@ -50,9 +53,11 @@ export const ENTRY_KINDS: Record<CampaignEntryKind, EntryKindConfig> = {
 
 /** Adding and editing a kind's entries, with the form to do it in, which the caller places. */
 export function useEntryEditor(kind: () => CampaignEntryKind) {
-  const { update } = useCampaign()
+  const { campaignId, update } = useCampaign()
   const campaign = useLoadedCampaign()
   const [open, setOpen] = createSignal(false)
+  // Only while the form is open, for the tags it offers
+  const sessions = useCampaignSessions(() => (open() ? campaignId() : null))
   // null: adding a new one
   const [editing, setEditing] = createSignal<CampaignEntry | null>(null)
 
@@ -73,6 +78,7 @@ export function useEntryEditor(kind: () => CampaignEntryKind) {
       showsImage={ENTRY_KINDS[kind()].showsImage}
       marksAllegiance={ENTRY_KINDS[kind()].marksAllegiance}
       entry={editing()}
+      tagSuggestions={campaignTags(campaign(), sessions())}
       onSave={save}
       onCancel={() => setOpen(false)}
     />
@@ -97,7 +103,7 @@ interface EntryCardProps {
   entry: CampaignEntry
   /**
    * Starts the card's hooks: `<hook>-card-<id>`, `<hook>-image-<id>`, `<hook>-link-<id>`, `<hook>-ally-<id>`,
-   * `<hook>-antagonist-<id>`, `<hook>-sessions-<id>`.
+   * `<hook>-antagonist-<id>`, `<hook>-sessions-<id>`, and `<hook>-<id>` for its tags (see TagChips).
    */
   hook: string
   /** For links to the card. Only the kind's own module gives one, so that it is unique on the page. */
@@ -110,6 +116,8 @@ interface EntryCardProps {
   horizontal?: boolean
   /** The sessions it is tagged in, listed at the foot of the card. */
   sessions?: EntrySessionLink[]
+  /** Shows what else has one of its tags. */
+  onShowTag: (tag: string) => void
 }
 
 /** A link, NPC, location or group: its image, title, allegiance, description and link. */
@@ -177,6 +185,7 @@ export function EntryCard(props: EntryCardProps) {
             </Show>
           </div>
         </Show>
+        <TagChips tags={props.entry.tags} hook={`${props.hook}-${props.entry.id}`} onShow={props.onShowTag} />
         <Show when={props.entry.description}>
           <MarkdownContent text={props.entry.description} class="text-muted-foreground" />
         </Show>
@@ -216,6 +225,7 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
   const config = () => ENTRY_KINDS[props.kind]
   const entries = () => sortedEntries(campaign()[props.kind])
   const editor = useEntryEditor(() => props.kind)
+  const tagSearch = useTagSearch()
   const sessions = useCampaignSessions(() => (isSessionTagKind(props.kind) ? campaignId() : null))
   const sessionLinks = (id: string): EntrySessionLink[] => {
     const kind = props.kind
@@ -255,6 +265,7 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
                 hook={props.kind}
                 id={entryAnchor(props.kind, entry.id)}
                 sessions={sessionLinks(entry.id)}
+                onShowTag={tagSearch.show}
                 actions={
                   <Show when={!isReadOnly()}>
                     <Tooltip content={`Edit ${config().singular}`}>
@@ -289,6 +300,7 @@ export function EntryCardsModule(props: { kind: CampaignEntryKind }) {
         </Show>
       </CardContent>
       {editor.modal}
+      {tagSearch.modal}
     </Card>
   )
 }

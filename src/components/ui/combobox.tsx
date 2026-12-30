@@ -16,6 +16,17 @@ type ComboboxProps = {
   "aria-invalid"?: "true"
   "aria-describedby"?: string
   "data-test"?: string
+  maxLength?: number
+  ref?: (element: HTMLInputElement) => void
+  /**
+   * For adding values one at a time, as a chip list does. Choosing an option, or pressing Enter on typed text, gives
+   * it here instead of to onValueChange, and leaving the field gives nothing. Returning true empties the field.
+   */
+  onPick?: (value: string) => boolean
+  /** The text as it is typed. */
+  onInput?: (value: string) => void
+  /** With onPick, for Escape while no list is shown. Returning true keeps it from a surrounding Modal. */
+  onEscape?: () => boolean
 }
 
 export function Combobox(props: ComboboxProps) {
@@ -38,17 +49,30 @@ export function Combobox(props: ComboboxProps) {
 
   const listId = createUniqueId()
   const listShown = () => open() && filtered().length > 0
+  const closeList = () => {
+    setOpen(false)
+    setFiltering(false)
+    setActiveIndex(-1)
+  }
+  const pick = (value: string) => {
+    if (value === "" || props.onPick?.(value) !== true) return
+    setInputValue("")
+    props.onInput?.("")
+  }
 
   const handleSelect = (option: string) => {
+    closeList()
+    if (props.onPick != null) {
+      pick(option)
+      return
+    }
     setInputValue(option)
-    setFiltering(false)
-    setOpen(false)
-    setActiveIndex(-1)
     props.onValueChange?.(option)
   }
 
   const handleInput: JSX.EventHandler<HTMLInputElement, InputEvent> = (e) => {
     setInputValue(e.currentTarget.value)
+    props.onInput?.(e.currentTarget.value)
     setFiltering(true)
     setOpen(true)
     setActiveIndex(-1)
@@ -57,9 +81,8 @@ export function Combobox(props: ComboboxProps) {
   const handleBlur = (e: FocusEvent) => {
     // Clicking an option moves focus within the container, which isn't leaving the field
     if (containerRef.contains(e.relatedTarget as Node)) return
-    setOpen(false)
-    setFiltering(false)
-    setActiveIndex(-1)
+    closeList()
+    if (props.onPick != null) return
     const val = inputValue().trim()
     if (val !== (props.value ?? "")) {
       props.onValueChange?.(val)
@@ -94,6 +117,9 @@ export function Combobox(props: ComboboxProps) {
       e.preventDefault()
       if (activeIndex() >= 0 && activeIndex() < options.length) {
         handleSelect(options[activeIndex()])
+      } else if (props.onPick != null) {
+        closeList()
+        pick(inputValue().trim())
       } else {
         const val = inputValue().trim()
         if (val !== (props.value ?? "")) props.onValueChange?.(val)
@@ -102,9 +128,14 @@ export function Combobox(props: ComboboxProps) {
         setActiveIndex(-1)
       }
     } else if (e.key === "Escape") {
-      setOpen(false)
-      setFiltering(false)
-      setActiveIndex(-1)
+      // While picking, Escape closes only the innermost thing open: the list, then whatever holds the field
+      const handled = props.onPick != null && (listShown() || props.onEscape?.() === true)
+      closeList()
+      if (handled) {
+        e.preventDefault()
+        // Keeps this Escape from also closing a surrounding Modal: see SelectTrigger
+        e.stopImmediatePropagation()
+      }
     } else if (e.key === "Tab") {
       setOpen(false)
       setFiltering(false)
@@ -150,7 +181,10 @@ export function Combobox(props: ComboboxProps) {
         class="flex h-11 w-full items-center rounded-md border border-input bg-background ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 has-[input[aria-invalid=true]]:border-destructive"
       >
         <input
-          ref={inputRef}
+          ref={(element) => {
+            inputRef = element
+            props.ref?.(element)
+          }}
           type="text"
           role="combobox"
           id={props.id}
@@ -170,6 +204,7 @@ export function Combobox(props: ComboboxProps) {
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
           placeholder={props.placeholder}
+          maxLength={props.maxLength}
           disabled={props.disabled}
           class="-my-px h-[calc(100%+2px)] min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
         />
@@ -200,7 +235,7 @@ export function Combobox(props: ComboboxProps) {
         >
           <For each={filtered()}>
             {(option, index) => {
-              const isSelected = () => option === (props.value ?? inputValue())
+              const isSelected = () => props.onPick == null && option === (props.value ?? inputValue())
               const isActive = () => index() === activeIndex()
               return (
                 <li

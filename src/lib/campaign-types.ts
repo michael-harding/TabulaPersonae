@@ -1,5 +1,13 @@
 import type { Character, Equipment } from '@/lib/character-types'
+import { parseSchemaVersion } from '@/lib/schema-version'
 import { parseTabConfig, type UserTabConfig } from '@/lib/tab-config-types'
+
+/**
+ * The version of the campaign data model this app writes. Every change to what a campaign document holds bumps it:
+ * the major version when an older app could no longer read the document correctly, as when a field is removed or
+ * changes meaning. A step in `campaign-migrations.ts` brings an older document up to date.
+ */
+export const CAMPAIGN_SCHEMA_VERSION = '1.0.0'
 
 // These limits must match firestore.rules
 /** Accounts that can open the campaign, the owner included. */
@@ -16,13 +24,17 @@ export const PLAYER_MAX_CONTACTS = 10
 export const CAMPAIGN_NAME_MAX_LENGTH = 100
 export const CAMPAIGN_INVITE_DAYS = 14
 export const SESSION_TITLE_MAX_LENGTH = 200
+/** On a link, NPC, location, group or session. The rules check a session's, and the form an entry's. */
+export const TAG_MAX_COUNT = 20
 const DAY_MS = 24 * 60 * 60 * 1000
 // Checked by the form alone: the rules can't look inside a list
 export const PLAYER_NAME_MAX_LENGTH = 40
 export const CONTACT_LABEL_MAX_LENGTH = 40
 export const CONTACT_VALUE_MAX_LENGTH = 200
+export const TAG_MAX_LENGTH = 40
 
 export type CampaignModuleId =
+  | 'search'
   | 'campaign-setting'
   | 'links'
   | 'locations'
@@ -35,7 +47,8 @@ export type CampaignModuleId =
   | 'party-inventory'
 
 export const CAMPAIGN_MODULE_IDS: ReadonlySet<string> = new Set<string>([
-  'campaign-setting', 'links', 'locations', 'npcs', 'groups', 'players', 'characters', 'initiative', 'session-notes', 'party-inventory',
+  'search', 'campaign-setting', 'links', 'locations', 'npcs', 'groups', 'players', 'characters', 'initiative', 'session-notes',
+  'party-inventory',
 ] satisfies CampaignModuleId[])
 
 export type CampaignTabConfig = UserTabConfig<CampaignModuleId>
@@ -44,7 +57,7 @@ export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
   tabs: [
     { id: 'campaign', label: 'Campaign', modules: ['campaign-setting', 'links', 'locations', 'npcs', 'groups'] },
     { id: 'players', label: 'Players', modules: ['players', 'characters', 'initiative'] },
-    { id: 'session-notes', label: 'Session Notes', modules: ['session-notes'] },
+    { id: 'session-notes', label: 'Session Notes', modules: ['search', 'session-notes'] },
     { id: 'inventory', label: 'Inventory', modules: ['party-inventory'] },
   ],
 }
@@ -54,6 +67,7 @@ export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
  * contacts and its invite link, none of which the public copy holds.
  */
 export const CAMPAIGN_MODULE_PUBLIC_SAFE: Record<CampaignModuleId, boolean> = {
+  search: true,
   'campaign-setting': true,
   links: true,
   locations: true,
@@ -117,6 +131,8 @@ export interface CampaignEntry extends Ordered {
   /** Only the NPC form exposes these two; an NPC can be both. */
   ally: boolean
   antagonist: boolean
+  /** Labels typed in by players, such as "Merchant", shared with other entries and sessions to find them together. */
+  tags: string[]
 }
 
 export type CampaignEntryKind = 'links' | 'npcs' | 'locations' | 'groups'
@@ -169,6 +185,8 @@ export interface InitiativeEntry extends Ordered {
 
 export interface Campaign {
   id: string
+  /** The data model version the document was last brought up to, as `CAMPAIGN_SCHEMA_VERSION`. */
+  schemaVersion: string
   ownerId: string
   memberIds: string[]
   members: Record<string, CampaignMember>
@@ -206,11 +224,14 @@ export interface CampaignSession {
   npcIds: string[]
   locationIds: string[]
   groupIds: string[]
+  /** As an entry's. */
+  tags: string[]
 }
 
 export function createDefaultCampaign(ownerId: string, displayName: string): Campaign {
   return {
     id: crypto.randomUUID(),
+    schemaVersion: CAMPAIGN_SCHEMA_VERSION,
     ownerId,
     memberIds: [ownerId],
     members: { [ownerId]: { displayName, pronouns: '', joinedAt: null, contacts: [] } },
@@ -409,6 +430,7 @@ function parseEntry(id: string, raw: Raw): CampaignEntry {
     url: text(raw.url),
     ally: raw.ally === true,
     antagonist: raw.antagonist === true,
+    tags: stringList(raw.tags),
   }
 }
 
@@ -480,6 +502,7 @@ function parseContent(raw: Raw): Omit<Campaign, 'id' | 'ownerId' | 'memberIds' |
   const inventory = asRecord(raw.inventory) ?? {}
   const initiative = asRecord(raw.initiative) ?? {}
   return {
+    schemaVersion: parseSchemaVersion(raw.schemaVersion),
     name: text(raw.name),
     highlightImageUrl: text(raw.highlightImageUrl),
     sheetColor: text(raw.sheetColor),
@@ -521,7 +544,7 @@ export function parseCampaign(id: string, data: unknown): Campaign | null {
 // These must match the fields firestore.rules allow in publicCampaigns/{id}
 /** What a public copy holds of the campaign: everything but who is in it, how to reach them, and how to join it. */
 export const PUBLIC_CAMPAIGN_FIELDS = [
-  'name', 'highlightImageUrl', 'sheetColor', 'sheetBackground', 'setting', 'tabConfig',
+  'schemaVersion', 'name', 'highlightImageUrl', 'sheetColor', 'sheetBackground', 'setting', 'tabConfig',
   'characters', 'links', 'npcs', 'locations', 'groups', 'inventory', 'initiative',
 ] as const satisfies readonly (keyof Campaign)[]
 
@@ -579,5 +602,6 @@ export function parseCampaignSession(id: string, data: unknown): CampaignSession
     npcIds: stringList(raw.npcIds),
     locationIds: stringList(raw.locationIds),
     groupIds: stringList(raw.groupIds),
+    tags: stringList(raw.tags),
   }
 }

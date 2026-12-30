@@ -26,6 +26,8 @@ interface EditableModuleProps extends ParentProps {
    */
   headerActions?: JSX.Element
   contentClass?: string
+  /** For links to the module. */
+  id?: string
   "data-sem"?: string
   "data-test": string
 }
@@ -46,7 +48,7 @@ export function EditableModule(props: EditableModuleProps) {
   }
 
   return (
-    <Card data-sem={props["data-sem"]} data-test={props["data-test"]} onKeyDown={handleKeyDown}>
+    <Card id={props.id} data-sem={props["data-sem"]} data-test={props["data-test"]} class="scroll-mt-4" onKeyDown={handleKeyDown}>
       {props.banner}
       <CardHeader>
         <CardTitle class="flex flex-wrap items-center gap-2">

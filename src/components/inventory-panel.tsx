@@ -93,6 +93,8 @@ export interface InventoryPanelProps {
   attunementRow?: JSX.Element
   /** An inventory the whole party shares: nobody equips or attunes to its items. */
   partyMode?: boolean
+  /** Each item's element id, for links to it. */
+  itemAnchor?: (itemId: string) => string
   onSaveItem: (item: Equipment, isNew: boolean) => void
   onDeleteItem: (itemId: string) => void
   /** Changes some of one item's fields, leaving the rest as they are now. */
@@ -253,7 +255,7 @@ export function InventoryPanel(props: InventoryPanelProps) {
               <div class="space-y-2">
                 <For each={filteredMagicItems()}>
                   {(item) => (
-                    <div class="flex items-center justify-between border rounded-md px-3 py-2">
+                    <div id={props.itemAnchor?.(item.id)} class="flex scroll-mt-4 items-center justify-between border rounded-md px-3 py-2">
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
                           <Show when={!isReadOnly() && !partyMode()} fallback={<span class="font-medium text-sm">{item.name}</span>}>
@@ -449,7 +451,7 @@ export function InventoryPanel(props: InventoryPanelProps) {
             >
               <For each={filteredEquipment()}>
                 {(item) => (
-                  <div class="border rounded-lg p-3 space-y-2">
+                  <div id={props.itemAnchor?.(item.id)} class="scroll-mt-4 border rounded-lg p-3 space-y-2">
                     <div class="flex items-start justify-between">
                       <div class="flex-1">
                         <div class="flex items-center gap-2 flex-wrap">

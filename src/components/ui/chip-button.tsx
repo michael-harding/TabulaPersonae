@@ -12,7 +12,8 @@ const PILL_FOCUS_RING = "group-focus-visible:ring-2 group-focus-visible:ring-rin
 
 type ChipButtonProps = Omit<ComponentProps<"button">, "children"> & {
   "data-test": string
-  action: "add" | "remove"
+  /** null: neither, for a chip that shows something, such as what else has a tag */
+  action: "add" | "remove" | null
   variant?: ChipVariant
   children?: JSX.Element
 }
@@ -35,7 +36,8 @@ export function ChipButton(props: ChipButtonProps) {
           chipVariants({ variant: local.variant ?? (local.action === "remove" ? "removableSecondary" : "secondary"), interactive: true }),
           PILL_FOCUS_RING,
           "gap-1.5",
-          local.action === "remove" ? "pr-1.5" : "pl-1.5",
+          local.action === "remove" && "pr-1.5",
+          local.action === "add" && "pl-1.5",
         )}
       >
         {local.action === "add" && <Plus class="h-3 w-3" aria-hidden="true" />}

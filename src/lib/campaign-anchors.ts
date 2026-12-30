@@ -6,6 +6,12 @@ export const entryAnchor = (kind: CampaignEntryKind, id: string) => `${kind}-${i
 /** The id of a session's notes, for links to them from the cards they tag. */
 export const sessionAnchor = (id: string) => `session-notes-${id}`
 
+/** The id of the Campaign Setting module, for links to it from search results. */
+export const SETTING_ANCHOR = "campaign-setting"
+
+/** The id of a party item, for links to it from search results. */
+export const partyItemAnchor = (id: string) => `party-item-${id}`
+
 /**
  * The address of an element on the page showing the campaign: the first tab with the module, then the element.
  * Null when no tab shows the module.

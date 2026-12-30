@@ -7,6 +7,7 @@ import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
 import { InitiativeModule } from "@/components/campaign/initiative-module"
 import { PartyInventoryModule } from "@/components/campaign/party-inventory-module"
 import { PlayersModule } from "@/components/campaign/players-module"
+import { SearchModule } from "@/components/campaign/search-module"
 import { SessionNotesModule } from "@/components/campaign/session-notes-module"
 
 /** Campaign modules read and write the campaign through useCampaign, so they take no props. */
@@ -17,6 +18,11 @@ export interface CampaignModuleDefinition {
 }
 
 export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDefinition> = {
+  search: {
+    label: "Search",
+    description: "Search the setting, cards, session notes and party items, tags included",
+    render: () => <SearchModule />,
+  },
   "campaign-setting": {
     label: "Campaign Setting",
     description: "The campaign's name, highlight image and setting",
@@ -59,7 +65,7 @@ export const CAMPAIGN_MODULE_REGISTRY: Record<CampaignModuleId, CampaignModuleDe
   },
   "session-notes": {
     label: "Session Notes",
-    description: "Notes from each session, tagged with NPCs, locations and groups",
+    description: "Notes from each session, with their NPCs, locations, groups and tags",
     render: () => <SessionNotesModule />,
   },
   "party-inventory": {

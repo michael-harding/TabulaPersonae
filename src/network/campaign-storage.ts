@@ -22,6 +22,7 @@ import {
   type QuerySnapshot,
 } from 'firebase/firestore'
 
+import { isFromNewerApp, migrateCampaign, migratedFields, needsMigration } from '@/lib/campaign-migrations'
 import {
   inviteExpired,
   isPrivateCardField,
@@ -315,12 +316,39 @@ export async function syncPublicCopy(id: string): Promise<boolean> {
     await runTransaction(getDb(), async (transaction) => {
       const snap = await transaction.get(campaignRef(id))
       const campaign = snap.exists() ? parseCampaign(snap.id, snap.data()) : null
-      if (campaign?.isPublic !== true) return
+      // A newer app's campaign holds what this one can't read, and its copy would lose it
+      if (campaign?.isPublic !== true || isFromNewerApp(campaign)) return
       transaction.set(publicCampaignRef(id), { ...storable(publicCampaignData(campaign)) as object, updatedAt: serverTimestamp() })
     })
     return true
   } catch (error) {
     if (!isRefusal(error)) console.error('Failed to sync public campaign:', id, error)
+    return false
+  }
+}
+
+/**
+ * Saves the server's campaign as this version of the app has it, with its public copy while it is shared, for any
+ * member. Checked against the server's copy in a transaction, so that it never undoes what another member saved
+ * after migrating it themselves. Does nothing for a campaign already up to date. False when it couldn't be saved.
+ */
+export async function saveMigratedCampaign(id: string): Promise<boolean> {
+  try {
+    await runTransaction(getDb(), async (transaction) => {
+      const snap = await transaction.get(campaignRef(id))
+      const stored = snap.exists() ? parseCampaign(snap.id, snap.data()) : null
+      if (stored == null || !needsMigration(stored)) return
+      const migrated = migrateCampaign(stored)
+      const changes: CampaignChange[] = migratedFields(stored, migrated).map((field) => ({ path: [field], value: migrated[field] }))
+      transaction.update(campaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...changes.flatMap(toFieldUpdate))
+      if (stored.isPublic) {
+        const copyFields = changes.flatMap(publicCopyChanges).flatMap(toFieldUpdate)
+        transaction.update(publicCampaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...copyFields)
+      }
+    })
+    return true
+  } catch (error) {
+    if (!isRefusal(error)) console.error('Failed to save migrated campaign:', id, error)
     return false
   }
 }

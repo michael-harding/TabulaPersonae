@@ -8,12 +8,14 @@ import { useNoIndex } from "@/hooks/use-no-index"
 import { useSheetBackground } from "@/hooks/use-sheet-background"
 import { useSheetColor } from "@/hooks/use-sheet-color"
 import { PublicCampaignProvider } from "@/lib/campaign-context"
+import { migrateCampaign } from "@/lib/campaign-migrations"
 import { CAMPAIGN_MODULE_REGISTRY } from "@/lib/campaign-module-registry"
 import { publicCampaignTabs, type Campaign } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { hashTargetId } from "@/lib/url-utils"
 import { TEXT_LINK } from "@/lib/utils"
 import { getPublicCampaign } from "@/network/campaign-storage"
+import { NewerAppBanner } from "@/components/campaign/newer-app-banner"
 import { LoadingScreen } from "@/components/loading-screen"
 import { Chip } from "@/components/ui/chip"
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "@/components/ui/tabs"
@@ -69,6 +71,7 @@ function PublicCampaign(props: { campaign: Campaign }) {
               </div>
             </div>
           </header>
+          <NewerAppBanner />
 
           <div class="max-w-7xl mx-auto px-1 pb-4">
             <TabsRoot value={activeTab()} onChange={(tab) => setSearchParams({ tab }, { replace: true })}>
@@ -101,7 +104,11 @@ function PublicCampaign(props: { campaign: Campaign }) {
 /** A shared campaign, read-only for anyone with the link, without its players or invite link. */
 export default function PublicCampaignSheet() {
   const params = useParams()
-  const [campaign] = createResource(() => params.id, (id) => getPublicCampaign(id))
+  // Read-only, so migrated only to show: a member's visit saves the migration
+  const [campaign] = createResource(() => params.id, async (id) => {
+    const loaded = await getPublicCampaign(id)
+    return loaded == null ? null : migrateCampaign(loaded)
+  })
 
   useSheetColor(() => campaign()?.sheetColor)
   useSheetBackground(() => campaign()?.sheetBackground)

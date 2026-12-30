@@ -1,9 +1,10 @@
 import { createSignal, Show } from "solid-js"
 
 import { httpsUrl, requiredText, useFormValidation } from "@/hooks/use-form-validation"
-import type { CampaignEntry } from "@/lib/campaign-types"
+import { TAG_MAX_COUNT, TAG_MAX_LENGTH, type CampaignEntry } from "@/lib/campaign-types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import { ExternalImage } from "@/components/ui/external-image"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
@@ -11,12 +12,14 @@ import { Label } from "@/components/ui/label"
 import { Modal, ModalContent, ModalFooter, ModalForm, ModalHeader, ModalTitle } from "@/components/ui/modal"
 import { MarkdownEditor } from "@/components/ui/markdown-editor"
 
-export type EntryFields = Pick<CampaignEntry, "title" | "description" | "url" | "ally" | "antagonist">
+export type EntryFields = Pick<CampaignEntry, "title" | "description" | "url" | "ally" | "antagonist" | "tags">
 
-const EMPTY: EntryFields = { title: "", description: "", url: "", ally: false, antagonist: false }
+const EMPTY: EntryFields = { title: "", description: "", url: "", ally: false, antagonist: false, tags: [] }
 
 interface EntryFormProps {
   initial: EntryFields
+  /** The campaign's tags, offered as one is typed. */
+  tagSuggestions: string[]
   urlLabel: string
   showsImage: boolean
   marksAllegiance: boolean
@@ -77,6 +80,17 @@ function EntryForm(props: EntryFormProps) {
           />
         </div>
       </Show>
+      <ChipListEditor
+        data-test="entry-tags"
+        label="Tags"
+        itemLabel="tag"
+        values={fields().tags}
+        onChange={(tags) => set("tags", tags)}
+        suggestions={props.tagSuggestions}
+        max={TAG_MAX_COUNT}
+        maxLength={TAG_MAX_LENGTH}
+        placeholder="Merchant, Caravan Route..."
+      />
       <MarkdownEditor
         id="entry-description"
         label="Description"
@@ -117,6 +131,7 @@ interface EntryEditModalProps {
   marksAllegiance: boolean
   /** Null adds a new one. */
   entry: CampaignEntry | null
+  tagSuggestions: string[]
   onSave: (fields: EntryFields) => void
   onCancel: () => void
 }
@@ -135,6 +150,7 @@ export function EntryEditModal(props: EntryEditModalProps) {
               </ModalHeader>
               <EntryForm
                 initial={entry ?? EMPTY}
+                tagSuggestions={props.tagSuggestions}
                 urlLabel={props.urlLabel}
                 showsImage={props.showsImage}
                 marksAllegiance={props.marksAllegiance}

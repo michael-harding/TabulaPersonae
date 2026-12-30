@@ -11,7 +11,8 @@ import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave"
 import { useCampaignSessions } from "@/hooks/use-campaign-sessions"
 import { anchorHref, entryAnchor, sessionAnchor } from "@/lib/campaign-anchors"
 import { useCampaign, useLoadedCampaign } from "@/lib/campaign-context"
-import { nextOrder, SESSION_TITLE_MAX_LENGTH, type CampaignSession } from "@/lib/campaign-types"
+import { campaignTags } from "@/lib/campaign-search"
+import { nextOrder, SESSION_TITLE_MAX_LENGTH, TAG_MAX_COUNT, TAG_MAX_LENGTH, type CampaignSession } from "@/lib/campaign-types"
 import { createPersistedSetSignal } from "@/lib/persisted-signal"
 import { useReadOnly } from "@/lib/read-only-context"
 import { SESSION_TAG_FIELD, SESSION_TAG_KINDS, type SessionTagKind } from "@/lib/session-tags"
@@ -26,11 +27,12 @@ import { ConfirmButton } from "@/components/ui/confirm-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MarkdownContent } from "@/components/ui/markdown-content"
-import { SearchInput } from "@/components/ui/search-input"
 import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Tooltip } from "@/components/ui/tooltip"
 
 import { EntryCard, useEntryEditor } from "./entry-cards-module"
+import { TagChips } from "./tag-chips"
+import { useTagSearch } from "./tag-search-modal"
 
 type SessionText = Pick<CampaignSession, "title" | "date" | "body">
 
@@ -88,8 +90,41 @@ function NotesModeToggle(props: { sessionId: string; editing: boolean; ref: (ele
 const textOf = (session: CampaignSession): SessionText => ({ title: session.title, date: session.date, body: session.body })
 const sameText = (a: SessionText, b: SessionText) => a.title === b.title && a.date === b.date && a.body === b.body
 
+/** A session's own tags. Read-only, each chip shows what else has it; otherwise a click removes it, as in any chip list. */
+function SessionLabels(props: { session: CampaignSession; sessions: readonly CampaignSession[]; onShowTag: (tag: string) => void }) {
+  const { campaignId } = useCampaign()
+  const campaign = useLoadedCampaign()
+  const isReadOnly = useReadOnly()
+  const hook = () => `session-${props.session.id}`
+  return (
+    <Show
+      when={!isReadOnly()}
+      fallback={
+        <Show when={props.session.tags.length > 0}>
+          <div class="space-y-1">
+            <p class="text-xs font-medium">Tags</p>
+            <TagChips tags={props.session.tags} hook={hook()} onShow={props.onShowTag} />
+          </div>
+        </Show>
+      }
+    >
+      <ChipListEditor
+        data-test={`${hook()}-tag-editor`}
+        label="Tags"
+        itemLabel="tag"
+        values={props.session.tags}
+        onChange={(tags) => void saveSession(campaignId(), props.session.id, { tags })}
+        suggestions={campaignTags(campaign(), props.sessions)}
+        addOpensInput
+        max={TAG_MAX_COUNT}
+        maxLength={TAG_MAX_LENGTH}
+      />
+    </Show>
+  )
+}
+
 /** A session's NPCs, locations or groups, as their cards. */
-function SessionTags(props: { session: CampaignSession; kind: SessionTagKind }) {
+function SessionTags(props: { session: CampaignSession; kind: SessionTagKind; onShowTag: (tag: string) => void }) {
   const { campaignId, update, pagePath } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
@@ -121,6 +156,7 @@ function SessionTags(props: { session: CampaignSession; kind: SessionTagKind }) 
           hook={hook()}
           horizontal
           titleHref={anchorHref(pagePath(), campaign(), props.kind, entryAnchor(props.kind, id))}
+          onShowTag={props.onShowTag}
           actions={remove == null ? null : (
             <>
               <Tooltip content={`Edit ${label().singular}`}>
@@ -190,9 +226,11 @@ function SessionTags(props: { session: CampaignSession; kind: SessionTagKind }) 
 
 function SessionItem(props: {
   session: CampaignSession
+  /** Every session, for the tags they use. */
+  sessions: readonly CampaignSession[]
   open: boolean
   onOpenChange: (open: boolean) => void
-  onFocusChange: (focused: boolean) => void
+  onShowTag: (tag: string) => void
 }) {
   const { campaignId } = useCampaign()
   const campaign = useLoadedCampaign()
@@ -264,7 +302,8 @@ function SessionItem(props: {
 
   const fieldId = (field: string) => `session-${field}-${props.session.id}`
   // Read-only, a session that tags nothing has no second column, so its notes take the whole width
-  const twoColumns = () => !isReadOnly() || SESSION_TAG_KINDS.some((kind) => props.session[SESSION_TAG_FIELD[kind]].some((id) => campaign()[kind][id] != null))
+  const twoColumns = () => !isReadOnly() || props.session.tags.length > 0 ||
+    SESSION_TAG_KINDS.some((kind) => props.session[SESSION_TAG_FIELD[kind]].some((id) => campaign()[kind][id] != null))
 
   return (
     <Collapsible open={props.open} onOpenChange={props.onOpenChange}>
@@ -292,7 +331,6 @@ function SessionItem(props: {
             class="space-y-4 border-t p-3"
             onFocusIn={(e) => {
               if (inTextFields(e.target)) focused = true
-              props.onFocusChange(true)
             }}
             onFocusOut={(e) => {
               if (focused && !inTextFields(e.relatedTarget)) {
@@ -301,7 +339,6 @@ function SessionItem(props: {
                 showRemote(props.session)
                 void autosave.flush()
               }
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) props.onFocusChange(false)
             }}
           >
             <div class={cn("grid gap-4", twoColumns() && "lg:grid-cols-2 lg:gap-6")}>
@@ -349,7 +386,8 @@ function SessionItem(props: {
               </div>
               <Show when={twoColumns()}>
                 <div class="min-w-0 space-y-4">
-                  <For each={SESSION_TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} />}</For>
+                  <SessionLabels session={props.session} sessions={props.sessions} onShowTag={props.onShowTag} />
+                  <For each={SESSION_TAG_KINDS}>{(kind) => <SessionTags session={props.session} kind={kind} onShowTag={props.onShowTag} />}</For>
                 </div>
               </Show>
             </div>
@@ -378,24 +416,11 @@ function SessionItem(props: {
 
 export function SessionNotesModule() {
   const { campaignId } = useCampaign()
-  const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
   const sessions = useCampaignSessions(campaignId)
   const location = useLocation()
-  const [search, setSearch] = createSignal("")
+  const tagSearch = useTagSearch()
   const [openIds, setOpenIds] = createPersistedSetSignal<string>(() => `dnd-collapsible-sessions-${campaignId()}`, [])
-  // The session being edited stays listed even once its saved notes no longer match the search, so that it isn't
-  // taken away mid-edit. null: none
-  const [focusedId, setFocusedId] = createSignal<string | null>(null)
-
-  const tagTitles = (session: CampaignSession) =>
-    SESSION_TAG_KINDS.flatMap((kind) => session[SESSION_TAG_FIELD[kind]].map((id) => campaign()[kind][id]?.title ?? ""))
-  const shown = createMemo(() => {
-    const query = search().trim().toLowerCase()
-    if (query === "") return sessions()
-    return sessions().filter((session) => session.id === focusedId() ||
-      [session.title, session.body, ...tagTitles(session)].some((text) => text.toLowerCase().includes(query)))
-  })
 
   const byId = createMemo(() => new Map(sessions().map((session) => [session.id, session])))
 
@@ -414,14 +439,13 @@ export function SessionNotesModule() {
   })
   createEffect(on(linkedId, (id) => {
     if (id == null) return
-    if (!shown().some((session) => session.id === id)) setSearch("")
     setOpen(id, true)
     requestAnimationFrame(() => document.getElementById(sessionAnchor(id))?.scrollIntoView({ block: "start" }))
   }))
 
   const addSession = () => {
     const id = crypto.randomUUID()
-    void createSession(campaignId(), { id, title: `Session ${sessions().length + 1}`, date: today(), body: "", npcIds: [], locationIds: [], groupIds: [] })
+    void createSession(campaignId(), { id, title: `Session ${sessions().length + 1}`, date: today(), body: "", npcIds: [], locationIds: [], groupIds: [], tags: [] })
     setOpen(id, true)
   }
 
@@ -442,21 +466,18 @@ export function SessionNotesModule() {
         </CardTitle>
       </CardHeader>
       <CardContent class="space-y-3">
-        <SearchInput data-test="session-search" subject="session notes" value={search()} onChange={setSearch} />
-        <Show
-          when={shown().length > 0}
-          fallback={<p class="text-sm text-muted-foreground">{sessions().length === 0 ? "No sessions yet." : "No sessions match your search."}</p>}
-        >
+        <Show when={sessions().length > 0} fallback={<p class="text-sm text-muted-foreground">No sessions yet.</p>}>
           {/* Keyed by id: each snapshot brings new objects, and a new item would lose what is being typed in it */}
-          <For each={shown().map((session) => session.id)}>
+          <For each={sessions().map((session) => session.id)}>
             {(id) => (
               <Show when={byId().get(id)}>
                 {(session) => (
                   <SessionItem
                     session={session()}
+                    sessions={sessions()}
                     open={openIds().has(id)}
                     onOpenChange={(open) => setOpen(id, open)}
-                    onFocusChange={(focused) => setFocusedId((current) => (focused ? id : current === id ? null : current))}
+                    onShowTag={tagSearch.show}
                   />
                 )}
               </Show>
@@ -464,6 +485,7 @@ export function SessionNotesModule() {
           </For>
         </Show>
       </CardContent>
+      {tagSearch.modal}
     </Card>
   )
 }
