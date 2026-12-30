@@ -186,6 +186,7 @@ Shared UI Components
 19. `tsconfig.json` path aliases must be used for internal imports. Prefer the `@/` alias (e.g. `@/lib/utils`, `@/components/ui/button`) over deep relative paths; avoid relative paths that cross directory boundaries.
 20. Lazy-load routes and heavy components where appropriate (SolidJS: via `lazy()`).
 21. Shared reactive primitives in `hooks/` must be named with a `useX` prefix (e.g., `useToast`, `useStorageManager`). This convention mirrors the broader SolidJS ecosystem and distinguishes composable hooks from raw SolidJS primitives.
+22. Every change to the campaign data model (what a campaign document or its public copy holds, or what one of its fields means) must increment `CAMPAIGN_SCHEMA_VERSION`, with a migration step when older documents need changing. The major version must be incremented when an older app could no longer read the document correctly, as when a field is removed or changes meaning. Migrations must be chosen by the stored version, never by checking whether the data looks migrated.
 
 ---
 
