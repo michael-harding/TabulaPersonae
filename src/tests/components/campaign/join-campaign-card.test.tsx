@@ -9,12 +9,14 @@ import { createSignal } from "solid-js"
 import { useSearchParams } from "@solidjs/router"
 
 import { JoinCampaignCard } from "@/components/campaign/join-campaign-card"
+import { useAuth } from "@/lib/auth-context"
 import { useCampaign, type CampaignContextValue } from "@/lib/campaign-context"
 import { useUserProfile } from "@/lib/user-profile-context"
 import { joinCampaign, updateCampaign } from "@/network/campaign-storage"
 
 import { render, screen, fireEvent, waitFor } from "../../test-utils"
 import { createMockUserProfile } from "../../mocks/user-profile"
+import { createMockAuth, createTestUser } from "../../mocks/auth"
 
 function renderCard(profile: Parameters<typeof createMockUserProfile>[0] = {}) {
   const mockProfile = createMockUserProfile(profile)
@@ -32,6 +34,30 @@ describe("JoinCampaignCard", () => {
     vi.clearAllMocks()
     online.value = true
     vi.mocked(joinCampaign).mockResolvedValue("joined")
+  })
+
+  describe("with an email address that isn't verified", () => {
+    beforeEach(() => {
+      vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser(), emailVerified: () => false }))
+    })
+
+    afterEach(() => {
+      vi.mocked(useAuth).mockReset()
+    })
+
+    it("says joining needs it verified, instead of offering a join the rules would refuse", () => {
+      renderCard({ displayName: () => "Ann" })
+
+      expect(screen.getByTestId("join-campaign-unverified")).toHaveTextContent(
+        "You've been invited to a campaign. Verify your email to share characters and use campaigns.",
+      )
+      expect(screen.queryByTestId("join-campaign-button")).not.toBeInTheDocument()
+    })
+
+    it("has no accessibility violations", async () => {
+      const { container } = renderCard({ displayName: () => "Ann" })
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
   })
 
   describe("with a display name", () => {

@@ -6,7 +6,7 @@ import { LegalSection, type LegalContext } from "./legal-section"
 export function PrivacyPolicyContent(props: { context: LegalContext }) {
   return (
     <>
-      <p class="text-muted-foreground">Effective date: December 18, 2026</p>
+      <p class="text-muted-foreground">Effective date: December 28, 2026</p>
 
       <p>
         This Privacy Policy explains how Michael Harding ("I", "me"), operating TabulaPersonae ("the
@@ -27,7 +27,9 @@ export function PrivacyPolicyContent(props: { context: LegalContext }) {
         <ul class="list-disc list-inside space-y-1 text-muted-foreground">
           <li>
             <strong>Account information:</strong> your email address, used for authentication via
-            Firebase Authentication.
+            Firebase Authentication. If you sign in with Google, Firebase Authentication also keeps
+            the name and profile picture that Google provides with your Google account. The App
+            doesn't show them to anyone or copy them into your profile.
           </li>
           <li>
             <strong>Personal information:</strong> any other information about yourself that you
@@ -71,7 +73,7 @@ export function PrivacyPolicyContent(props: { context: LegalContext }) {
         <ul class="list-disc list-inside space-y-1 text-muted-foreground">
           <li>Provide, maintain, and improve the App</li>
           <li>Authenticate you and sync your data across devices</li>
-          <li>Send password reset emails when requested</li>
+          <li>Send emails to verify your email address, and to reset your password when requested</li>
           <li>Understand aggregate usage patterns to improve the service</li>
           <li>Enforce the Terms of Use</li>
         </ul>

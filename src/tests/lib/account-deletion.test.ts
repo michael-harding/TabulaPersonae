@@ -1,4 +1,7 @@
 vi.mock("@/network/firebase-auth", () => ({
+  GOOGLE_PROVIDER: "google.com",
+  PASSWORD_PROVIDER: "password",
+  reauthenticateWithGoogle: vi.fn(),
   reauthenticateWithPassword: vi.fn(),
   deleteSignedInAccount: vi.fn(),
 }))
@@ -8,14 +11,15 @@ vi.mock("@/network/firebase-storage", () => ({
   forgetCampaignOpened: vi.fn(),
 }))
 
-import { campaignsDeletedWithAccount, deleteAccount } from "@/lib/account-deletion"
+import { campaignsDeletedWithAccount, deleteAccount, reauthenticationMethod } from "@/lib/account-deletion"
 import { createCampaignCharacter, createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
 import { deleteCampaign, getMyCampaignsFromServer, removeMember, updateCampaign } from "@/network/campaign-storage"
 import { clearFirestoreCache } from "@/network/firebase"
-import { deleteSignedInAccount, reauthenticateWithPassword } from "@/network/firebase-auth"
+import { deleteSignedInAccount, reauthenticateWithGoogle, reauthenticateWithPassword } from "@/network/firebase-auth"
 import { deleteAllCharactersFromFirebase, deleteUserDocumentsFromFirebase, forgetCampaignOpened } from "@/network/firebase-storage"
 
 const USER = "u1"
+const WITH_PASSWORD = { method: "password", password: "secret" } as const
 
 /** A campaign the user owns, or one owned by someone else that the user has joined with a card of their own. */
 function makeCampaign(owner: string, overrides: Partial<Campaign> = {}): Campaign {
@@ -44,6 +48,7 @@ beforeEach(() => {
     return Promise.resolve(result)
   }
   vi.mocked(reauthenticateWithPassword).mockImplementation(step("reauthenticate", undefined))
+  vi.mocked(reauthenticateWithGoogle).mockImplementation(step("reauthenticate with Google", undefined))
   vi.mocked(getMyCampaignsFromServer).mockImplementation(step("list campaigns", []))
   vi.mocked(deleteCampaign).mockImplementation(step("delete campaign", true))
   vi.mocked(updateCampaign).mockImplementation(step("remove cards", true))
@@ -64,7 +69,42 @@ describe("campaignsDeletedWithAccount", () => {
   })
 })
 
+describe("reauthenticationMethod", () => {
+  it.each([
+    [["password"], "password"],
+    [["google.com"], "google"],
+    [["password", "google.com"], "password"],
+    [["google.com", "password"], "password"],
+    [[], "password"],
+  ])("confirms an account signing in with %j by its %s", (providers, method) => {
+    expect(reauthenticationMethod(providers)).toBe(method)
+  })
+})
+
 describe("deleteAccount", () => {
+  it("confirms a Google account with Google, then deletes as for a password", async () => {
+    await expect(deleteAccount(USER, { method: "google" })).resolves.toBe("deleted")
+
+    expect(reauthenticateWithPassword).not.toHaveBeenCalled()
+    expect(steps[0]).toBe("reauthenticate with Google")
+    expect(steps.at(-1)).toBe("delete account")
+  })
+
+  it.each([
+    ["auth/popup-closed-by-user", "cancelled"],
+    ["auth/cancelled-popup-request", "cancelled"],
+    ["auth/user-mismatch", "wrong-account"],
+    ["auth/popup-blocked", "popup-blocked"],
+    ["auth/network-request-failed", "reauth-failed"],
+  ])("deletes nothing when Google can't confirm the account (%s)", async (code, result) => {
+    vi.mocked(reauthenticateWithGoogle).mockRejectedValue(Object.assign(new Error(code), { code }))
+
+    await expect(deleteAccount(USER, { method: "google" })).resolves.toBe(result)
+
+    expect(steps).toEqual([])
+    expect(console.error).toHaveBeenCalledWith("Failed to confirm the account with Google before deleting it:", expect.any(Error))
+  })
+
   it("confirms the password, deletes the data, clears this device, then deletes the account", async () => {
     const owned = makeCampaign(USER)
     const joined = makeCampaign("u2")
@@ -75,7 +115,7 @@ describe("deleteAccount", () => {
     localStorage.setItem("dnd-characters", "[]")
     localStorage.setItem("dnd-terms-accepted", "true")
 
-    await expect(deleteAccount(USER, "secret")).resolves.toBe("deleted")
+    await expect(deleteAccount(USER, WITH_PASSWORD)).resolves.toBe("deleted")
 
     expect(reauthenticateWithPassword).toHaveBeenCalledWith("secret")
     expect(getMyCampaignsFromServer).toHaveBeenCalledWith(USER)
@@ -102,7 +142,7 @@ describe("deleteAccount", () => {
   ])("deletes nothing when the password can't be confirmed (%s)", async (code, result) => {
     vi.mocked(reauthenticateWithPassword).mockRejectedValue(Object.assign(new Error(code), { code }))
 
-    await expect(deleteAccount(USER, "wrong")).resolves.toBe(result)
+    await expect(deleteAccount(USER, { method: "password", password: "wrong" })).resolves.toBe(result)
 
     expect(steps).toEqual([])
     expect(console.error).toHaveBeenCalled()
@@ -111,7 +151,7 @@ describe("deleteAccount", () => {
   it("deletes nothing when the campaigns can't be listed", async () => {
     vi.mocked(getMyCampaignsFromServer).mockResolvedValue(null)
 
-    await expect(deleteAccount(USER, "secret")).resolves.toBe("failed")
+    await expect(deleteAccount(USER, WITH_PASSWORD)).resolves.toBe("failed")
 
     expect(steps).toEqual(["reauthenticate"])
   })
@@ -130,7 +170,7 @@ describe("deleteAccount", () => {
   ])("keeps the account, signed in, when %s", async (_case, fail) => {
     fail()
 
-    await expect(deleteAccount(USER, "secret")).resolves.toBe("failed")
+    await expect(deleteAccount(USER, WITH_PASSWORD)).resolves.toBe("failed")
 
     expect(clearFirestoreCache).not.toHaveBeenCalled()
     expect(deleteSignedInAccount).not.toHaveBeenCalled()
@@ -140,7 +180,7 @@ describe("deleteAccount", () => {
     vi.mocked(getMyCampaignsFromServer).mockResolvedValue([makeCampaign(USER)])
     vi.mocked(deleteCampaign).mockResolvedValue(false)
 
-    await deleteAccount(USER, "secret")
+    await deleteAccount(USER, WITH_PASSWORD)
 
     expect(deleteAllCharactersFromFirebase).not.toHaveBeenCalled()
   })
@@ -151,7 +191,7 @@ describe("deleteAccount", () => {
   ])("reports a failure and logs it when %s", async (_case, fail) => {
     fail()
 
-    await expect(deleteAccount(USER, "secret")).resolves.toBe("failed")
+    await expect(deleteAccount(USER, WITH_PASSWORD)).resolves.toBe("failed")
 
     expect(console.error).toHaveBeenCalledWith("Failed to delete the account:", expect.any(Error))
   })

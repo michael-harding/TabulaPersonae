@@ -488,6 +488,19 @@ describe("SidebarMenu import reconciliation", () => {
     expect(imported.map((c: Character) => c.id)).toEqual(["c1"])
   })
 
+  it.each([
+    ["a single character", { ...createDefaultCharacter(), id: "c1", isPublic: true }],
+    ["several characters", [{ ...createDefaultCharacter(), id: "c1", isPublic: true }, { ...createDefaultCharacter(), id: "c2", isPublic: true }]],
+  ])("imports %s exported while shared as not shared", async (_label, raw) => {
+    const user = await openImportModal()
+    const file = new File([JSON.stringify(raw)], "chars.json", { type: "application/json" })
+    await user.upload(screen.getByLabelText(/Choose JSON File/i), file)
+    await waitFor(() => expect(defaultProps.onImport).toHaveBeenCalled())
+    const imported = defaultProps.onImport.mock.calls[0][0]
+    expect(imported.length).toBeGreaterThan(0)
+    expect(imported.every((c: Character) => c.isPublic === false)).toBe(true)
+  })
+
   it("reconciles a PDF import before calling onImport", async () => {
     const { parsePdfCharacterSheet, mergeWithDefault } = await import("@/lib/pdf-parser")
     vi.mocked(parsePdfCharacterSheet).mockResolvedValueOnce({})

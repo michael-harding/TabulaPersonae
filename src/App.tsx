@@ -2,6 +2,7 @@ import { lazy } from 'solid-js'
 import { Router, Route } from '@solidjs/router'
 
 import { AuthProvider } from './lib/auth-context'
+import { EMAIL_ACTION_PATH } from './lib/email-actions'
 import { TabConfigProvider } from './lib/tab-config-context'
 import { UserProfileProvider } from './lib/user-profile-context'
 import './lib/theme' // activate module-level createEffect for dark mode
@@ -10,6 +11,7 @@ import Layout from './components/layout'
 
 const Home = lazy(() => import('./routes/Home'))
 const Auth = lazy(() => import('./routes/Auth'))
+const AuthConfirm = lazy(() => import('./routes/AuthConfirm'))
 const CharacterSheet = lazy(() => import('./routes/CharacterSheet'))
 const TabSettings = lazy(() => import('./routes/TabSettings'))
 const UserSettings = lazy(() => import('./routes/UserSettings'))
@@ -31,6 +33,7 @@ export default function App() {
           <Router root={Layout}>
             <Route path="/" component={Home} />
             <Route path="/auth" component={Auth} />
+            <Route path={EMAIL_ACTION_PATH} component={AuthConfirm} />
             <Route path="/character/:id" component={CharacterSheet} />
             <Route path="/character/:id/settings" component={SheetSettings} />
             <Route path="/settings/user" component={UserSettings} />

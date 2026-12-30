@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { SwitchButton } from "@/components/ui/switch-button"
 import SettingsSection, { SETTINGS_SECTION_ICON } from "@/components/settings-section"
+import { PublicSharingSwitch } from "@/components/public-sharing-switch"
 import { ShareLink } from "@/components/share-link"
 import { SheetColorFields } from "@/components/sheet-color-fields"
 
@@ -79,16 +80,12 @@ function SharingFields(props: SheetSettingsProps) {
   return (
     <>
       <p class="text-sm text-muted-foreground">Anyone with the link can read the sheet without an account.</p>
-      <div class="flex items-center gap-3">
-        <Label class="text-sm whitespace-nowrap">Share publicly</Label>
-        <SwitchButton
-          optionA="Off"
-          optionB="On"
-          value={props.character.isPublic ? "On" : "Off"}
-          onChange={(v) => props.onUpdate({ ...props.character, isPublic: v === "On" })}
-          id="sheet-settings-share-switch"
-        />
-      </div>
+      <PublicSharingSwitch
+        id="sheet-settings-share-switch"
+        isPublic={props.character.isPublic ?? false}
+        onChange={(isPublic) => props.onUpdate({ ...props.character, isPublic })}
+        unverifiedTestId="sheet-sharing-unverified"
+      />
       <Show when={shareUrl()}>
         {(getUrl) => (
           <ShareLink

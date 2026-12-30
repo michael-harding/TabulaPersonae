@@ -276,6 +276,34 @@ describe("SheetSettingsSections", () => {
     })
   })
 
+  describe("with an email address that isn't verified", () => {
+    beforeEach(() => {
+      mockUseAuth.mockReturnValue(createMockAuth({ user: () => createTestUser(), emailVerified: () => false }))
+    })
+
+    it("does not offer to start sharing, and says why", () => {
+      render(() => <SheetSettings character={charPrivate} onUpdate={vi.fn()} />)
+      expect(screen.getByTestId("sheet-sharing-unverified")).toHaveTextContent("Verify your email to share characters and use campaigns.")
+      expect(screen.queryByRole("checkbox", { name: /off on/i })).not.toBeInTheDocument()
+    })
+
+    it("still lets a sheet shared already stop, and shows its link", () => {
+      const onUpdate = vi.fn()
+      render(() => <SheetSettings character={charPublic} onUpdate={onUpdate} />)
+      expect(screen.queryByTestId("sheet-sharing-unverified")).not.toBeInTheDocument()
+      expect(screen.getByLabelText("Share URL")).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole("checkbox", { name: /off on/i }))
+
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ isPublic: false }))
+    })
+
+    it("has no accessibility violations", async () => {
+      const { container } = render(() => <SheetSettings character={charPrivate} onUpdate={vi.fn()} />)
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
   describe("without a signed-in user", () => {
     beforeEach(() => {
       mockUseAuth.mockReturnValue(localOnly())

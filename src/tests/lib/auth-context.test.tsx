@@ -8,6 +8,14 @@ vi.mock("firebase/auth", () => ({
   sendPasswordResetEmail: vi.fn(),
 }))
 
+// The functions this release added are mocked at the network layer; the rest still run against the SDK mock above
+vi.mock("@/network/firebase-auth", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/network/firebase-auth")>(),
+  sendVerificationEmail: vi.fn(),
+  refreshSignedInUser: vi.fn(),
+  signInWithGoogle: vi.fn(),
+}))
+
 vi.mock("@/network/firebase-storage", () => ({
   saveCharacterToFirebase: vi.fn(),
   saveTabConfigToFirebase: vi.fn(),
@@ -29,6 +37,7 @@ import {
 } from "firebase/auth"
 
 import { clearFirestoreCache, getFirebaseAuth } from "@/network/firebase"
+import { refreshSignedInUser, sendVerificationEmail, signInWithGoogle } from "@/network/firebase-auth"
 import { saveCharacterToFirebase, saveTabConfigToFirebase, saveUserProfileToFirebase } from "@/network/firebase-storage"
 import { AuthProvider, useAuth } from "@/lib/auth-context"
 import { createDefaultCharacter } from "@/lib/character-types"
@@ -46,6 +55,9 @@ const mockSaveCharacterToFirebase = vi.mocked(saveCharacterToFirebase)
 const mockSaveUserProfileToFirebase = vi.mocked(saveUserProfileToFirebase)
 const mockSaveTabConfigToFirebase = vi.mocked(saveTabConfigToFirebase)
 const mockClearFirestoreCache = vi.mocked(clearFirestoreCache)
+const mockSendVerificationEmail = vi.mocked(sendVerificationEmail)
+const mockRefreshSignedInUser = vi.mocked(refreshSignedInUser)
+const mockSignInWithGoogle = vi.mocked(signInWithGoogle)
 
 const testUser = createTestUser({ uid: "user-123", email: "test@test.com" })
 const char1 = { ...createDefaultCharacter(), id: "char-1", name: "Thorin" }
@@ -107,6 +119,9 @@ beforeEach(() => {
   // null: Firebase's own value for a credential that came from no sign-in provider
   mockCreateUser.mockResolvedValue({ user: createTestUser({ uid: "new-user" }), providerId: null, operationType: "signIn" })
   mockClearFirestoreCache.mockResolvedValue(undefined)
+  mockSendVerificationEmail.mockResolvedValue(undefined)
+  mockRefreshSignedInUser.mockResolvedValue(true)
+  mockSignInWithGoogle.mockResolvedValue({ uid: "google-user", isNewUser: false })
 })
 
 afterEach(() => {
@@ -120,8 +135,17 @@ describe("AuthProvider — sync local characters on login", () => {
 
     await authStateCallback(testUser)
 
-    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith(char1, "user-123")
+    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith({ ...char1, isPublic: false }, "user-123")
     expect(localStorage.getItem(CHARS_KEY)).toBe("[]")
+  })
+
+  it("uploads a local character as not shared, which no character on this device can be", async () => {
+    localStorage.setItem(CHARS_KEY, JSON.stringify([{ ...char1, isPublic: true }]))
+    const { authStateCallback } = renderProvider()
+
+    await authStateCallback(testUser)
+
+    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith({ ...char1, isPublic: false }, "user-123")
   })
 
   it("uploads all local characters when multiple exist", async () => {
@@ -131,8 +155,8 @@ describe("AuthProvider — sync local characters on login", () => {
     await authStateCallback(testUser)
 
     expect(mockSaveCharacterToFirebase).toHaveBeenCalledTimes(2)
-    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith(char1, "user-123")
-    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith(char2, "user-123")
+    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith({ ...char1, isPublic: false }, "user-123")
+    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith({ ...char2, isPublic: false }, "user-123")
     expect(localStorage.getItem(CHARS_KEY)).toBe("[]")
   })
 
@@ -629,6 +653,68 @@ describe("AuthProvider — account actions", () => {
     })
   })
 
+  it("sends the new account the email that verifies its address, coming back to the app", async () => {
+    const { capturedAuth } = renderProvider()
+
+    await capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")
+
+    expect(mockSendVerificationEmail).toHaveBeenCalledExactlyOnceWith(`${window.location.origin}/`)
+  })
+
+  it("still completes the sign-up when the verification email cannot be sent, and says how to send it again", async () => {
+    mockSendVerificationEmail.mockRejectedValueOnce(failure)
+    const { capturedAuth } = renderProvider()
+
+    await expect(capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")).resolves.toBeUndefined()
+
+    expect(mockSaveTabConfigToFirebase).toHaveBeenCalledOnce()
+    expect(mockToast).toHaveBeenCalledExactlyOnceWith({
+      title: "Verification email not sent",
+      description: "Your account was created, but the email to verify your address could not be sent. Use Resend email to try again.",
+      variant: "destructive",
+    })
+    expect(errorSpy).toHaveBeenCalledWith("Failed to send the verification email for a new account:", failure)
+  })
+
+  it("sends no verification email when the account could not be created", async () => {
+    mockCreateUser.mockRejectedValueOnce(failure)
+    const { capturedAuth } = renderProvider()
+
+    await expect(capturedAuth.signUp("new@test.com", "hunter22", "Bilbo")).rejects.toBe(failure)
+
+    expect(mockSendVerificationEmail).not.toHaveBeenCalled()
+  })
+
+  it("resends the verification email, coming back to the app", async () => {
+    const { capturedAuth } = renderProvider()
+
+    await capturedAuth.resendVerificationEmail()
+
+    expect(mockSendVerificationEmail).toHaveBeenCalledExactlyOnceWith(`${window.location.origin}/`)
+  })
+
+  it("gives a new Google account an empty profile and the tab layout, and no verification email", async () => {
+    mockSignInWithGoogle.mockResolvedValueOnce({ uid: "google-user", isNewUser: true })
+    const local: UserTabConfig = { tabs: [{ id: "mine", label: "Mine", modules: ["spells"] }] }
+    localStorage.setItem("dnd-tab-config", JSON.stringify(local))
+    const { capturedAuth } = renderProvider()
+
+    await capturedAuth.signInWithGoogle()
+
+    expect(mockSaveUserProfileToFirebase).toHaveBeenCalledExactlyOnceWith({}, "google-user")
+    expect(mockSaveTabConfigToFirebase).toHaveBeenCalledExactlyOnceWith(local, "google-user")
+    expect(mockSendVerificationEmail).not.toHaveBeenCalled()
+  })
+
+  it("leaves a returning Google account's profile and tab layout alone", async () => {
+    const { capturedAuth } = renderProvider()
+
+    await capturedAuth.signInWithGoogle()
+
+    expect(mockSaveUserProfileToFirebase).not.toHaveBeenCalled()
+    expect(mockSaveTabConfigToFirebase).not.toHaveBeenCalled()
+  })
+
   it("sends a password reset email to the given address", async () => {
     const { capturedAuth } = renderProvider()
 
@@ -644,12 +730,167 @@ describe("AuthProvider — account actions", () => {
     { action: "signUp", logged: "Sign up error:", sdkCall: mockCreateUser, run: (auth: ReturnType<typeof useAuth>) => auth.signUp("test@test.com", "hunter22", "Bilbo") },
     { action: "resetPassword", logged: "Password reset error:", sdkCall: mockSendPasswordReset, run: (auth: ReturnType<typeof useAuth>) => auth.resetPassword("test@test.com") },
     { action: "logout", logged: "Sign out error:", sdkCall: mockSignOut, run: (auth: ReturnType<typeof useAuth>) => auth.logout() },
+    { action: "signInWithGoogle", logged: "Google sign in error:", sdkCall: mockSignInWithGoogle, run: (auth: ReturnType<typeof useAuth>) => auth.signInWithGoogle() },
+    { action: "resendVerificationEmail", logged: "Failed to resend the verification email:", sdkCall: mockSendVerificationEmail, run: (auth: ReturnType<typeof useAuth>) => auth.resendVerificationEmail() },
   ])("$action rethrows a Firebase failure unchanged and logs it", async ({ logged, sdkCall, run }) => {
     sdkCall.mockRejectedValueOnce(failure)
     const { capturedAuth } = renderProvider()
 
     await expect(run(capturedAuth)).rejects.toBe(failure)
     expect(errorSpy).toHaveBeenCalledWith(logged, failure)
+  })
+})
+
+describe("AuthProvider — email verification state", () => {
+  const google = { providerId: "google.com" } as User["providerData"][number]
+  const password = { providerId: "password" } as User["providerData"][number]
+
+  it("reports the signed-in account's verification and sign-in methods, and neither once signed out", async () => {
+    const { authStateCallback, capturedAuth } = renderProvider()
+    expect(capturedAuth.emailVerified()).toBe(false)
+    expect(capturedAuth.signInProviders()).toEqual([])
+
+    await authStateCallback(createTestUser({ emailVerified: true, providerData: [password, google] }))
+    expect(capturedAuth.emailVerified()).toBe(true)
+    expect(capturedAuth.signInProviders()).toEqual(["password", "google.com"])
+
+    await authStateCallback(null)
+    expect(capturedAuth.emailVerified()).toBe(false)
+    expect(capturedAuth.signInProviders()).toEqual([])
+  })
+
+  it("shows an address verified since signing in once it has been read afresh", async () => {
+    const { authStateCallback, capturedAuth } = renderProvider()
+    await authStateCallback(createTestUser({ emailVerified: false }))
+
+    await expect(capturedAuth.refreshEmailVerified()).resolves.toBe(true)
+
+    expect(capturedAuth.emailVerified()).toBe(true)
+  })
+
+  it("reads the sign-in methods afresh too, as one may have been removed on another device", async () => {
+    const user = createTestUser({ emailVerified: false, providerData: [password] })
+    mockRefreshSignedInUser.mockImplementationOnce(async () => {
+      // As reload() does, on the same object
+      Object.assign(user, { emailVerified: true, providerData: [google] })
+      return true
+    })
+    const { authStateCallback, capturedAuth } = renderProvider()
+    await authStateCallback(user)
+
+    await capturedAuth.refreshEmailVerified()
+
+    expect(capturedAuth.signInProviders()).toEqual(["google.com"])
+  })
+
+  it("passes on a failure to read the account afresh, leaving the state as it was", async () => {
+    const failure = new Error("offline")
+    mockRefreshSignedInUser.mockRejectedValueOnce(failure)
+    const { authStateCallback, capturedAuth } = renderProvider()
+    await authStateCallback(createTestUser({ emailVerified: false }))
+
+    await expect(capturedAuth.refreshEmailVerified()).rejects.toBe(failure)
+
+    expect(capturedAuth.emailVerified()).toBe(false)
+  })
+
+  describe("on coming back to the page", () => {
+    let visibility: DocumentVisibilityState = "visible"
+    const comeBack = async () => {
+      visibility = "visible"
+      document.dispatchEvent(new Event("visibilitychange"))
+      await backgroundWork()
+    }
+
+    beforeEach(() => {
+      vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility)
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it("checks again whether an unverified address has been verified, as it may have been in another tab", async () => {
+      const { authStateCallback, capturedAuth } = renderProvider()
+      await authStateCallback(createTestUser({ emailVerified: false }))
+
+      await comeBack()
+
+      expect(mockRefreshSignedInUser).toHaveBeenCalledOnce()
+      expect(capturedAuth.emailVerified()).toBe(true)
+    })
+
+    it("does not check while the page is hidden", async () => {
+      const { authStateCallback } = renderProvider()
+      await authStateCallback(createTestUser({ emailVerified: false }))
+      visibility = "hidden"
+
+      document.dispatchEvent(new Event("visibilitychange"))
+      await backgroundWork()
+
+      expect(mockRefreshSignedInUser).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      { state: "a verified account", user: createTestUser({ emailVerified: true }) },
+      { state: "no account", user: null },
+    ])("does not check for $state", async ({ user }) => {
+      const { authStateCallback } = renderProvider()
+      await authStateCallback(user)
+
+      await comeBack()
+
+      expect(mockRefreshSignedInUser).not.toHaveBeenCalled()
+    })
+
+    it("does not check without a connection, where it could only fail", async () => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+      const { authStateCallback } = renderProvider()
+      await authStateCallback(createTestUser({ emailVerified: false }))
+
+      await comeBack()
+
+      expect(mockRefreshSignedInUser).not.toHaveBeenCalled()
+    })
+
+    it("checks at most once a minute, as each check forces a new ID token", async () => {
+      mockRefreshSignedInUser.mockResolvedValue(false)
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000)
+      const { authStateCallback } = renderProvider()
+      await authStateCallback(createTestUser({ emailVerified: false }))
+
+      await comeBack()
+      now.mockReturnValue(1_059_999)
+      await comeBack()
+      expect(mockRefreshSignedInUser).toHaveBeenCalledOnce()
+
+      now.mockReturnValue(1_060_000)
+      await comeBack()
+      expect(mockRefreshSignedInUser).toHaveBeenCalledTimes(2)
+    })
+
+    it("logs a check that failed, and stays unverified", async () => {
+      const failure = new Error("offline")
+      mockRefreshSignedInUser.mockRejectedValueOnce(failure)
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      const { authStateCallback, capturedAuth } = renderProvider()
+      await authStateCallback(createTestUser({ emailVerified: false }))
+
+      await comeBack()
+
+      expect(errorSpy).toHaveBeenCalledWith("Failed to check whether the email address has been verified:", failure)
+      expect(capturedAuth.emailVerified()).toBe(false)
+    })
+
+    it("stops listening once the provider is disposed", async () => {
+      const { authStateCallback } = renderProvider()
+      await authStateCallback(createTestUser({ emailVerified: false }))
+      cleanup()
+
+      await comeBack()
+
+      expect(mockRefreshSignedInUser).not.toHaveBeenCalled()
+    })
   })
 })
 

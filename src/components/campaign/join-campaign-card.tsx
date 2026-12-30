@@ -11,6 +11,7 @@ import { joinCampaign } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { FormErrorSummary } from "@/components/ui/form-validation"
+import { VERIFY_EMAIL_MESSAGE } from "@/components/email-verification-notice"
 
 import { MemberNameField, useMemberName } from "./member-name-field"
 
@@ -30,7 +31,7 @@ export function useInviteToken(): () => string | null {
 /** For a signed-in user who isn't a member, with an invite link. */
 export function JoinCampaignCard(props: { token: string }) {
   const [, setSearchParams] = useSearchParams()
-  const { user } = useAuth()
+  const { user, emailVerified } = useAuth()
   const { campaignId, resubscribe } = useCampaign()
   const online = useOnline()
   const memberName = useMemberName()
@@ -70,22 +71,28 @@ export function JoinCampaignCard(props: { token: string }) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form class="space-y-4" onSubmit={join} noValidate>
-            <p class="text-sm text-muted-foreground">
-              You've been invited to a campaign. Joining lets you see and edit it with the other players.
-            </p>
-            <FormErrorSummary validation={validation} />
-            <MemberNameField memberName={memberName} validation={validation} />
-            <Show when={error()}>
-              {(message) => <p data-test="join-campaign-error" role="alert" class="text-sm text-destructive">{message()}</p>}
-            </Show>
-            <Show when={!online()}>
-              <p data-test="join-campaign-offline" class="text-sm text-muted-foreground">Connect to the internet to join.</p>
-            </Show>
-            <Button data-test="join-campaign-button" type="submit" class="w-full" disabled={joining() || !online() || !memberName.ready()}>
-              {joining() ? "Joining…" : "Join Campaign"}
-            </Button>
-          </form>
+          {/* The rules refuse a join until the address is verified, which would read as an expired link */}
+          <Show
+            when={emailVerified()}
+            fallback={<p data-test="join-campaign-unverified" class="text-sm">You've been invited to a campaign. {VERIFY_EMAIL_MESSAGE}</p>}
+          >
+            <form class="space-y-4" onSubmit={join} noValidate>
+              <p class="text-sm text-muted-foreground">
+                You've been invited to a campaign. Joining lets you see and edit it with the other players.
+              </p>
+              <FormErrorSummary validation={validation} />
+              <MemberNameField memberName={memberName} validation={validation} />
+              <Show when={error()}>
+                {(message) => <p data-test="join-campaign-error" role="alert" class="text-sm text-destructive">{message()}</p>}
+              </Show>
+              <Show when={!online()}>
+                <p data-test="join-campaign-offline" class="text-sm text-muted-foreground">Connect to the internet to join.</p>
+              </Show>
+              <Button data-test="join-campaign-button" type="submit" class="w-full" disabled={joining() || !online() || !memberName.ready()}>
+                {joining() ? "Joining…" : "Join Campaign"}
+              </Button>
+            </form>
+          </Show>
         </CardContent>
       </Card>
     </div>

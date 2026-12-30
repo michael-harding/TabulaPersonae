@@ -44,8 +44,14 @@ export function createMockAuth(overrides: Partial<AuthContextType> = {}): AuthCo
     user: () => null, // signed out
     loading: () => false,
     skipAuth: () => false,
+    // Verified, so that a test which signs in sees every feature; a test of the unverified state overrides it
+    emailVerified: () => true,
+    signInProviders: () => ["password"],
     signIn: vi.fn(),
     signUp: vi.fn(),
+    signInWithGoogle: vi.fn(),
+    resendVerificationEmail: vi.fn(),
+    refreshEmailVerified: vi.fn().mockResolvedValue(true),
     logout: vi.fn(),
     resetPassword: vi.fn(),
     leaveGuestMode: vi.fn(),

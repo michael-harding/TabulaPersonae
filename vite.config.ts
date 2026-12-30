@@ -42,7 +42,8 @@ export default defineConfig(({ mode }) => ({
         // The default, plus the self-hosted font
         globPatterns: ['**/*.{js,wasm,css,html,woff2}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // /__/ is Firebase's sign-in handler, which Netlify proxies (netlify.toml): never the app
+        navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,

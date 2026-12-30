@@ -63,6 +63,35 @@ describe("CampaignsSection", () => {
     vi.mocked(useUserProfile).mockReturnValue(createMockUserProfile({ displayName: () => "Ann" }))
   })
 
+  describe("with an email address that isn't verified", () => {
+    const unverified = { user: () => createTestUser(), emailVerified: () => false }
+
+    it("does not offer to create or join a campaign, and says why", () => {
+      renderSection([], unverified)
+
+      expect(screen.queryByTestId("new-campaign-button")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("join-campaign-open-button")).not.toBeInTheDocument()
+      expect(screen.getByTestId("campaigns-unverified")).toHaveTextContent("Verify your email to share characters and use campaigns.")
+    })
+
+    it("still lists the campaigns already joined", () => {
+      renderSection([{ ...createDefaultCampaign("test-user", "Ann"), id: "c1", name: "Lost Mine" }], unverified)
+
+      expect(screen.getByTestId("campaign-card-c1")).toHaveTextContent("Lost Mine")
+    })
+
+    it("has no accessibility violations", async () => {
+      const { container } = renderSection([], unverified)
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
+  it("says nothing about verifying to a verified account", () => {
+    renderSection()
+
+    expect(screen.queryByTestId("campaigns-unverified")).not.toBeInTheDocument()
+  })
+
   it("asks a guest to sign in, and back to the list afterwards", () => {
     const { mockAuth } = renderSection([], { skipAuth: () => true })
 

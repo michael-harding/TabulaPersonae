@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "@kobalte/core/dialog"
 
 import { useAuth } from "@/lib/auth-context"
 import { AppLogo } from "@/components/app-logo"
+import GoogleSignInButton from "@/components/google-sign-in-button"
 import { LoadingScreen } from "@/components/loading-screen"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
@@ -11,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { FieldError, FormErrorSummary, RequiredLegend } from "@/components/ui/form-validation"
 import { displayNameIssue, requiredText, useFormValidation } from "@/hooks/use-form-validation"
+import { authErrorCode, isQuietAuthFailure, signInErrorMessage } from "@/lib/auth-errors"
 import { APP_NAME_HEADING, INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { redirectAfterSignIn } from "@/lib/url-utils"
 import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/user-profile-types"
@@ -72,20 +74,9 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
   const [error, setError] = createSignal("")
   const [loading, setLoading] = createSignal(false)
   const [resetEmailSent, setResetEmailSent] = createSignal(false)
+  const [googleError, setGoogleError] = createSignal("")
 
-  const { signIn, signUp, resetPassword } = useAuth()
-
-  const getErrorMessage = (errorCode: string) => {
-    switch (errorCode) {
-      case "auth/user-not-found": return "No user found with this email address."
-      case "auth/wrong-password": return "Incorrect password."
-      case "auth/email-already-in-use": return "An account with this email already exists."
-      case "auth/weak-password": return "Password should be at least 6 characters."
-      case "auth/invalid-email": return "Invalid email address."
-      case "auth/too-many-requests": return "Too many failed attempts. Please try again later."
-      default: return "An error occurred. Please try again."
-    }
-  }
+  const { signIn, signUp, signInWithGoogle, resetPassword } = useAuth()
 
   const doSubmit = async () => {
     setLoading(true)
@@ -96,10 +87,33 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
         await signIn(email(), password())
       }
     } catch (err: unknown) {
-      setError(getErrorMessage((err as { code?: string }).code ?? "unknown"))
+      setError(signInErrorMessage(authErrorCode(err)))
     } finally {
       setLoading(false)
     }
+  }
+
+  // Nothing may be awaited before signInWithGoogle, or the browser blocks its popup as not opened by a click
+  const doGoogleSignIn = async () => {
+    setError("")
+    setGoogleError("")
+    setResetEmailSent(false)
+    setLoading(true)
+    try {
+      await signInWithGoogle()
+    } catch (err: unknown) {
+      const code = authErrorCode(err)
+      if (!isQuietAuthFailure(code)) setGoogleError(signInErrorMessage(code))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Signing in with Google creates an account the first time, so the terms come first, as for signing up. A device
+  // that has already agreed is not asked again.
+  const handleGoogleSignIn = () => {
+    if (hasAcceptedTerms()) void doGoogleSignIn()
+    else props.onNeedConsent(() => void doGoogleSignIn())
   }
 
   // Forgot password needs only the email. Whichever was tried last decides which checks apply as the user
@@ -122,6 +136,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
   const handleSubmit = (e: Event) => {
     e.preventDefault()
     setError("")
+    setGoogleError("")
     setResetting(false)
     if (!validation.validate()) return
     if (isSignUp()) {
@@ -133,6 +148,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
 
   const handlePasswordReset = async () => {
     setError("")
+    setGoogleError("")
     setResetEmailSent(false)
     setResetting(true)
     if (!validation.validate()) return
@@ -141,7 +157,7 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
       await resetPassword(email())
       setResetEmailSent(true)
     } catch (err: unknown) {
-      setError(getErrorMessage((err as { code?: string }).code ?? "unknown"))
+      setError(signInErrorMessage(authErrorCode(err)))
     } finally {
       setLoading(false)
     }
@@ -166,6 +182,17 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
         >
           Sign Up
         </button>
+      </div>
+      <GoogleSignInButton data-test="auth-google-button" onClick={handleGoogleSignIn} disabled={loading()}>
+        Continue with Google
+      </GoogleSignInButton>
+      <Show when={googleError()}>
+        <div role="alert" data-test="auth-google-error" class="p-3 text-sm text-destructive-text border rounded-md">{googleError()}</div>
+      </Show>
+      <div class="flex items-center gap-2 text-sm text-muted-foreground">
+        <span class="flex-1 border-t" />
+        <span>or with your email</span>
+        <span class="flex-1 border-t" />
       </div>
       {/* noValidate: the browser's own required-field popup would pre-empt the standard error UI. */}
       <form onSubmit={handleSubmit} noValidate class="space-y-4">
@@ -260,7 +287,8 @@ function AuthForm(props: { onNeedConsent: (next: () => void) => void }) {
         </Show>
         <Show when={resetEmailSent()}>
           <div role="status" aria-live="polite" class="p-3 text-sm text-green-800 bg-green-50 border border-green-200 rounded-md">
-            Password reset email sent! Check your inbox.
+            If an account uses this email, we've sent it a link to reset the password. If you signed up with Google,
+            use Continue with Google instead.
           </div>
         </Show>
       </form>
