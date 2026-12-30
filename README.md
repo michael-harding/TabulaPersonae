@@ -19,7 +19,7 @@ A D&D 5e/5.5e character sheet web app built with SolidJS and Firebase.
 - **Public character sharing** — generate a read-only `/share/:id` link and QR code that works without an account
 - **Import / Export** — JSON round-trip and PDF character sheet import (D&D Beyond–style PDFs), a copyable AI chatbot prompt that turns photos of a handwritten or printed sheet into an importable JSON file, with reconciliation for conflicting or partial imports
 - **Settings pages** — User Settings for a display name, pronouns and Discord name, the theme, character sheet tabs and account deletion, and a per-character Sheet Settings page for edition, colors, public sharing and export
-- **Authentication** — Firebase Auth with optional guest/skip mode, and self-service account deletion
+- **Authentication** — Firebase Auth with email and password or Continue with Google, optional guest/skip mode, email verification before sharing characters or using campaigns, and self-service account deletion
 - **Cloud sync** — Firestore-backed storage when signed in, localStorage fallback when offline or unauthenticated
 - **Installable / offline-ready** — PWA with service worker caching
 - **Dark mode and sheet colors** — Light, Dark, Warm Light, Warm Dark or System theme, plus a per-character sheet color and background color (presets or custom), with a light or dark background setting the sheet's theme while it's open

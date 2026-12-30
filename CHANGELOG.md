@@ -5,6 +5,18 @@ All notable changes to TabulaPersonae will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.24.0] - 2026-12-30
+
+### Added
+- **Email verification** — signing up sends an email to verify your address. Until it's verified, a notice above every page can send the email again or check whether it has been used, and the app checks again when you come back to it. Sharing a character, and creating, joining or sharing a campaign, wait until then; what an account already shares stays shared, and can still be unshared
+- **Continue with Google** — sign in, or create an account, with Google in a popup window. On a new device the Terms of Use and Privacy Policy come first, and the sign-in page explains a blocked popup or an email address that already has a password account
+- **Email links** — the links in the app's emails, to verify an address, reset a password, undo an email change or confirm a new address, open a page in the app that uses the link only once you confirm, and says what to do when a link has expired, has been used or couldn't be checked
+
+### Changed
+- Deleting an account that signs in only with Google confirms it with a Google sign-in instead of a password
+- Imported characters, and this device's characters uploaded when you sign in, are no longer shared publicly until you share them
+- **Privacy Policy** (effective December 28, 2026) — covers the name and profile picture Google provides when you sign in with Google, and the emails sent to verify your address
+
 ## [v1.23.0] - 2026-12-21
 
 ### Added
