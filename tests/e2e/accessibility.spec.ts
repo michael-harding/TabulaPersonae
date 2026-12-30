@@ -230,7 +230,7 @@ test.describe("Campaigns", () => {
       if (popup.tab != null) await openCampaign(page, id, popup.tab)
       await expect(await popup.open(page)).toBeVisible()
       await page.mouse.move(0, 0)
-      if (await page.getByRole("dialog").count() > 0) await expectDialogClean(page)
+      if (await page.getByRole("dialog").count() > 0) await expectDialogClean(page, popup.scanWithin)
       else await expectNoViolations(page)
     })
   }

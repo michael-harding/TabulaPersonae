@@ -1,6 +1,7 @@
 import { createDefaultCharacter } from "@/lib/character-types"
 import {
   CAMPAIGN_MODULE_IDS,
+  CAMPAIGN_SCHEMA_VERSION,
   DEFAULT_CAMPAIGN_TAB_CONFIG,
   createDefaultCampaign,
   createCampaignCharacter,
@@ -60,6 +61,10 @@ describe("createDefaultCampaign", () => {
   it("gives each campaign its own id", () => {
     expect(createDefaultCampaign("owner", "Ann").id).not.toBe(createDefaultCampaign("owner", "Ann").id)
   })
+
+  it("is stamped with this app's version of the data model", () => {
+    expect(createDefaultCampaign("owner", "Ann").schemaVersion).toBe(CAMPAIGN_SCHEMA_VERSION)
+  })
 })
 
 describe("DEFAULT_CAMPAIGN_TAB_CONFIG", () => {
@@ -75,6 +80,10 @@ describe("DEFAULT_CAMPAIGN_TAB_CONFIG", () => {
       label: "Campaign",
       modules: ["campaign-setting", "links", "locations", "npcs", "groups"],
     })
+  })
+
+  it("puts Search above the session notes", () => {
+    expect(DEFAULT_CAMPAIGN_TAB_CONFIG.tabs.find((tab) => tab.id === "session-notes")?.modules).toEqual(["search", "session-notes"])
   })
 })
 
@@ -297,7 +306,14 @@ describe("parseCampaign", () => {
   it("takes each item's id from its key", () => {
     const campaign = parseCampaign("c1", stored({ npcs: { n1: { id: "stale", order: 3, title: "Sildar" } } }))
 
-    expect(campaign?.npcs).toEqual({ n1: { id: "n1", order: 3, title: "Sildar", description: "", url: "", ally: false, antagonist: false } })
+    expect(campaign?.npcs).toEqual({ n1: { id: "n1", order: 3, title: "Sildar", description: "", url: "", ally: false, antagonist: false, tags: [] } })
+  })
+
+  it("reads an entry's tags, keeping only text", () => {
+    const campaign = parseCampaign("c1", stored({ npcs: { n1: { title: "Sildar", tags: ["Merchant", 3, "Caravan Route"] } }, links: { l1: { tags: "Merchant" } } }))
+
+    expect(campaign?.npcs.n1.tags).toEqual(["Merchant", "Caravan Route"])
+    expect(campaign?.links.l1.tags).toEqual([])
   })
 
   it("reads an NPC's ally and antagonist marks, taking anything but true as unmarked", () => {
@@ -309,7 +325,7 @@ describe("parseCampaign", () => {
   it("reads groups as entries", () => {
     const campaign = parseCampaign("c1", stored({ groups: { g1: { order: 1, title: "Zhentarim", url: "https://example.com/z.png" } } }))
 
-    expect(campaign?.groups).toEqual({ g1: { id: "g1", order: 1, title: "Zhentarim", description: "", url: "https://example.com/z.png", ally: false, antagonist: false } })
+    expect(campaign?.groups).toEqual({ g1: { id: "g1", order: 1, title: "Zhentarim", description: "", url: "https://example.com/z.png", ally: false, antagonist: false, tags: [] } })
   })
 
   it("drops an item that is not an object", () => {
@@ -385,6 +401,14 @@ describe("parseCampaign", () => {
 
   it("keeps only string member ids", () => {
     expect(parseCampaign("c1", stored({ memberIds: ["owner", 3] }))?.memberIds).toEqual(["owner"])
+  })
+
+  it.each([
+    ["as stored", "1.2.3", "1.2.3"],
+    ["as 0.0.0 when there is none, as before versions existed", undefined, "0.0.0"],
+    ["as 0.0.0 when it isn't major.minor.patch", "v2", "0.0.0"],
+  ])("reads the data model version %s", (_label, schemaVersion, expected) => {
+    expect(parseCampaign("c1", stored({ schemaVersion }))?.schemaVersion).toBe(expected)
   })
 })
 
@@ -476,13 +500,13 @@ describe("publicCampaignPath", () => {
 
 describe("parseCampaignSession", () => {
   it("reads a session", () => {
-    expect(parseCampaignSession("s1", { title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], groupIds: ["g1"] }))
-      .toEqual({ id: "s1", title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], locationIds: [], groupIds: ["g1"] })
+    expect(parseCampaignSession("s1", { title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], groupIds: ["g1"], tags: ["Caravan Route"] }))
+      .toEqual({ id: "s1", title: "Session 1", date: "2026-12-01", body: "Met Sildar", npcIds: ["n1"], locationIds: [], groupIds: ["g1"], tags: ["Caravan Route"] })
   })
 
   it("leaves every field empty for data that isn't a session", () => {
     expect(parseCampaignSession("s1", null))
-      .toEqual({ id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [], groupIds: [] })
+      .toEqual({ id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [], groupIds: [], tags: [] })
   })
 })
 

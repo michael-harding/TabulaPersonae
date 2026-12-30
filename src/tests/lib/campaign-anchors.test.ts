@@ -1,4 +1,4 @@
-import { anchorHref, entryAnchor, sessionAnchor } from "@/lib/campaign-anchors"
+import { anchorHref, entryAnchor, partyItemAnchor, sessionAnchor } from "@/lib/campaign-anchors"
 import { createDefaultCampaign } from "@/lib/campaign-types"
 
 const campaign = { ...createDefaultCampaign("u1", "Ann"), id: "camp-1" }
@@ -10,6 +10,10 @@ describe("anchors", () => {
 
   it("names a session's notes by its id", () => {
     expect(sessionAnchor("s1")).toBe("session-notes-s1")
+  })
+
+  it("names a party item by its id", () => {
+    expect(partyItemAnchor("i1")).toBe("party-item-i1")
   })
 })
 

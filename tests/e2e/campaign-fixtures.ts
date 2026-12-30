@@ -15,7 +15,7 @@ export const CAMPAIGN_TABS = ["campaign", "players", "session-notes", "inventory
 const TABS = [
   { id: "campaign", label: "Campaign", modules: ["campaign-setting", "links", "locations", "npcs"] },
   { id: "players", label: "Players", modules: ["players", "characters", "initiative"] },
-  { id: "session-notes", label: "Session Notes", modules: ["session-notes"] },
+  { id: "session-notes", label: "Session Notes", modules: ["search", "session-notes"] },
   { id: "inventory", label: "Inventory", modules: ["party-inventory"] },
 ]
 
@@ -28,7 +28,10 @@ export const blankCharacter = {
 /** The token of a campaign seedCampaign stored, made the moment it was stored. */
 export const inviteToken = (campaignId: string) => `token-${campaignId}-00000000000000000000`
 
-/** Stores a campaign owned by the first member, as the app would have. Returns its id. */
+/**
+ * Stores a campaign owned by the first member, as the app would have. Returns its id. Give `schemaVersion: undefined`
+ * for one stored before versions existed.
+ */
 export async function seedCampaign(members: { user: TestUser; name: string }[], fields: Record<string, unknown> = {}): Promise<string> {
   const id = `campaign-${randomUUID().slice(0, 8)}`
   const now = new Timestamp(new Date())
@@ -37,6 +40,7 @@ export async function seedCampaign(members: { user: TestUser; name: string }[], 
     memberIds: members.map((m) => m.user.uid),
     members: Object.fromEntries(members.map((m) => [m.user.uid, { displayName: m.name, joinedAt: now }])),
     invite: { token: inviteToken(id), createdAt: now },
+    schemaVersion: "1.0.0",
     name: "Lost Mine",
     highlightImageUrl: "",
     setting: "",
@@ -55,8 +59,8 @@ export async function seedCampaign(members: { user: TestUser; name: string }[], 
   return id
 }
 
-const entry = (id: string, order: number, title: string, url = "") =>
-  ({ id, order, title, description: `About **${title}**.`, url })
+const entry = (id: string, order: number, title: string, url = "", tags: string[] = []) =>
+  ({ id, order, title, description: `About **${title}**.`, url, tags })
 
 /**
  * Signs in a member of a campaign with something in every module, and one of their characters linked to its
@@ -75,8 +79,8 @@ export async function seedFullCampaign(
     highlightImageUrl: images.highlightImageUrl,
     setting: "The Sword Coast, *near Neverwinter*.",
     links: { wiki: entry("wiki", 0, "Campaign Wiki", "https://example.com/wiki") },
-    locations: { phandalin: entry("phandalin", 0, "Phandalin", images.mapUrl) },
-    npcs: { gundren: entry("gundren", 0, "Gundren"), sildar: entry("sildar", 1, "Sildar") },
+    locations: { phandalin: entry("phandalin", 0, "Phandalin", images.mapUrl, ["Caravan Route"]) },
+    npcs: { gundren: entry("gundren", 0, "Gundren", "", ["Merchant", "Caravan Route"]), sildar: entry("sildar", 1, "Sildar") },
     characters: {
       linked: {
         ...blankCharacter, id: "linked", order: 0, userId: user.uid, characterId: character.id,
@@ -103,6 +107,7 @@ export async function seedFullCampaign(
   })
   await seedDoc(`campaigns/${id}/sessions/s1`, {
     title: "Goblin Arrows", date: "2026-12-01", body: "Met **Sildar** on the road.", npcIds: ["sildar"], locationIds: ["phandalin"],
+    tags: ["Caravan Route"],
     updatedAt: new Timestamp(new Date()),
   })
   // Open, so that its notes and tags are on the page

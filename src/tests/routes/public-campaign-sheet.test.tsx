@@ -5,7 +5,7 @@ import { axe } from "vitest-axe"
 import { useSearchParams } from "@solidjs/router"
 
 import { createCampaignCharacter, createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
-import { getPublicCampaign, subscribeToCampaign, subscribeToSessions } from "@/network/campaign-storage"
+import { getPublicCampaign, saveMigratedCampaign, subscribeToCampaign, subscribeToSessions } from "@/network/campaign-storage"
 import PublicCampaignSheet from "@/routes/PublicCampaignSheet"
 
 import { cleanup, cleanupPortals, fireEvent, render, screen, waitFor } from "../test-utils"
@@ -23,7 +23,7 @@ function sharedCampaign(overrides: Partial<Campaign> = {}): Campaign {
     isPublic: true,
     name: "Lost Mine",
     characters: { [card.id]: card },
-    npcs: { n1: { id: "n1", order: 0, title: "Sildar", description: "", url: "", ally: false, antagonist: false } },
+    npcs: { n1: { id: "n1", order: 0, title: "Sildar", description: "", url: "", ally: false, antagonist: false, tags: [] } },
     ...overrides,
   }
 }
@@ -71,6 +71,19 @@ describe("PublicCampaignSheet", () => {
     expect(screen.getByText("Read-only")).toBeInTheDocument()
   })
 
+  it("shows a copy from before Search existed with it, never saving that", async () => {
+    await renderPage(sharedCampaign({ schemaVersion: "0.0.0", tabConfig: { tabs: [{ id: "notes", label: "Notes", modules: ["session-notes"] }] } }))
+
+    expect(screen.getByTestId("search-module")).toBeInTheDocument()
+    expect(saveMigratedCampaign).not.toHaveBeenCalled()
+  })
+
+  it("says when the copy was saved by a newer app", async () => {
+    await renderPage(sharedCampaign({ schemaVersion: "99.0.0" }))
+
+    expect(screen.getByTestId("campaign-newer-app-banner")).toBeInTheDocument()
+  })
+
   it("shows the campaign's tabs, read-only", async () => {
     await renderPage(sharedCampaign())
 
@@ -100,7 +113,7 @@ describe("PublicCampaignSheet", () => {
 
   it("shows the session notes", async () => {
     vi.mocked(subscribeToSessions).mockImplementation((_id, callback) => {
-      callback([{ id: "s1", title: "Goblin Ambush", date: "2026-01-02", body: "", npcIds: [], locationIds: [], groupIds: [] }])
+      callback([{ id: "s1", title: "Goblin Ambush", date: "2026-01-02", body: "", npcIds: [], locationIds: [], groupIds: [], tags: [] }])
       return () => {}
     })
     await renderPage(sharedCampaign(), "session-notes")

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 
 import { SessionNotesModule, today } from "@/components/campaign/session-notes-module"
 import { PublicCampaignProvider } from "@/lib/campaign-context"
-import { SESSION_TITLE_MAX_LENGTH, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
+import { SESSION_TITLE_MAX_LENGTH, TAG_MAX_COUNT, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
 import { createSession, deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
 import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
@@ -29,9 +29,9 @@ vi.mock("@solidjs/router", async () => {
 beforeAll(() => preloadMarkdownEditor())
 
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
-  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
+  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], tags: [], ...overrides })
 
-const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "", ally: false, antagonist: false })
+const npc = (id: string, title: string): CampaignEntry => ({ id, order: 0, title, description: `About ${title}.`, url: "", ally: false, antagonist: false, tags: [] })
 
 const campaign = testCampaign({
   npcs: { gundren: npc("gundren", "Gundren"), sildar: npc("sildar", "Sildar"), halia: { ...npc("halia", "Halia"), url: "https://example.com/halia.png" } },
@@ -78,7 +78,7 @@ describe("SessionNotesModule", () => {
 
     const [[campaignId, { id, ...fields }]] = vi.mocked(createSession).mock.calls
     expect(campaignId).toBe("camp-1")
-    expect(fields).toEqual({ title: "Session 2", date: today(), body: "", npcIds: [], locationIds: [], groupIds: [] })
+    expect(fields).toEqual({ title: "Session 2", date: today(), body: "", npcIds: [], locationIds: [], groupIds: [], tags: [] })
     expect(saveSession).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem("dnd-collapsible-sessions-camp-1") ?? "[]")).toEqual([id])
   })
@@ -331,53 +331,6 @@ describe("SessionNotesModule", () => {
     expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
   })
 
-  it.each([
-    ["title", "Goblin"],
-    ["notes", "wagon"],
-    ["tagged NPC", "gundren"],
-    ["tagged group", "zhentarim"],
-  ])("searches the %s", (_, query) => {
-    renderNotes([
-      session("1", { title: "Goblin Arrows" }),
-      session("2", { body: "Found the wagon" }),
-      session("3", { npcIds: ["gundren"], groupIds: ["zhentarim"] }),
-      session("4"),
-    ])
-
-    fireEvent.input(screen.getByTestId("session-search"), { target: { value: query } })
-
-    expect(screen.getAllByTestId(/^session-toggle-/)).toHaveLength(1)
-  })
-
-  it("keeps the session being edited listed once its saved notes no longer match the search", () => {
-    const { receive } = renderNotes([session("1", { body: "Goblin ambush" }), session("2")])
-    fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
-    open("1")
-    switchMode("1")
-    const body = screen.getByTestId("session-body-input-1")
-    fireEvent.focusIn(body)
-    setMarkdown(body, "Ambush")
-
-    receive([session("1", { body: "Ambush" }), session("2")])
-
-    expect(screen.getByTestId("session-body-input-1")).toBe(body)
-    expect(screen.queryByTestId("session-toggle-2")).not.toBeInTheDocument()
-  })
-
-  it("takes a session that no longer matches out of the search once editing it is done", () => {
-    const { receive } = renderNotes([session("1", { body: "Goblin ambush" })])
-    fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
-    open("1")
-    switchMode("1")
-    const body = screen.getByTestId("session-body-input-1")
-    fireEvent.focusIn(body)
-    receive([session("1", { body: "Ambush" })])
-
-    fireEvent.focusOut(body)
-
-    expect(screen.queryByTestId("session-toggle-1")).not.toBeInTheDocument()
-  })
-
   it("gives each session an anchor for links to it", () => {
     renderNotes([session("1")])
 
@@ -414,16 +367,6 @@ describe("SessionNotesModule", () => {
       setHash("#session-notes-2")
 
       expect(screen.getByTestId("session-body-input-2")).toBeVisible()
-    })
-
-    it("clears a search that hides the session", () => {
-      renderNotes([session("1", { body: "Goblin ambush" }), session("2", { body: "Cragmaw" })])
-      fireEvent.input(screen.getByTestId("session-search"), { target: { value: "goblin" } })
-
-      setHash("#session-notes-2")
-
-      expect(screen.getByTestId("session-search")).toHaveValue("")
-      expect(screen.getByTestId("session-notes-view-2")).toBeVisible()
     })
 
     it("leaves the sessions alone for a link to anything else", () => {
@@ -575,6 +518,87 @@ describe("SessionNotesModule", () => {
     expect(updateCampaign).not.toHaveBeenCalled()
   })
 
+  describe("tags", () => {
+    const tagged = testCampaign({ npcs: { gundren: { ...npc("gundren", "Gundren"), tags: ["Merchant"] } } })
+    const renderTagged = (sessions: CampaignSession[], options: { readOnly?: boolean } = {}) => {
+      vi.mocked(subscribeToSessions).mockImplementation((_id, callback) => {
+        callback(sessions)
+        return () => {}
+      })
+      return renderCampaignModule(() => <SessionNotesModule />, tagged, options)
+    }
+    const typeTag = (text: string) => {
+      fireEvent.click(screen.getByTestId("session-1-tag-editor-add"))
+      fireEvent.input(screen.getByTestId("session-1-tag-editor-input"), { target: { value: text } })
+    }
+
+    it("tags a session with one the campaign already uses, offered as it is typed", () => {
+      renderTagged([session("1")])
+      open("1")
+
+      typeTag("mer")
+      fireEvent.click(screen.getByRole("option", { name: "Merchant" }))
+
+      expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { tags: ["Merchant"] })
+    })
+
+    it("tags a session with a new tag", () => {
+      renderTagged([session("1")])
+      open("1")
+
+      typeTag("Caravan Route")
+      fireEvent.keyDown(screen.getByTestId("session-1-tag-editor-input"), { key: "Enter" })
+      expect(saveSession).toHaveBeenLastCalledWith("camp-1", "1", { tags: ["Caravan Route"] })
+    })
+
+    it("uses an existing tag's spelling for the same text typed in another case", () => {
+      renderTagged([session("1")])
+      open("1")
+
+      typeTag("merchant")
+      fireEvent.keyDown(screen.getByTestId("session-1-tag-editor-input"), { key: "Enter" })
+
+      expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { tags: ["Merchant"] })
+    })
+
+    it("removes a tag at once", () => {
+      renderTagged([session("1", { tags: ["Inn", "Merchant"] })])
+      open("1")
+
+      fireEvent.click(screen.getByTestId("session-1-tag-editor-remove-Inn"))
+
+      expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { tags: ["Merchant"] })
+    })
+
+    it("can't add more tags than the server accepts", () => {
+      renderTagged([session("1", { tags: Array.from({ length: TAG_MAX_COUNT }, (_, i) => `Tag ${i}`) })])
+      open("1")
+
+      expect(screen.queryByTestId("session-1-tag-editor-add")).not.toBeInTheDocument()
+    })
+
+    it("shows everything else with a tag when one is clicked, read-only", async () => {
+      renderTagged([session("1", { tags: ["Merchant"] })], { readOnly: true })
+      open("1")
+
+      fireEvent.click(screen.getByTestId("session-1-tag-merchant"))
+
+      const dialog = await screen.findByTestId("tag-search-dialog")
+      expect(dialog).toHaveTextContent("Tagged “Merchant”")
+      expect(screen.getByTestId("tag-search-npcs-gundren")).toHaveTextContent("Gundren")
+      expect(screen.getByTestId("tag-search-session-1")).toHaveTextContent("Session 1")
+    })
+
+    it("shows a tagged NPC's tags on its card, which show what else has them", async () => {
+      renderTagged([session("1", { npcIds: ["gundren"] })])
+      open("1")
+
+      fireEvent.click(screen.getByTestId("session-npcs-1-gundren-tag-merchant"))
+
+      expect(await screen.findByTestId("tag-search-npcs-gundren")).toBeInTheDocument()
+    })
+  })
+
   it("deletes a session on a second click", () => {
     renderNotes([session("1")])
     open("1")
@@ -604,7 +628,7 @@ describe("SessionNotesModule", () => {
 
   it("has no accessibility violations", async () => {
     const { container } = renderNotes([
-      session("1", { npcIds: ["gundren"], groupIds: ["zhentarim"] }),
+      session("1", { npcIds: ["gundren"], groupIds: ["zhentarim"], tags: ["Caravan Route"] }),
       session("2", { body: "Met **Sildar**" }),
     ])
     open("1")

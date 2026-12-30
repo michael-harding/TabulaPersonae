@@ -143,6 +143,30 @@ describe("CampaignSheet", () => {
     expect(screen.getByTestId("campaign-offline-banner")).toHaveTextContent("can't be edited")
   })
 
+  it("says nothing about versions for a campaign this app can read", () => {
+    renderSheet()
+
+    expect(screen.queryByTestId("campaign-newer-app-banner")).not.toBeInTheDocument()
+  })
+
+  it("locks a campaign saved by a newer app, asking for a refresh", () => {
+    const reload = vi.fn()
+    const location = vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, reload })
+    renderSheet(campaignWith({ schemaVersion: "99.0.0" }))
+
+    expect(screen.getByTestId("campaign-newer-app-banner")).toHaveTextContent("saved by a newer version")
+    expect(screen.queryByTestId("npcs-add")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId("campaign-refresh-button"))
+    expect(reload).toHaveBeenCalledOnce()
+    location.mockRestore()
+  })
+
+  it("shows Search above the session notes of a campaign from before it existed", () => {
+    renderSheet(campaignWith({ schemaVersion: "0.0.0", tabConfig: { tabs: [{ id: "notes", label: "Notes", modules: ["session-notes"] }] } }))
+
+    expect(screen.getByTestId("search-module")).toBeInTheDocument()
+  })
+
   // On <body>, not the sheet's root: popups portaled to <body> (popovers, tooltips) need it too
   it("gives the page the campaign's colors, and takes them away when it closes", () => {
     renderSheet(campaignWith({ sheetColor: "#d2aa32", sheetBackground: "#180f08" }))

@@ -1,20 +1,20 @@
 import { axe } from "vitest-axe"
 
 import { EntryCardsModule } from "@/components/campaign/entry-cards-module"
-import type { CampaignEntry, CampaignEntryKind, CampaignSession } from "@/lib/campaign-types"
+import { TAG_MAX_COUNT, TAG_MAX_LENGTH, type CampaignEntry, type CampaignEntryKind, type CampaignSession } from "@/lib/campaign-types"
 import { subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
 import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
-import { screen, fireEvent, within, cleanupPortals, confirmClick, setMarkdown } from "../../test-utils"
+import { screen, fireEvent, within, waitFor, cleanupPortals, confirmClick, setMarkdown } from "../../test-utils"
 import { renderCampaignModule, testCampaign } from "./render-campaign-module"
 
 beforeAll(() => preloadMarkdownEditor())
 
 const entry = (id: string, order: number, overrides: Partial<CampaignEntry> = {}): CampaignEntry =>
-  ({ id, order, title: `NPC ${id}`, description: "", url: "", ally: false, antagonist: false, ...overrides })
+  ({ id, order, title: `NPC ${id}`, description: "", url: "", ally: false, antagonist: false, tags: [], ...overrides })
 
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
-  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
+  ({ id, title: `Session ${id}`, date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], tags: [], ...overrides })
 
 const renderKind = (
   kind: CampaignEntryKind,
@@ -315,6 +315,105 @@ describe("EntryCardsModule", () => {
     expect(subscribeToSessions).not.toHaveBeenCalled()
   })
 
+  describe("tags", () => {
+    it("shows an entry's tags, which show everything with the tag when clicked", async () => {
+      renderNpcs([entry("a", 0, { title: "Toblen", tags: ["Merchant"] })], {
+        sessions: [session("1", { title: "At the inn", tags: ["merchant"] })],
+        overrides: { locations: { inn: { ...entry("inn", 0, { title: "Stonehill Inn" }), tags: ["Merchant"] } } },
+      })
+
+      fireEvent.click(screen.getByTestId("npcs-a-tag-merchant"))
+
+      const dialog = await screen.findByTestId("tag-search-dialog")
+      expect(dialog).toHaveTextContent("Tagged “Merchant”")
+      expect(within(dialog).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+        ["Toblen", "/campaign/camp-1?tab=campaign#npcs-a"],
+        ["Stonehill Inn", "/campaign/camp-1?tab=campaign#locations-inn"],
+        ["At the inn", "/campaign/camp-1?tab=session-notes#session-notes-1"],
+      ])
+    })
+
+    // Regression: each snapshot brought new results, and their links were made anew, losing the focus the modal
+    // gave the first as it opened
+    it("keeps the tag's list where it is as the session notes change", async () => {
+      const listeners: ((sessions: CampaignSession[]) => void)[] = []
+      renderNpcs([entry("a", 0, { title: "Toblen", tags: ["Merchant"] })])
+      vi.mocked(subscribeToSessions).mockImplementation((_id, callback) => {
+        listeners.push(callback)
+        callback([session("1", { title: "At the inn", tags: ["Merchant"] })])
+        return () => {}
+      })
+      fireEvent.click(screen.getByTestId("npcs-a-tag-merchant"))
+      const link = within(await screen.findByTestId("tag-search-dialog")).getByRole("link", { name: "Toblen" })
+
+      listeners.forEach((send) => send([session("1", { title: "At the Stonehill Inn", tags: ["Merchant"] })]))
+
+      expect(within(screen.getByTestId("tag-search-dialog")).getByRole("link", { name: "Toblen" })).toBe(link)
+      expect(screen.getByTestId("tag-search-session-1")).toHaveTextContent("At the Stonehill Inn")
+    })
+
+    it("closes the tag's list on following one of its links", async () => {
+      renderNpcs([entry("a", 0, { title: "Toblen", tags: ["Merchant"] })])
+      fireEvent.click(screen.getByTestId("npcs-a-tag-merchant"))
+
+      fireEvent.click(within(await screen.findByTestId("tag-search-dialog")).getByRole("link", { name: "Toblen" }))
+
+      await waitFor(() => expect(screen.queryByText("Tagged “Merchant”")).not.toBeInTheDocument())
+    })
+
+    it("shows the tags read-only too, where they still show what else has them", async () => {
+      renderNpcs([entry("a", 0, { tags: ["Merchant"] })], { readOnly: true })
+
+      fireEvent.click(screen.getByTestId("npcs-a-tag-merchant"))
+
+      expect(await screen.findByTestId("tag-search-dialog")).toBeInTheDocument()
+    })
+
+    it("tags an entry in its form, offering the tags the campaign already uses", () => {
+      renderNpcs([entry("a", 0), entry("b", 1, { tags: ["Merchant"] })], { sessions: [session("1", { tags: ["Caravan Route"] })] })
+
+      fireEvent.click(screen.getByTestId("npcs-edit-a"))
+      fireEvent.focus(screen.getByTestId("entry-tags-input"))
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Caravan Route", "Merchant"])
+      fireEvent.click(screen.getByRole("option", { name: "Merchant" }))
+      fireEvent.input(screen.getByTestId("entry-tags-input"), { target: { value: "Guide" } })
+      fireEvent.keyDown(screen.getByTestId("entry-tags-input"), { key: "Enter" })
+      fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+      expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0), tags: ["Merchant", "Guide"] } }], { isPublic: false })
+    })
+
+    it("removes a tag in the form", () => {
+      renderNpcs([entry("a", 0, { tags: ["Merchant", "Guide"] })])
+
+      fireEvent.click(screen.getByTestId("npcs-edit-a"))
+      fireEvent.click(screen.getByTestId("entry-tags-remove-Merchant"))
+      fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+      expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0), tags: ["Guide"] } }], { isPublic: false })
+    })
+
+    it("limits a tag's length and how many an entry has", () => {
+      renderNpcs([entry("a", 0), entry("b", 1, { tags: Array.from({ length: TAG_MAX_COUNT }, (_, i) => `Tag ${i}`) })])
+
+      fireEvent.click(screen.getByTestId("npcs-edit-a"))
+      expect(screen.getByTestId("entry-tags-input")).toHaveAttribute("maxLength", String(TAG_MAX_LENGTH))
+      fireEvent.click(screen.getByTestId("entry-form-cancel"))
+      fireEvent.click(screen.getByTestId("npcs-edit-b"))
+
+      expect(screen.queryByTestId("entry-tags-input")).not.toBeInTheDocument()
+    })
+
+    it("reads the session notes for their tags only once a link's form opens", () => {
+      renderKind("links", [entry("a", 0)])
+      expect(subscribeToSessions).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByTestId("links-add"))
+
+      expect(subscribeToSessions).toHaveBeenCalledWith("camp-1", expect.any(Function))
+    })
+  })
+
   it("says when there are none", () => {
     renderNpcs([])
 
@@ -323,7 +422,7 @@ describe("EntryCardsModule", () => {
 
   it("has no accessibility violations", async () => {
     const { container } = renderNpcs(
-      [entry("a", 0, { description: "Text", url: "https://example.com/a.png", ally: true, antagonist: true })],
+      [entry("a", 0, { description: "Text", url: "https://example.com/a.png", ally: true, antagonist: true, tags: ["Merchant", "Caravan Route"] })],
       { sessions: [session("1", { npcIds: ["a"] }), session("2", { npcIds: ["a"] })] },
     )
 
@@ -332,8 +431,9 @@ describe("EntryCardsModule", () => {
   })
 
   it("has no accessibility violations in the edit form", async () => {
-    renderNpcs([entry("a", 0, { url: "https://example.com/a.png" })])
+    renderNpcs([entry("a", 0, { url: "https://example.com/a.png", tags: ["Merchant"] }), entry("b", 1, { tags: ["Guide"] })])
     fireEvent.click(screen.getByTestId("npcs-edit-a"))
+    fireEvent.focus(screen.getByTestId("entry-tags-input"))
 
     const results = await axe(screen.getByTestId("entry-edit-dialog"))
     expect(results.violations).toHaveLength(0)

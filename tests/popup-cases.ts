@@ -326,6 +326,11 @@ export interface CampaignPopupCase {
   coveredBy?: string
   /** Opened from an image, so the campaign needs its images, which only the visual suite seeds otherwise. */
   images?: boolean
+  /**
+   * What the audits check, when not the whole modal: a list that opens over the page or the modal covers what is
+   * under it, which is checked with the list closed.
+   */
+  scanWithin?: string
 }
 
 /**
@@ -356,6 +361,22 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     name: "campaign-entry-add", tab: "campaign", open: async (page) => {
       await click(page, "npcs-add")
       return dialog(page)
+    },
+  },
+  {
+    // The campaign's tags, offered inside the entry form as one is typed
+    name: "campaign-entry-tag-suggestions", tab: "campaign", scanWithin: "[role=listbox]", open: async (page) => {
+      await click(page, "npcs-edit-sildar")
+      await click(page, "entry-tags-input")
+      await expect(page.getByRole("listbox")).toBeVisible()
+      return dialog(page)
+    },
+  },
+  {
+    // Every tag's list is the same, opened from a card's or a read-only session's tag
+    name: "campaign-tag-search", tab: "campaign", open: async (page) => {
+      await click(page, "npcs-gundren-tag-merchant")
+      return byTest(page, "tag-search-dialog")
     },
   },
   {
@@ -390,7 +411,7 @@ export const CAMPAIGN_POPUPS: CampaignPopupCase[] = [
     },
   },
   {
-    name: "campaign-initiative-names", tab: "players", coveredBy: "combobox-list", open: async (page) => {
+    name: "campaign-initiative-names", tab: "players", coveredBy: "combobox-list", scanWithin: "[role=listbox]", open: async (page) => {
       await click(page, "initiative-new-name")
       return page.getByRole("listbox")
     },

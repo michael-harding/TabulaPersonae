@@ -23,6 +23,12 @@ describe("CampaignSettingModule", () => {
     expect(screen.getByTestId("campaign-setting-module").querySelector("strong")).toHaveTextContent("Sword Coast")
   })
 
+  it("gives the module an anchor for links to it", () => {
+    renderModule()
+
+    expect(screen.getByTestId("campaign-setting-module")).toHaveAttribute("id", "campaign-setting")
+  })
+
   it("says when there is no setting yet", () => {
     renderModule()
 

@@ -2,7 +2,7 @@ import type { CampaignSession } from "@/lib/campaign-types"
 import { isSessionTagKind, sessionsTagging } from "@/lib/session-tags"
 
 const session = (id: string, overrides: Partial<CampaignSession> = {}): CampaignSession =>
-  ({ id, title: "", date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], ...overrides })
+  ({ id, title: "", date: "2026-12-01", body: "", npcIds: [], locationIds: [], groupIds: [], tags: [], ...overrides })
 
 describe("isSessionTagKind", () => {
   it("is true for the kinds a session is tagged with, and not for links", () => {

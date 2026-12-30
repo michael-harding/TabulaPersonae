@@ -145,6 +145,9 @@ test.describe("Campaign storage rules", () => {
     expect(await updateDocAs(stranger.idToken, path, [{ path: ["npcs", "n2"], value: { title: "Glasstaff" } }])).toBe(403)
     expect(await updateDocAs(player.idToken, path, [{ path: ["ownerId"], value: player.uid }])).toBe(403)
     expect(await updateDocAs(player.idToken, path, [{ path: ["name"], value: "x".repeat(101) }])).toBe(403)
+    // Bringing it up to a newer data model, as a member's app does on opening an older campaign
+    expect(await updateDocAs(player.idToken, path, [{ path: ["schemaVersion"], value: "1.0.0" }])).toBe(200)
+    expect(await updateDocAs(player.idToken, path, [{ path: ["schemaVersion"], value: 1 }])).toBe(403)
     expect(await updateDocAs(player.idToken, path, [{ path: ["members", owner.uid, "displayName"], value: "Renamed" }])).toBe(403)
     // Adding someone else: inviting means sharing the invite link, never writing them in
     expect(await updateDocAs(player.idToken, path, join(stranger))).toBe(403)
@@ -378,6 +381,9 @@ test.describe("Campaign storage rules", () => {
     expect(await writeDocAs(player.idToken, session, { title: "x".repeat(201) })).toBe(403)
     expect(await writeDocAs(player.idToken, session, { groupIds: "g1" })).toBe(403)
     expect(await writeDocAs(player.idToken, session, { groupIds: Array.from({ length: 201 }, (_, i) => `g${i}`) })).toBe(403)
+    expect(await writeDocAs(player.idToken, session, { tags: Array.from({ length: 20 }, (_, i) => `Tag ${i}`) })).toBe(200)
+    expect(await writeDocAs(player.idToken, session, { tags: Array.from({ length: 21 }, (_, i) => `Tag ${i}`) })).toBe(403)
+    expect(await writeDocAs(player.idToken, session, { tags: "Merchant" })).toBe(403)
     expect(await deleteDocAs(stranger.idToken, session)).toBe(403)
     expect(await deleteDocAs(player.idToken, session)).toBe(200)
   })
@@ -492,7 +498,10 @@ test.describe("Shared campaign rules", () => {
     const stranger = await member(testInfo, "stranger")
     const shared = await seedCampaign([owner, player], { isPublic: true })
     const unshared = await seedCampaign([owner, player])
-    const copy: FieldChange[] = [{ path: ["name"], value: "Lost Mine" }, { path: ["characters"], value: {} }, { path: ["updatedAt"], serverTime: true }]
+    const copy: FieldChange[] = [
+      { path: ["schemaVersion"], value: "1.0.0" }, { path: ["name"], value: "Lost Mine" }, { path: ["characters"], value: {} },
+      { path: ["updatedAt"], serverTime: true },
+    ]
 
     expect(await createDocAs(stranger.idToken, `publicCampaigns/${shared}`, copy)).toBe(403)
     expect(await createDocAs(player.idToken, `publicCampaigns/${unshared}`, copy)).toBe(403)

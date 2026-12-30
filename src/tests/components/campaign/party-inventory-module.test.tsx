@@ -33,6 +33,14 @@ describe("PartyInventoryModule", () => {
     expect(screen.queryByTestId("equipment-toggle-equipped-a")).not.toBeInTheDocument()
   })
 
+  // The id is what's under test: search results link to it
+  it("gives each item an anchor for links to it, magic or not", () => {
+    renderInventory([item("a", 0), item("m", 1, { magic: true })])
+
+    expect(document.getElementById("party-item-a")).toContainElement(screen.getByTestId("equipment-item-name-a"))
+    expect(document.getElementById("party-item-m")).toHaveTextContent("Item m")
+  })
+
   it("shows the Magic Items heading only once the party has a magic item", () => {
     const { receiveItems } = renderInventory([item("a", 0)])
     expect(screen.queryByTestId("magic-items-section")).not.toBeInTheDocument()

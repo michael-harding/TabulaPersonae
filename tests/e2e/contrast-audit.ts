@@ -462,7 +462,7 @@ export const SCENES: Scene[] = [
   },
   ...CAMPAIGN_POPUPS.map((popup): Scene => ({
     name: popup.name,
-    within: popup.name === "campaign-initiative-names" ? "[role=listbox]" : DIALOG,
+    within: popup.scanWithin ?? DIALOG,
     open: async (page, testInfo) => {
       const id = await seedForPopup(page, testInfo, popup)
       if (popup.tab != null) await openCampaign(page, id, popup.tab)

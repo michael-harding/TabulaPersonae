@@ -2,6 +2,7 @@ vi.mock("@/network/campaign-storage", () => ({
   subscribeToCampaign: vi.fn(() => () => {}),
   updateCampaign: vi.fn(() => Promise.resolve(true)),
   syncPublicCopy: vi.fn(() => Promise.resolve(true)),
+  saveMigratedCampaign: vi.fn(() => Promise.resolve(true)),
   renameMember: vi.fn(() => Promise.resolve(true)),
   setMemberPronouns: vi.fn(() => Promise.resolve(true)),
 }))
@@ -12,8 +13,8 @@ vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value?.() ?
 import { createEffect, createSignal, Show } from "solid-js"
 
 import { CampaignProvider, PublicCampaignProvider, useCampaign, useLoadedCampaign, type CampaignContextValue } from "@/lib/campaign-context"
-import { createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
-import { subscribeToCampaign, syncPublicCopy, updateCampaign, type CampaignSnapshot } from "@/network/campaign-storage"
+import { CAMPAIGN_SCHEMA_VERSION, createDefaultCampaign, type Campaign } from "@/lib/campaign-types"
+import { saveMigratedCampaign, subscribeToCampaign, syncPublicCopy, updateCampaign, type CampaignSnapshot } from "@/network/campaign-storage"
 
 import { render } from "../test-utils"
 
@@ -61,6 +62,27 @@ describe("CampaignProvider", () => {
     expect(ctx().canEdit()).toBe(true)
   })
 
+  it("shows a campaign from before versions brought up to date, and saves it so", () => {
+    const { ctx, send } = renderProvider()
+    const tabs = { tabs: [{ id: "notes", label: "Notes", modules: ["session-notes" as const] }] }
+
+    send({ status: "loaded", campaign: campaignWith({ schemaVersion: "0.0.0", tabConfig: tabs }), fromCache: false })
+
+    expect(ctx().campaign()?.tabConfig.tabs[0].modules).toEqual(["search", "session-notes"])
+    expect(ctx().campaign()?.schemaVersion).toBe(CAMPAIGN_SCHEMA_VERSION)
+    expect(saveMigratedCampaign).toHaveBeenCalledWith("camp-1")
+  })
+
+  it("locks a campaign saved by a newer app, and says so", () => {
+    const { ctx, send } = renderProvider()
+
+    send({ status: "loaded", campaign: campaignWith({ schemaVersion: "99.0.0" }), fromCache: false })
+
+    expect(ctx().fromNewerApp()).toBe(true)
+    expect(ctx().canEdit()).toBe(false)
+    expect(saveMigratedCampaign).not.toHaveBeenCalled()
+  })
+
   it("rewrites the public copy once a member has opened the campaign", () => {
     const { send } = renderProvider()
     expect(syncPublicCopy).not.toHaveBeenCalled()
@@ -72,7 +94,7 @@ describe("CampaignProvider", () => {
 
   it("keeps what a snapshot didn't change as the same objects, and shows what it did", () => {
     const { ctx, send } = renderProvider()
-    const npc = { id: "n1", order: 0, title: "Gundren", description: "", url: "", ally: false, antagonist: false }
+    const npc = { id: "n1", order: 0, title: "Gundren", description: "", url: "", ally: false, antagonist: false, tags: [] }
     send({ status: "loaded", campaign: campaignWith({ npcs: { n1: npc } }), fromCache: false })
     const tab = ctx().campaign()!.tabConfig.tabs[0]
     const card = ctx().campaign()!.npcs.n1

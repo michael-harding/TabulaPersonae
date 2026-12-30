@@ -43,7 +43,7 @@ import {
   type WriteBatch,
 } from "firebase/firestore"
 
-import { createCampaignCharacter, createDefaultCampaign } from "@/lib/campaign-types"
+import { CAMPAIGN_SCHEMA_VERSION, createCampaignCharacter, createDefaultCampaign } from "@/lib/campaign-types"
 import {
   createCampaign,
   createSession,
@@ -55,6 +55,7 @@ import {
   renewInvite,
   removeMember,
   renameMember,
+  saveMigratedCampaign,
   setMemberPronouns,
   saveSession,
   subscribeToCampaign,
@@ -290,7 +291,7 @@ describe("setCampaignPublic", () => {
     expect(copyRef).toEqual({ path: "publicCampaigns/c1" })
     expect(Object.keys(copy).sort()).toEqual([
       "characters", "groups", "highlightImageUrl", "initiative", "inventory", "links", "locations", "name", "npcs",
-      "setting", "sheetBackground", "sheetColor", "tabConfig", "updatedAt",
+      "schemaVersion", "setting", "sheetBackground", "sheetColor", "tabConfig", "updatedAt",
     ])
     expect((copy.characters as Record<string, object>)[card.id]).not.toHaveProperty("userId")
     expect(batch.commit).toHaveBeenCalledTimes(1)
@@ -337,6 +338,10 @@ describe("syncPublicCopy", () => {
   it.each([
     ["isn't shared", { ...createDefaultCampaign("owner", "Owner"), invite: { token: "t".repeat(32), createdAt: { toMillis: () => 0 } } }],
     ["has been deleted", null],
+    [
+      "was saved by a newer app, whose fields the copy would lose",
+      { ...createDefaultCampaign("owner", "Owner"), isPublic: true, schemaVersion: "99.0.0", invite: { token: "t".repeat(32), createdAt: { toMillis: () => 0 } } },
+    ],
   ])("writes nothing when the campaign %s", async (_label, data) => {
     transaction.get.mockResolvedValue(docSnap("c1", data))
 
@@ -355,6 +360,86 @@ describe("syncPublicCopy", () => {
     vi.mocked(runTransaction).mockRejectedValue({ code: "unavailable" })
 
     await expect(syncPublicCopy("c1")).resolves.toBe(false)
+    expect(console.error).toHaveBeenCalled()
+  })
+})
+
+describe("saveMigratedCampaign", () => {
+  const transaction = { get: vi.fn(), update: vi.fn() }
+  const OLD_TABS = { tabs: [{ id: "notes", label: "Notes", modules: ["session-notes"] }] }
+  const storedCampaign = (overrides: Record<string, unknown> = {}) => ({
+    ...createDefaultCampaign("owner", "Owner"),
+    invite: { token: "t".repeat(32), createdAt: { toMillis: () => 0 } },
+    schemaVersion: undefined,
+    tabConfig: OLD_TABS,
+    ...overrides,
+  })
+  const fieldsOf = (call: unknown[]) => {
+    const [ref, ...pairs] = call
+    const fields: Record<string, unknown> = {}
+    for (let i = 0; i < pairs.length; i += 2) fields[segmentsOf(pairs[i]).join(".")] = pairs[i + 1]
+    return { ref, fields }
+  }
+
+  beforeEach(() => {
+    transaction.get.mockReset()
+    transaction.update.mockReset()
+    vi.mocked(runTransaction).mockImplementation((_db, update) => update(transaction as never))
+  })
+
+  it("saves the migrated fields of a campaign from before versions, with the version", async () => {
+    transaction.get.mockResolvedValue(docSnap("c1", storedCampaign()))
+
+    await expect(saveMigratedCampaign("c1")).resolves.toBe(true)
+
+    expect(transaction.update).toHaveBeenCalledTimes(1)
+    const { ref, fields } = fieldsOf(transaction.update.mock.calls[0])
+    expect(ref).toEqual({ path: "campaigns/c1" })
+    expect(fields).toEqual({
+      updatedAt: "__now__",
+      schemaVersion: CAMPAIGN_SCHEMA_VERSION,
+      tabConfig: { tabs: [{ id: "notes", label: "Notes", modules: ["search", "session-notes"] }] },
+    })
+  })
+
+  it("saves them to the public copy too while the campaign is shared", async () => {
+    transaction.get.mockResolvedValue(docSnap("c1", storedCampaign({ isPublic: true })))
+
+    await saveMigratedCampaign("c1")
+
+    const { ref, fields } = fieldsOf(transaction.update.mock.calls[1])
+    expect(ref).toEqual({ path: "publicCampaigns/c1" })
+    expect(Object.keys(fields).sort()).toEqual(["schemaVersion", "tabConfig", "updatedAt"])
+  })
+
+  it.each([
+    ["is already up to date, as after another member saved it", { schemaVersion: CAMPAIGN_SCHEMA_VERSION }],
+    ["was saved by a newer app", { schemaVersion: "99.0.0" }],
+  ])("writes nothing when the server's campaign %s", async (_label, overrides) => {
+    transaction.get.mockResolvedValue(docSnap("c1", storedCampaign(overrides)))
+
+    await expect(saveMigratedCampaign("c1")).resolves.toBe(true)
+    expect(transaction.update).not.toHaveBeenCalled()
+  })
+
+  it("writes nothing for a deleted campaign", async () => {
+    transaction.get.mockResolvedValue(docSnap("c1", null))
+
+    await expect(saveMigratedCampaign("c1")).resolves.toBe(true)
+    expect(transaction.update).not.toHaveBeenCalled()
+  })
+
+  it("reports a refusal without logging it", async () => {
+    vi.mocked(runTransaction).mockRejectedValue({ code: "permission-denied" })
+
+    await expect(saveMigratedCampaign("c1")).resolves.toBe(false)
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it("logs any other failure", async () => {
+    vi.mocked(runTransaction).mockRejectedValue({ code: "unavailable" })
+
+    await expect(saveMigratedCampaign("c1")).resolves.toBe(false)
     expect(console.error).toHaveBeenCalled()
   })
 })
@@ -873,19 +958,19 @@ describe("sessions", () => {
   })
 
   it("adds a session, its time stamped on the server", async () => {
-    const session = { id: "s1", title: "Session 1", date: "2026-11-01", body: "", npcIds: [], locationIds: [], groupIds: [] }
+    const session = { id: "s1", title: "Session 1", date: "2026-11-01", body: "", npcIds: [], locationIds: [], groupIds: [], tags: [] }
 
     await expect(createSession("c1", session)).resolves.toBe(true)
 
     const [ref, data] = mockSetDoc.mock.calls[0]
     expect(ref).toEqual({ path: "campaigns/c1/sessions/s1" })
-    expect(data).toEqual({ title: "Session 1", date: "2026-11-01", body: "", npcIds: [], locationIds: [], groupIds: [], createdAt: "__now__", updatedAt: "__now__" })
+    expect(data).toEqual({ title: "Session 1", date: "2026-11-01", body: "", npcIds: [], locationIds: [], groupIds: [], tags: [], createdAt: "__now__", updatedAt: "__now__" })
   })
 
   it("reports a failure to add a session", async () => {
     mockSetDoc.mockRejectedValue(new Error("denied"))
 
-    await expect(createSession("c1", { id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [], groupIds: [] })).resolves.toBe(false)
+    await expect(createSession("c1", { id: "s1", title: "", date: "", body: "", npcIds: [], locationIds: [], groupIds: [], tags: [] })).resolves.toBe(false)
   })
 
   it("saves only the fields given, as an update", async () => {

@@ -37,6 +37,16 @@ test.describe("Campaign pages", () => {
     })
   }
 
+  // The full-page baselines show Search with nothing typed
+  test("search results", async ({ page }, testInfo) => {
+    await openCampaign(page, await seedMember(page, testInfo), "session-notes")
+    await page.locator('[data-test="campaign-search"]').fill("caravan")
+    const search = page.locator('[data-test="search-module"]')
+    await expect(search.getByRole("link")).toHaveCount(3)
+    await settle(page)
+    await expect(search).toHaveScreenshot("campaign-search-results.png")
+  })
+
   test("settings", async ({ page }, testInfo) => {
     const id = await seedMember(page, testInfo)
     await page.goto(`/campaign/${id}/settings`)

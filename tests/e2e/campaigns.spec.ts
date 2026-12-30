@@ -2,7 +2,9 @@ import { type Browser, type Page, type TestInfo } from "@playwright/test"
 
 import { testCharacter } from "../visual/fixtures"
 import { blankCharacter, inviteToken, openCampaign, seedCampaign } from "./campaign-fixtures"
-import { createUser, readCharacter, readDoc, seedCharacter, seedDoc, signIn, Timestamp, withUniqueId, type TestUser } from "./emulator"
+import {
+  createUser, readCharacter, readDoc, seedCharacter, seedDoc, signIn, signInWithPassword, Timestamp, updateDocAs, withUniqueId, type TestUser,
+} from "./emulator"
 import { confirmClick, openSheet, openSidebar, reload } from "./helpers"
 import { axeBuilder, finishAnimations, guardAgainstFirebase, test, expect } from "./test"
 
@@ -182,6 +184,80 @@ test.describe("Campaigns", () => {
 
     await reload(page)
     await expect(page.locator('[data-test^="session-notes-view-"]')).toContainText("The party met Sildar on the road.")
+  })
+
+  test("@mobile a player tags an NPC and a session, and finds everything with the tag from the NPC's card", async ({ page }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }], {
+      npcs: { toblen: { id: "toblen", order: 0, title: "Toblen", description: "", url: "", tags: [] } },
+    })
+    await seedDoc(`campaigns/${id}/sessions/s1`, { title: "At the inn", date: "2026-12-01", body: "", tags: [], updatedAt: new Timestamp(new Date()) })
+    await signIn(page, owner)
+    await openCampaign(page, id)
+
+    await page.locator('[data-test="npcs-edit-toblen"]').click()
+    await page.locator('[data-test="entry-tags-input"]').fill("Merchant")
+    await page.locator('[data-test="entry-tags-input"]').press("Enter")
+    await page.locator('[data-test="entry-form-submit"]').click()
+    await expect(page.locator('[data-test="npcs-toblen-tag-merchant"]')).toBeVisible()
+
+    await openCampaign(page, id, "session-notes")
+    await page.locator('[data-test="session-toggle-s1"]').click()
+    await page.locator('[data-test="session-s1-tag-editor-add"]').click()
+    await page.locator('[data-test="session-s1-tag-editor-input"]').fill("mer")
+    await page.getByRole("option", { name: "Merchant" }).click()
+    await expect(page.locator('[data-test="session-s1-tag-editor-remove-Merchant"]')).toBeVisible()
+
+    await openCampaign(page, id)
+    await page.locator('[data-test="npcs-toblen-tag-merchant"]').click()
+    const tagged = page.locator('[data-test="tag-search-dialog"]')
+    await expect(tagged.getByRole("link")).toHaveText(["Toblen", "At the inn"])
+    await expectNoViolations(page)
+    await tagged.getByRole("link", { name: "At the inn" }).click()
+    await expect(tagged).toHaveCount(0)
+    await expect(page).toHaveURL(/tab=session-notes#session-notes-s1$/)
+    await expect(page.locator('[data-test="session-s1"]')).toBeInViewport()
+  })
+
+  test("@mobile a player searches the whole campaign and follows a result to where it is", async ({ page }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const id = await seedCampaign([{ user: owner, name: "Ann" }], {
+      setting: "Goblins raid the High Road.",
+      inventory: {
+        equipment: { rope: { id: "rope", order: 0, name: "Goblin rope", quantity: 1, weight: 10, description: "", equipped: false, type: "other" } },
+        coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+      },
+    })
+    await signIn(page, owner)
+    await openCampaign(page, id, "session-notes")
+
+    await page.locator('[data-test="campaign-search"]').fill("goblin")
+    const results = page.locator('[data-test="search-module"]')
+    await expect(results.getByRole("link")).toHaveText(["Campaign Setting", "Goblin rope"])
+    await expectNoViolations(page)
+
+    await results.getByRole("link", { name: "Goblin rope" }).click()
+    await expect(page).toHaveURL(/tab=inventory#party-item-rope$/)
+    await expect(page.locator('[data-test="equipment-item-name-rope"]')).toBeInViewport()
+  })
+
+  test("Search is added once to a campaign from before it existed, and stays out once a member takes it away", async ({ page }, testInfo) => {
+    const owner = await createUser(testInfo, "owner")
+    const oldTabs = { tabs: [{ id: "notes", label: "Notes", modules: ["session-notes"] }] }
+    const id = await seedCampaign([{ user: owner, name: "Ann" }], { schemaVersion: undefined, tabConfig: oldTabs })
+    await signIn(page, owner)
+
+    await openCampaign(page, id)
+    await expect(page.locator('[data-test="search-module"]')).toBeVisible()
+    await expect.poll(async () => (await readDoc(`campaigns/${id}`))?.schemaVersion).toBe("1.0.0")
+    expect((await readDoc(`campaigns/${id}`))?.tabConfig).toEqual({ tabs: [{ id: "notes", label: "Notes", modules: ["search", "session-notes"] }] })
+
+    // As saving the tab layout without Search does
+    const { idToken } = await signInWithPassword(owner.email, owner.password)
+    expect(await updateDocAs(idToken, `campaigns/${id}`, [{ path: ["tabConfig"], value: oldTabs }])).toBe(200)
+    await reload(page)
+    await expect(page.locator('[data-test="session-notes-module"]')).toBeVisible()
+    await expect(page.locator('[data-test="search-module"]')).toHaveCount(0)
   })
 
   test("offline, the campaign can't be edited until the connection is back", async ({ page, context }, testInfo) => {

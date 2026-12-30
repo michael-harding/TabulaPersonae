@@ -38,6 +38,12 @@ describe("ChipButton", () => {
     expect(addIcon.nextSibling?.textContent).toBe("B")
   })
 
+  it("shows no icon for a chip that neither adds nor removes", () => {
+    render(() => <ChipButton data-test="tag-chip" action={null} variant="outline" onClick={vi.fn()}>Merchant</ChipButton>)
+    expect(screen.getByTestId("tag-chip").querySelector("svg")).toBeNull()
+    expect(screen.getByTestId("tag-chip")).toHaveAccessibleName("Merchant")
+  })
+
   it("draws its pill with the display Chip's variant classes, defaulting to secondary", () => {
     render(() => (
       <>

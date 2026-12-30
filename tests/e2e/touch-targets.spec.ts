@@ -410,8 +410,7 @@ test.describe("Touch targets, campaigns", () => {
       const id = await seedForPopup(page, testInfo, popup)
       if (popup.tab != null) await openCampaign(page, id, popup.tab)
       await expect(await popup.open(page)).toBeVisible()
-      const within = popup.name === "campaign-initiative-names" ? "[role=listbox]" : "[role=dialog]"
-      expectAccessibleTouchTargets(await auditTouchTargets(page, within))
+      expectAccessibleTouchTargets(await auditTouchTargets(page, popup.scanWithin ?? "[role=dialog]"))
     })
   }
 })

@@ -172,6 +172,101 @@ describe("ChipListEditor", () => {
     })
   })
 
+  describe("free text with suggestions", () => {
+    function SuggestionHarness(props: { initial?: string[]; addOpensInput?: boolean; max?: number }) {
+      const [values, setValues] = createSignal(props.initial ?? [])
+      return (
+        <ChipListEditor
+          data-test="tags"
+          label="Tags"
+          itemLabel="tag"
+          values={values()}
+          onChange={setValues}
+          suggestions={["Caravan Route", "Merchant", "Inn"]}
+          addOpensInput={props.addOpensInput}
+          max={props.max}
+          maxLength={40}
+        />
+      )
+    }
+
+    it("offers the suggestions not in the list yet, filtered as the text is typed", () => {
+      render(() => <SuggestionHarness initial={["Inn"]} />)
+      const input = screen.getByRole("combobox", { name: "New tag" })
+
+      fireEvent.focus(input)
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Caravan Route", "Merchant"])
+      fireEvent.input(input, { target: { value: "mer" } })
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Merchant"])
+    })
+
+    it("adds a chosen suggestion", () => {
+      render(() => <SuggestionHarness />)
+      const input = screen.getByRole("combobox", { name: "New tag" })
+      fireEvent.input(input, { target: { value: "mer" } })
+
+      fireEvent.click(screen.getByRole("option", { name: "Merchant" }))
+
+      expect(screen.getByRole("button", { name: "Remove tag Merchant" })).toBeInTheDocument()
+      expect(input).toHaveValue("")
+    })
+
+    it("adds typed text that isn't a suggestion, and a suggestion typed in another case as it is written", () => {
+      render(() => <SuggestionHarness />)
+      const input = screen.getByRole("combobox", { name: "New tag" })
+
+      fireEvent.input(input, { target: { value: "Guide" } })
+      fireEvent.keyDown(input, { key: "Enter" })
+      fireEvent.input(input, { target: { value: "merchant" } })
+      fireEvent.keyDown(input, { key: "Enter" })
+
+      expect(screen.getAllByRole("button", { name: /^Remove tag/ }).map((chip) => chip.textContent)).toEqual(["Guide", "Merchant"])
+    })
+
+    it("adds with the + Add chip beside the field", () => {
+      render(() => <SuggestionHarness />)
+      fireEvent.input(screen.getByRole("combobox", { name: "New tag" }), { target: { value: "Guide" } })
+
+      fireEvent.click(screen.getByRole("button", { name: "Add tag" }))
+
+      expect(screen.getByRole("button", { name: "Remove tag Guide" })).toBeInTheDocument()
+    })
+
+    it("closes behind the + Add chip on Escape", async () => {
+      render(() => <SuggestionHarness addOpensInput />)
+      fireEvent.click(screen.getByRole("button", { name: "Add tag" }))
+      const input = screen.getByRole("combobox", { name: "New tag" })
+      await waitFor(() => expect(input).toHaveFocus())
+      // Once for the list the focus opened, once for the field
+      fireEvent.keyDown(input, { key: "Escape" })
+      fireEvent.keyDown(input, { key: "Escape" })
+
+      expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole("button", { name: "Add tag" })).toHaveFocus())
+    })
+
+    it("limits the text's length", () => {
+      render(() => <SuggestionHarness />)
+      expect(screen.getByRole("combobox", { name: "New tag" })).toHaveAttribute("maxLength", "40")
+    })
+
+    it("can't add past its limit", () => {
+      render(() => <SuggestionHarness initial={["Inn", "Merchant"]} max={2} addOpensInput />)
+      expect(screen.queryByRole("button", { name: "Add tag" })).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole("button", { name: "Remove tag Inn" }))
+
+      expect(screen.getByRole("button", { name: "Add tag" })).toBeInTheDocument()
+    })
+
+    it("has no accessibility violations with the suggestions open", async () => {
+      const { container } = render(() => <SuggestionHarness initial={["Inn"]} />)
+      fireEvent.focus(screen.getByRole("combobox", { name: "New tag" }))
+
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
   describe("with an input accessory and onAdd", () => {
     function AccessoryHarness(props: { onAdd: (text: string) => boolean; onInputClose?: () => void }) {
       return (

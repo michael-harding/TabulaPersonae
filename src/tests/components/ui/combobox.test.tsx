@@ -2,6 +2,7 @@ import { axe } from "vitest-axe"
 import { createSignal } from "solid-js"
 
 import { Combobox } from "@/components/ui/combobox"
+import { Modal, ModalContent, ModalTitle } from "@/components/ui/modal"
 
 import { render, screen, fireEvent } from "../../test-utils"
 
@@ -393,6 +394,110 @@ describe("Combobox", () => {
 
       expect(screen.getByRole("listbox")).toBeInTheDocument()
       expect(activeOption(input)).toBe("Barbarian")
+    })
+  })
+
+  describe("picking values one at a time (onPick)", () => {
+    function renderPicker(options: { accept?: boolean; onEscape?: () => boolean } = {}) {
+      const picked: string[] = []
+      const [text, setText] = createSignal("")
+      render(() => (
+        <Modal open onOpenChange={onModalChange}>
+          <ModalContent>
+            <ModalTitle>Tags</ModalTitle>
+            <Combobox
+              aria-label="New tag"
+              data-test="tag-input"
+              options={OPTIONS}
+              value={text()}
+              onInput={setText}
+              onPick={(value) => {
+                picked.push(value)
+                return options.accept ?? true
+              }}
+              onEscape={options.onEscape}
+              maxLength={12}
+            />
+          </ModalContent>
+        </Modal>
+      ))
+      return { picked, text, input: screen.getByRole("combobox", { name: "New tag" }) }
+    }
+    const onModalChange = vi.fn()
+
+    beforeEach(() => onModalChange.mockReset())
+
+    it("gives a chosen option to onPick and empties the field", () => {
+      const { picked, text, input } = renderPicker()
+      fireEvent.input(input, { target: { value: "ba" } })
+
+      fireEvent.click(screen.getByRole("option", { name: "Bard" }))
+
+      expect(picked).toEqual(["Bard"])
+      expect(input).toHaveValue("")
+      expect(text()).toBe("")
+    })
+
+    it("gives typed text to onPick on Enter", () => {
+      const { picked, input } = renderPicker()
+      fireEvent.input(input, { target: { value: "Monk " } })
+
+      fireEvent.keyDown(input, { key: "Enter" })
+
+      expect(picked).toEqual(["Monk"])
+      expect(input).toHaveValue("")
+    })
+
+    it("keeps the text when onPick refuses it", () => {
+      const { input } = renderPicker({ accept: false })
+      fireEvent.input(input, { target: { value: "Monk" } })
+
+      fireEvent.keyDown(input, { key: "Enter" })
+
+      expect(input).toHaveValue("Monk")
+    })
+
+    it("picks nothing on leaving the field", () => {
+      const { picked, input } = renderPicker()
+      fireEvent.input(input, { target: { value: "Monk" } })
+
+      fireEvent.blur(input)
+
+      expect(picked).toEqual([])
+    })
+
+    it("marks no option as chosen", () => {
+      const { input } = renderPicker()
+      fireEvent.focus(input)
+
+      expect(screen.getAllByRole("option").every((option) => option.getAttribute("aria-selected") === "false")).toBe(true)
+    })
+
+    it("closes only the list on Escape while it is open, leaving the modal", () => {
+      const onEscape = vi.fn(() => false)
+      const { input } = renderPicker({ onEscape })
+      fireEvent.focus(input)
+
+      fireEvent.keyDown(input, { key: "Escape" })
+
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
+      expect(onEscape).not.toHaveBeenCalled()
+      expect(onModalChange).not.toHaveBeenCalled()
+    })
+
+    it("gives Escape to onEscape once the list is closed, keeping it from the modal when handled", () => {
+      const onEscape = vi.fn(() => true)
+      const { input } = renderPicker({ onEscape })
+
+      fireEvent.keyDown(input, { key: "Escape" })
+
+      expect(onEscape).toHaveBeenCalledOnce()
+      expect(onModalChange).not.toHaveBeenCalled()
+    })
+
+    it("limits the text's length", () => {
+      const { input } = renderPicker()
+      expect(input).toHaveAttribute("maxLength", "12")
     })
   })
 })
