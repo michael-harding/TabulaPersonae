@@ -3,6 +3,7 @@ import {
   checkEmailActionCode,
   checkPasswordResetCode,
   setPasswordWithResetCode,
+  type EmailActionInfo,
 } from '@/network/firebase-auth'
 
 import { authErrorCode } from './auth-errors'
@@ -68,8 +69,17 @@ export type EmailActionFailure = 'expired' | 'invalid' | 'failed'
 
 const INVALID_CODES = new Set(['auth/invalid-action-code', 'auth/user-disabled', 'auth/user-not-found', 'auth/argument-error'])
 
+/** A link whose mode names another operation than its code is for. Anyone can write a link, so it is refused. */
+export class MismatchedEmailActionError extends Error {
+  constructor(mode: EmailActionMode, operation: EmailActionInfo['operation']) {
+    super(`A ${mode} link holds a code for ${operation}`)
+    this.name = 'MismatchedEmailActionError'
+  }
+}
+
 // unknown: a rejected promise can carry any value
 export function emailActionFailure(error: unknown): EmailActionFailure {
+  if (error instanceof MismatchedEmailActionError) return 'invalid'
   const code = authErrorCode(error)
   if (code === 'auth/expired-action-code') return 'expired'
   if (INVALID_CODES.has(code)) return 'invalid'
@@ -87,10 +97,21 @@ export interface CheckedEmailAction {
   previousEmail: string | null
 }
 
-/** Rejects with Firebase's error, which emailActionFailure explains. */
+// The page's wording and button follow the mode, while applying the code does what the code is for
+const OPERATIONS: Record<Exclude<EmailActionMode, 'resetPassword'>, EmailActionInfo['operation']> = {
+  verifyEmail: 'VERIFY_EMAIL',
+  recoverEmail: 'RECOVER_EMAIL',
+  verifyAndChangeEmail: 'VERIFY_AND_CHANGE_EMAIL',
+}
+
+/**
+ * Rejects with Firebase's error, or with MismatchedEmailActionError for a code that is for another operation than
+ * the link's mode; emailActionFailure explains both.
+ */
 export async function checkEmailAction(link: EmailActionLink): Promise<CheckedEmailAction> {
   if (link.mode === 'resetPassword') return { email: await checkPasswordResetCode(link.code), previousEmail: null }
-  const { email, previousEmail } = await checkEmailActionCode(link.code)
+  const { operation, email, previousEmail } = await checkEmailActionCode(link.code)
+  if (operation !== OPERATIONS[link.mode]) throw new MismatchedEmailActionError(link.mode, operation)
   return { email, previousEmail }
 }
 

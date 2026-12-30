@@ -15,6 +15,7 @@ import {
   applyEmailAction,
   checkEmailAction,
   emailActionFailure,
+  MismatchedEmailActionError,
   readEmailActionLink,
   resetPasswordWithLink,
   type EmailActionLink,
@@ -96,12 +97,24 @@ describe("checkEmailAction", () => {
     expect(checkEmailActionCode).not.toHaveBeenCalled()
   })
 
-  it.each(["verifyEmail", "recoverEmail", "verifyAndChangeEmail"] as const)("reads a %s link's addresses without using it up", async (mode) => {
-    vi.mocked(checkEmailActionCode).mockResolvedValue({ operation: "RECOVER_EMAIL", email: "old@b.c", previousEmail: "new@b.c" })
+  it.each([
+    ["verifyEmail", "VERIFY_EMAIL"],
+    ["recoverEmail", "RECOVER_EMAIL"],
+    ["verifyAndChangeEmail", "VERIFY_AND_CHANGE_EMAIL"],
+  ] as const)("reads a %s link's addresses without using it up", async (mode, operation) => {
+    vi.mocked(checkEmailActionCode).mockResolvedValue({ operation, email: "old@b.c", previousEmail: "new@b.c" })
 
     await expect(checkEmailAction(makeEmailActionLink({ mode }))).resolves.toEqual({ email: "old@b.c", previousEmail: "new@b.c" })
     expect(checkEmailActionCode).toHaveBeenCalledWith("oob-code")
     expect(applyEmailActionCode).not.toHaveBeenCalled()
+  })
+
+  it("refuses, as invalid, a link whose mode isn't what its code is for", async () => {
+    vi.mocked(checkEmailActionCode).mockResolvedValue({ operation: "VERIFY_AND_CHANGE_EMAIL", email: "new@b.c", previousEmail: "old@b.c" })
+
+    const failure = await checkEmailAction(makeEmailActionLink({ mode: "verifyEmail" })).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(MismatchedEmailActionError)
+    expect(emailActionFailure(failure)).toBe("invalid")
   })
 
   it("passes on an expired link", async () => {

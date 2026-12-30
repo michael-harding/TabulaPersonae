@@ -110,6 +110,10 @@ function EmailAction(props: { link: EmailActionLink }) {
   const [error, setError] = createSignal<string | null>(null)
   // undefined until rendered
   let result: HTMLDivElement | undefined
+  let applyButton: HTMLButtonElement | undefined
+  let newPasswordInput: HTMLInputElement | undefined
+  // Try Again goes away while the link is checked, taking focus with it
+  let retrying = false
 
   const check = async () => {
     setPhase("checking")
@@ -126,7 +130,17 @@ function EmailAction(props: { link: EmailActionLink }) {
   // ACCESSIBILITY.md §7: what an action leads to replaces the control that started it, so focus goes to it
   createEffect(on(phase, (next, previous) => {
     if (previous === "working" && next !== "ready") result?.focus()
+    if (previous === "checking" && retrying) {
+      retrying = false
+      if (next !== "ready") result?.focus()
+      else (props.link.mode === "resetPassword" ? newPasswordInput : applyButton)?.focus()
+    }
   }))
+
+  const retry = () => {
+    retrying = true
+    void check()
+  }
 
   // The signed-in account in this browser may be the one just verified or changed; the app and the rules
   // only see that once it has been read again
@@ -149,7 +163,9 @@ function EmailAction(props: { link: EmailActionLink }) {
       setPhase(emailActionFailure(failure))
       return
     }
-    await refreshSignedInAccount()
+    // An email change ends the account's sessions, so reading the account again would only sign this browser out,
+    // and the reload that follows would check the code just used up
+    if (props.link.mode === "verifyEmail") await refreshSignedInAccount()
     setPhase("done")
   }
 
@@ -187,7 +203,7 @@ function EmailAction(props: { link: EmailActionLink }) {
         <Match when={phase() === "ready" || phase() === "working"}>
           <Switch>
             <Match when={props.link.mode === "resetPassword"}>
-              <NewPasswordForm email={email()} working={phase() === "working"} error={error()} onSave={(password) => void saveNewPassword(password)} />
+              <NewPasswordForm ref={(el) => (newPasswordInput = el)} email={email()} working={phase() === "working"} error={error()} onSave={(password) => void saveNewPassword(password)} />
             </Match>
             <Match when={props.link.mode !== "resetPassword"}>
               <p data-test="auth-confirm-prompt" class="text-sm">
@@ -203,7 +219,7 @@ function EmailAction(props: { link: EmailActionLink }) {
               </p>
               {/* A click, rather than using the code as the page opens: email scanners that open every link
                   would otherwise use it up before the user ever sees it */}
-              <Button data-test="auth-confirm-apply" class="w-full" disabled={phase() === "working"} onClick={() => void apply()}>
+              <Button ref={applyButton} data-test="auth-confirm-apply" class="w-full" disabled={phase() === "working"} onClick={() => void apply()}>
                 {phase() === "working" ? "Please wait…" : APPLY_LABELS[props.link.mode as keyof typeof APPLY_LABELS]}
               </Button>
             </Match>
@@ -233,7 +249,7 @@ function EmailAction(props: { link: EmailActionLink }) {
               </Match>
               <Match when={phase() === "failed"}>
                 <LinkProblem message="Couldn't check this link. Check your connection and try again.">
-                  <Button data-test="auth-confirm-retry" class="w-full" onClick={() => void check()}>Try Again</Button>
+                  <Button data-test="auth-confirm-retry" class="w-full" onClick={retry}>Try Again</Button>
                 </LinkProblem>
               </Match>
             </Switch>
@@ -247,7 +263,13 @@ function EmailAction(props: { link: EmailActionLink }) {
 const NEW_PASSWORD_ID = "auth-confirm-new-password"
 const CONFIRM_PASSWORD_ID = "auth-confirm-confirm-password"
 
-function NewPasswordForm(props: { email: string; working: boolean; error: string | null; onSave: (password: string) => void }) {
+function NewPasswordForm(props: {
+  ref: (input: HTMLInputElement) => void
+  email: string
+  working: boolean
+  error: string | null
+  onSave: (password: string) => void
+}) {
   const [password, setPassword] = createSignal("")
   const [confirmation, setConfirmation] = createSignal("")
   // A password of only spaces is not blank, as on the sign-up form
@@ -272,6 +294,7 @@ function NewPasswordForm(props: { email: string; working: boolean; error: string
       <div class="space-y-2">
         <Label for={NEW_PASSWORD_ID}>New Password</Label>
         <Input
+          ref={props.ref}
           id={NEW_PASSWORD_ID}
           data-test="auth-confirm-new-password-input"
           type="password"

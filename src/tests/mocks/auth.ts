@@ -51,7 +51,7 @@ export function createMockAuth(overrides: Partial<AuthContextType> = {}): AuthCo
     signUp: vi.fn(),
     signInWithGoogle: vi.fn(),
     resendVerificationEmail: vi.fn(),
-    refreshEmailVerified: vi.fn(),
+    refreshEmailVerified: vi.fn().mockResolvedValue(true),
     logout: vi.fn(),
     resetPassword: vi.fn(),
     leaveGuestMode: vi.fn(),

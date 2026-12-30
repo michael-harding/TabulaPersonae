@@ -150,7 +150,10 @@ export function SidebarMenu(props: SidebarMenuProps) {
     })
   }
 
-  const prepareImport = (characters: Character[]) => distinguishImportedNames(characters, props.characters)
+  // An exported character keeps its sharing, which an imported one never does: sharing is only ever started on purpose,
+  // and the rules refuse it to an account whose address isn't verified
+  const prepareImport = (characters: Character[]) =>
+    distinguishImportedNames(characters.map((character) => ({ ...character, isPublic: false })), props.characters)
 
   const handleFileImport = (event: Event) => {
     const file = (event.target as HTMLInputElement).files?.[0]

@@ -6,6 +6,7 @@ vi.mock("@/lib/account-deletion", async (importOriginal) => ({
 const online = vi.hoisted(() => ({ value: true }))
 vi.mock("@/hooks/use-online", () => ({ useOnline: () => () => online.value }))
 
+import { createSignal } from "solid-js"
 import { axe } from "vitest-axe"
 
 import DeleteAccountSection from "@/components/delete-account-section"
@@ -207,6 +208,50 @@ describe("DeleteAccountSection", () => {
 
     expect(await screen.findByTestId("delete-account-error")).toHaveTextContent("You're offline. Reconnect to delete your account.")
     expect(deleteAccount).not.toHaveBeenCalled()
+  })
+
+  describe("reading the sign-in methods again as the form opens", () => {
+    afterEach(() => {
+      vi.mocked(useAuth).mockReset()
+    })
+
+    it("stops asking for a password that was removed on another device", async () => {
+      const [providers, setProviders] = createSignal(["password"])
+      const refreshEmailVerified = vi.fn(async () => {
+        setProviders(["google.com"])
+        return true
+      })
+      vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser({ uid: USER }), signInProviders: providers, refreshEmailVerified }))
+
+      openModal()
+
+      expect(refreshEmailVerified).toHaveBeenCalledOnce()
+      await waitFor(() => expect(screen.queryByTestId("delete-account-password-input")).not.toBeInTheDocument())
+      expect(screen.getByTestId("delete-account-google-hint")).toBeInTheDocument()
+    })
+
+    it("logs a failure, and keeps the methods read at sign-in", async () => {
+      const failure = new Error("token refresh failed")
+      const refreshEmailVerified = vi.fn().mockRejectedValue(failure)
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser({ uid: USER }), refreshEmailVerified }))
+
+      openModal()
+
+      await waitFor(() => expect(errorSpy).toHaveBeenCalledWith("Failed to read the account's sign-in methods again before deleting it:", failure))
+      expect(screen.getByTestId("delete-account-password-input")).toBeInTheDocument()
+      errorSpy.mockRestore()
+    })
+
+    it("reads nothing again without a connection", () => {
+      setNavigatorOnline(false)
+      const refreshEmailVerified = vi.fn().mockResolvedValue(true)
+      vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser({ uid: USER }), refreshEmailVerified }))
+
+      openModal()
+
+      expect(refreshEmailVerified).not.toHaveBeenCalled()
+    })
   })
 
   describe("for an account that signs in with Google alone", () => {

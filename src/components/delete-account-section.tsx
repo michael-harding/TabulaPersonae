@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Show, Switch } from "solid-js"
+import { createSignal, For, Match, onMount, Show, Switch } from "solid-js"
 import Trash2 from "lucide-solid/icons/trash-2"
 import TriangleAlert from "lucide-solid/icons/triangle-alert"
 
@@ -84,8 +84,16 @@ interface DeleteAccountFormProps {
 
 // Mounted only while the modal is open, so that each opening starts empty and the password isn't kept
 function DeleteAccountForm(props: DeleteAccountFormProps) {
-  const { signInProviders } = useAuth()
+  const { signInProviders, refreshEmailVerified } = useAuth()
   const method = () => reauthenticationMethod(signInProviders())
+  // The sign-in methods were read at sign-in, and one may have been removed on another device since
+  onMount(() => {
+    if (!navigator.onLine) return
+    // unknown: a rejected promise can carry any value
+    refreshEmailVerified().catch((error: unknown) => {
+      console.error("Failed to read the account's sign-in methods again before deleting it:", error)
+    })
+  })
   const campaigns = useMyCampaigns()
   const ownedCampaigns = () => campaignsDeletedWithAccount(campaigns(), props.userId)
   const [password, setPassword] = createSignal("")

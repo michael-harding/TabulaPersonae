@@ -135,8 +135,17 @@ describe("AuthProvider — sync local characters on login", () => {
 
     await authStateCallback(testUser)
 
-    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith(char1, "user-123")
+    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith({ ...char1, isPublic: false }, "user-123")
     expect(localStorage.getItem(CHARS_KEY)).toBe("[]")
+  })
+
+  it("uploads a local character as not shared, which no character on this device can be", async () => {
+    localStorage.setItem(CHARS_KEY, JSON.stringify([{ ...char1, isPublic: true }]))
+    const { authStateCallback } = renderProvider()
+
+    await authStateCallback(testUser)
+
+    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith({ ...char1, isPublic: false }, "user-123")
   })
 
   it("uploads all local characters when multiple exist", async () => {
@@ -146,8 +155,8 @@ describe("AuthProvider — sync local characters on login", () => {
     await authStateCallback(testUser)
 
     expect(mockSaveCharacterToFirebase).toHaveBeenCalledTimes(2)
-    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith(char1, "user-123")
-    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith(char2, "user-123")
+    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith({ ...char1, isPublic: false }, "user-123")
+    expect(mockSaveCharacterToFirebase).toHaveBeenCalledWith({ ...char2, isPublic: false }, "user-123")
     expect(localStorage.getItem(CHARS_KEY)).toBe("[]")
   })
 
@@ -759,6 +768,21 @@ describe("AuthProvider — email verification state", () => {
     expect(capturedAuth.emailVerified()).toBe(true)
   })
 
+  it("reads the sign-in methods afresh too, as one may have been removed on another device", async () => {
+    const user = createTestUser({ emailVerified: false, providerData: [password] })
+    mockRefreshSignedInUser.mockImplementationOnce(async () => {
+      // As reload() does, on the same object
+      Object.assign(user, { emailVerified: true, providerData: [google] })
+      return true
+    })
+    const { authStateCallback, capturedAuth } = renderProvider()
+    await authStateCallback(user)
+
+    await capturedAuth.refreshEmailVerified()
+
+    expect(capturedAuth.signInProviders()).toEqual(["google.com"])
+  })
+
   it("passes on a failure to read the account afresh, leaving the state as it was", async () => {
     const failure = new Error("offline")
     mockRefreshSignedInUser.mockRejectedValueOnce(failure)
@@ -817,6 +841,32 @@ describe("AuthProvider — email verification state", () => {
       await comeBack()
 
       expect(mockRefreshSignedInUser).not.toHaveBeenCalled()
+    })
+
+    it("does not check without a connection, where it could only fail", async () => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+      const { authStateCallback } = renderProvider()
+      await authStateCallback(createTestUser({ emailVerified: false }))
+
+      await comeBack()
+
+      expect(mockRefreshSignedInUser).not.toHaveBeenCalled()
+    })
+
+    it("checks at most once a minute, as each check forces a new ID token", async () => {
+      mockRefreshSignedInUser.mockResolvedValue(false)
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000)
+      const { authStateCallback } = renderProvider()
+      await authStateCallback(createTestUser({ emailVerified: false }))
+
+      await comeBack()
+      now.mockReturnValue(1_059_999)
+      await comeBack()
+      expect(mockRefreshSignedInUser).toHaveBeenCalledOnce()
+
+      now.mockReturnValue(1_060_000)
+      await comeBack()
+      expect(mockRefreshSignedInUser).toHaveBeenCalledTimes(2)
     })
 
     it("logs a check that failed, and stays unverified", async () => {

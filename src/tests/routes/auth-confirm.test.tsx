@@ -176,6 +176,33 @@ describe("AuthConfirm — verifying an email address", () => {
     expect(checkEmailActionCode).toHaveBeenCalledTimes(2)
   })
 
+  it("moves focus to the button Try Again led to, as Try Again is gone", async () => {
+    vi.mocked(checkEmailActionCode).mockRejectedValueOnce(authError("auth/network-request-failed"))
+    render(() => <AuthConfirm />)
+    await problem()
+    fireEvent.click(screen.getByTestId("auth-confirm-retry"))
+
+    const apply = await screen.findByTestId("auth-confirm-apply")
+    await waitFor(() => expect(document.activeElement).toBe(apply))
+  })
+
+  it("moves focus to the message when Try Again fails again", async () => {
+    vi.mocked(checkEmailActionCode).mockRejectedValue(authError("auth/network-request-failed"))
+    render(() => <AuthConfirm />)
+    await problem()
+    fireEvent.click(screen.getByTestId("auth-confirm-retry"))
+
+    await waitFor(() => expect(checkEmailActionCode).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("auth-confirm-problem").parentElement?.parentElement))
+  })
+
+  it("leaves focus alone when the page's own first check finishes", async () => {
+    render(() => <AuthConfirm />)
+
+    await screen.findByTestId("auth-confirm-apply")
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it("has no accessibility violations, before and after verifying", async () => {
     const { container } = render(() => <AuthConfirm />)
     await screen.findByTestId("auth-confirm-apply")
@@ -204,6 +231,16 @@ describe("AuthConfirm — resetting a password", () => {
     expect(await screen.findByTestId("auth-confirm-password-form")).toHaveTextContent("Choose a new password for bilbo@shire.test.")
     expect(heading()).toHaveTextContent("Reset Your Password")
     expect(checkPasswordResetCode).toHaveBeenCalledWith("reset-code")
+  })
+
+  it("moves focus to the new password field when Try Again leads to the form", async () => {
+    vi.mocked(checkPasswordResetCode).mockRejectedValueOnce(authError("auth/network-request-failed"))
+    render(() => <AuthConfirm />)
+    await problem()
+    fireEvent.click(screen.getByTestId("auth-confirm-retry"))
+
+    const field = await screen.findByTestId("auth-confirm-new-password-input")
+    await waitFor(() => expect(document.activeElement).toBe(field))
   })
 
   it("saves the new password, then offers to sign in", async () => {
@@ -301,6 +338,15 @@ describe("AuthConfirm — undoing a change of email address", () => {
     expect(screen.getByTestId("auth-confirm-send-reset")).toBeDisabled()
   })
 
+  it("doesn't read the signed-in account again, as the change it undoes has ended the account's sessions", async () => {
+    vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser(), refreshEmailVerified, resetPassword }))
+    render(() => <AuthConfirm />)
+    fireEvent.click(await screen.findByTestId("auth-confirm-apply"))
+
+    await screen.findByTestId("auth-confirm-done")
+    expect(refreshEmailVerified).not.toHaveBeenCalled()
+  })
+
   it("says so when the reset email couldn't be sent", async () => {
     resetPassword.mockRejectedValue(authError("auth/network-request-failed"))
     render(() => <AuthConfirm />)
@@ -349,7 +395,7 @@ describe("AuthConfirm — verifying a new email address before changing to it", 
     expect(applyEmailActionCode).not.toHaveBeenCalled()
   })
 
-  it("changes the address on the click, and reads the signed-in account again", async () => {
+  it("changes the address on the click, without reading the signed-in account again, which would sign it out", async () => {
     vi.mocked(useAuth).mockReturnValue(createMockAuth({ user: () => createTestUser(), refreshEmailVerified }))
     render(() => <AuthConfirm />)
     fireEvent.click(await screen.findByTestId("auth-confirm-apply"))
@@ -358,7 +404,15 @@ describe("AuthConfirm — verifying a new email address before changing to it", 
       "Your account's email address is now bilbo@rivendell.test. Sign in with it from now on.",
     )
     expect(applyEmailActionCode).toHaveBeenCalledWith("change-code")
-    expect(refreshEmailVerified).toHaveBeenCalledOnce()
+    expect(refreshEmailVerified).not.toHaveBeenCalled()
+  })
+
+  it("refuses a link whose code is for another operation, rather than doing what the code is for", async () => {
+    vi.mocked(checkEmailActionCode).mockResolvedValue(makeEmailActionInfo({ operation: "RECOVER_EMAIL" }))
+    render(() => <AuthConfirm />)
+
+    expect(await problem()).toHaveTextContent("This link isn't valid.")
+    expect(screen.queryByTestId("auth-confirm-apply")).not.toBeInTheDocument()
   })
 
   it.each([

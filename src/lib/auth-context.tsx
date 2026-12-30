@@ -43,8 +43,9 @@ export interface AuthContextType {
   /** Rejects with Firebase's error, such as auth/too-many-requests. */
   resendVerificationEmail: () => Promise<void>
   /**
-   * Firebase reports no change when an address is verified, so this reads the account afresh, and gets the rules a
-   * new ID token. Resolves whether the address is verified; rejects if that could not be checked.
+   * Firebase reports no change when an address is verified, so this reads the account afresh, with its sign-in
+   * methods, and gets the rules a new ID token. Resolves whether the address is verified; rejects if that could not be
+   * checked.
    */
   refreshEmailVerified: () => Promise<boolean>
   /**
@@ -83,7 +84,9 @@ async function uploadLocalCharacters(userId: string) {
   const results = await Promise.all(localChars.map(async (char) => {
     // Taken first: saving can give a character without an id a new one.
     const { id } = char
-    return { id, uploaded: await saveCharacterToFirebase(char, userId) }
+    // Never shared from this device, which has no account to share it from. One imported before imports stopped
+    // keeping their sharing may still say it is, which the rules would refuse to an unverified account.
+    return { id, uploaded: await saveCharacterToFirebase({ ...char, isPublic: false }, userId) }
   }))
   removeLocalCharacters(results.filter((result) => result.uploaded).map((result) => result.id))
 
@@ -97,6 +100,10 @@ async function uploadLocalCharacters(userId: string) {
     })
   }
 }
+
+const RECHECK_INTERVAL_MS = 60_000
+
+const providerIds = (user: User | null) => user?.providerData.map((provider) => provider.providerId) ?? []
 
 // The link in the verification email offers to come back to the app
 const verificationContinueUrl = () => `${window.location.origin}/`
@@ -156,7 +163,7 @@ export const AuthProvider: ParentComponent = (props) => {
         }
         setUser(firebaseUser)
         setEmailVerified(firebaseUser?.emailVerified ?? false)
-        setSignInProviders(firebaseUser?.providerData.map((provider) => provider.providerId) ?? [])
+        setSignInProviders(providerIds(firebaseUser))
         setLoading(false)
         // Signed out here or in another tab. Either way Firestore is now shut down in every tab (see
         // clearFirestoreCache), so this page can read and save nothing until it is reloaded.
@@ -165,9 +172,13 @@ export const AuthProvider: ParentComponent = (props) => {
       })
       onCleanup(unsubscribe)
 
-      // The address is most often verified from the email, in another tab, so it is checked again on coming back
+      // The address is most often verified from the email, in another tab, so it is checked again on coming back. At
+      // most once a minute, as each check forces a new ID token, which counts against Firebase's limits.
+      let lastRecheck = -Infinity
       const recheckVerification = () => {
-        if (document.visibilityState !== 'visible' || user() == null || emailVerified()) return
+        if (document.visibilityState !== 'visible' || user() == null || emailVerified() || !navigator.onLine) return
+        if (Date.now() - lastRecheck < RECHECK_INTERVAL_MS) return
+        lastRecheck = Date.now()
         // unknown: a rejected promise can carry any value
         refreshEmailVerified().catch((error: unknown) => {
           console.error('Failed to check whether the email address has been verified:', error)
@@ -226,6 +237,9 @@ export const AuthProvider: ParentComponent = (props) => {
   const refreshEmailVerified = async () => {
     const verified = await refreshSignedInUser()
     setEmailVerified(verified)
+    // The same object, which reading it again updates in place. A sign-in method can be removed on another device,
+    // as Continue with Google removes the password of an unverified account with the same address.
+    setSignInProviders(providerIds(user()))
     return verified
   }
 

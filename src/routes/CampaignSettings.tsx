@@ -30,7 +30,7 @@ import { PageHeader } from "@/components/page-header"
 import SettingsSection, { SETTINGS_SECTION_ICON } from "@/components/settings-section"
 import { SidebarMenu } from "@/components/sidebar-menu"
 import { SheetColorFields } from "@/components/sheet-color-fields"
-import { VERIFY_EMAIL_MESSAGE } from "@/components/email-verification-notice"
+import { PublicSharingSwitch } from "@/components/public-sharing-switch"
 import { ShareLink } from "@/components/share-link"
 import { MENU_BUTTON_FLOATING } from "@/components/stats-bar"
 import { TabLayoutEditor } from "@/components/tab-layout-editor"
@@ -39,7 +39,6 @@ import { ConfirmButton } from "@/components/ui/confirm-button"
 import { FieldError, FormErrorSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { SwitchButton } from "@/components/ui/switch-button"
 
 // Dragging a colour picker changes its colour many times a second, each a write to the document every member is
 // listening to
@@ -106,7 +105,7 @@ function CampaignNameForm(props: { name: string; onRename: (name: string) => voi
 
 function CampaignSettings() {
   const navigate = useNavigate()
-  const { user, emailVerified } = useAuth()
+  const { user } = useAuth()
   const { campaign, campaignId, isOwner, canEdit, update } = useCampaign()
   const online = useOnline()
   const characters = useMyCharacters()
@@ -219,22 +218,7 @@ function CampaignSettings() {
               </p>
               <Show when={isOwner()} fallback={<p class="text-sm text-muted-foreground">Only the campaign's owner can change this.</p>}>
                 <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to change sharing.</p>}>
-                  {/* The rules refuse to start sharing until the address is verified; a shared campaign can still stop */}
-                  <Show
-                    when={emailVerified() || c().isPublic}
-                    fallback={<p data-test="campaign-sharing-unverified" class="text-sm text-muted-foreground">{VERIFY_EMAIL_MESSAGE}</p>}
-                  >
-                    <div class="flex items-center gap-3">
-                      <Label class="text-sm whitespace-nowrap">Share publicly</Label>
-                      <SwitchButton
-                        optionA="Off"
-                        optionB="On"
-                        value={c().isPublic ? "On" : "Off"}
-                        onChange={(v) => share(v === "On")}
-                        id="campaign-share-switch"
-                      />
-                    </div>
-                  </Show>
+                  <PublicSharingSwitch id="campaign-share-switch" isPublic={c().isPublic} onChange={share} unverifiedTestId="campaign-sharing-unverified" />
                 </Show>
               </Show>
               <Show when={c().isPublic}>
