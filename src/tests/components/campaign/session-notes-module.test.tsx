@@ -52,6 +52,8 @@ function renderNotes(sessions: CampaignSession[], options: { readOnly?: boolean 
 
 const open = (id: string) => fireEvent.click(screen.getByTestId(`session-toggle-${id}`))
 const switchMode = (id: string) => fireEvent.click(screen.getByTestId(`session-mode-toggle-${id}`))
+const editHeading = (id: string) => fireEvent.click(screen.getByTestId(`session-heading-toggle-${id}`))
+const finishHeading = (id: string) => fireEvent.click(screen.getByTestId(`session-heading-done-${id}`))
 
 describe("SessionNotesModule", () => {
   beforeEach(() => {
@@ -131,8 +133,128 @@ describe("SessionNotesModule", () => {
     switchMode("1")
 
     expect(markdownOf(screen.getByTestId("session-body-input-1"))).toBe("Met **Sildar**")
-    expect(screen.getByTestId("session-title-input-1")).toBeVisible()
+    expect(screen.queryByTestId("session-title-input-1")).not.toBeInTheDocument()
     expect(screen.getByTestId("session-mode-toggle-1")).toHaveFocus()
+  })
+
+  describe("title and date", () => {
+    it("shows them beside the trigger, not in it, which is named for the session", () => {
+      renderNotes([session("1", { title: "Goblin Arrows" })])
+
+      const trigger = screen.getByTestId("session-toggle-1")
+      expect(trigger).not.toContainElement(screen.getByTestId("session-title-1"))
+      expect(trigger).toHaveAccessibleName("Goblin Arrows")
+      expect(trigger).toHaveAttribute("aria-expanded", "false")
+    })
+
+    it("can be edited only once the session is open", () => {
+      renderNotes([session("1")])
+      expect(screen.queryByTestId("session-heading-toggle-1")).not.toBeInTheDocument()
+
+      open("1")
+
+      expect(screen.getByTestId("session-heading-toggle-1")).toHaveAccessibleName("Edit title and date")
+    })
+
+    it("switches to inputs, focusing the title, and back, focusing the edit button", () => {
+      renderNotes([session("1", { title: "Goblin Arrows", date: "2026-12-01" })])
+      open("1")
+
+      editHeading("1")
+
+      expect(screen.getByTestId("session-title-input-1")).toHaveFocus()
+      expect(screen.getByLabelText("Title")).toHaveValue("Goblin Arrows")
+      expect(screen.getByLabelText("Date")).toHaveValue("2026-12-01")
+      expect(screen.queryByTestId("session-title-1")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("session-heading-toggle-1")).not.toBeInTheDocument()
+      expect(screen.getByTestId("session-heading-done-1")).toHaveAccessibleName("Done editing title and date")
+
+      finishHeading("1")
+
+      expect(screen.queryByTestId("session-title-input-1")).not.toBeInTheDocument()
+      expect(screen.getByTestId("session-title-1")).toHaveTextContent("Goblin Arrows")
+      expect(screen.getByTestId("session-heading-toggle-1")).toHaveFocus()
+    })
+
+    it("are edited apart from the notes, whichever way the notes show", () => {
+      renderNotes([session("1", { body: "Met Sildar" })])
+      open("1")
+      editHeading("1")
+
+      switchMode("1")
+      expect(screen.getByTestId("session-body-input-1")).toBeVisible()
+      expect(screen.getByTestId("session-title-input-1")).toBeVisible()
+
+      switchMode("1")
+      expect(screen.getByTestId("session-notes-view-1")).toBeVisible()
+      expect(screen.getByTestId("session-title-input-1")).toBeVisible()
+    })
+
+    it("saves a new title, showing it in the header once done", async () => {
+      renderNotes([session("1")])
+      open("1")
+      editHeading("1")
+      const title = screen.getByTestId("session-title-input-1")
+
+      fireEvent.focusIn(title)
+      fireEvent.input(title, { target: { value: "Goblin Arrows" } })
+      fireEvent.focusOut(title)
+
+      await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ title: "Goblin Arrows" })))
+      finishHeading("1")
+      expect(screen.getByTestId("session-title-1")).toHaveTextContent("Goblin Arrows")
+      expect(screen.getByTestId("session-toggle-1")).toHaveAccessibleName("Goblin Arrows")
+    })
+
+    it("keeps what the player is typing in the title, and says another player changed it too", () => {
+      const { receive } = renderNotes([session("1")])
+      open("1")
+      editHeading("1")
+      const title = screen.getByTestId("session-title-input-1")
+      fireEvent.focusIn(title)
+      fireEvent.input(title, { target: { value: "Mine" } })
+
+      receive([session("1", { title: "From Bo" })])
+
+      expect(title).toHaveValue("Mine")
+      expect(screen.getByTestId("session-conflict-1")).toBeInTheDocument()
+    })
+
+    it("saves what was typed when Done is clicked while focus is still in a field", async () => {
+      renderNotes([session("1")])
+      open("1")
+      editHeading("1")
+      const title = screen.getByTestId("session-title-input-1")
+      fireEvent.focusIn(title)
+      fireEvent.input(title, { target: { value: "Goblin Arrows" } })
+
+      finishHeading("1")
+
+      await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ title: "Goblin Arrows" })))
+    })
+
+    it("stops editing them when the session is collapsed, saving what was typed", async () => {
+      renderNotes([session("1")])
+      open("1")
+      editHeading("1")
+      const title = screen.getByTestId("session-title-input-1")
+      fireEvent.focusIn(title)
+      fireEvent.input(title, { target: { value: "Goblin Arrows" } })
+
+      open("1")
+
+      await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ title: "Goblin Arrows" })))
+      open("1")
+      expect(screen.queryByTestId("session-title-input-1")).not.toBeInTheDocument()
+      expect(screen.getByTestId("session-title-1")).toHaveTextContent("Goblin Arrows")
+    })
+
+    it("can't be edited when read-only", () => {
+      renderNotes([session("1", { body: "Met Sildar" })], { readOnly: true })
+      open("1")
+
+      expect(screen.queryByTestId("session-heading-toggle-1")).not.toBeInTheDocument()
+    })
   })
 
   it("has no switch when read-only", () => {
@@ -206,6 +328,7 @@ describe("SessionNotesModule", () => {
   it("limits the title to what the server accepts", () => {
     renderNotes([session("1")])
     open("1")
+    editHeading("1")
 
     expect(screen.getByTestId("session-title-input-1")).toHaveAttribute("maxLength", String(SESSION_TITLE_MAX_LENGTH))
   })
@@ -214,6 +337,7 @@ describe("SessionNotesModule", () => {
     vi.useFakeTimers()
     renderNotes([session("1")])
     open("1")
+    editHeading("1")
     const date = screen.getByTestId("session-date-input-1")
     expect(date).toHaveAttribute("max", "9999-12-31")
 
@@ -281,7 +405,7 @@ describe("SessionNotesModule", () => {
     expect(screen.getByTestId("session-notes-view-1")).toHaveTextContent("From Bo")
     expect(screen.queryByTestId("session-conflict-1")).not.toBeInTheDocument()
 
-    switchMode("1")
+    editHeading("1")
     const title = screen.getByTestId("session-title-input-1")
     fireEvent.focusIn(title)
     fireEvent.input(title, { target: { value: "Renamed" } })
@@ -648,6 +772,7 @@ describe("SessionNotesModule", () => {
     ])
     open("1")
     open("2")
+    editHeading("1")
 
     const results = await axe(container)
     expect(results.violations).toHaveLength(0)

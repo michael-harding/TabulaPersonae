@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, on, Show, untrack } from "solid-js"
 import { useLocation } from "@solidjs/router"
 import BookOpenText from "lucide-solid/icons/book-open-text"
+import Check from "lucide-solid/icons/check"
 import NotebookPen from "lucide-solid/icons/notebook-pen"
 import Pencil from "lucide-solid/icons/pencil"
 import Plus from "lucide-solid/icons/plus"
@@ -232,7 +233,24 @@ function SessionItem(props: {
   // In the title, date or notes field. Not the rest of the session: a player reading the notes or tagging an NPC
   // isn't changing the text, so another player's change to it shows at once
   let focused = false
-  let textFields: HTMLDivElement | undefined
+  let headingFields: HTMLDivElement | undefined
+  let notesFields: HTMLDivElement | undefined
+  let titleInput: HTMLInputElement | undefined
+  let headingEdit: HTMLButtonElement | undefined
+  let headingDone: HTMLButtonElement | undefined
+  const [headingEditing, setHeadingEditing] = createSignal(false)
+  const editingHeading = () => props.open && !isReadOnly() && headingEditing()
+  const startHeading = () => {
+    setHeadingEditing(true)
+    titleInput?.focus()
+  }
+  const finishHeading = () => {
+    // A click doesn't focus the button in every browser, so focus may still be in a field that is about to go
+    leaveTextFields()
+    setHeadingEditing(false)
+    // Each mode has its own button, so the one clicked is gone and focus would fall back to the page
+    headingEdit?.focus()
+  }
   // Notes already written open to read; empty ones, as every new session's are, open to write in
   const [editing, setEditing] = createSignal(untrack(() => props.session.body) === "")
   let modeToggle: HTMLButtonElement | undefined
@@ -259,7 +277,7 @@ function SessionItem(props: {
   const busy = () => focused || (autosave.status() !== "idle" && autosave.status() !== "saved")
 
   const inTextFields = (target: EventTarget | null) =>
-    target instanceof Node && target !== modeToggle && textFields?.contains(target) === true
+    target instanceof Node && target !== modeToggle && target !== headingDone && (headingFields?.contains(target) === true || notesFields?.contains(target) === true)
 
   // Another player's change shows unless this player is in the middle of their own, which then wins when saved
   const showRemote = (session: CampaignSession) => {
@@ -277,6 +295,22 @@ function SessionItem(props: {
     }
   }
   createEffect(on(() => props.session, showRemote, { defer: true }))
+
+  const leaveTextFields = () => {
+    if (!focused) return
+    focused = false
+    // A change that arrived while the player was typing waited for this, unless theirs is still unsaved
+    showRemote(props.session)
+    void autosave.flush()
+  }
+  // Collapsing removes the field being typed in, which not every browser reports as focus leaving it
+  const changeOpen = (open: boolean) => {
+    if (!open) {
+      leaveTextFields()
+      setHeadingEditing(false)
+    }
+    props.onOpenChange(open)
+  }
 
   const edit = (field: keyof SessionText, value: string) => {
     if (field === "date" && value.length > SESSION_DATE_MAX.length) return
@@ -296,7 +330,7 @@ function SessionItem(props: {
     SESSION_TAG_KINDS.some((kind) => props.session[SESSION_TAG_FIELD[kind]].some((id) => campaign()[kind][id] != null))
 
   return (
-    <Collapsible open={props.open} onOpenChange={props.onOpenChange}>
+    <Collapsible open={props.open} onOpenChange={changeOpen}>
       <article
         data-sem="session-item"
         id={sessionAnchor(props.session.id)}
@@ -308,29 +342,75 @@ function SessionItem(props: {
           e.preventDefault()
           void autosave.flush()
         }}
+        onFocusIn={(e) => {
+          if (inTextFields(e.target)) focused = true
+        }}
+        onFocusOut={(e) => {
+          if (!inTextFields(e.relatedTarget)) leaveTextFields()
+        }}
       >
-        <CollapsibleTrigger data-test={`session-toggle-${props.session.id}`} class={cn("flex w-full items-center gap-3 rounded-lg p-3 text-left", HOVER_ACCENT)}>
-          <span class="min-w-0 flex-1">
-            <span data-test={`session-title-${props.session.id}`} class="block truncate font-semibold">{draft().title || "Untitled session"}</span>
-            <span class="block text-sm text-muted-foreground">{formatDate(draft().date)}</span>
-          </span>
-          <CollapsibleChevron />
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div
-            class="space-y-4 border-t p-3"
-            onFocusIn={(e) => {
-              if (inTextFields(e.target)) focused = true
-            }}
-            onFocusOut={(e) => {
-              if (focused && !inTextFields(e.relatedTarget)) {
-                focused = false
-                // A change that arrived while the player was typing waited for this, unless theirs is still unsaved
-                showRemote(props.session)
-                void autosave.flush()
+        {/* The title isn't part of the trigger, so its edit button can sit beside it. A cap on its width keeps
+            the trigger something to tap on a narrow screen; while editing, the inputs get the room instead */}
+        <div class="flex items-start">
+          <div class={cn("min-w-0 p-3", editingHeading() ? "flex-1" : "max-w-[60%] sm:max-w-[75%]")}>
+            <Show
+              when={editingHeading()}
+              fallback={
+                <>
+                  <span data-test={`session-title-${props.session.id}`} class="block break-words font-semibold">{draft().title || "Untitled session"}</span>
+                  <span class="block text-sm text-muted-foreground">{formatDate(draft().date)}</span>
+                </>
               }
-            }}
+            >
+              {/* Done sits on the inputs' line: beside the date on a phone, where the title has a line of its own */}
+              <div ref={headingFields} class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                <div class="col-span-2 space-y-1 sm:col-span-1">
+                  <Label for={fieldId("title")}>Title</Label>
+                  <Input ref={titleInput} id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
+                </div>
+                <div class="space-y-1">
+                  <Label for={fieldId("date")}>Date</Label>
+                  <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
+                </div>
+                <Tooltip content="Done editing title and date">
+                  <Button
+                    ref={headingDone}
+                    data-test={`session-heading-done-${props.session.id}`}
+                    variant="outline"
+                    size="bareIcon"
+                    aria-label="Done editing title and date"
+                    onClick={finishHeading}
+                  >
+                    <Check class="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </Tooltip>
+              </div>
+            </Show>
+          </div>
+          <Show when={props.open && !isReadOnly() && !editingHeading()}>
+            <Tooltip content="Edit title and date">
+              <Button
+                ref={headingEdit}
+                data-test={`session-heading-toggle-${props.session.id}`}
+                variant="ghost"
+                size="bareIcon"
+                aria-label="Edit title and date"
+                onClick={startHeading}
+              >
+                <Pencil class="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </Tooltip>
+          </Show>
+          <CollapsibleTrigger
+            data-test={`session-toggle-${props.session.id}`}
+            aria-label={draft().title || "Untitled session"}
+            class={cn("flex min-h-11 min-w-11 items-center justify-end self-stretch rounded-lg p-3", editingHeading() ? "shrink-0" : "flex-1", HOVER_ACCENT)}
           >
+            <CollapsibleChevron />
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent>
+          <div class="space-y-4 border-t p-3">
             <div class={cn("grid gap-4", twoColumns() && "lg:grid-cols-2 lg:gap-6")}>
               <div class="min-w-0 space-y-4">
                 <Show when={isReadOnly()}>{renderedNotes()}</Show>
@@ -344,17 +424,7 @@ function SessionItem(props: {
                   </div>
                 </Show>
                 <Show when={!isReadOnly() && editing()}>
-                  <div ref={textFields} class="space-y-4">
-                    <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
-                      <div class="space-y-1">
-                        <Label for={fieldId("title")}>Title</Label>
-                        <Input id={fieldId("title")} data-test={`session-title-input-${props.session.id}`} maxLength={SESSION_TITLE_MAX_LENGTH} value={draft().title} onInput={(e) => edit("title", e.currentTarget.value)} />
-                      </div>
-                      <div class="space-y-1">
-                        <Label for={fieldId("date")}>Date</Label>
-                        <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
-                      </div>
-                    </div>
+                  <div ref={notesFields}>
                     <MarkdownEditor
                       id={fieldId("body")}
                       label="Notes"

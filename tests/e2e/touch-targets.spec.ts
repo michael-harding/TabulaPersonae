@@ -382,11 +382,13 @@ test.describe("Touch targets, campaigns", () => {
     expectAccessibleTouchTargets(await auditTouchTargets(page))
   })
 
-  // With the Markdown editor's toolbar
+  // With the Markdown editor's toolbar, and the title and date inputs beside the trigger in the header
   test("@mobile session notes in edit mode", async ({ page }, testInfo) => {
     await openCampaign(page, await seedFullCampaign(page, testInfo), "session-notes")
     await page.locator('[data-test="session-mode-toggle-s1"]').click()
     await expect(page.locator('[data-test="session-body-input-s1"]')).toBeVisible()
+    await page.locator('[data-test="session-heading-toggle-s1"]').click()
+    await expect(page.locator('[data-test="session-title-input-s1"]')).toBeVisible()
     expectAccessibleTouchTargets(await auditTouchTargets(page))
   })
 
