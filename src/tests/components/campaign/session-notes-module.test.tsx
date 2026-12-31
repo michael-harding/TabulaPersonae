@@ -249,6 +249,82 @@ describe("SessionNotesModule", () => {
       expect(screen.getByTestId("session-title-1")).toHaveTextContent("Goblin Arrows")
     })
 
+    describe("a new date", () => {
+      const order = () => screen.getAllByTestId(/^session-\d$/).map((el) => el.dataset.test)
+
+      it("keeps the session in its place while the date is edited, moving it once done with focus on the edit button", () => {
+        const { receive } = renderNotes([session("2", { date: "2026-12-10" }), session("1", { date: "2026-12-01" })])
+        open("1")
+        editHeading("1")
+        const date = screen.getByTestId("session-date-input-1")
+        date.focus()
+        fireEvent.input(date, { target: { value: "2026-12-20" } })
+
+        receive([session("1", { date: "2026-12-20" }), session("2", { date: "2026-12-10" })])
+
+        expect(order()).toEqual(["session-2", "session-1"])
+        expect(date).toHaveFocus()
+
+        finishHeading("1")
+
+        expect(order()).toEqual(["session-1", "session-2"])
+        expect(screen.getByTestId("session-heading-toggle-1")).toHaveFocus()
+      })
+
+      it("moves the session when Done saves the date, keeping focus on the edit button", async () => {
+        const { receive } = renderNotes([session("2", { date: "2026-12-10" }), session("1", { date: "2026-12-01" })])
+        open("1")
+        editHeading("1")
+        const date = screen.getByTestId("session-date-input-1")
+        fireEvent.focusIn(date)
+        fireEvent.input(date, { target: { value: "2026-12-20" } })
+
+        finishHeading("1")
+        await waitFor(() => expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ date: "2026-12-20" })))
+        expect(order()).toEqual(["session-2", "session-1"])
+
+        receive([session("1", { date: "2026-12-20" }), session("2", { date: "2026-12-10" })])
+
+        expect(order()).toEqual(["session-1", "session-2"])
+        expect(screen.getByTestId("session-heading-toggle-1")).toHaveFocus()
+      })
+
+      it("moves the session once it is collapsed", () => {
+        const { receive } = renderNotes([session("2", { date: "2026-12-10" }), session("1", { date: "2026-12-01" })])
+        open("1")
+        editHeading("1")
+        fireEvent.input(screen.getByTestId("session-date-input-1"), { target: { value: "2026-12-20" } })
+        receive([session("1", { date: "2026-12-20" }), session("2", { date: "2026-12-10" })])
+
+        open("1")
+
+        expect(order()).toEqual(["session-1", "session-2"])
+      })
+
+      it("adds a session where it sorts while another holds its place", () => {
+        const { receive } = renderNotes([session("2", { date: "2026-12-10" }), session("1", { date: "2026-12-01" })])
+        open("1")
+        editHeading("1")
+        fireEvent.input(screen.getByTestId("session-date-input-1"), { target: { value: "2026-12-20" } })
+
+        receive([session("1", { date: "2026-12-20" }), session("3", { date: "2026-12-15" }), session("2", { date: "2026-12-10" })])
+
+        expect(order()).toEqual(["session-3", "session-2", "session-1"])
+      })
+    })
+
+    it("keeps focus where it was when another player's date moves the sessions", () => {
+      const { receive } = renderNotes([session("2", { date: "2026-12-10" }), session("1", { date: "2026-12-01" })])
+      open("1")
+      const toggle = screen.getByTestId("session-mode-toggle-1")
+      toggle.focus()
+
+      receive([session("1", { date: "2026-12-01" }), session("2", { date: "2026-11-01" })])
+
+      expect(screen.getAllByTestId(/^session-\d$/).map((el) => el.dataset.test)).toEqual(["session-1", "session-2"])
+      expect(toggle).toHaveFocus()
+    })
+
     it("can't be edited when read-only", () => {
       renderNotes([session("1", { body: "Met Sildar" })], { readOnly: true })
       open("1")
@@ -346,6 +422,34 @@ describe("SessionNotesModule", () => {
 
     expect(saveSession).not.toHaveBeenCalled()
     expect(screen.getByTestId("session-save-status-1")).toHaveTextContent("")
+  })
+
+  it("keeps the date while what is typed in it isn't a date yet, like 31 November", async () => {
+    vi.useFakeTimers()
+    renderNotes([session("1", { date: "2026-12-31" })])
+    open("1")
+    editHeading("1")
+    const date = screen.getByTestId("session-date-input-1")
+    Object.defineProperty(date, "validity", { value: { badInput: true } })
+
+    fireEvent.input(date, { target: { value: "" } })
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(saveSession).not.toHaveBeenCalled()
+    finishHeading("1")
+    expect(screen.getByTestId("session-title-1").nextElementSibling).toHaveTextContent("2026")
+  })
+
+  it("saves a date that was cleared", async () => {
+    vi.useFakeTimers()
+    renderNotes([session("1", { date: "2026-12-31" })])
+    open("1")
+    editHeading("1")
+
+    fireEvent.input(screen.getByTestId("session-date-input-1"), { target: { value: "" } })
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", expect.objectContaining({ date: "" }))
   })
 
   it("keeps notes that couldn't be saved when the session changes again", async () => {

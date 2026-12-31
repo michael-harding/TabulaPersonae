@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js"
 import { useLocation } from "@solidjs/router"
 import BookOpenText from "lucide-solid/icons/book-open-text"
 import Check from "lucide-solid/icons/check"
@@ -222,6 +222,8 @@ function SessionItem(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onShowTag: (tag: string) => void
+  /** Whether the list should keep this session where it is instead of moving it to where its date sorts. */
+  onHoldPlace: (hold: boolean) => void
 }) {
   const { campaignId } = useCampaign()
   const campaign = useLoadedCampaign()
@@ -275,6 +277,11 @@ function SessionItem(props: {
   })
   // After a failed save the draft is the only copy of what was typed, so nothing replaces it
   const busy = () => focused || (autosave.status() !== "idle" && autosave.status() !== "saved")
+
+  // A date saves as it is typed, so the list would move the session, and the player's place, as soon as a month
+  // changed, before the day is set
+  createEffect(() => props.onHoldPlace(editingHeading()))
+  onCleanup(() => props.onHoldPlace(false))
 
   const inTextFields = (target: EventTarget | null) =>
     target instanceof Node && target !== modeToggle && target !== headingDone && (headingFields?.contains(target) === true || notesFields?.contains(target) === true)
@@ -370,7 +377,11 @@ function SessionItem(props: {
                 </div>
                 <div class="space-y-1">
                   <Label for={fieldId("date")}>Date</Label>
-                  <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => edit("date", e.currentTarget.value)} />
+                  <Input id={fieldId("date")} data-test={`session-date-input-${props.session.id}`} type="date" max={SESSION_DATE_MAX} value={draft().date} onInput={(e) => {
+                    // A date that doesn't exist yet, like 31 November on the way to 30 November, reads as no date.
+                    // Setting the input to that empty value would wipe what has been typed, and the date with it
+                    if (!e.currentTarget.validity.badInput) edit("date", e.currentTarget.value)
+                  }} />
                 </div>
                 <Tooltip content="Done editing title and date">
                   <Button
@@ -484,6 +495,40 @@ export function SessionNotesModule() {
 
   const byId = createMemo(() => new Map(sessions().map((session) => [session.id, session])))
 
+  const [held, setHeld] = createSignal<ReadonlySet<string>>(new Set())
+  const holdPlace = (id: string, hold: boolean) => setHeld((prev) => {
+    if (prev.has(id) === hold) return prev
+    const next = new Set(prev)
+    if (hold) next.add(id)
+    else next.delete(id)
+    return next
+  })
+  // Moving an element takes focus out of it, so whatever had focus before the sessions move gets it back after
+  let focusBeforeMove: Element | null = null
+  // While any session holds its place, so do the others. One added meanwhile goes before the session that
+  // follows it by date, as it would in a sorted list
+  const order = createMemo<readonly string[]>((prev) => {
+    const sorted = sessions().map((session) => session.id)
+    let next = sorted
+    if (held().size > 0) {
+      const present = new Set(sorted)
+      next = prev.filter((id) => present.has(id))
+      for (let index = sorted.length - 1; index >= 0; index--) {
+        if (next.includes(sorted[index])) continue
+        const following = next.indexOf(sorted[index + 1])
+        next.splice(following === -1 ? next.length : following, 0, sorted[index])
+      }
+    }
+    if (next.length === prev.length && next.every((id, index) => id === prev[index])) return prev
+    focusBeforeMove = document.activeElement
+    return next
+  }, [])
+  createEffect(on(order, () => {
+    const element = focusBeforeMove
+    focusBeforeMove = null
+    if (element instanceof HTMLElement && element.isConnected && document.activeElement !== element) element.focus()
+  }, { defer: true }))
+
   const setOpen = (id: string, open: boolean) => setOpenIds((prev) => {
     const next = new Set(prev)
     if (open) next.add(id)
@@ -528,7 +573,7 @@ export function SessionNotesModule() {
       <CardContent class="space-y-3">
         <Show when={sessions().length > 0} fallback={<p class="text-sm text-muted-foreground">No sessions yet.</p>}>
           {/* Keyed by id: each snapshot brings new objects, and a new item would lose what is being typed in it */}
-          <For each={sessions().map((session) => session.id)}>
+          <For each={order()}>
             {(id) => (
               <Show when={byId().get(id)}>
                 {(session) => (
@@ -538,6 +583,7 @@ export function SessionNotesModule() {
                     open={openIds().has(id)}
                     onOpenChange={(open) => setOpen(id, open)}
                     onShowTag={tagSearch.show}
+                    onHoldPlace={(hold) => holdPlace(id, hold)}
                   />
                 )}
               </Show>
