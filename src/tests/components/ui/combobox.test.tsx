@@ -99,6 +99,11 @@ describe("Combobox", () => {
     expect(screen.getByRole("combobox")).toHaveValue("")
   })
 
+  it("asks the on-screen keyboard to capitalize sentences", () => {
+    render(() => <Combobox options={OPTIONS} aria-label="Class" />)
+    expect(screen.getByRole("combobox")).toHaveAttribute("autocapitalize", "sentences")
+  })
+
   it("renders placeholder when no value is set", () => {
     render(() => <Combobox options={OPTIONS} placeholder="Select class" />)
     expect(screen.getByPlaceholderText("Select class")).toBeInTheDocument()

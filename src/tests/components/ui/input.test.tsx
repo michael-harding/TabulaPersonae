@@ -23,6 +23,17 @@ describe("Input", () => {
     expect(screen.getByRole("spinbutton", { name: "Score" })).toBeInTheDocument()
   })
 
+  it("asks the on-screen keyboard to capitalize sentences, unless the caller says otherwise", () => {
+    render(() => (
+      <>
+        <Input aria-label="Name" />
+        <Input aria-label="Code" autocapitalize="none" />
+      </>
+    ))
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveAttribute("autocapitalize", "sentences")
+    expect(screen.getByRole("textbox", { name: "Code" })).toHaveAttribute("autocapitalize", "none")
+  })
+
   it("forwards the placeholder attribute", () => {
     render(() => <Input placeholder="Enter name" aria-label="Name" />)
     expect(screen.getByPlaceholderText("Enter name")).toBeInTheDocument()

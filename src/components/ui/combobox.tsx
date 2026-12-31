@@ -186,6 +186,7 @@ export function Combobox(props: ComboboxProps) {
             props.ref?.(element)
           }}
           type="text"
+          autocapitalize="sentences"
           role="combobox"
           id={props.id}
           aria-expanded={listShown()}
