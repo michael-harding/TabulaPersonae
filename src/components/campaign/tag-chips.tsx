@@ -11,7 +11,9 @@ interface TagChipsProps {
   onShow: ((tag: string) => void) | null
 }
 
-/** An entry's or session's tags. */
+export const showTagLabel = (tag: string) => `${tag}: show everything tagged`
+
+/** An entry's tags. */
 export function TagChips(props: TagChipsProps) {
   return (
     <Show when={props.tags.length > 0}>
@@ -25,7 +27,7 @@ export function TagChips(props: TagChipsProps) {
                     data-test={`${props.hook}-tag-${tag.toLowerCase()}`}
                     action={null}
                     variant="outline"
-                    aria-label={`${tag}: show everything tagged`}
+                    aria-label={showTagLabel(tag)}
                     onClick={() => show()(tag)}
                   >
                     {tag}

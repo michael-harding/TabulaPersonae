@@ -206,7 +206,7 @@ test.describe("Campaigns", () => {
     await page.locator('[data-test="session-s1-tag-editor-add"]').click()
     await page.locator('[data-test="session-s1-tag-editor-input"]').fill("mer")
     await page.getByRole("option", { name: "Merchant" }).click()
-    await expect(page.locator('[data-test="session-s1-tag-editor-remove-Merchant"]')).toBeVisible()
+    await expect(page.locator('[data-test="session-s1-tag-editor-show-Merchant"]')).toBeVisible()
 
     await openCampaign(page, id)
     await page.locator('[data-test="npcs-toblen-tag-merchant"]').click()

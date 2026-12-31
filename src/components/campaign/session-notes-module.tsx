@@ -31,7 +31,7 @@ import { MarkdownEditor } from "@/components/ui/markdown-editor"
 import { Tooltip } from "@/components/ui/tooltip"
 
 import { EntryCard, useEntryEditor } from "./entry-cards-module"
-import { TagChips } from "./tag-chips"
+import { showTagLabel } from "./tag-chips"
 import { useTagSearch } from "./tag-search-modal"
 
 type SessionText = Pick<CampaignSession, "title" | "date" | "body">
@@ -90,30 +90,20 @@ function NotesModeToggle(props: { sessionId: string; editing: boolean; ref: (ele
 const textOf = (session: CampaignSession): SessionText => ({ title: session.title, date: session.date, body: session.body })
 const sameText = (a: SessionText, b: SessionText) => a.title === b.title && a.date === b.date && a.body === b.body
 
-/** A session's own tags. Read-only, each chip shows what else has it; otherwise a click removes it, as in any chip list. */
 function SessionLabels(props: { session: CampaignSession; sessions: readonly CampaignSession[]; onShowTag: (tag: string) => void }) {
   const { campaignId } = useCampaign()
   const campaign = useLoadedCampaign()
   const isReadOnly = useReadOnly()
-  const hook = () => `session-${props.session.id}`
   return (
-    <Show
-      when={!isReadOnly()}
-      fallback={
-        <Show when={props.session.tags.length > 0}>
-          <div class="space-y-1">
-            <p class="text-xs font-medium">Tags</p>
-            <TagChips tags={props.session.tags} hook={hook()} onShow={props.onShowTag} />
-          </div>
-        </Show>
-      }
-    >
+    <Show when={!isReadOnly() || props.session.tags.length > 0}>
       <ChipListEditor
-        data-test={`${hook()}-tag-editor`}
+        data-test={`session-${props.session.id}-tag-editor`}
         label="Tags"
         itemLabel="tag"
         values={props.session.tags}
         onChange={(tags) => void saveSession(campaignId(), props.session.id, { tags })}
+        show={{ onClick: props.onShowTag, label: showTagLabel }}
+        editing={!isReadOnly()}
         suggestions={campaignTags(campaign(), props.sessions)}
         addOpensInput
         max={TAG_MAX_COUNT}

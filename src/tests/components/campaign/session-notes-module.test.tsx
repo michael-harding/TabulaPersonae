@@ -561,10 +561,11 @@ describe("SessionNotesModule", () => {
       expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { tags: ["Merchant"] })
     })
 
-    it("removes a tag at once", () => {
+    it("removes a tag at once after Edit", () => {
       renderTagged([session("1", { tags: ["Inn", "Merchant"] })])
       open("1")
 
+      fireEvent.click(screen.getByTestId("session-1-tag-editor-edit"))
       fireEvent.click(screen.getByTestId("session-1-tag-editor-remove-Inn"))
 
       expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { tags: ["Merchant"] })
@@ -577,16 +578,30 @@ describe("SessionNotesModule", () => {
       expect(screen.queryByTestId("session-1-tag-editor-add")).not.toBeInTheDocument()
     })
 
-    it("shows everything else with a tag when one is clicked, read-only", async () => {
-      renderTagged([session("1", { tags: ["Merchant"] })], { readOnly: true })
+    it.each([
+      ["a member", false],
+      ["read-only", true],
+    ])("shows everything else with a tag when one is clicked, %s", async (_who, readOnly) => {
+      renderTagged([session("1", { tags: ["Merchant"] })], { readOnly })
       open("1")
 
-      fireEvent.click(screen.getByTestId("session-1-tag-merchant"))
+      fireEvent.click(screen.getByRole("button", { name: "Merchant: show everything tagged" }))
 
       const dialog = await screen.findByTestId("tag-search-dialog")
       expect(dialog).toHaveTextContent("Tagged “Merchant”")
       expect(screen.getByTestId("tag-search-npcs-gundren")).toHaveTextContent("Gundren")
       expect(screen.getByTestId("tag-search-session-1")).toHaveTextContent("Session 1")
+      expect(saveSession).not.toHaveBeenCalled()
+    })
+
+    it("has no tag controls read-only, and no Tags label without tags", () => {
+      renderTagged([session("1", { tags: ["Merchant"] }), session("2")], { readOnly: true })
+      open("1")
+      open("2")
+
+      expect(screen.queryByTestId("session-1-tag-editor-add")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("session-1-tag-editor-edit")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("session-2-tag-editor")).not.toBeInTheDocument()
     })
 
     it("shows a tagged NPC's tags on its card, which show what else has them", async () => {

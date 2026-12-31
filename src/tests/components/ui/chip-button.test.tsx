@@ -38,6 +38,22 @@ describe("ChipButton", () => {
     expect(addIcon.nextSibling?.textContent).toBe("B")
   })
 
+  it("shows a leading pencil for edit and a leading check for done, hidden from assistive tech", () => {
+    render(() => (
+      <>
+        <ChipButton data-test="edit-chip" action="edit" onClick={vi.fn()}>Edit</ChipButton>
+        <ChipButton data-test="done-chip" action="done" onClick={vi.fn()}>Done</ChipButton>
+      </>
+    ))
+    for (const [id, icon, text] of [["edit-chip", "lucide-pencil", "Edit"], ["done-chip", "lucide-check", "Done"]]) {
+      const svg = screen.getByTestId(id).querySelector("svg")!
+      expect(svg).toHaveClass(icon)
+      expect(svg).toHaveAttribute("aria-hidden", "true")
+      expect(svg.nextSibling?.textContent).toBe(text)
+      expect(screen.getByTestId(id).querySelector("span")).toHaveClass("pl-1.5")
+    }
+  })
+
   it("shows no icon for a chip that neither adds nor removes", () => {
     render(() => <ChipButton data-test="tag-chip" action={null} variant="outline" onClick={vi.fn()}>Merchant</ChipButton>)
     expect(screen.getByTestId("tag-chip").querySelector("svg")).toBeNull()

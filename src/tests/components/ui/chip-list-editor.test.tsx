@@ -267,6 +267,114 @@ describe("ChipListEditor", () => {
     })
   })
 
+  describe("chips that show something (show)", () => {
+    function ShowHarness(props: { initial?: string[]; editing?: boolean; onShow?: (value: string) => void }) {
+      const [values, setValues] = createSignal(props.initial ?? [])
+      return (
+        <ChipListEditor
+          data-test="tags"
+          label="Tags"
+          itemLabel="tag"
+          values={values()}
+          onChange={setValues}
+          show={{ onClick: (value) => props.onShow?.(value), label: (value) => `${value}: show everything tagged` }}
+          editing={props.editing}
+          addOpensInput
+        />
+      )
+    }
+    const edit = () => screen.getByTestId("tags-edit")
+
+    it("shows a value when its outlined chip is clicked, keeping it", () => {
+      const onShow = vi.fn()
+      render(() => <ShowHarness initial={["Inn", "Merchant"]} onShow={onShow} />)
+
+      const chip = screen.getByRole("button", { name: "Merchant: show everything tagged" })
+      expect(chip.querySelector("span")).toHaveClass("text-foreground")
+      expect(chip.querySelector("span")).not.toHaveClass("bg-secondary")
+      expect(chip.querySelector("svg")).toBeNull()
+      fireEvent.click(chip)
+
+      expect(onShow).toHaveBeenCalledWith("Merchant")
+      expect(screen.getByTestId("tags-show-Merchant")).toBeInTheDocument()
+      expect(screen.queryByTestId("tags-remove-Merchant")).not.toBeInTheDocument()
+    })
+
+    it("switches to filled remove chips with Edit, and back with Done, keeping focus on the toggle", async () => {
+      const user = userEvent.setup()
+      const onShow = vi.fn()
+      render(() => <ShowHarness initial={["Inn", "Merchant"]} onShow={onShow} />)
+      expect(edit()).toHaveAccessibleName("Edit tags")
+      expect(edit()).toHaveTextContent("Edit")
+
+      await user.click(edit())
+
+      expect(edit()).toHaveFocus()
+      expect(edit()).toHaveAccessibleName("Done editing tags")
+      expect(edit()).toHaveTextContent("Done")
+      const remove = screen.getByRole("button", { name: "Remove tag Merchant" })
+      expect(remove.querySelector("span")).toHaveClass("bg-secondary")
+      fireEvent.click(remove)
+      expect(screen.queryByText("Merchant")).not.toBeInTheDocument()
+      expect(onShow).not.toHaveBeenCalled()
+
+      await user.click(edit())
+
+      expect(edit()).toHaveFocus()
+      expect(edit()).toHaveAccessibleName("Edit tags")
+      expect(screen.getByTestId("tags-show-Inn")).toBeInTheDocument()
+    })
+
+    it("still adds with + Add while removing", async () => {
+      const user = userEvent.setup()
+      render(() => <ShowHarness initial={["Inn"]} />)
+      await user.click(edit())
+
+      await user.click(screen.getByTestId("tags-add"))
+      await user.type(screen.getByTestId("tags-input"), "Merchant{Enter}")
+
+      expect(screen.getByTestId("tags-remove-Merchant")).toBeInTheDocument()
+    })
+
+    it("has no Edit chip with nothing to remove, and leaves editing when the last value is removed", async () => {
+      const user = userEvent.setup()
+      render(() => <ShowHarness initial={["Inn"]} />)
+      await user.click(edit())
+
+      fireEvent.click(screen.getByTestId("tags-remove-Inn"))
+      expect(screen.queryByTestId("tags-edit")).not.toBeInTheDocument()
+
+      await user.click(screen.getByTestId("tags-add"))
+      await user.type(screen.getByTestId("tags-input"), "Merchant{Enter}")
+      expect(screen.getByTestId("tags-show-Merchant")).toBeInTheDocument()
+      expect(edit()).toHaveAccessibleName("Edit tags")
+    })
+
+    it("leaves editing when the list becomes read-only, its chips still showing", async () => {
+      const user = userEvent.setup()
+      const [editing, setEditing] = createSignal(true)
+      const onShow = vi.fn()
+      render(() => <ShowHarness initial={["Inn"]} editing={editing()} onShow={onShow} />)
+      await user.click(edit())
+
+      setEditing(false)
+      expect(screen.queryByTestId("tags-edit")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("tags-add")).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId("tags-show-Inn"))
+      expect(onShow).toHaveBeenCalledWith("Inn")
+
+      setEditing(true)
+      expect(screen.getByTestId("tags-show-Inn")).toBeInTheDocument()
+    })
+
+    it("has no accessibility violations in either mode", async () => {
+      const { container } = render(() => <ShowHarness initial={["Inn", "Merchant"]} />)
+      expect((await axe(container)).violations).toHaveLength(0)
+      fireEvent.click(edit())
+      expect((await axe(container)).violations).toHaveLength(0)
+    })
+  })
+
   describe("with an input accessory and onAdd", () => {
     function AccessoryHarness(props: { onAdd: (text: string) => boolean; onInputClose?: () => void }) {
       return (

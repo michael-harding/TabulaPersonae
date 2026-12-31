@@ -1,19 +1,23 @@
-import { splitProps, type ComponentProps, type JSX } from "solid-js"
+import { Show, splitProps, type ComponentProps, type JSX } from "solid-js"
+import { Dynamic } from "solid-js/web"
 import Check from "lucide-solid/icons/check"
 import Circle from "lucide-solid/icons/circle"
+import Pencil from "lucide-solid/icons/pencil"
 import Plus from "lucide-solid/icons/plus"
 import X from "lucide-solid/icons/x"
 
 import { chipVariants, type ChipVariant } from "@/components/ui/chip"
 import { cn, TOUCH_TARGET_BOX } from "@/lib/utils"
 
+const LEADING_ICON = { add: Plus, edit: Pencil, done: Check } as const
+
 // The pill is drawn inside the control, so the control's focus ring is forwarded onto it
 const PILL_FOCUS_RING = "group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2"
 
 type ChipButtonProps = Omit<ComponentProps<"button">, "children"> & {
   "data-test": string
-  /** null: neither, for a chip that shows something, such as what else has a tag */
-  action: "add" | "remove" | null
+  /** null: none of these, for a chip that shows something, such as what else has a tag */
+  action: "add" | "remove" | "edit" | "done" | null
   variant?: ChipVariant
   children?: JSX.Element
 }
@@ -24,6 +28,7 @@ type ChipButtonProps = Omit<ComponentProps<"button">, "children"> & {
  */
 export function ChipButton(props: ChipButtonProps) {
   const [local, others] = splitProps(props, ["action", "variant", "children", "class"])
+  const leadingIcon = () => (local.action === "add" || local.action === "edit" || local.action === "done" ? LEADING_ICON[local.action] : null)
   return (
     <button
       type="button"
@@ -37,10 +42,10 @@ export function ChipButton(props: ChipButtonProps) {
           PILL_FOCUS_RING,
           "gap-1.5",
           local.action === "remove" && "pr-1.5",
-          local.action === "add" && "pl-1.5",
+          leadingIcon() && "pl-1.5",
         )}
       >
-        {local.action === "add" && <Plus class="h-3 w-3" aria-hidden="true" />}
+        <Show when={leadingIcon()}>{(icon) => <Dynamic component={icon()} class="h-3 w-3" aria-hidden="true" />}</Show>
         {local.children}
         {local.action === "remove" && <X class="h-3 w-3" aria-hidden="true" />}
       </span>

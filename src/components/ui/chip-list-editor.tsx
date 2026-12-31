@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show, type JSX } from "solid-js"
+import { createEffect, createSignal, For, Match, Show, Switch, type JSX } from "solid-js"
 import X from "lucide-solid/icons/x"
 
 import { Button } from "@/components/ui/button"
@@ -66,6 +66,12 @@ type ChipListEditorProps<T extends string> = {
   grantedTooltip?: (value: string) => string
   emptyText?: string
   editing?: boolean
+  /**
+   * Makes each chip show something about its value, such as what else has a tag. The chips are outlined, and
+   * an Edit chip switches them to removing their values until Done, so give a filled `variant` for that mode
+   * to stand apart. Not with renderChip.
+   */
+  show?: { onClick: (value: T) => void; label: (value: T) => string }
   renderChip?: (value: T, remove: () => void) => JSX.Element
   /** Each value on a row of its own, for a renderChip bigger than a chip (a card). */
   stacked?: boolean
@@ -95,6 +101,10 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
   const cancelLabel = () => `Cancel adding ${props.itemLabel}`
   const full = () => props.max != null && props.values.length >= props.max
   const canAdd = () => editing() && !full()
+  const [removing, setRemoving] = createSignal(false)
+  const removable = () => editing() && (!props.show || removing())
+  const canEdit = () => editing() && !!props.show && props.values.length > 0
+  const editLabel = () => `${removing() ? "Done editing" : "Edit"} ${props.label.toLowerCase()}`
 
   const held = (value: string) => props.values.find((existing) => sameText(existing, value))
   const add = (value: T) => props.onChange([...props.values, value])
@@ -117,6 +127,9 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
     if (editing()) return
     closeCustom(false)
     setNewValue("")
+  })
+  createEffect(() => {
+    if (!canEdit()) setRemoving(false)
   })
 
   const trimmed = () => newValue().trim()
@@ -211,19 +224,46 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
             </ChipButton>
           </Tooltip>
         </Show>
+        <Show when={canEdit()}>
+          <Tooltip content={editLabel()}>
+            <ChipButton
+              data-test={`${props["data-test"]}-edit`}
+              action={removing() ? "done" : "edit"}
+              variant="outline"
+              aria-label={editLabel()}
+              onClick={() => setRemoving(!removing())}
+            >
+              {removing() ? "Done" : "Edit"}
+            </ChipButton>
+          </Tooltip>
+        </Show>
       </div>
       <Show when={!isEmpty() || props.emptyText}>
-        <div class={cn(props.stacked ? "flex flex-col gap-2" : "flex flex-wrap items-center", !props.stacked && (editing() ? "gap-x-2" : "gap-2"))}>
+        <div class={cn(props.stacked ? "flex flex-col gap-2" : "flex flex-wrap items-center", !props.stacked && (editing() || props.show ? "gap-x-2" : "gap-2"))}>
           <Show when={isEmpty()}>
             <span class="text-sm text-muted-foreground">{props.emptyText}</span>
           </Show>
           <For each={props.values}>
             {(value) => (
-              <Show when={editing()} fallback={<Chip variant={variant()}>{text(value)}</Chip>}>
-                <Show
-                  when={!props.renderChip}
-                  fallback={props.renderChip!(value, () => remove(value))}
-                >
+              <Switch>
+                <Match when={!removable() && props.show}>
+                  {(show) => (
+                    <ChipButton
+                      data-test={`${props["data-test"]}-show-${value}`}
+                      action={null}
+                      variant="outline"
+                      aria-label={show().label(value)}
+                      onClick={() => show().onClick(value)}
+                    >
+                      {text(value)}
+                    </ChipButton>
+                  )}
+                </Match>
+                <Match when={!editing()}>
+                  <Chip variant={variant()}>{text(value)}</Chip>
+                </Match>
+                <Match when={props.renderChip}>{props.renderChip!(value, () => remove(value))}</Match>
+                <Match when={true}>
                   <ChipButton
                     data-test={`${props["data-test"]}-remove-${value}`}
                     action="remove"
@@ -233,8 +273,8 @@ export function ChipListEditor<T extends string>(props: ChipListEditorProps<T>) 
                   >
                     {text(value)}
                   </ChipButton>
-                </Show>
-              </Show>
+                </Match>
+              </Switch>
             )}
           </For>
           <For each={props.grantedValues}>
