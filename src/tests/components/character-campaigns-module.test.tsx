@@ -47,7 +47,7 @@ describe("CharacterCampaignsModule", () => {
     const link = screen.getByTestId("character-campaign-tab-a-players")
     expect(link).toHaveAttribute("href", "/campaign/a?tab=players")
     expect(link).toHaveAttribute("target", "_blank")
-    expect(screen.getAllByTestId(/^character-campaign-tab-a-/).map((l) => l.textContent?.replace("(opens in a new tab)", ""))).toEqual(["Campaign", "Players", "Session Notes", "Inventory"])
+    expect(screen.getAllByTestId(/^character-campaign-tab-a-/).map((l) => l.textContent?.replace("(opens in a new tab)", ""))).toEqual(["Campaign", "NPCs/Locations", "Players", "Session Notes", "Inventory"])
   })
 
   it("says how to link the character when it is in no campaigns", () => {
@@ -110,7 +110,7 @@ describe("PublicCharacterCampaignsModule", () => {
     expect(screen.getByTestId("character-campaign-tab-a-campaign")).toHaveAttribute("href", "/share/campaign/a?tab=campaign")
     expect(screen.getByTestId("character-campaign-tab-a-campaign")).toHaveAttribute("target", "_blank")
     expect(screen.getAllByTestId(/^character-campaign-tab-a-/).map((l) => l.textContent?.replace("(opens in a new tab)", "")))
-      .toEqual(["Campaign", "Players", "Session Notes", "Inventory"])
+      .toEqual(["Campaign", "NPCs/Locations", "Players", "Session Notes", "Inventory"])
   })
 
   it("leaves out a tab that holds only the Players module", async () => {

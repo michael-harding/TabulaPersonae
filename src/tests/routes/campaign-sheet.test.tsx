@@ -54,7 +54,7 @@ describe("CampaignSheet", () => {
   it("has the campaign's tabs", () => {
     renderSheet()
 
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Campaign", "Players", "Session Notes", "Inventory"])
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Campaign", "NPCs/Locations", "Players", "Session Notes", "Inventory"])
   })
 
   it("opens the tab named in the link", () => {

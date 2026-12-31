@@ -55,7 +55,8 @@ export type CampaignTabConfig = UserTabConfig<CampaignModuleId>
 
 export const DEFAULT_CAMPAIGN_TAB_CONFIG: CampaignTabConfig = {
   tabs: [
-    { id: 'campaign', label: 'Campaign', modules: ['campaign-setting', 'links', 'locations', 'npcs', 'groups'] },
+    { id: 'campaign', label: 'Campaign', modules: ['search', 'campaign-setting', 'links'] },
+    { id: 'npcs-locations', label: 'NPCs/Locations', modules: ['search', 'locations', 'groups', 'npcs'] },
     { id: 'players', label: 'Players', modules: ['players', 'characters', 'initiative'] },
     { id: 'session-notes', label: 'Session Notes', modules: ['search', 'session-notes'] },
     { id: 'inventory', label: 'Inventory', modules: ['party-inventory'] },

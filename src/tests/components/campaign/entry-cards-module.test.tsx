@@ -327,8 +327,8 @@ describe("EntryCardsModule", () => {
       const dialog = await screen.findByTestId("tag-search-dialog")
       expect(dialog).toHaveTextContent("Tagged “Merchant”")
       expect(within(dialog).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-        ["Toblen", "/campaign/camp-1?tab=campaign#npcs-a"],
-        ["Stonehill Inn", "/campaign/camp-1?tab=campaign#locations-inn"],
+        ["Toblen", "/campaign/camp-1?tab=npcs-locations#npcs-a"],
+        ["Stonehill Inn", "/campaign/camp-1?tab=npcs-locations#locations-inn"],
         ["At the inn", "/campaign/camp-1?tab=session-notes#session-notes-1"],
       ])
     })

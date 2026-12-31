@@ -505,9 +505,9 @@ describe("SessionNotesModule", () => {
     renderNotes([session("1", { npcIds: ["gundren"], locationIds: ["phandalin"], groupIds: ["zhentarim"] })])
     open("1")
 
-    expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#npcs-gundren")
-    expect(screen.getByRole("link", { name: "Phandalin" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#locations-phandalin")
-    expect(screen.getByRole("link", { name: "Zhentarim" })).toHaveAttribute("href", "/campaign/camp-1?tab=campaign#groups-zhentarim")
+    expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/campaign/camp-1?tab=npcs-locations#npcs-gundren")
+    expect(screen.getByRole("link", { name: "Phandalin" })).toHaveAttribute("href", "/campaign/camp-1?tab=npcs-locations#locations-phandalin")
+    expect(screen.getByRole("link", { name: "Zhentarim" })).toHaveAttribute("href", "/campaign/camp-1?tab=npcs-locations#groups-zhentarim")
   })
 
   it("links each tag to its card on the public page when shown there", () => {
@@ -522,7 +522,7 @@ describe("SessionNotesModule", () => {
     ))
     open("1")
 
-    expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/share/campaign/camp-1?tab=campaign#npcs-gundren")
+    expect(screen.getByRole("link", { name: "Gundren" })).toHaveAttribute("href", "/share/campaign/camp-1?tab=npcs-locations#npcs-gundren")
   })
 
   it("shows each tagged NPC, location and group as a card with its description", () => {

@@ -85,9 +85,9 @@ describe("PublicCampaignSheet", () => {
   })
 
   it("shows the campaign's tabs, read-only", async () => {
-    await renderPage(sharedCampaign())
+    await renderPage(sharedCampaign(), "npcs-locations")
 
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Campaign", "Players", "Session Notes", "Inventory"])
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Campaign", "NPCs/Locations", "Players", "Session Notes", "Inventory"])
     expect(screen.getByText("Sildar")).toBeInTheDocument()
     expect(screen.queryByTestId("npcs-add")).not.toBeInTheDocument()
     expect(screen.queryByTestId("campaign-settings-button")).not.toBeInTheDocument()

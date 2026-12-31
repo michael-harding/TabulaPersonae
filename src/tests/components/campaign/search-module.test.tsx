@@ -121,7 +121,7 @@ describe("SearchModule", () => {
 
     search("toblen")
 
-    expect(screen.getByRole("link", { name: "Toblen" })).toHaveAttribute("href", "/share/campaign/camp-1?tab=campaign#npcs-toblen")
+    expect(screen.getByRole("link", { name: "Toblen" })).toHaveAttribute("href", "/share/campaign/camp-1?tab=npcs-locations#npcs-toblen")
   })
 
   it("has no accessibility violations", async () => {

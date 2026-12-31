@@ -167,7 +167,7 @@ describe("CampaignSettings", () => {
 
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
     expect(change.path).toEqual(["tabConfig"])
-    expect(change).toHaveProperty("value.tabs.1.modules", ["players", "characters", "initiative", "links"])
+    expect(change).toHaveProperty("value.tabs.2.modules", ["players", "characters", "initiative", "links"])
   })
 
   describe("colors", () => {

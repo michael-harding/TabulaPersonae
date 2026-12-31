@@ -74,11 +74,19 @@ describe("DEFAULT_CAMPAIGN_TAB_CONFIG", () => {
     expect(modules.every((id) => CAMPAIGN_MODULE_IDS.has(id))).toBe(true)
   })
 
-  it("puts setting, links, locations, NPCs and groups on the Campaign tab", () => {
+  it("puts Search above the setting and links on the Campaign tab", () => {
     expect(DEFAULT_CAMPAIGN_TAB_CONFIG.tabs[0]).toEqual({
       id: "campaign",
       label: "Campaign",
-      modules: ["campaign-setting", "links", "locations", "npcs", "groups"],
+      modules: ["search", "campaign-setting", "links"],
+    })
+  })
+
+  it("puts Search above locations, groups and NPCs on their own tab, second", () => {
+    expect(DEFAULT_CAMPAIGN_TAB_CONFIG.tabs[1]).toEqual({
+      id: "npcs-locations",
+      label: "NPCs/Locations",
+      modules: ["search", "locations", "groups", "npcs"],
     })
   })
 
