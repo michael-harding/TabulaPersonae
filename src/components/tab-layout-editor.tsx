@@ -48,16 +48,16 @@ function SortableModuleRow(props: SortableModuleRowProps) {
     >
       <RowMoveControls item={item} name={label()} index={props.index} count={props.count} onMove={props.onMove} hookPrefix="module-" hookSuffix={`${props.tabId}-${props.moduleId}`} />
       <span class="flex-1 text-sm">{label()}</span>
-      <ConfirmButton
+      <Button
+        type="button"
         data-test={`remove-module-${props.tabId}-${props.moduleId}`}
-        verb="Remove"
-        subject={label()}
-        variant="ghostDestructive"
+        aria-label={`Remove ${label()}`}
+        variant="ghost"
         size="bareIcon"
-        onConfirm={props.onRemove}
+        onClick={() => props.onRemove()}
       >
         <X class="h-4 w-4" aria-hidden="true" />
-      </ConfirmButton>
+      </Button>
     </div>
   )
 }

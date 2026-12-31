@@ -91,7 +91,7 @@ test.describe("Tab settings", () => {
     const row = page.locator(`[data-test="tab-row-${downtime.id}"]`)
     await page.locator(`[data-test="tab-toggle-${downtime.id}"]`).click()
 
-    await confirmClick(row.locator(`[data-test="remove-module-${downtime.id}-notes"]`))
+    await row.locator(`[data-test="remove-module-${downtime.id}-notes"]`).click()
     await expect(row.locator(`[data-test="remove-module-${downtime.id}-notes"]`)).toHaveCount(0)
     await openSheet(page, testCharacter.id)
     await page.locator(`[data-test="tab-trigger-${downtime.id}"]`).click()

@@ -3,7 +3,7 @@ import { axe } from "vitest-axe"
 import { TabLayoutEditor, type TabLayoutModule } from "@/components/tab-layout-editor"
 import type { TabConfig } from "@/lib/tab-config-types"
 
-import { render, screen, fireEvent, confirmClick } from "../test-utils"
+import { render, screen, fireEvent } from "../test-utils"
 
 type CampaignModule = "npcs" | "links" | "players"
 
@@ -42,10 +42,10 @@ describe("TabLayoutEditor", () => {
     expect(onSave).toHaveBeenCalledWith([{ id: "campaign", label: "Campaign", modules: ["npcs", "links"] }])
   })
 
-  it("saves the tabs with a module removed", () => {
+  it("saves the tabs with a module removed on a single click", () => {
     const { onSave } = renderEditor([{ id: "campaign", label: "Campaign", modules: ["npcs", "links"] }])
 
-    confirmClick(screen.getByTestId("remove-module-campaign-npcs"))
+    fireEvent.click(screen.getByRole("button", { name: "Remove NPCs" }))
 
     expect(onSave).toHaveBeenCalledWith([{ id: "campaign", label: "Campaign", modules: ["links"] }])
   })
