@@ -220,6 +220,8 @@ function SessionItem(props: {
   /** Every session, for the tags they use. */
   sessions: readonly CampaignSession[]
   open: boolean
+  /** Just added here, so its title and date start as inputs, showing the player they can be changed. */
+  added: boolean
   onOpenChange: (open: boolean) => void
   onShowTag: (tag: string) => void
   /** Whether the list should keep this session where it is instead of moving it to where its date sorts. */
@@ -240,7 +242,7 @@ function SessionItem(props: {
   let titleInput: HTMLInputElement | undefined
   let headingEdit: HTMLButtonElement | undefined
   let headingDone: HTMLButtonElement | undefined
-  const [headingEditing, setHeadingEditing] = createSignal(false)
+  const [headingEditing, setHeadingEditing] = createSignal(untrack(() => props.added))
   const editingHeading = () => props.open && !isReadOnly() && headingEditing()
   const startHeading = () => {
     setHeadingEditing(true)
@@ -548,8 +550,11 @@ export function SessionNotesModule() {
     requestAnimationFrame(() => document.getElementById(sessionAnchor(id))?.scrollIntoView({ block: "start" }))
   }))
 
+  // Not reactive: a session reads it once, when it first shows
+  const added = new Set<string>()
   const addSession = () => {
     const id = crypto.randomUUID()
+    added.add(id)
     void createSession(campaignId(), { id, title: `Session ${sessions().length + 1}`, date: today(), body: "", npcIds: [], locationIds: [], groupIds: [], tags: [] })
     setOpen(id, true)
   }
@@ -581,6 +586,7 @@ export function SessionNotesModule() {
                     session={session()}
                     sessions={sessions()}
                     open={openIds().has(id)}
+                    added={added.has(id)}
                     onOpenChange={(open) => setOpen(id, open)}
                     onShowTag={tagSearch.show}
                     onHoldPlace={(hold) => holdPlace(id, hold)}

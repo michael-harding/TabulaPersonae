@@ -85,6 +85,19 @@ describe("SessionNotesModule", () => {
     expect(JSON.parse(localStorage.getItem("dnd-collapsible-sessions-camp-1") ?? "[]")).toEqual([id])
   })
 
+  it("shows a new session's title and date as inputs, so the player sees they can be changed", () => {
+    const { receive } = renderNotes([session("1")])
+
+    fireEvent.click(screen.getByTestId("session-add"))
+    const [[, added]] = vi.mocked(createSession).mock.calls
+    receive([added, session("1")])
+
+    expect(screen.getByTestId(`session-title-input-${added.id}`)).toHaveValue("Session 2")
+    expect(screen.getByTestId(`session-date-input-${added.id}`)).toHaveValue(today())
+    open("1")
+    expect(screen.queryByTestId("session-title-input-1")).not.toBeInTheDocument()
+  })
+
   it("keeps a session open across visits", () => {
     localStorage.setItem("dnd-collapsible-sessions-camp-1", JSON.stringify(["1"]))
     renderNotes([session("1")])
