@@ -404,7 +404,7 @@ function SessionItem(props: {
           <CollapsibleTrigger
             data-test={`session-toggle-${props.session.id}`}
             aria-label={draft().title || "Untitled session"}
-            class={cn("flex min-h-11 min-w-11 items-center justify-end self-stretch rounded-lg p-3", editingHeading() ? "shrink-0" : "flex-1", HOVER_ACCENT)}
+            class={cn("flex min-h-11 min-w-11 items-center justify-end self-stretch rounded-r-lg p-3 data-[expanded]:rounded-br-none", editingHeading() ? "shrink-0" : "flex-1", HOVER_ACCENT)}
           >
             <CollapsibleChevron />
           </CollapsibleTrigger>
