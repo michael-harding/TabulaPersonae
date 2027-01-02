@@ -203,6 +203,40 @@ describe("MarkdownEditor", () => {
     expect(onValueChange).toHaveBeenLastCalledWith(expected)
   })
 
+  describe("pasting", () => {
+    const paste = (textbox: HTMLElement, data: Record<string, string>) =>
+      fireEvent.paste(textbox, { clipboardData: { types: Object.keys(data), getData: (type: string) => data[type] ?? "" } })
+
+    it("pastes formatted text as Markdown", () => {
+      const { onValueChange, textbox } = renderEditor({ value: "Raised by " })
+      setSelection(textbox, 10)
+
+      paste(textbox, { "text/html": "<b>wolves</b> in the <i>north</i>", "text/plain": "wolves in the north" })
+
+      expect(onValueChange).toHaveBeenLastCalledWith("Raised by **wolves** in the *north*")
+    })
+
+    it("pastes the plain text when the formatting adds nothing to it", () => {
+      const { onValueChange, textbox } = renderEditor()
+
+      paste(textbox, { "text/html": "<div><span style=\"color:#569cd6\">**wolves**</span></div>", "text/plain": "**wolves**" })
+
+      expect(onValueChange).toHaveBeenLastCalledWith("**wolves**")
+    })
+
+    it("still makes a link of an address pasted over selected text", () => {
+      const { onValueChange, textbox } = renderEditor({ value: "Wolves" })
+      setSelection(textbox, 0, 6)
+
+      paste(textbox, {
+        "text/html": '<a href="https://example.com/wolves">https://example.com/wolves</a>',
+        "text/plain": "https://example.com/wolves",
+      })
+
+      expect(onValueChange).toHaveBeenLastCalledWith("[Wolves](https://example.com/wolves)")
+    })
+  })
+
   it("continues a list on Enter", () => {
     const { onValueChange, textbox } = renderEditor({ value: "- Wolves" })
     setSelection(textbox, 8)

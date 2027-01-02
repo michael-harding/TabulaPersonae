@@ -17,6 +17,7 @@ import {
   toggleStrikethrough,
 } from "@/lib/markdown-formatting"
 import { livePreview } from "@/lib/markdown-live-preview"
+import { pasteFormattedText } from "@/lib/markdown-paste"
 
 const FORMATS = {
   heading: cycleHeading,
@@ -95,6 +96,7 @@ export default function MarkdownEditorSurface(props: MarkdownEditorSurfaceProps)
           markdownLanguage.extension,
           livePreview,
           pasteURLAsLink,
+          pasteFormattedText,
           EditorView.lineWrapping,
           props.placeholder == null ? [] : placeholderExtension(placeholder),
           theme,
