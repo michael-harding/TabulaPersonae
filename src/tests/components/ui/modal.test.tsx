@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js"
 import { axe } from "vitest-axe"
 
+import { ChipListEditor } from "@/components/ui/chip-list-editor"
 import {
   Modal,
   ModalTrigger,
@@ -214,5 +215,27 @@ describe("ModalForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
     expect(onSubmit).toHaveBeenCalledOnce()
+  })
+
+  it("adds text typed in a chip list but not added yet before it is submitted", () => {
+    const [tags, setTags] = createSignal(["Guide"])
+    const onSubmit = vi.fn()
+    render(() => (
+      <Modal open>
+        <ModalContent>
+          <ModalTitle>Edit NPC</ModalTitle>
+          <ModalForm onSubmit={() => onSubmit(tags())}>
+            <ChipListEditor data-test="tags" label="Tags" itemLabel="tag" values={tags()} onChange={setTags} />
+            <button type="submit">Save</button>
+          </ModalForm>
+        </ModalContent>
+      </Modal>
+    ))
+
+    fireEvent.input(screen.getByTestId("tags-input"), { target: { value: "Merchant" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(["Guide", "Merchant"])
+    expect(screen.getByTestId("tags-input")).toHaveValue("")
   })
 })

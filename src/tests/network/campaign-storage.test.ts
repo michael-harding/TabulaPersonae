@@ -43,7 +43,7 @@ import {
   type WriteBatch,
 } from "firebase/firestore"
 
-import { CAMPAIGN_SCHEMA_VERSION, createCampaignCharacter, createDefaultCampaign } from "@/lib/campaign-types"
+import { CAMPAIGN_SCHEMA_VERSION, createCampaignCharacter, createDefaultCampaign, PUBLIC_CAMPAIGN_FIELDS } from "@/lib/campaign-types"
 import {
   createCampaign,
   createSession,
@@ -58,6 +58,7 @@ import {
   saveMigratedCampaign,
   setMemberPronouns,
   saveSession,
+  changeSessionList,
   subscribeToCampaign,
   subscribeToMyCampaigns,
   getMyCampaigns,
@@ -365,7 +366,7 @@ describe("syncPublicCopy", () => {
 })
 
 describe("saveMigratedCampaign", () => {
-  const transaction = { get: vi.fn(), update: vi.fn() }
+  const transaction = { get: vi.fn(), update: vi.fn(), set: vi.fn() }
   const OLD_TABS = { tabs: [{ id: "notes", label: "Notes", modules: ["session-notes"] }] }
   const storedCampaign = (overrides: Record<string, unknown> = {}) => ({
     ...createDefaultCampaign("owner", "Owner"),
@@ -384,6 +385,7 @@ describe("saveMigratedCampaign", () => {
   beforeEach(() => {
     transaction.get.mockReset()
     transaction.update.mockReset()
+    transaction.set.mockReset()
     vi.mocked(runTransaction).mockImplementation((_db, update) => update(transaction as never))
   })
 
@@ -402,14 +404,22 @@ describe("saveMigratedCampaign", () => {
     })
   })
 
-  it("saves them to the public copy too while the campaign is shared", async () => {
-    transaction.get.mockResolvedValue(docSnap("c1", storedCampaign({ isPublic: true })))
+  // Whole, so that a copy that is missing, as after a share that failed part way, doesn't fail the migration
+  it("writes the public copy whole from the migrated campaign while it is shared", async () => {
+    transaction.get.mockResolvedValue(docSnap("c1", storedCampaign({ isPublic: true, name: "Phandelver" })))
 
-    await saveMigratedCampaign("c1")
+    await expect(saveMigratedCampaign("c1")).resolves.toBe(true)
 
-    const { ref, fields } = fieldsOf(transaction.update.mock.calls[1])
+    expect(transaction.set).toHaveBeenCalledOnce()
+    const [ref, data] = transaction.set.mock.calls[0]
     expect(ref).toEqual({ path: "publicCampaigns/c1" })
-    expect(Object.keys(fields).sort()).toEqual(["schemaVersion", "tabConfig", "updatedAt"])
+    expect(data).toMatchObject({
+      name: "Phandelver",
+      schemaVersion: CAMPAIGN_SCHEMA_VERSION,
+      tabConfig: { tabs: [{ id: "notes", label: "Notes", modules: ["search", "session-notes"] }] },
+      updatedAt: "__now__",
+    })
+    expect(Object.keys(data as object).sort()).toEqual([...PUBLIC_CAMPAIGN_FIELDS, "updatedAt"].sort())
   })
 
   it.each([
@@ -420,6 +430,7 @@ describe("saveMigratedCampaign", () => {
 
     await expect(saveMigratedCampaign("c1")).resolves.toBe(true)
     expect(transaction.update).not.toHaveBeenCalled()
+    expect(transaction.set).not.toHaveBeenCalled()
   })
 
   it("writes nothing for a deleted campaign", async () => {
@@ -427,6 +438,7 @@ describe("saveMigratedCampaign", () => {
 
     await expect(saveMigratedCampaign("c1")).resolves.toBe(true)
     expect(transaction.update).not.toHaveBeenCalled()
+    expect(transaction.set).not.toHaveBeenCalled()
   })
 
   it("reports a refusal without logging it", async () => {
@@ -987,6 +999,24 @@ describe("sessions", () => {
 
     await expect(saveSession("c1", "s1", { body: "Notes" })).resolves.toBe(false)
     expect(console.error).toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ addToList: ["Heist"] }, { arrayUnion: ["Heist"] }],
+    [{ removeFromList: ["Heist"] }, { arrayRemove: ["Heist"] }],
+  ])("changes only the values given in a session's list: %o", async (change, stored) => {
+    await expect(changeSessionList("c1", "s1", "tags", change)).resolves.toBe(true)
+
+    const [ref, data] = mockUpdateDoc.mock.calls[0]
+    expect(ref).toEqual({ path: "campaigns/c1/sessions/s1" })
+    expect(data).toEqual({ tags: stored, updatedAt: "__now__" })
+  })
+
+  it("refuses to change a deleted session's list without logging it", async () => {
+    mockUpdateDoc.mockRejectedValue({ code: "not-found" })
+
+    await expect(changeSessionList("c1", "s1", "npcIds", { addToList: ["gundren"] })).resolves.toBe(false)
+    expect(console.error).not.toHaveBeenCalled()
   })
 
   it("refuses to save a deleted session without logging it", async () => {

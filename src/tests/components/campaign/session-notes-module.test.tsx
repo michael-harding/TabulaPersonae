@@ -6,7 +6,7 @@ import { SessionNotesModule, today } from "@/components/campaign/session-notes-m
 import { PublicCampaignProvider } from "@/lib/campaign-context"
 import { SESSION_TITLE_MAX_LENGTH, TAG_MAX_COUNT, type CampaignEntry, type CampaignSession } from "@/lib/campaign-types"
 import { ReadOnlyProvider } from "@/lib/read-only-context"
-import { createSession, deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
+import { changeSessionList, createSession, deleteSession, saveSession, subscribeToSessions, updateCampaign } from "@/network/campaign-storage"
 import { preloadMarkdownEditor } from "@/components/ui/markdown-editor"
 
 import { render, screen, fireEvent, waitFor, cleanupPortals, confirmClick, markdownOf, setMarkdown } from "../../test-utils"
@@ -681,7 +681,7 @@ describe("SessionNotesModule", () => {
 
     fireEvent.click(screen.getByTestId("session-npcs-1-remove-gundren"))
 
-    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { npcIds: ["sildar"] })
+    expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "npcIds", { removeFromList: ["gundren"] })
     expect(updateCampaign).not.toHaveBeenCalled()
   })
 
@@ -705,7 +705,7 @@ describe("SessionNotesModule", () => {
     await user.click(screen.getByTestId("session-npcs-1-add"))
     await user.click(await screen.findByRole("menuitem", { name: "Sildar" }))
 
-    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { npcIds: ["gundren", "sildar"] })
+    expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "npcIds", { addToList: ["sildar"] })
   })
 
   it("tags a new NPC, adding its card", async () => {
@@ -720,7 +720,7 @@ describe("SessionNotesModule", () => {
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
     expect(change).toMatchObject({ path: ["npcs", expect.any(String)], value: { title: "Glasstaff" } })
     const id = (change as { path: string[] }).path[1]
-    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { npcIds: [id] })
+    expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "npcIds", { addToList: [id] })
   })
 
   it("tags an existing group", async () => {
@@ -731,7 +731,7 @@ describe("SessionNotesModule", () => {
     await user.click(screen.getByTestId("session-groups-1-add"))
     await user.click(await screen.findByRole("menuitem", { name: "Harpers" }))
 
-    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: ["zhentarim", "harpers"] })
+    expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "groupIds", { addToList: ["harpers"] })
   })
 
   it("tags a new group, adding its card", async () => {
@@ -746,7 +746,7 @@ describe("SessionNotesModule", () => {
     const [[, [change]]] = vi.mocked(updateCampaign).mock.calls
     expect(change).toMatchObject({ path: ["groups", expect.any(String)], value: { title: "Lords' Alliance" } })
     const id = (change as { path: string[] }).path[1]
-    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: [id] })
+    expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "groupIds", { addToList: [id] })
   })
 
   it("removes a group tag at once, keeping the group", () => {
@@ -755,7 +755,7 @@ describe("SessionNotesModule", () => {
 
     fireEvent.click(screen.getByTestId("session-groups-1-remove-zhentarim"))
 
-    expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { groupIds: ["harpers"] })
+    expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "groupIds", { removeFromList: ["zhentarim"] })
     expect(updateCampaign).not.toHaveBeenCalled()
   })
 
@@ -780,7 +780,7 @@ describe("SessionNotesModule", () => {
       typeTag("mer")
       fireEvent.click(screen.getByRole("option", { name: "Merchant" }))
 
-      expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { tags: ["Merchant"] })
+      expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "tags", { addToList: ["Merchant"] })
     })
 
     it("tags a session with a new tag", () => {
@@ -789,7 +789,7 @@ describe("SessionNotesModule", () => {
 
       typeTag("Caravan Route")
       fireEvent.keyDown(screen.getByTestId("session-1-tag-editor-input"), { key: "Enter" })
-      expect(saveSession).toHaveBeenLastCalledWith("camp-1", "1", { tags: ["Caravan Route"] })
+      expect(changeSessionList).toHaveBeenLastCalledWith("camp-1", "1", "tags", { addToList: ["Caravan Route"] })
     })
 
     it("uses an existing tag's spelling for the same text typed in another case", () => {
@@ -799,7 +799,7 @@ describe("SessionNotesModule", () => {
       typeTag("merchant")
       fireEvent.keyDown(screen.getByTestId("session-1-tag-editor-input"), { key: "Enter" })
 
-      expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { tags: ["Merchant"] })
+      expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "tags", { addToList: ["Merchant"] })
     })
 
     it("removes a tag at once after Edit", () => {
@@ -809,7 +809,8 @@ describe("SessionNotesModule", () => {
       fireEvent.click(screen.getByTestId("session-1-tag-editor-edit"))
       fireEvent.click(screen.getByTestId("session-1-tag-editor-remove-Inn"))
 
-      expect(saveSession).toHaveBeenCalledWith("camp-1", "1", { tags: ["Merchant"] })
+      expect(changeSessionList).toHaveBeenCalledWith("camp-1", "1", "tags", { removeFromList: ["Inn"] })
+      expect(saveSession).not.toHaveBeenCalled()
     })
 
     it("can't add more tags than the server accepts", () => {

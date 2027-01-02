@@ -154,7 +154,7 @@ describe("CampaignSheet", () => {
     const location = vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, reload })
     renderSheet(campaignWith({ schemaVersion: "99.0.0" }))
 
-    expect(screen.getByTestId("campaign-newer-app-banner")).toHaveTextContent("saved by a newer version")
+    expect(screen.getByTestId("campaign-newer-app-banner")).toHaveTextContent("saved by a newer version of TabulaPersonae, so it can't be edited here")
     expect(screen.queryByTestId("npcs-add")).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId("campaign-refresh-button"))
     expect(reload).toHaveBeenCalledOnce()

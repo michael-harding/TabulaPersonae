@@ -26,6 +26,7 @@ import { notifyIfFailed } from "@/lib/save-feedback"
 import { INLINE_LINK_TARGET, TEXT_LINK } from "@/lib/utils"
 import { setCampaignPublic } from "@/network/campaign-storage"
 import { CampaignGate } from "@/components/campaign/campaign-gate"
+import { NewerAppBanner } from "@/components/campaign/newer-app-banner"
 import { PageHeader } from "@/components/page-header"
 import SettingsSection, { SETTINGS_SECTION_ICON } from "@/components/settings-section"
 import { SidebarMenu } from "@/components/sidebar-menu"
@@ -103,10 +104,19 @@ function CampaignNameForm(props: { name: string; onRename: (name: string) => voi
   )
 }
 
+/** Why a setting can't be changed, for a player who could change it otherwise. */
+function LockedNotice(props: { action: string; fromNewerApp: boolean }) {
+  return (
+    <p class="text-sm text-muted-foreground">
+      {props.fromNewerApp ? `Refresh to update the app and ${props.action}.` : `Reconnect to ${props.action}.`}
+    </p>
+  )
+}
+
 function CampaignSettings() {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { campaign, campaignId, isOwner, canEdit, update } = useCampaign()
+  const { campaign, campaignId, isOwner, canEdit, fromNewerApp, update } = useCampaign()
   const online = useOnline()
   const characters = useMyCharacters()
   const [leaving, setLeaving] = createSignal(false)
@@ -177,10 +187,11 @@ function CampaignSettings() {
                 Offline: settings can't be changed until you reconnect.
               </p>
             </Show>
+            <NewerAppBanner class="rounded-md px-3 py-2" />
 
             <SettingsSection data-test="campaign-name-section" title="Name" icon={<Pencil class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
               <p class="text-sm text-muted-foreground">The campaign's name, the same for every player.</p>
-              <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to rename the campaign.</p>}>
+              <Show when={canEdit()} fallback={<LockedNotice action="rename the campaign" fromNewerApp={fromNewerApp()} />}>
                 <CampaignNameForm name={c().name} onRename={(name) => void update([{ path: ["name"], value: name }])} />
               </Show>
             </SettingsSection>
@@ -189,7 +200,7 @@ function CampaignSettings() {
               <p class="text-sm text-muted-foreground">
                 The campaign's tabs, the same for every player. Reorder tabs, or modules within a tab, by dragging their handle or choosing a move from its menu.
               </p>
-              <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to change the tabs.</p>}>
+              <Show when={canEdit()} fallback={<LockedNotice action="change the tabs" fromNewerApp={fromNewerApp()} />}>
                 <TabLayoutEditor
                   tabs={c().tabConfig.tabs}
                   modules={CAMPAIGN_MODULES}
@@ -200,7 +211,7 @@ function CampaignSettings() {
 
             <SettingsSection data-test="campaign-colors-section" title="Colors" icon={<Palette class={SETTINGS_SECTION_ICON} aria-hidden="true" />}>
               <p class="text-sm text-muted-foreground">The campaign's colors, the same for every player.</p>
-              <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to change the colors.</p>}>
+              <Show when={canEdit()} fallback={<LockedNotice action="change the colors" fromNewerApp={fromNewerApp()} />}>
                 <SheetColorFields
                   colorLabel="Campaign Color"
                   color={sheetColor.value()}
@@ -217,7 +228,7 @@ function CampaignSettings() {
                 Anyone with the link can read the campaign without an account, session notes included. The Players module, with the players' names and the invite link, is left out.
               </p>
               <Show when={isOwner()} fallback={<p class="text-sm text-muted-foreground">Only the campaign's owner can change this.</p>}>
-                <Show when={canEdit()} fallback={<p class="text-sm text-muted-foreground">Reconnect to change sharing.</p>}>
+                <Show when={canEdit()} fallback={<LockedNotice action="change sharing" fromNewerApp={fromNewerApp()} />}>
                   <PublicSharingSwitch id="campaign-share-switch" isPublic={c().isPublic} onChange={share} unverifiedTestId="campaign-sharing-unverified" />
                 </Show>
               </Show>

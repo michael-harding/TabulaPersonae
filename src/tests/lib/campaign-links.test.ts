@@ -34,6 +34,15 @@ describe("unlinkCharacterFromCampaigns", () => {
     expect(updateCampaign).toHaveBeenCalledWith("a", expect.any(Array), { isPublic: false })
   })
 
+  it("leaves a campaign from a newer app as it is, saying it wasn't updated", async () => {
+    const newer = { ...campaignWith("a", card("mine", "test-user", "char-1")), schemaVersion: "2.0.0" }
+    vi.mocked(getMyCampaigns).mockResolvedValue([newer, campaignWith("b", card("mine", "test-user", "char-1"))])
+
+    expect(await unlinkCharacterFromCampaigns("test-user", "char-1")).toBe(false)
+
+    expect(updateCampaign).toHaveBeenCalledExactlyOnceWith("b", expect.any(Array), { isPublic: false })
+  })
+
   it("says when a campaign couldn't be updated", async () => {
     vi.mocked(getMyCampaigns).mockResolvedValue([campaignWith("a", card("mine", "test-user", "char-1"))])
     vi.mocked(updateCampaign).mockResolvedValueOnce(false)

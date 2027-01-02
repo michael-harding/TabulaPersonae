@@ -1,3 +1,4 @@
+import { marked } from "marked"
 import { describe, expect, it } from "vitest"
 
 import { htmlToMarkdown } from "@/lib/markdown-paste"
@@ -56,6 +57,36 @@ describe("htmlToMarkdown", () => {
 
     it("uses enough backticks to hold a backtick in code", () => {
       expect(htmlToMarkdown("<code>a`b</code>")).toBe("``a`b``")
+    })
+  })
+
+  describe("where markers meet", () => {
+    it.each([
+      ["bold ends where italic carries on", "<b>a<i>b</i></b><i>c</i>", "__a*b*__*c*", "<strong>a<em>b</em></strong><em>c</em>"],
+      ["italic ends where bold carries on", "<i>a<b>b</b></i><b>c</b>", "_a**b**_**c**", "<em>a<strong>b</strong></em><strong>c</strong>"],
+      [
+        "the reopened mark starts at the edge of the text",
+        "x<b>a<i>b</i></b><i>c</i>",
+        "x**a*b***_c_",
+        "x<strong>a<em>b</em></strong><em>c</em>",
+      ],
+      [
+        "both marks start or end inside a word",
+        "x<b>a<i>b</i></b><i>c</i>y",
+        "x**a*b***​*c*y",
+        "x<strong>a<em>b</em></strong>​<em>c</em>y",
+      ],
+      ["bold text ending in punctuation runs into a word", "<b>Note:</b>Bring rope", "**Note**:Bring rope", "<strong>Note</strong>:Bring rope"],
+      ["a word runs into bold text starting with punctuation", "Bring<b>:rope</b>", "Bring:**rope**", "Bring:<strong>rope</strong>"],
+      ["the punctuation is all the inner mark holds", "<b>Note<i>:</i></b>Bring", "**Note**:Bring", "<strong>Note</strong>:Bring"],
+      ["punctuation is followed by a space", "<b>Note:</b> Bring rope", "**Note:** Bring rope", "<strong>Note:</strong> Bring rope"],
+    ])("keeps formatting that reads back when %s", (_case, html, markdown, rendered) => {
+      expect(htmlToMarkdown(html)).toBe(markdown)
+      expect(marked.parseInline(markdown)).toBe(rendered)
+    })
+
+    it("drops formatting that holds only punctuation between words", () => {
+      expect(htmlToMarkdown("Bring<b>:</b>rope, <i>now</i>")).toBe("Bring:rope, *now*")
     })
   })
 

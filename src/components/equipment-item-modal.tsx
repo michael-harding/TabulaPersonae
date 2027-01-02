@@ -38,6 +38,7 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Combobox } from "@/components/ui/combobox"
 import { ModifierGroup } from "@/components/ui/modifier-group"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
+import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 
 export const RARITY_OPTIONS: { value: ItemRarity; label: string }[] = [
   { value: "common", label: "Common" },
@@ -252,6 +253,7 @@ function cloneFormData(data: EquipmentFormData): EquipmentFormData {
 }
 
 function EquipmentForm(props: EquipmentFormProps) {
+  const unsavedChanges = useUnsavedChanges()
   const [formData, setFormData] = createStore<EquipmentFormData>(cloneFormData(props.initialData))
   const [openAbilityScores, setOpenAbilityScores] = createSignal(hasAbilityScoreValues(props.initialData))
   const [openSavingThrows, setOpenSavingThrows] = createSignal(hasSavingThrowValues(props.initialData))
@@ -895,7 +897,10 @@ function EquipmentForm(props: EquipmentFormProps) {
 
       <ModalFooter>
         <Button data-test="equipment-modal-cancel" variant="outline" onClick={props.onCancel}>Cancel</Button>
-        <Button data-test="equipment-modal-submit" onClick={() => { if (validation.validate()) props.onSubmit(unwrap(formData)) }} class="gap-2">
+        <Button data-test="equipment-modal-submit" onClick={() => {
+            unsavedChanges.savePendingInputs()
+            if (validation.validate()) props.onSubmit(unwrap(formData))
+          }} class="gap-2">
           <Save class="h-4 w-4" aria-hidden="true" />
           {props.editing ? "Update Item" : "Add Item"}
         </Button>

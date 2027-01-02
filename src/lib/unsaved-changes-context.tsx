@@ -26,6 +26,8 @@ export interface UnsavedChangesGuard {
    * first, so that the form's save takes it along.
    */
   registerPendingInput: (input: UnsavedPendingInput) => void
+  /** Puts the typed text into its forms: for a form about to save itself. */
+  savePendingInputs: () => void
   /** Runs `proceed` at once if nothing has changes, otherwise once the player has saved or discarded them. */
   confirm: (proceed: () => void) => void
   /**
@@ -57,6 +59,7 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
 
   const changedSources = () => [...sources].filter((source) => source.hasChanges())
   const changedInputs = () => [...pendingInputs].filter((input) => input.hasChanges())
+  const savePendingInputs = () => changedInputs().forEach((input) => input.save())
 
   const hasChanges = () => {
     const focused = document.activeElement
@@ -93,6 +96,7 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
       pendingInputs.add(input)
       onCleanup(() => pendingInputs.delete(input))
     },
+    savePendingInputs,
     confirm(proceed) {
       if (!askIfChanged(proceed)) proceed()
     },
@@ -103,7 +107,7 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
       answered = choice
       // Typed text goes into its form first, so that the form's save takes it along
       if (choice === "save") {
-        changedInputs().forEach((input) => input.save())
+        savePendingInputs()
         refusedToSave = changedSources().filter((source) => !source.save())
         if (refusedToSave.length > 0) answered = "cancel"
       }
@@ -133,6 +137,7 @@ export function createUnsavedChangesGuard(): UnsavedChangesGuard {
 const NO_GUARD: UnsavedChangesGuard = {
   register: () => {},
   registerPendingInput: () => {},
+  savePendingInputs: () => {},
   confirm: (proceed) => proceed(),
   askIfChanged: () => false,
   isAsking: () => false,
@@ -144,9 +149,23 @@ const UnsavedChangesContext = createContext<UnsavedChangesGuard>(NO_GUARD)
 
 export const UnsavedChangesProvider = UnsavedChangesContext.Provider
 
-/** For a modal's form, which the modal saves itself and the guard could not (see ModalContent). */
-export const OutsideUnsavedChangesGuard = (props: { children?: JSX.Element }) => (
-  <UnsavedChangesContext.Provider value={NO_GUARD}>{props.children}</UnsavedChangesContext.Provider>
-)
+/**
+ * For a modal's form, which the modal saves itself and the sheet's guard could not (see ModalContent). It holds
+ * nothing back: its savePendingInputs is for the modal's own save, so that typed text isn't lost there.
+ */
+export function ModalUnsavedChangesGuard(props: { children?: JSX.Element }) {
+  const pendingInputs = new Set<UnsavedPendingInput>()
+  const guard: UnsavedChangesGuard = {
+    ...NO_GUARD,
+    registerPendingInput(input) {
+      pendingInputs.add(input)
+      onCleanup(() => pendingInputs.delete(input))
+    },
+    savePendingInputs() {
+      for (const input of pendingInputs) if (input.hasChanges()) input.save()
+    },
+  }
+  return <UnsavedChangesContext.Provider value={guard}>{props.children}</UnsavedChangesContext.Provider>
+}
 
 export const useUnsavedChanges = (): UnsavedChangesGuard => useContext(UnsavedChangesContext)

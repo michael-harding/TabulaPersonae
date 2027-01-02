@@ -383,6 +383,16 @@ describe("EntryCardsModule", () => {
       expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0), tags: ["Merchant", "Guide"] } }], { isPublic: false })
     })
 
+    it("saves a tag typed but not yet added along with the rest of the form", () => {
+      renderNpcs([entry("a", 0, { tags: ["Guide"] })])
+
+      fireEvent.click(screen.getByTestId("npcs-edit-a"))
+      fireEvent.input(screen.getByTestId("entry-tags-input"), { target: { value: " Merchant " } })
+      fireEvent.click(screen.getByTestId("entry-form-submit"))
+
+      expect(updateCampaign).toHaveBeenCalledWith("camp-1", [{ path: ["npcs", "a"], value: { ...entry("a", 0), tags: ["Guide", "Merchant"] } }], { isPublic: false })
+    })
+
     it("removes a tag in the form", () => {
       renderNpcs([entry("a", 0, { tags: ["Merchant", "Guide"] })])
 

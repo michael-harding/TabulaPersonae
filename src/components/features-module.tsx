@@ -42,6 +42,7 @@ import { PipTracker } from "@/components/ui/pip-tracker"
 import { StepperInput } from "@/components/ui/stepper-input"
 import { ATTACK_SAVE_DEFAULTS, AttackSaveFields, attackSaveFromForm, attackSaveToForm, DamageFields, GainFields, type AttackSaveValues } from "@/components/effect-fields"
 import { useReadOnly } from "@/lib/read-only-context"
+import { useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
 
 interface FeaturesModuleProps {
@@ -696,6 +697,7 @@ function LevelEffectRow(props: {
 }
 
 function FeatureForm(props: FeatureFormProps) {
+  const unsavedChanges = useUnsavedChanges()
   const [formData, setFormData] = createSignal<FeatureFormData>(untrack(() => {
     const initial = props.initialData ?? defaultFeatureForm
     // One that was deleted or lost its uses isn't in the list, and would keep this feature's own uses hidden
@@ -805,6 +807,7 @@ function FeatureForm(props: FeatureFormProps) {
   })
 
   const handleSubmit = () => {
+    unsavedChanges.savePendingInputs()
     if (!validation.validate()) return
     const data = formData()
     // A nameless-type feature that was imported, or made before withFeatureType named them, can still have

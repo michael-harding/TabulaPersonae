@@ -71,7 +71,7 @@ function PublicCampaign(props: { campaign: Campaign }) {
               </div>
             </div>
           </header>
-          <NewerAppBanner />
+          <NewerAppBanner readOnly />
 
           <div class="max-w-7xl mx-auto px-1 pb-4">
             <TabsRoot value={activeTab()} onChange={(tab) => setSearchParams({ tab }, { replace: true })}>

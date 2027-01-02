@@ -377,39 +377,178 @@ function escapeLineStart(line: string): string {
   return line.replace(/^(\d{1,9})([.)])(?=\s|$)/, "$1\\$2")
 }
 
+interface Span {
+  mark: MarkName
+  marker: string
+}
+
+type Piece =
+  | { kind: "text"; text: string }
+  // Link syntax, code spans and images: kept whole, where text may be split
+  | { kind: "fixed"; text: string }
+  | { kind: "open"; span: Span }
+  | { kind: "close"; span: Span }
+
+type MarkerPiece = Extract<Piece, { kind: "open" | "close" }>
+type ContentPiece = Extract<Piece, { kind: "text" | "fixed" }>
+
+const isMarker = (piece: Piece | undefined): piece is MarkerPiece => piece?.kind === "open" || piece?.kind === "close"
+const pieceText = (piece: Piece) => (isMarker(piece) ? piece.span.marker : piece.text)
+
+// As marked and CommonMark class characters when deciding whether a marker can open or close emphasis
+const PUNCTUATION = /[\p{P}\p{S}]/u
+const TRAILING_PUNCTUATION = /[\p{P}\p{S}]+$/u
+const LEADING_PUNCTUATION = /^[\p{P}\p{S}]+/u
+// Invisible, and neither white space nor punctuation to CommonMark: two runs of asterisks it parts stay two runs
+const SEPARATOR = "​"
+
+function classOf(character: string | undefined): "space" | "punctuation" | "word" {
+  if (character == null || character === "" || /\s/.test(character)) return "space"
+  return PUNCTUATION.test(character) ? "punctuation" : "word"
+}
+
+function removeEmptySpans(pieces: Piece[]) {
+  for (let index = 0; index < pieces.length - 1; index++) {
+    const piece = pieces[index]
+    const next = pieces[index + 1]
+    if (piece.kind === "open" && next.kind === "close" && next.span === piece.span) {
+      pieces.splice(index, 2)
+      index = Math.max(-1, index - 2)
+    }
+  }
+}
+
+/** The runs of markers, each as the index of its first piece and the index after its last. */
+function markerRuns(pieces: Piece[]): [number, number][] {
+  const runs: [number, number][] = []
+  for (let start = 0; start < pieces.length; start++) {
+    if (!isMarker(pieces[start])) continue
+    let end = start
+    while (isMarker(pieces[end])) end++
+    runs.push([start, end])
+    start = end
+  }
+  return runs
+}
+
+/**
+ * Moves punctuation out past a run of markers that punctuation on one side and a letter on the other
+ * would stop from closing or opening emphasis: in "**Note:**Bring", the ** can't close. Returns whether
+ * it changed anything.
+ */
+function moveBlockingPunctuation(pieces: Piece[]): boolean {
+  for (const [start, end] of markerRuns(pieces)) {
+    const run = pieces.slice(start, end)
+    const previous = pieces[start - 1] as ContentPiece | undefined
+    const next = pieces[end] as ContentPiece | undefined
+    const before = classOf(previous?.text.at(-1))
+    const after = classOf(next?.text.charAt(0))
+    const closes = run.some((piece) => piece.kind === "close")
+    const opens = run.some((piece) => piece.kind === "open")
+
+    if (closes && !opens && before === "punctuation" && after === "word" && previous?.kind === "text") {
+      const moved = TRAILING_PUNCTUATION.exec(previous.text)![0]
+      previous.text = previous.text.slice(0, -moved.length)
+      pieces.splice(end, 0, { kind: "text", text: moved })
+      if (previous.text === "") pieces.splice(start - 1, 1)
+      removeEmptySpans(pieces)
+      return true
+    }
+    if (opens && !closes && after === "punctuation" && before === "word" && next?.kind === "text") {
+      const moved = LEADING_PUNCTUATION.exec(next.text)![0]
+      next.text = next.text.slice(moved.length)
+      if (next.text === "") pieces.splice(end, 1)
+      pieces.splice(start, 0, { kind: "text", text: moved })
+      removeEmptySpans(pieces)
+      return true
+    }
+  }
+  return false
+}
+
+/** Whether a span's markers can be underscores, which can't open or close inside a word. */
+function canUseUnderscores(pieces: Piece[], span: Span): boolean {
+  const openAt = pieces.findIndex((piece) => piece.kind === "open" && piece.span === span)
+  const closeAt = pieces.findIndex((piece) => piece.kind === "close" && piece.span === span)
+  const touchesUnderscore = (piece: Piece | undefined) => isMarker(piece) && piece.span.marker.includes("_")
+  if ([openAt - 1, openAt + 1, closeAt - 1, closeAt + 1].some((index) => touchesUnderscore(pieces[index]))) return false
+  const outside = (piece: Piece | undefined, edge: "start" | "end") => {
+    if (piece == null || isMarker(piece)) return true
+    return classOf(edge === "end" ? piece.text.at(-1) : piece.text.charAt(0)) !== "word"
+  }
+  return outside(pieces[openAt - 1], "end") && outside(pieces[closeAt + 1], "start")
+}
+
+/**
+ * Keeps closing asterisks from running into opening ones, as when bold ends just where italic
+ * carries on: "**a*b***" and "*c*" would read as one run. Returns whether it changed anything.
+ */
+function separateRuns(pieces: Piece[]): boolean {
+  for (const [start, end] of markerRuns(pieces)) {
+    const lastClose = pieces.slice(start, end).findLastIndex((piece) => piece.kind === "close") + start
+    const firstOpen = lastClose + 1
+    if (lastClose < start || firstOpen >= end) continue
+    const closing = (pieces[lastClose] as MarkerPiece).span
+    const opening = (pieces[firstOpen] as MarkerPiece).span
+    if (closing.marker.at(-1) !== opening.marker.charAt(0)) continue
+
+    const switched = [closing, opening].find((span) => span.marker.includes("*") && canUseUnderscores(pieces, span))
+    if (switched != null) switched.marker = switched.marker.replace(/\*/g, "_")
+    else pieces.splice(firstOpen, 0, { kind: "fixed", text: SEPARATOR })
+    return true
+  }
+  return false
+}
+
 function serializeInline(tokens: Token[], lineBreak: "\n" | " "): string {
-  let out = ""
-  const open: MarkName[] = []
+  const pieces: Piece[] = []
+  const open: Span[] = []
   let afterSpace = true
-  // Null outside a link; inside one, where its text starts and how many marks were open around it
+  // Null outside a link; inside one, the index of its first piece and how many marks were open around it
   let link: { start: number; depth: number } | null = null
+
+  const takeTrailing = (pattern: RegExp): string => {
+    let taken = ""
+    for (let last = pieces.at(-1); last?.kind === "text"; last = pieces.at(-1)) {
+      const match = pattern.exec(last.text)![0]
+      taken = match + taken
+      if (match.length < last.text.length) {
+        last.text = last.text.slice(0, last.text.length - match.length)
+        break
+      }
+      pieces.pop()
+    }
+    return taken
+  }
+
+  const addText = (text: string) => pieces.push({ kind: "text", text })
 
   // Markdown needs a closing marker straight after the text, so white space moves out past it
   const closeTo = (depth: number) => {
     if (open.length <= depth) return
-    const trailing = /\s*$/.exec(out)?.[0] ?? ""
-    out = out.slice(0, out.length - trailing.length)
-    while (open.length > depth) out += MARKERS[open.pop()!]
-    out += trailing
+    const trailing = takeTrailing(/\s*$/)
+    while (open.length > depth) pieces.push({ kind: "close", span: open.pop()! })
+    if (trailing !== "") addText(trailing)
   }
 
   const closeUnwanted = (marks: Marks): MarkName[] => {
     let wanted = MARK_ORDER.filter((mark) => marks[mark])
     // A mark opened outside a link can't close inside it
-    if (link != null) wanted = [...new Set([...open.slice(0, link.depth), ...wanted])]
+    if (link != null) wanted = [...new Set([...open.slice(0, link.depth).map((span) => span.mark), ...wanted])]
     let kept = 0
-    while (kept < open.length && wanted.includes(open[kept])) kept++
+    while (kept < open.length && wanted.includes(open[kept].mark)) kept++
     closeTo(kept)
     return wanted
   }
 
-  const write = (text: string, marks: Marks) => {
+  const write = (piece: ContentPiece, marks: Marks) => {
     for (const mark of closeUnwanted(marks)) {
-      if (open.includes(mark)) continue
-      out += MARKERS[mark]
-      open.push(mark)
+      if (open.some((span) => span.mark === mark)) continue
+      const span = { mark, marker: MARKERS[mark] }
+      pieces.push({ kind: "open", span })
+      open.push(span)
     }
-    out += text
+    pieces.push(piece)
   }
 
   for (const token of tokens) {
@@ -419,40 +558,42 @@ function serializeInline(tokens: Token[], lineBreak: "\n" | " "): string {
         if (afterSpace) text = text.replace(/^ /, "")
         if (text === "") break
         if (text === " ") {
-          out += text
+          addText(text)
         } else {
-          if (text.startsWith(" ")) out += " "
-          write(escapeText(text.trimStart()), token.marks)
+          if (text.startsWith(" ")) addText(" ")
+          write({ kind: "text", text: escapeText(text.trimStart()) }, token.marks)
         }
         afterSpace = text.endsWith(" ")
         break
       }
       case "markdown":
-        write(token.text, token.marks)
+        write({ kind: "fixed", text: token.text }, token.marks)
         afterSpace = false
         break
       case "break":
         if (lineBreak === " " || link != null) {
-          if (!afterSpace) out += " "
+          if (!afterSpace) addText(" ")
         } else {
-          out = out.replace(/ +$/, "") + "\n"
+          takeTrailing(/ *$/)
+          addText("\n")
         }
         afterSpace = true
         break
       case "link-start":
         if (link != null) break
         closeUnwanted(token.marks)
-        link = { start: out.length, depth: open.length }
-        out += "["
+        link = { start: pieces.length, depth: open.length }
+        pieces.push({ kind: "fixed", text: "[" })
         break
       case "link-end": {
         if (link == null) break
         closeTo(link.depth)
-        if (out.slice(link.start + 1).trim() === "") {
-          out = out.slice(0, link.start)
+        if (pieces.slice(link.start + 1).map(pieceText).join("").trim() === "") {
+          pieces.length = link.start
         } else {
-          const trailing = /\s*$/.exec(out)?.[0] ?? ""
-          out = `${out.slice(0, out.length - trailing.length)}](${token.url})${trailing}`
+          const trailing = takeTrailing(/\s*$/)
+          pieces.push({ kind: "fixed", text: `](${token.url})` })
+          if (trailing !== "") addText(trailing)
         }
         link = null
         break
@@ -460,7 +601,13 @@ function serializeInline(tokens: Token[], lineBreak: "\n" | " "): string {
     }
   }
   closeTo(0)
-  return out.replace(/ +\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+
+  for (;;) {
+    if (moveBlockingPunctuation(pieces)) continue
+    if (!separateRuns(pieces)) break
+  }
+
+  return pieces.map(pieceText).join("").replace(/ +\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
 }
 
 function indent(text: string, width: number): string {

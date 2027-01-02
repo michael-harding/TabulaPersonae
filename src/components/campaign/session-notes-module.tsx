@@ -19,7 +19,7 @@ import { useReadOnly } from "@/lib/read-only-context"
 import { SESSION_TAG_FIELD, SESSION_TAG_KINDS, type SessionTagKind } from "@/lib/session-tags"
 import { hashTargetId } from "@/lib/url-utils"
 import { cn, HOVER_ACCENT, TOUCH_TARGET_BOX } from "@/lib/utils"
-import { createSession, deleteSession, saveSession } from "@/network/campaign-storage"
+import { changeSessionList, createSession, deleteSession, saveSession, type SessionListField } from "@/network/campaign-storage"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChipListEditor } from "@/components/ui/chip-list-editor"
@@ -88,6 +88,14 @@ function NotesModeToggle(props: { sessionId: string; editing: boolean; ref: (ele
   )
 }
 
+/** Saves the values ChipListEditor added to a list or took from it, rather than the list as this device has it. */
+function saveListChange(campaignId: string, sessionId: string, field: SessionListField, previous: readonly string[], next: readonly string[]) {
+  const added = next.filter((value) => !previous.includes(value))
+  const removed = previous.filter((value) => !next.includes(value))
+  if (added.length > 0) void changeSessionList(campaignId, sessionId, field, { addToList: added })
+  if (removed.length > 0) void changeSessionList(campaignId, sessionId, field, { removeFromList: removed })
+}
+
 const textOf = (session: CampaignSession): SessionText => ({ title: session.title, date: session.date, body: session.body })
 const sameText = (a: SessionText, b: SessionText) => a.title === b.title && a.date === b.date && a.body === b.body
 
@@ -102,7 +110,7 @@ function SessionLabels(props: { session: CampaignSession; sessions: readonly Cam
         label="Tags"
         itemLabel="tag"
         values={props.session.tags}
-        onChange={(tags) => void saveSession(campaignId(), props.session.id, { tags })}
+        onChange={(tags) => saveListChange(campaignId(), props.session.id, "tags", props.session.tags, tags)}
         show={{ onClick: props.onShowTag, label: showTagLabel }}
         editing={!isReadOnly()}
         suggestions={campaignTags(campaign(), props.sessions)}
@@ -124,7 +132,7 @@ function SessionTags(props: { session: CampaignSession; kind: SessionTagKind; on
   const label = () => TAG_LABEL[props.kind]
   const ids = () => props.session[SESSION_TAG_FIELD[props.kind]].filter((id) => campaign()[props.kind][id] != null)
   const options = () => Object.values(campaign()[props.kind]).sort((a, b) => a.title.localeCompare(b.title)).map((e) => e.id)
-  const save = (next: string[]) => void saveSession(campaignId(), props.session.id, { [SESSION_TAG_FIELD[props.kind]]: next })
+  const save = (next: string[]) => saveListChange(campaignId(), props.session.id, SESSION_TAG_FIELD[props.kind], ids(), next)
 
   // A name that isn't an entry yet becomes one, so that it has a card to link to
   const addNew = (title: string) => {

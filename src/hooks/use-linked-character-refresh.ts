@@ -2,6 +2,7 @@ import { createEffect, type Accessor } from "solid-js"
 
 import { useOnline } from "@/hooks/use-online"
 import { useAuth } from "@/lib/auth-context"
+import { isFromNewerApp } from "@/lib/campaign-migrations"
 import { staleSnapshotFields, type Campaign } from "@/lib/campaign-types"
 import type { Character } from "@/lib/character-types"
 import { updateCampaign, type CampaignChange } from "@/network/campaign-storage"
@@ -23,7 +24,8 @@ export function linkedCharacterChanges(campaign: Campaign, userId: string, chara
 /**
  * Other members can't read a private character, so a linked card shows a copy of it. Only its owner can bring that
  * copy up to date, which this does whenever they have a campaign open, writing only the fields that changed. It
- * also records on each character which of these campaigns link it, for its shared sheet's Campaigns module.
+ * also records on each character which of these campaigns link it, for its shared sheet's Campaigns module. It
+ * leaves out campaigns from a newer app, whose cards this one can't read or write correctly.
  */
 export function useLinkedCharacterRefresh(campaigns: Accessor<readonly Campaign[]>, characters: Accessor<readonly Character[]>) {
   const { user } = useAuth()
@@ -38,7 +40,8 @@ export function useLinkedCharacterRefresh(campaigns: Accessor<readonly Campaign[
   createEffect(() => {
     const uid = user()?.uid
     if (uid == null || !online()) return
-    for (const campaign of campaigns()) {
+    const editable = campaigns().filter((campaign) => !isFromNewerApp(campaign))
+    for (const campaign of editable) {
       const sent = linkedCharacterChanges(campaign, uid, characters()).map((change) => ({
         change,
         key: `${campaign.id}\n${change.path.join("\n")}`,
@@ -51,7 +54,7 @@ export function useLinkedCharacterRefresh(campaigns: Accessor<readonly Campaign[
         for (const { key, value } of sent) if (sending.get(key) === value) sending.delete(key)
       })
     }
-    for (const campaign of campaigns()) {
+    for (const campaign of editable) {
       for (const character of characters()) {
         const key = `${character.id}\n${campaign.id}`
         const linked = Object.values(campaign.characters).some((player) => player.characterId === character.id)

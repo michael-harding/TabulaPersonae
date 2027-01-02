@@ -308,6 +308,27 @@ describe("CampaignSettings", () => {
     })
   })
 
+  describe("saved by a newer app", () => {
+    it("says so, asking for a refresh rather than a reconnection", () => {
+      renderSettings(campaignWith({ schemaVersion: "99.0.0" }))
+
+      expect(screen.getByTestId("campaign-newer-app-banner")).toHaveTextContent("can't be edited here")
+      expect(screen.queryByTestId("campaign-settings-offline")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("campaign-settings-name-input")).not.toBeInTheDocument()
+      expect(screen.getByText("Refresh to update the app and rename the campaign.")).toBeInTheDocument()
+      expect(screen.getByText("Refresh to update the app and change sharing.")).toBeInTheDocument()
+      expect(screen.queryByText(/Reconnect to/)).not.toBeInTheDocument()
+    })
+  })
+
+  it("asks for a reconnection offline", () => {
+    online.value = () => false
+    renderSettings()
+
+    expect(screen.getByText("Reconnect to change the tabs.")).toBeInTheDocument()
+    expect(screen.queryByTestId("campaign-newer-app-banner")).not.toBeInTheDocument()
+  })
+
   it("has no accessibility violations", async () => {
     const { container } = renderSettings()
 

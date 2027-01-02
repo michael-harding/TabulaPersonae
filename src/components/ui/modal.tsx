@@ -2,7 +2,7 @@ import { Dialog as DialogPrimitive } from "@kobalte/core/dialog"
 import { ComponentProps, JSX, splitProps } from "solid-js"
 import X from "lucide-solid/icons/x"
 
-import { OutsideUnsavedChangesGuard } from "@/lib/unsaved-changes-context"
+import { ModalUnsavedChangesGuard, useUnsavedChanges } from "@/lib/unsaved-changes-context"
 import { cn } from "@/lib/utils"
 
 export const Modal = DialogPrimitive
@@ -53,7 +53,7 @@ export function ModalContent(props: ComponentProps<typeof DialogPrimitive.Conten
             its pb-6 stands in for the bottom padding: see ModalFooter. The hook is a class because production
             builds strip data-sem and data-test. */}
         {/* The modal saves its own form: the sheet's guard over unsaved changes can't save it */}
-        <OutsideUnsavedChangesGuard>{local.children}</OutsideUnsavedChangesGuard>
+        <ModalUnsavedChangesGuard>{local.children}</ModalUnsavedChangesGuard>
         <DialogPrimitive.CloseButton data-test="modal-close" class="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
           <X class="h-4 w-4" />
           <span class="sr-only">Close</span>
@@ -65,16 +65,19 @@ export function ModalContent(props: ComponentProps<typeof DialogPrimitive.Conten
 
 /**
  * A modal's form, saved by its submit button alone. Enter in a text field submits a plain form, which would save
- * and close the modal while its other fields are still being filled in.
+ * and close the modal while its other fields are still being filled in. A modal saved without one calls
+ * useUnsavedChanges().savePendingInputs() first, as this does.
  */
 export function ModalForm(props: Omit<ComponentProps<"form">, "onSubmit" | "onKeyDown"> & { onSubmit: () => void }) {
   const [local, others] = splitProps(props, ["onSubmit"])
+  const guard = useUnsavedChanges()
   return (
     <form
       noValidate
       {...others}
       onSubmit={(e) => {
         e.preventDefault()
+        guard.savePendingInputs()
         local.onSubmit()
       }}
       onKeyDown={(e) => {

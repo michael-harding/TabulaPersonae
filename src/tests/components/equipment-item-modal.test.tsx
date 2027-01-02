@@ -112,6 +112,17 @@ describe("EquipmentItemModal", () => {
     })
   })
 
+  it("saves a language typed but not yet added along with the item", () => {
+    const onSave = vi.fn()
+    const item = makeItem({ magic: true, modifiers: { languages: ["Elvish"] } })
+    render(() => <EquipmentItemModal spells={[]} open={true} editingItem={item} onSave={onSave} onCancel={vi.fn()} />)
+
+    fireEvent.input(screen.getByTestId("modifier-languages-input"), { target: { value: "Dwarvish" } })
+    fireEvent.click(screen.getByTestId("equipment-modal-submit"))
+
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ modifiers: expect.objectContaining({ languages: ["Elvish", "Dwarvish"] }) }))
+  })
+
   describe("adding a new item", () => {
     it("saves a new mundane item with trimmed name and no magic/charges/modifier metadata", () => {
       const onSave = vi.fn()

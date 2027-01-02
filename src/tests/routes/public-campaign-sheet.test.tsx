@@ -81,7 +81,9 @@ describe("PublicCampaignSheet", () => {
   it("says when the copy was saved by a newer app", async () => {
     await renderPage(sharedCampaign({ schemaVersion: "99.0.0" }))
 
-    expect(screen.getByTestId("campaign-newer-app-banner")).toBeInTheDocument()
+    const banner = screen.getByTestId("campaign-newer-app-banner")
+    expect(banner).toHaveTextContent("may not show correctly")
+    expect(banner).not.toHaveTextContent("edited")
   })
 
   it("shows the campaign's tabs, read-only", async () => {

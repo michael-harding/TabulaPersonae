@@ -106,6 +106,15 @@ describe("useLinkedCharacterRefresh", () => {
     dispose()
   })
 
+  it("leaves a campaign from a newer app alone, its cards and the character's record of it", () => {
+    const newer = { ...campaignWithCards(linked("test-user", tordek, { level: 5 })), schemaVersion: "2.0.0", isPublic: true }
+    const { dispose } = renderRefresh(newer, tordek)
+
+    expect(updateCampaign).not.toHaveBeenCalled()
+    expect(setCharacterCampaignLink).not.toHaveBeenCalled()
+    dispose()
+  })
+
   it("writes to the public copy too while the campaign is shared", () => {
     const { dispose } = renderRefresh({ ...campaignWithCards(linked("test-user", tordek, { level: 5 })), isPublic: true }, tordek)
 

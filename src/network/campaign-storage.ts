@@ -341,9 +341,10 @@ export async function saveMigratedCampaign(id: string): Promise<boolean> {
       const migrated = migrateCampaign(stored)
       const changes: CampaignChange[] = migratedFields(stored, migrated).map((field) => ({ path: [field], value: migrated[field] }))
       transaction.update(campaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...changes.flatMap(toFieldUpdate))
+      // Written whole, as syncPublicCopy writes it: an update would fail, and the migration with it, for a shared
+      // campaign whose copy is missing
       if (stored.isPublic) {
-        const copyFields = changes.flatMap(publicCopyChanges).flatMap(toFieldUpdate)
-        transaction.update(publicCampaignRef(id), new FieldPath('updatedAt'), serverTimestamp(), ...copyFields)
+        transaction.set(publicCampaignRef(id), { ...storable(publicCampaignData(migrated)) as object, updatedAt: serverTimestamp() })
       }
     })
     return true
@@ -543,8 +544,31 @@ export async function saveSession(
   sessionId: string,
   fields: Partial<Omit<CampaignSession, 'id'>>,
 ): Promise<boolean> {
+  return updateSession(campaignId, sessionId, storable(fields) as object)
+}
+
+/** A session's lists of plain values. */
+export type SessionListField = 'tags' | 'npcIds' | 'locationIds' | 'groupIds'
+
+export type SessionListChange = { addToList: string[] } | { removeFromList: string[] }
+
+/**
+ * Adds values to one of a session's lists, or takes them from it, leaving the rest of the list as saved: two
+ * players changing it at once both keep their changes. Refused, as saveSession is, once the session is deleted.
+ */
+export async function changeSessionList(
+  campaignId: string,
+  sessionId: string,
+  field: SessionListField,
+  change: SessionListChange,
+): Promise<boolean> {
+  const value = 'addToList' in change ? arrayUnion(...change.addToList) : arrayRemove(...change.removeFromList)
+  return updateSession(campaignId, sessionId, { [field]: value })
+}
+
+async function updateSession(campaignId: string, sessionId: string, data: object): Promise<boolean> {
   try {
-    await updateDoc(doc(sessionsRef(campaignId), sessionId), { ...storable(fields) as object, updatedAt: serverTimestamp() })
+    await updateDoc(doc(sessionsRef(campaignId), sessionId), { ...data, updatedAt: serverTimestamp() })
     return true
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code !== 'not-found') { // unknown: a rejected promise can carry any value
